@@ -61,9 +61,10 @@ Requires **Node.js >= 22**.
 
 ```bash
 npm install
-npm test       # runs ESLint and the QUnit suite in headless Chrome
-npm run lint   # runs ESLint only
-npm run build  # builds hammer.js, hammer.min.js, sourcemaps, and runs tests
+npm run dist   # builds hammer.js, hammer.min.js, and sourcemaps
+npm run lint   # runs ESLint on built bundles, src, and tests
+npm test       # builds dist, runs ESLint, SSR checks, and the headless Chrome QUnit suite
+npm run build  # alias for npm test
 ```
 
 ## Contributing
