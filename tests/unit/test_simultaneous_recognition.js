@@ -1,235 +1,122 @@
-var el,
-    hammer;
+(function() {
+    var el,
+        hammer;
 
-QUnit.module('Simultaenous recognition', {
-    beforeEach: function() {
-        el = utils.createHitArea();
-    },
-    afterEach: function() {
-        hammer && hammer.destroy();
+    function setupTapDoubleTap(doubleTapFirst) {
+        var counts = {tap: 0, doubletap: 0};
+        hammer = new Hammer.Manager(el, {touchAction: 'none'});
+
+        var tap = new Hammer.Tap();
+        var doubleTap = new Hammer.Tap({event: 'doubletap', taps: 2});
+
+        hammer.add(doubleTapFirst ? [doubleTap, tap] : [tap, doubleTap]);
+        hammer.on('tap', function() {
+            counts.tap++;
+        });
+        hammer.on('doubletap', function() {
+            counts.doubletap++;
+        });
+
+        return {counts: counts, tap: tap, doubleTap: doubleTap};
     }
-});
 
-QUnit.test('should pinch and pan simultaneously be recognized when enabled', function(assert) {
-    var done = assert.async();
-    assert.expect(4);
-
-    var panCount = 0,
-        pinchCount = 0;
-
-    hammer = new Hammer.Manager(el, {
-        touchAction: 'none'
+    QUnit.module('Simultaneous recognition', {
+        beforeEach: function() {
+            el = utils.createHitArea();
+        },
+        afterEach: function() {
+            if (hammer) {
+                hammer.destroy();
+                hammer = null;
+            }
+        }
     });
 
-    hammer.add(new Hammer.Pan({threshold: 5, pointers: 2}));
+    QUnit.test('should pinch and pan simultaneously be recognized when enabled', function(assert) {
+        assert.expect(4);
 
-    var pinch = new Hammer.Pinch({ threshold: 0, pointers: 2});
-    hammer.add(pinch);
-    pinch.recognizeWith(hammer.get('pan'));
+        var panCount = 0;
+        var pinchCount = 0;
 
-    hammer.on('panend', function() {
-        panCount++;
-    });
-    hammer.on('pinchend', function() {
-        pinchCount++;
-    });
+        hammer = new Hammer.Manager(el, {touchAction: 'none'});
+        hammer.add(new Hammer.Pan({threshold: 5, pointers: 2}));
 
-    var executeGesture = function(cb) {
-        var event, touches;
+        var pinch = new Hammer.Pinch({threshold: 0, pointers: 2});
+        hammer.add(pinch);
+        pinch.recognizeWith(hammer.get('pan'));
 
-        touches = [
-            {clientX: 0, clientY: 10, identifier: 0, target: el },
-            {clientX: 10, clientY: 10, identifier: 1, target: el }
-        ];
+        hammer.on('panend', function() {
+            panCount++;
+        });
+        hammer.on('pinchend', function() {
+            pinchCount++;
+        });
 
-        event = document.createEvent('Event');
-        event.initEvent('touchstart', true, true);
-        event.touches = touches;
-        event.targetTouches = touches;
-        event.changedTouches = touches;
-        el.dispatchEvent(event);
-
-        setTimeout(function() {
-            touches = [
-                {clientX: 10, clientY: 20, identifier: 0, target: el },
-                {clientX: 20, clientY: 20, identifier: 1, target: el }
+        function executeGesture() {
+            utils.dispatchMultiTouchEvent(el, 'start', [
+                {clientX: 0, clientY: 10, identifier: 0, target: el},
+                {clientX: 10, clientY: 10, identifier: 1, target: el}
+            ]);
+            utils.dispatchMultiTouchEvent(el, 'move', [
+                {clientX: 10, clientY: 20, identifier: 0, target: el},
+                {clientX: 20, clientY: 20, identifier: 1, target: el}
+            ]);
+            var finalTouches = [
+                {clientX: 20, clientY: 30, identifier: 0, target: el},
+                {clientX: 40, clientY: 30, identifier: 1, target: el}
             ];
+            utils.dispatchMultiTouchEvent(el, 'move', finalTouches);
+            utils.dispatchMultiTouchEvent(el, 'end', finalTouches);
+        }
 
-            event = document.createEvent('Event');
-            event.initEvent('touchmove', true, true);
-            event.touches = touches;
-            event.targetTouches = touches;
-            event.changedTouches = touches;
-
-            el.dispatchEvent(event);
-        }, 15);
-
-        setTimeout(function() {
-            touches = [
-                {clientX: 20, clientY: 30, identifier: 0, target: el },
-                {clientX: 40, clientY: 30, identifier: 1, target: el }
-            ];
-
-            event = document.createEvent('Event');
-            event.initEvent('touchmove', true, true);
-            event.touches = touches;
-            event.targetTouches = touches;
-            event.changedTouches = touches;
-            el.dispatchEvent(event);
-
-            event = document.createEvent('Event');
-            event.initEvent('touchend', true, true);
-            event.touches = touches;
-            event.targetTouches = touches;
-            event.changedTouches = touches;
-            el.dispatchEvent(event);
-
-            cb();
-        }, 30);
-    };
-
-    // 2 gesture will be recognized
-    executeGesture(function() {
+        // Both gestures recognized when recognizeWith is active
+        executeGesture();
         assert.equal(panCount, 1);
         assert.equal(pinchCount, 1);
 
+        // Only pan recognized after dropping recognizeWith
         pinch.dropRecognizeWith(hammer.get('pan'));
-
-        // only the pan gesture will be recognized
-        executeGesture(function() {
-            assert.equal(panCount, 2);
-            assert.equal(pinchCount, 1);
-
-            done();
-        });
-    });
-});
-
-QUnit.test('the first gesture should block the following gestures (Tap & DoubleTap)', function(assert) {
-    assert.expect(4);
-
-    var tapCount = 0,
-        doubleTapCount = 0;
-
-    hammer = new Hammer.Manager(el, {
-        touchAction: 'none'
+        executeGesture();
+        assert.equal(panCount, 2);
+        assert.equal(pinchCount, 1);
     });
 
-    var tap = new Hammer.Tap();
-    var doubleTap = new Hammer.Tap({event: 'doubletap', taps: 2});
+    QUnit.test('the first gesture should block the following gestures unless simultaneous or disabled (Tap & DoubleTap)', function(assert) {
+        assert.expect(6);
 
-    hammer.add(tap);
-    hammer.add(doubleTap);
+        var ctx = setupTapDoubleTap(false);
 
-    hammer.on('tap', function() {
-        tapCount++;
-    });
-    hammer.on('doubletap', function() {
-        doubleTapCount++;
-    });
+        utils.dispatchTap(el, 0, 10, 2);
+        assert.equal(ctx.counts.tap, 2, 'on a double tap gesture, the tap gesture is recognized twice');
+        assert.equal(ctx.counts.doubletap, 0, 'double tap is blocked when prior tap does not recognizeWith it');
 
-    utils.dispatchTouchEvent(el, 'start', 0, 10);
-    utils.dispatchTouchEvent(el, 'end', 0, 10);
-    utils.dispatchTouchEvent(el, 'start', 0, 10);
-    utils.dispatchTouchEvent(el, 'end', 0, 10);
+        ctx.doubleTap.recognizeWith(ctx.tap);
+        utils.dispatchTap(el, 0, 10, 2);
+        assert.equal(ctx.counts.tap, 4);
+        assert.equal(ctx.counts.doubletap, 1, 'tap & doubleTap recognize simultaneously when configured');
 
-    assert.equal(tapCount, 2, 'on a double tap gesture, the tap gesture is recognized twice');
-    assert.equal(doubleTapCount, 0, 'double tap gesture is not recognized because the prior tap gesture does not recognize it simultaneously');
-
-    doubleTap.recognizeWith(hammer.get('tap'));
-
-    utils.dispatchTouchEvent(el, 'start', 0, 10);
-    utils.dispatchTouchEvent(el, 'end', 0, 10);
-    utils.dispatchTouchEvent(el, 'start', 0, 10);
-    utils.dispatchTouchEvent(el, 'end', 0, 10);
-
-    assert.equal(tapCount, 4);
-    assert.equal(doubleTapCount, 1, 'when the tap gesture is configured to work simultaneously, tap & doubleTap can be recognized simultaneously');
-});
-
-QUnit.test('when disabled, the first gesture should not block gestures  (Tap & DoubleTap )', function(assert) {
-    assert.expect(4);
-
-    var tapCount = 0,
-        doubleTapCount = 0;
-
-    hammer = new Hammer.Manager(el, {
-        touchAction: 'none'
+        ctx.doubleTap.dropRecognizeWith(ctx.tap);
+        ctx.tap.set({enable: false});
+        utils.dispatchTap(el, 0, 10, 2);
+        assert.equal(ctx.counts.tap, 4, 'disabled tap recognizer does not fire');
+        assert.equal(ctx.counts.doubletap, 2, 'disabled tap recognizer does not block doubleTap');
     });
 
-    var tap = new Hammer.Tap();
-    var doubleTap = new Hammer.Tap({event: 'doubletap', taps: 2});
+    QUnit.test('the first gesture should block the following gestures (DoubleTap & Tap)', function(assert) {
+        assert.expect(4);
 
-    hammer.add(tap);
-    hammer.add(doubleTap);
+        var ctx = setupTapDoubleTap(true);
 
-    hammer.on('tap', function() {
-        tapCount++;
+        utils.dispatchTap(el, 0, 10, 2);
+        assert.equal(ctx.counts.doubletap, 1, 'double tap is recognized');
+        assert.equal(ctx.counts.tap, 1, 'first tap is detected; second tap is claimed by doubletap');
+
+        ctx.doubleTap.recognizeWith(ctx.tap);
+        ctx.counts.doubletap = 0;
+        ctx.counts.tap = 0;
+
+        utils.dispatchTap(el, 0, 10, 2);
+        assert.equal(ctx.counts.doubletap, 1);
+        assert.equal(ctx.counts.tap, 2, 'tap & doubleTap recognize simultaneously when configured');
     });
-    hammer.on('doubletap', function() {
-        doubleTapCount++;
-    });
-
-    utils.dispatchTouchEvent(el, 'start', 0, 10);
-    utils.dispatchTouchEvent(el, 'end', 0, 10);
-    utils.dispatchTouchEvent(el, 'start', 0, 10);
-    utils.dispatchTouchEvent(el, 'end', 0, 10);
-
-    assert.equal(tapCount, 2, 'on a double tap gesture, the tap gesture is recognized twice');
-    assert.equal(doubleTapCount, 0, 'double tap gesture is not recognized because the prior tap gesture does not recognize it simultaneously');
-
-    hammer.get('tap').set({ enable: false });
-
-    utils.dispatchTouchEvent(el, 'start', 0, 10);
-    utils.dispatchTouchEvent(el, 'end', 0, 10);
-    utils.dispatchTouchEvent(el, 'start', 0, 10);
-    utils.dispatchTouchEvent(el, 'end', 0, 10);
-
-    assert.equal(tapCount, 2, 'tap gesture should not be recognized when the recognizer is disabled');
-    assert.equal(doubleTapCount, 1, 'when the tap gesture is disabled, doubleTap can be recognized');
-});
-
-QUnit.test('the first gesture should block the following gestures (DoubleTap & Tap)', function(assert) {
-    assert.expect(4);
-
-    var tapCount = 0,
-        doubleTapCount = 0;
-
-    hammer = new Hammer.Manager(el, {
-        touchAction: 'none'
-    });
-
-    var tap = new Hammer.Tap();
-    var doubleTap = new Hammer.Tap({event: 'doubletap', taps: 2});
-
-    hammer.add(doubleTap);
-    hammer.add(tap);
-
-    hammer.on('tap', function() {
-        tapCount++;
-    });
-    hammer.on('doubletap', function() {
-        doubleTapCount++;
-    });
-
-    utils.dispatchTouchEvent(el, 'start', 0, 10);
-    utils.dispatchTouchEvent(el, 'end', 0, 10);
-    utils.dispatchTouchEvent(el, 'start', 0, 10);
-    utils.dispatchTouchEvent(el, 'end', 0, 10);
-
-    assert.equal(doubleTapCount, 1, 'double tap is recognized');
-    assert.equal(tapCount, 1, 'tap is detected, the doubletap is only catched by the doubletap recognizer');
-
-    // doubletap and tap together
-    doubleTap.recognizeWith(hammer.get('tap'));
-    doubleTapCount = 0;
-    tapCount = 0;
-
-    utils.dispatchTouchEvent(el, 'start', 0, 10);
-    utils.dispatchTouchEvent(el, 'end', 0, 10);
-    utils.dispatchTouchEvent(el, 'start', 0, 10);
-    utils.dispatchTouchEvent(el, 'end', 0, 10);
-
-    assert.equal(doubleTapCount, 1);
-    assert.equal(tapCount, 2, 'when the tap gesture is configured to work simultaneously, tap & doubleTap can be recognized simultaneously');
-});
+})();

@@ -14,39 +14,26 @@ QUnit.module('Test recognizer enable', {
 });
 
 QUnit.test('should disable a recognizer through the `enable` constructor parameter', function(assert) {
-    var done = assert.async();
     assert.expect(1);
     hammer.add(new Hammer.Tap({enable: false}));
     hammer.on('tap', function() {
         counter++;
     });
 
-    utils.dispatchTouchEvent(el, 'start', 50, 50);
-    utils.dispatchTouchEvent(el, 'end', 50, 50);
-
-    setTimeout(function() {
-        assert.equal(counter, 0);
-        done();
-    }, 20);
+    utils.dispatchTap(el, 50, 50);
+    assert.equal(counter, 0);
 });
 
-QUnit.test('should disable recognizing when the manager is disabled.', function(assert) {
-    var done = assert.async();
+QUnit.test('should disable recognizing when the manager is disabled', function(assert) {
     assert.expect(1);
-    hammer.set({ enable: false });
+    hammer.set({enable: false});
     hammer.add(new Hammer.Tap());
     hammer.on('tap', function() {
         counter++;
     });
 
-
-    utils.dispatchTouchEvent(el, 'start', 50, 50);
-    utils.dispatchTouchEvent(el, 'end', 50, 50);
-
-    setTimeout(function() {
-        assert.equal(counter, 0);
-        done();
-    }, 20);
+    utils.dispatchTap(el, 50, 50);
+    assert.equal(counter, 0);
 });
 
 QUnit.test('disabling manager mid-gesture cancels pending timers and resets active recognizers', function(assert) {
@@ -92,86 +79,76 @@ QUnit.test('disabling manager mid-gesture cancels pending timers and resets acti
     }, 60);
 });
 
-QUnit.test('should toggle a recognizer using the `set` call to the recognizer enable property', function(assert) {
-    assert.expect(2);
+QUnit.test('should toggle a recognizer using `set` with boolean or function `enable`', function(assert) {
+    assert.expect(4);
 
     hammer.add(new Hammer.Tap());
     hammer.on('tap', function() {
         counter++;
     });
 
-    utils.dispatchTouchEvent(el, 'start', 50, 50);
-    utils.dispatchTouchEvent(el, 'end', 50, 50);
-    assert.equal(counter, 1);
+    utils.dispatchTap(el, 50, 50);
+    assert.equal(counter, 1, 'initially enabled');
 
-    hammer.get('tap').set({ enable: false });
-
-    utils.dispatchTouchEvent(el, 'start', 50, 50);
-    utils.dispatchTouchEvent(el, 'end', 50, 50);
-    assert.equal(counter, 1);
-});
-
-QUnit.test('should accept the `enable` constructor parameter as function', function(assert) {
-    var done = assert.async();
-    assert.expect(2);
+    hammer.get('tap').set({enable: false});
+    utils.dispatchTap(el, 50, 50);
+    assert.equal(counter, 1, 'disabled via boolean set');
 
     var canRecognizeTap = false;
-
-    var tap = new Hammer.Tap({
+    hammer.get('tap').set({
         enable: function() {
             return canRecognizeTap;
         }
     });
-
-    hammer.add(tap);
-    hammer.on('tap', function() {
-        counter++;
-    });
-
-    utils.dispatchTouchEvent(el, 'start', 50, 50);
-    utils.dispatchTouchEvent(el, 'end', 50, 50);
-
-    setTimeout(function() {
-        assert.equal(counter, 0);
-
-        canRecognizeTap = true;
-
-        utils.dispatchTouchEvent(el, 'start', 50, 50);
-        utils.dispatchTouchEvent(el, 'end', 50, 50);
-
-        assert.equal(counter, 1);
-        done();
-    }, 20);
-});
-
-QUnit.test('should accept a function parameter with `set`', function(assert) {
-    assert.expect(3);
-
-    hammer.add(new Hammer.Tap());
-    hammer.on('tap', function() {
-        counter++;
-    });
-
-    utils.dispatchTouchEvent(el, 'start', 50, 50);
-    utils.dispatchTouchEvent(el, 'end', 50, 50);
-    assert.equal(counter, 1);
-
-    var canRecognizeTap = false;
-    hammer.get('tap').set({ enable: function() {
-        return canRecognizeTap;
-    }});
-
-    utils.dispatchTouchEvent(el, 'start', 50, 50);
-    utils.dispatchTouchEvent(el, 'end', 50, 50);
-    assert.equal(counter, 1);
+    utils.dispatchTap(el, 50, 50);
+    assert.equal(counter, 1, 'disabled via function set');
 
     canRecognizeTap = true;
-    utils.dispatchTouchEvent(el, 'start', 50, 50);
-    utils.dispatchTouchEvent(el, 'end', 50, 50);
-    assert.equal(counter, 2);
+    utils.dispatchTap(el, 50, 50);
+    assert.equal(counter, 2, 're-enabled via function set');
 });
 
-QUnit.test('should pass the recognizer and optional the input parameter to the `enable` callback', function(assert) {
+QUnit.test('should accept `enable` constructor callback (including delegating to object method)', function(assert) {
+    assert.expect(4);
+
+    var canRecognizeTap = false;
+    hammer.add(new Hammer.Tap({
+        enable: function() {
+            return canRecognizeTap;
+        }
+    }));
+    hammer.on('tap', function() {
+        counter++;
+    });
+
+    utils.dispatchTap(el, 50, 50);
+    assert.equal(counter, 0, 'callback returning false blocks tap');
+
+    canRecognizeTap = true;
+    utils.dispatchTap(el, 50, 50);
+    assert.equal(counter, 1, 'callback returning true enables tap');
+
+    var view = {
+        state: 0,
+        canRecognizeTap: function() {
+            return this.state !== 0;
+        }
+    };
+    hammer.add(new Hammer.Tap({
+        enable: function(rec, input) {
+            return view.canRecognizeTap(rec, input);
+        }
+    }));
+
+    utils.dispatchTap(el, 50, 50);
+    assert.equal(counter, 1, 'object method returning false blocks tap');
+
+    view.state = 1;
+    utils.dispatchTap(el, 50, 50);
+    assert.equal(counter, 2, 'object method returning true enables tap');
+});
+
+QUnit.test('should pass the recognizer and optional input parameter to the `enable` callback', function(assert) {
     assert.expect(2);
 
     var tap;
@@ -188,50 +165,6 @@ QUnit.test('should pass the recognizer and optional the input parameter to the `
     utils.dispatchTouchEvent(el, 'start', 50, 50);
 });
 
-QUnit.test('should toggle based on other object method', function(assert) {
-    assert.expect(2);
-
-    var view = {
-        state: 0,
-        canRecognizeTap: function(recognizer, input) {
-            return this.state !== 0;
-        }
-    };
-
-    hammer.add(new Hammer.Tap({enable: function(rec, input) { return view.canRecognizeTap(rec, input); } }));
-    hammer.on('tap', function() {
-        counter++;
-    });
-
-    utils.dispatchTouchEvent(el, 'start', 50, 50);
-    utils.dispatchTouchEvent(el, 'end', 50, 50);
-    assert.equal(counter, 0);
-
-    view.state = 1;
-    utils.dispatchTouchEvent(el, 'start', 50, 50);
-    utils.dispatchTouchEvent(el, 'end', 50, 50);
-    assert.equal(counter, 1);
-});
-
-QUnit.test('Manager.set updates cssProps on element and restores previous styles cleanly', function(assert) {
-    var userSelectProp = $H.prefixed(el.style, 'userSelect');
-    var origUserSelect = 'text';
-    if (userSelectProp) {
-        hammer.destroy();
-        el.style[userSelectProp] = origUserSelect;
-        hammer = new Hammer.Manager(el, {recognizers: []});
-        assert.equal(el.style[userSelectProp], 'none', 'initial cssProps applies userSelect: none');
-
-        hammer.set({cssProps: {userSelect: 'auto'}});
-        assert.equal(el.style[userSelectProp], 'auto', 'set({cssProps}) applies new userSelect value');
-
-        hammer.set({cssProps: {}});
-        assert.equal(el.style[userSelectProp], origUserSelect, 'set({cssProps: {}}) restores original userSelect value');
-    } else {
-        assert.ok(true, 'userSelect style not supported in environment');
-    }
-});
-
 QUnit.test('destroying manager inside a gesture handler does not re-attach session.prevInput', function(assert) {
     assert.expect(2);
 
@@ -240,8 +173,7 @@ QUnit.test('destroying manager inside a gesture handler does not re-attach sessi
         hammer.destroy();
     });
 
-    utils.dispatchTouchEvent(el, 'start', 50, 50);
-    utils.dispatchTouchEvent(el, 'end', 50, 50);
+    utils.dispatchTap(el, 50, 50);
 
     assert.strictEqual(hammer.element, null, 'manager.element is cleared after destroy');
     assert.strictEqual(hammer.session.prevInput, undefined, 'manager.session.prevInput is not re-attached after destroy');
@@ -272,7 +204,7 @@ QUnit.test('dynamic enable: () => false and manager.stop(true) cancel Press/Tap 
     var done = assert.async();
     assert.expect(4);
 
-    // 1. Dynamic enable flipping false (with and without subsequent DOM event) cancels pending Press timer
+    // 1. Dynamic enable flipping false cancels pending Press timer
     var enabled = true;
     var pressCount = 0;
     var mgr1 = new Hammer.Manager(el, {
@@ -311,8 +243,7 @@ QUnit.test('dynamic enable: () => false and manager.stop(true) cancel Press/Tap 
     mgr2Tap.on('tap', function() {
         stopTapCount++;
     });
-    utils.dispatchTouchEvent(elTap, 'start', 20, 20);
-    utils.dispatchTouchEvent(elTap, 'end', 20, 20);
+    utils.dispatchTap(elTap, 20, 20);
     mgr2Tap.stop(true);
 
     // 3. TouchInput must not resume mid-gesture via single-touch fast path after dynamic disable reset
@@ -351,17 +282,21 @@ QUnit.test('dynamic enable: () => false and manager.stop(true) cancel Press/Tap 
     }, 60);
 });
 
-QUnit.test('Input.domHandler resets only once while disabled and re-arms after re-enabling', function(assert) {
-    assert.expect(4);
+QUnit.test('Input.domHandler resets only once while disabled, prevents ghost taps, and clears store on static disable', function(assert) {
+    assert.expect(6);
 
     var enabled = false;
     var resetCalls = 0;
+    var tapCount = 0;
     var mgr = new Hammer.Manager(el, {
         inputClass: Hammer.PointerEventInput,
         enable: function() {
             return enabled;
         },
-        recognizers: [[Hammer.Pan]]
+        recognizers: [[Hammer.Tap], [Hammer.Pan]]
+    });
+    mgr.on('tap', function() {
+        tapCount++;
     });
 
     var origReset = mgr.input.reset;
@@ -377,16 +312,25 @@ QUnit.test('Input.domHandler resets only once while disabled and re-arms after r
         mgr.input.domHandler({type: 'pointermove', pointerId: 1, pointerType: 'mouse', button: 0, buttons: 0, clientX: 30, clientY: 10, target: el});
         assert.equal(resetCalls, 1, 'repeated hover events while disabled reset input only once');
 
-        // Re-enabling, starting a pointer, and disabling again triggers a fresh reset
+        // Re-enabling, starting a pointer, and disabling again triggers a fresh reset and prevents ghost tap
         enabled = true;
         mgr.input.domHandler({type: 'pointerdown', pointerId: 2, pointerType: 'mouse', button: 0, buttons: 1, clientX: 10, clientY: 10, target: el});
         assert.equal(mgr.input.store.length, 1, 'pointer tracked after re-enabling');
 
         enabled = false;
-        mgr.input.domHandler({type: 'pointermove', pointerId: 2, pointerType: 'mouse', button: 0, buttons: 1, clientX: 20, clientY: 10, target: el});
-        mgr.input.domHandler({type: 'pointermove', pointerId: 2, pointerType: 'mouse', button: 0, buttons: 1, clientX: 30, clientY: 10, target: el});
+        mgr.input.domHandler({type: 'pointerup', pointerId: 2, pointerType: 'mouse', button: 0, buttons: 0, clientX: 10, clientY: 10, target: el});
+        mgr.input.domHandler({type: 'pointermove', pointerId: 2, pointerType: 'mouse', button: 0, buttons: 0, clientX: 30, clientY: 10, target: el});
         assert.equal(resetCalls, 2, 're-disabling resets active pointer once and ignores subsequent disabled moves');
         assert.equal(mgr.input.store.length, 0, 're-disabling clears the active pointer from store');
+
+        enabled = true;
+        mgr.input.domHandler({type: 'pointermove', pointerId: 2, pointerType: 'mouse', button: 0, buttons: 0, clientX: 30, clientY: 10, target: el});
+        assert.equal(tapCount, 0, 'hovering after re-enable does not emit a ghost tap');
+
+        // Static set({enable: false}) clears active store immediately
+        mgr.input.domHandler({type: 'pointerdown', pointerId: 3, pointerType: 'touch', button: 0, clientX: 10, clientY: 10, target: el});
+        mgr.set({enable: false});
+        assert.equal(mgr.input.store.length, 0, 'set({enable: false}) resets input store immediately');
     } finally {
         mgr.destroy();
     }

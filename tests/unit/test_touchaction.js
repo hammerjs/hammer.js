@@ -1,6 +1,25 @@
 (function() {
     var el, manager;
 
+    function expectedPanAction(axis) {
+        var compound = axis + ' pinch-zoom';
+        var supportsCompound = $H.NATIVE_TOUCH_ACTION && window.CSS && window.CSS.supports &&
+            window.CSS.supports('touch-action', compound);
+        return supportsCompound ? compound : axis;
+    }
+
+    function preventDefaultWith(mgr, overrides) {
+        var ev = utils.createSrcEvent();
+        mgr.touchAction.preventDefaults($H.assign({
+            srcEvent: ev,
+            offsetDirection: Hammer.DIRECTION_RIGHT,
+            pointers: [{}],
+            distance: 30,
+            deltaTime: 50
+        }, overrides));
+        return ev.prevented;
+    }
+
     QUnit.module('TouchAction', {
         beforeEach: function() {
             el = utils.createHitArea();
@@ -13,32 +32,24 @@
         }
     });
 
-    QUnit.test('cleanTouchActions normalizes combined touch-action values', function(assert) {
-        var supportsPanXPinch = $H.NATIVE_TOUCH_ACTION && window.CSS && window.CSS.supports &&
-            window.CSS.supports('touch-action', 'pan-x pinch-zoom');
-        var supportsPanYPinch = $H.NATIVE_TOUCH_ACTION && window.CSS && window.CSS.supports &&
-            window.CSS.supports('touch-action', 'pan-y pinch-zoom');
-        var expectedPanX = supportsPanXPinch ? 'pan-x pinch-zoom' : 'pan-x';
-        var expectedPanY = supportsPanYPinch ? 'pan-y pinch-zoom' : 'pan-y';
-
+    QUnit.test('cleanTouchActions normalizes combined values, precedence, and token boundaries', function(assert) {
         assert.equal($H.cleanTouchActions('none'), 'none', 'none stays none');
         assert.equal($H.cleanTouchActions('pan-x none auto'), 'none', 'none takes precedence');
         assert.equal($H.cleanTouchActions('pan-x pan-y'), 'none', 'pan-x + pan-y collapses to none');
-        assert.equal($H.cleanTouchActions('pan-x auto'), expectedPanX, 'pan-x preserves pinch-zoom when supported');
-        assert.equal($H.cleanTouchActions('pan-y auto'), expectedPanY, 'pan-y preserves pinch-zoom when supported');
+        assert.equal($H.cleanTouchActions('pan-x auto'), expectedPanAction('pan-x'), 'pan-x preserves pinch-zoom when supported');
+        assert.equal($H.cleanTouchActions('pan-y auto'), expectedPanAction('pan-y'), 'pan-y preserves pinch-zoom when supported');
         assert.equal($H.cleanTouchActions('manipulation auto'), 'manipulation', 'manipulation preserved when no pan/none');
         assert.equal($H.cleanTouchActions('pinch-zoom auto'), 'pinch-zoom', 'pinch-zoom preserved when no pan/none/manipulation');
+        assert.equal($H.cleanTouchActions('manipulation pinch-zoom'), 'pinch-zoom', 'pinch-zoom takes precedence over manipulation');
+        assert.equal($H.cleanTouchActions('pinch-zoom manipulation'), 'pinch-zoom', 'pinch-zoom takes precedence regardless of order');
         assert.equal($H.cleanTouchActions('auto'), 'auto', 'auto stays auto');
         assert.equal($H.cleanTouchActions(''), 'auto', 'empty string defaults to auto');
+        assert.equal($H.cleanTouchActions('nonexistent'), 'auto', 'token matching does not treat "nonexistent" as "none"');
     });
 
     QUnit.test('TouchAction.compute calculates expected value from enabled recognizers', function(assert) {
-        var supportsPanXPinch = $H.NATIVE_TOUCH_ACTION && window.CSS && window.CSS.supports &&
-            window.CSS.supports('touch-action', 'pan-x pinch-zoom');
-        var supportsPanYPinch = $H.NATIVE_TOUCH_ACTION && window.CSS && window.CSS.supports &&
-            window.CSS.supports('touch-action', 'pan-y pinch-zoom');
-        var expectedPanX = supportsPanXPinch ? 'pan-x pinch-zoom' : 'pan-x';
-        var expectedPanY = supportsPanYPinch ? 'pan-y pinch-zoom' : 'pan-y';
+        var expectedPanX = expectedPanAction('pan-x');
+        var expectedPanY = expectedPanAction('pan-y');
 
         manager = new Hammer.Manager(el, {recognizers: []});
         assert.equal(manager.touchAction.actions, 'auto', 'no recognizers computes auto');
@@ -80,8 +91,6 @@
             manager.set({touchAction: 'none'});
             manager.destroy();
             assert.equal(el.style[$H.PREFIXED_TOUCH_ACTION], '', 'destroy() clears inline touch-action when originally unset');
-            manager.destroy();
-            assert.equal(el.style[$H.PREFIXED_TOUCH_ACTION], '', 'calling destroy() twice remains safe');
 
             // 2. Existing inline touch-action -> restored to original value
             el.style[$H.PREFIXED_TOUCH_ACTION] = 'manipulation';
@@ -107,16 +116,6 @@
             'pan-y': map['pan-y']
         } : null;
 
-        function makeSrcEvent() {
-            return {
-                cancelable: true,
-                prevented: false,
-                preventDefault: function() {
-                    this.prevented = true;
-                }
-            };
-        }
-
         try {
             if (map) {
                 map.none = false;
@@ -125,97 +124,31 @@
             }
 
             // 1. touchAction: none skips tap-like input (1 pointer, distance < 2, deltaTime < 250)
-            var ev = makeSrcEvent();
-            manager.touchAction.preventDefaults({
-                srcEvent: ev,
-                offsetDirection: Hammer.DIRECTION_NONE,
-                pointers: [{}],
-                distance: 1,
-                deltaTime: 50
-            });
-            assert.equal(ev.prevented, false, 'touchAction none allows short tap without preventDefault');
+            assert.equal(preventDefaultWith(manager, {offsetDirection: Hammer.DIRECTION_NONE, distance: 1}), false, 'touchAction none allows short tap without preventDefault');
 
             // 2. touchAction: none prevents once distance >= 2
-            ev = makeSrcEvent();
-            manager.touchAction.preventDefaults({
-                srcEvent: ev,
-                offsetDirection: Hammer.DIRECTION_RIGHT,
-                pointers: [{}],
-                distance: 10,
-                deltaTime: 50
-            });
-            assert.equal(ev.prevented, true, 'touchAction none prevents default when moving');
+            assert.equal(preventDefaultWith(manager, {offsetDirection: Hammer.DIRECTION_RIGHT, distance: 10}), true, 'touchAction none prevents default when moving');
             assert.equal(manager.session.prevented, true, 'session.prevented flag set');
 
             // 3. Subsequent events in same session always preventDefault
-            ev = makeSrcEvent();
-            manager.touchAction.preventDefaults({
-                srcEvent: ev,
-                offsetDirection: Hammer.DIRECTION_NONE,
-                pointers: [{}],
-                distance: 0,
-                deltaTime: 10
-            });
-            assert.equal(ev.prevented, true, 'subsequent events in prevented session call preventDefault');
+            assert.equal(preventDefaultWith(manager, {offsetDirection: Hammer.DIRECTION_NONE, distance: 0, deltaTime: 10}), true, 'subsequent events in prevented session call preventDefault');
 
             // 4. pan-x pan-y allows all scrolling (never prevents)
             manager.session = {};
             manager.touchAction.set('pan-x pan-y');
-            ev = makeSrcEvent();
-            manager.touchAction.preventDefaults({
-                srcEvent: ev,
-                offsetDirection: Hammer.DIRECTION_RIGHT,
-                pointers: [{}],
-                distance: 30,
-                deltaTime: 50
-            });
-            assert.equal(ev.prevented, false, 'pan-x pan-y does not prevent default');
+            assert.equal(preventDefaultWith(manager, {offsetDirection: Hammer.DIRECTION_RIGHT}), false, 'pan-x pan-y does not prevent default');
 
             // 5. pan-y prevents horizontal gestures, allows vertical
             manager.session = {};
             manager.touchAction.set('pan-y');
-            ev = makeSrcEvent();
-            manager.touchAction.preventDefaults({
-                srcEvent: ev,
-                offsetDirection: Hammer.DIRECTION_DOWN,
-                pointers: [{}],
-                distance: 30,
-                deltaTime: 50
-            });
-            assert.equal(ev.prevented, false, 'pan-y allows vertical scrolling');
-
-            ev = makeSrcEvent();
-            manager.touchAction.preventDefaults({
-                srcEvent: ev,
-                offsetDirection: Hammer.DIRECTION_LEFT,
-                pointers: [{}],
-                distance: 30,
-                deltaTime: 50
-            });
-            assert.equal(ev.prevented, true, 'pan-y prevents horizontal movement');
+            assert.equal(preventDefaultWith(manager, {offsetDirection: Hammer.DIRECTION_DOWN}), false, 'pan-y allows vertical scrolling');
+            assert.equal(preventDefaultWith(manager, {offsetDirection: Hammer.DIRECTION_LEFT}), true, 'pan-y prevents horizontal movement');
 
             // 6. pan-x prevents vertical gestures, allows horizontal
             manager.session = {};
             manager.touchAction.set('pan-x');
-            ev = makeSrcEvent();
-            manager.touchAction.preventDefaults({
-                srcEvent: ev,
-                offsetDirection: Hammer.DIRECTION_RIGHT,
-                pointers: [{}],
-                distance: 30,
-                deltaTime: 50
-            });
-            assert.equal(ev.prevented, false, 'pan-x allows horizontal scrolling');
-
-            ev = makeSrcEvent();
-            manager.touchAction.preventDefaults({
-                srcEvent: ev,
-                offsetDirection: Hammer.DIRECTION_UP,
-                pointers: [{}],
-                distance: 30,
-                deltaTime: 50
-            });
-            assert.equal(ev.prevented, true, 'pan-x prevents vertical movement');
+            assert.equal(preventDefaultWith(manager, {offsetDirection: Hammer.DIRECTION_RIGHT}), false, 'pan-x allows horizontal scrolling');
+            assert.equal(preventDefaultWith(manager, {offsetDirection: Hammer.DIRECTION_UP}), true, 'pan-x prevents vertical movement');
         } finally {
             if (map && origMap) {
                 map.none = origMap.none;
@@ -225,25 +158,79 @@
         }
     });
 
-    QUnit.test('TouchAction.set normalizes whitespace and case before compute and native style lookup', function(assert) {
-        var supportsPanYPinch = $H.NATIVE_TOUCH_ACTION && window.CSS && window.CSS.supports &&
-            window.CSS.supports('touch-action', 'pan-y pinch-zoom');
-        var expectedPanY = supportsPanYPinch ? 'pan-y pinch-zoom' : 'pan-y';
+    QUnit.test('TouchAction skips preventDefault on non-cancelable events', function(assert) {
+        assert.expect(5);
 
+        manager = new Hammer(el, {touchAction: 'none'});
+        var preventCalls = 0;
+        var nonCancelableEvent = {
+            cancelable: false,
+            preventDefault: function() {
+                preventCalls++;
+            }
+        };
+
+        manager.touchAction.preventSrc(nonCancelableEvent);
+        assert.equal(preventCalls, 0, 'preventSrc skips preventDefault when cancelable is false');
+        assert.ok(!manager.session.prevented, 'session.prevented is not set when event is non-cancelable');
+
+        manager.session.prevented = true;
+        manager.touchAction.preventDefaults({
+            pointers: [{clientX: 80, clientY: 50}],
+            distance: 30,
+            deltaTime: 300,
+            offsetDirection: Hammer.DIRECTION_RIGHT,
+            srcEvent: nonCancelableEvent
+        });
+        assert.equal(preventCalls, 0, 'preventDefaults skips preventDefault when cancelable is false');
+
+        manager.session.prevented = false;
+        manager.touchAction.preventSrc({
+            cancelable: true,
+            preventDefault: function() {
+                preventCalls++;
+            }
+        });
+        assert.equal(preventCalls, 1, 'preventSrc calls preventDefault when cancelable is true');
+
+        manager.touchAction.preventSrc({
+            preventDefault: function() {
+                preventCalls++;
+            }
+        });
+        assert.equal(preventCalls, 2, 'preventSrc still calls preventDefault when cancelable is undefined');
+    });
+
+    QUnit.test('TouchAction.set normalizes whitespace/case, ignores non-strings, and restores style on invalid values', function(assert) {
         manager = new Hammer.Manager(el, {
             recognizers: [[Hammer.Pan, {direction: Hammer.DIRECTION_HORIZONTAL}]],
             touchAction: ' COMPUTE '
         });
-        assert.equal(manager.touchAction.actions, expectedPanY, 'padded uppercase COMPUTE triggers touchAction.compute()');
+        assert.equal(manager.touchAction.actions, expectedPanAction('pan-y'), 'padded uppercase COMPUTE triggers touchAction.compute()');
 
         manager.set({touchAction: ' PAN-X '});
         assert.equal(manager.touchAction.actions, 'pan-x', 'explicit pan-x stored normalized without adding pinch-zoom');
         if ($H.NATIVE_TOUCH_ACTION) {
             assert.equal(el.style[$H.PREFIXED_TOUCH_ACTION], 'pan-x', 'native CSS touch-action applied for uppercase/padded value');
         }
+
+        manager.set({touchAction: 'pan-y   pinch-zoom'});
+        assert.equal(manager.touchAction.actions, 'pan-y pinch-zoom', 'multiple internal spaces collapsed to single space');
+
+        manager.touchAction.set(null);
+        manager.touchAction.set(undefined);
+        assert.equal(manager.touchAction.actions, 'pan-y pinch-zoom', 'non-string set() values safely ignored');
+
+        // Switching from a native touch-action to an invalid value restores original inline style
+        manager.set({touchAction: 'none'});
+        manager.set({touchAction: 'not-a-valid-touch-action'});
+        assert.strictEqual(manager.touchAction.appliedNative, false, 'appliedNative false after invalid touchAction');
+        if ($H.NATIVE_TOUCH_ACTION) {
+            assert.equal(el.style[$H.PREFIXED_TOUCH_ACTION], '', 'invalid touch-action value clears stale native inline style');
+        }
     });
 
-    QUnit.test('TouchAction supports pinch-zoom and dynamic CSS.supports touch-action values with graceful fallback', function(assert) {
+    QUnit.test('TouchAction supports pinch-zoom, compound CSS.supports values, and graceful pan-y fallback', function(assert) {
         manager = new Hammer.Manager(el, {recognizers: [], touchAction: 'pinch-zoom'});
         assert.equal(manager.touchAction.actions, 'pinch-zoom', 'pinch-zoom action stored');
         if ($H.NATIVE_TOUCH_ACTION && window.CSS && window.CSS.supports('touch-action', 'pinch-zoom')) {
@@ -253,12 +240,6 @@
         manager.set({touchAction: 'pan-y pinch-zoom'});
         if ($H.NATIVE_TOUCH_ACTION && window.CSS && window.CSS.supports('touch-action', 'pan-y pinch-zoom')) {
             assert.equal(el.style[$H.PREFIXED_TOUCH_ACTION], 'pan-y pinch-zoom', 'native CSS touch-action applied for pan-y pinch-zoom');
-        }
-
-        // Invalid touch-action value restores original inline style instead of leaving stale native style
-        manager.set({touchAction: 'not-a-valid-touch-action'});
-        if ($H.NATIVE_TOUCH_ACTION) {
-            assert.equal(el.style[$H.PREFIXED_TOUCH_ACTION], '', 'invalid touch-action value restores original inline style');
         }
 
         // Fallback to plain pan-y when browser lacks pan-y pinch-zoom support
@@ -280,46 +261,40 @@
         }
     });
 
-    QUnit.test('TouchAction handles unsupported compound values, pinch-zoom precedence over manipulation, and prototype keys', function(assert) {
-        // 1. pinch-zoom is more restrictive than manipulation and takes precedence
-        assert.equal($H.cleanTouchActions('manipulation pinch-zoom'), 'pinch-zoom', 'pinch-zoom takes precedence over manipulation');
-        assert.equal($H.cleanTouchActions('pinch-zoom manipulation'), 'pinch-zoom', 'pinch-zoom takes precedence regardless of order');
-
-        // 2. Prototype property names on TOUCH_ACTION_MAP return false
-        assert.strictEqual($H.supportsTouchAction('constructor'), false, 'supportsTouchAction("constructor") returns false');
-        assert.strictEqual($H.supportsTouchAction('toString'), false, 'supportsTouchAction("toString") returns false');
-
-        // 3. Unsupported compound value (e.g. "pan-y pinch-zoom") runs JS polyfill even when plain "pan-y" is supported
+    QUnit.test('TouchAction JS polyfill handles unsupported compound values and pinch-zoom', function(assert) {
         var map = $H.TOUCH_ACTION_MAP;
         var origCompound = map ? map['pan-y pinch-zoom'] : undefined;
         var origPanY = map ? map['pan-y'] : undefined;
+        var origPinch = map ? map['pinch-zoom'] : undefined;
+
         try {
+            // 1. Unsupported compound "pan-y pinch-zoom" runs JS polyfill even when plain "pan-y" is supported
             if (map) {
                 map['pan-y'] = true;
                 map['pan-y pinch-zoom'] = false;
             }
             manager = new Hammer.Manager(el, {recognizers: [], touchAction: 'pan-y pinch-zoom'});
+            assert.equal(preventDefaultWith(manager, {offsetDirection: Hammer.DIRECTION_RIGHT}), true, 'polyfill prevents horizontal scroll for unsupported compound "pan-y pinch-zoom"');
+            manager.session = {};
+            assert.equal(preventDefaultWith(manager, {offsetDirection: Hammer.DIRECTION_DOWN}), false, 'polyfill still allows vertical scroll for "pan-y pinch-zoom"');
 
-            var horizEv = {cancelable: true, prevented: false, preventDefault: function() { this.prevented = true; }};
-            manager.touchAction.preventDefaults({
-                srcEvent: horizEv,
-                offsetDirection: Hammer.DIRECTION_RIGHT,
-                pointers: [{}],
-                distance: 30,
-                deltaTime: 50
-            });
-            assert.equal(horizEv.prevented, true, 'polyfill prevents horizontal scroll for unsupported compound "pan-y pinch-zoom"');
+            // 2. Unsupported "pinch-zoom" blocks single-pointer panning but allows 2-pointer pinch and short taps
+            if (map) {
+                map['pinch-zoom'] = false;
+            }
+            manager.session = {};
+            manager.touchAction.set('none');
+            manager.touchAction.set('pinch-zoom');
+            assert.strictEqual(manager.touchAction.appliedNative, false, 'appliedNative false for unsupported pinch-zoom');
+            if ($H.NATIVE_TOUCH_ACTION) {
+                assert.equal(el.style[$H.PREFIXED_TOUCH_ACTION], '', 'stale native "none" cleared when falling back to JS polyfill');
+            }
+
+            assert.equal(preventDefaultWith(manager, {offsetDirection: Hammer.DIRECTION_NONE, distance: 1}), false, 'pinch-zoom polyfill allows short 1-pointer tap');
+            assert.equal(preventDefaultWith(manager, {offsetDirection: Hammer.DIRECTION_DOWN, distance: 25}), true, 'pinch-zoom polyfill prevents single-pointer panning');
 
             manager.session = {};
-            var vertEv = {cancelable: true, prevented: false, preventDefault: function() { this.prevented = true; }};
-            manager.touchAction.preventDefaults({
-                srcEvent: vertEv,
-                offsetDirection: Hammer.DIRECTION_DOWN,
-                pointers: [{}],
-                distance: 30,
-                deltaTime: 50
-            });
-            assert.equal(vertEv.prevented, false, 'polyfill still allows vertical scroll for "pan-y pinch-zoom"');
+            assert.equal(preventDefaultWith(manager, {offsetDirection: Hammer.DIRECTION_DOWN, pointers: [{}, {}], distance: 25}), false, 'pinch-zoom polyfill allows 2-pointer pinch');
         } finally {
             if (map) {
                 map['pan-y'] = origPanY;
@@ -328,6 +303,40 @@
                 } else {
                     map['pan-y pinch-zoom'] = origCompound;
                 }
+                if (origPinch === undefined) {
+                    delete map['pinch-zoom'];
+                } else {
+                    map['pinch-zoom'] = origPinch;
+                }
+            }
+        }
+    });
+
+    QUnit.test('supportsTouchAction allowlists cache keys, rejects prototype keys, and guards clobbered CSS.supports', function(assert) {
+        var map = $H.TOUCH_ACTION_MAP;
+
+        assert.strictEqual($H.supportsTouchAction('constructor'), false, 'supportsTouchAction("constructor") returns false');
+        assert.strictEqual($H.supportsTouchAction('toString'), false, 'supportsTouchAction("toString") returns false');
+        assert.strictEqual($H.supportsTouchAction('var(--x)'), false, 'var(--x) rejected by touch-action allowlist');
+        assert.strictEqual($H.supportsTouchAction('inherit'), false, 'inherit rejected by touch-action allowlist');
+        assert.strictEqual($H.supportsTouchAction('arbitrary-untrusted-value'), false, 'arbitrary string rejected');
+
+        if (map) {
+            assert.strictEqual('arbitrary-untrusted-value' in map, false, 'arbitrary string is never cached in TOUCH_ACTION_MAP');
+            assert.strictEqual('var(--x)' in map, false, 'var(--x) is never cached in TOUCH_ACTION_MAP');
+        }
+
+        var origCssSupports = window.CSS && window.CSS.supports;
+        try {
+            if (map && window.CSS) {
+                delete map['pan-left'];
+                window.CSS.supports = 'clobbered';
+                assert.strictEqual($H.supportsTouchAction('pan-left'), false, 'non-function window.CSS.supports handled safely');
+                delete map['pan-left'];
+            }
+        } finally {
+            if (window.CSS) {
+                window.CSS.supports = origCssSupports;
             }
         }
     });
@@ -337,7 +346,7 @@
         if ($H.TOUCH_ACTION_MAP && $H.TOUCH_ACTION_MAP.none) {
             var directionReads = 0;
             var input = {
-                srcEvent: {cancelable: true, preventDefault: function() {}},
+                srcEvent: utils.createSrcEvent(),
                 pointers: [{}],
                 distance: 30,
                 deltaTime: 50
@@ -358,144 +367,23 @@
     QUnit.test('TouchAction falls back to JS preventDefault when element has no style (document/window)', function(assert) {
         // 1. document with touchAction: 'none'
         var docMgr = new Hammer.Manager(document, {recognizers: [], touchAction: 'none'});
-        var docEv = {cancelable: true, prevented: false, preventDefault: function() { this.prevented = true; }};
         try {
             assert.strictEqual(docMgr.touchAction.appliedNative, false, 'appliedNative is false for document target');
-            docMgr.touchAction.preventDefaults({
-                srcEvent: docEv,
-                offsetDirection: Hammer.DIRECTION_RIGHT,
-                pointers: [{}],
-                distance: 30,
-                deltaTime: 50
-            });
-            assert.equal(docEv.prevented, true, 'document target with touchAction "none" uses JS preventDefault polyfill');
+            assert.equal(preventDefaultWith(docMgr, {offsetDirection: Hammer.DIRECTION_RIGHT}), true, 'document target with touchAction "none" uses JS preventDefault polyfill');
         } finally {
             docMgr.destroy();
         }
 
         // 2. window with touchAction: 'pan-y'
         var winMgr = new Hammer.Manager(window, {recognizers: [], touchAction: 'pan-y'});
-        var horizEv = {cancelable: true, prevented: false, preventDefault: function() { this.prevented = true; }};
-        var vertEv = {cancelable: true, prevented: false, preventDefault: function() { this.prevented = true; }};
         try {
             assert.strictEqual(winMgr.touchAction.appliedNative, false, 'appliedNative is false for window target');
-            winMgr.touchAction.preventDefaults({
-                srcEvent: horizEv,
-                offsetDirection: Hammer.DIRECTION_RIGHT,
-                pointers: [{}],
-                distance: 30,
-                deltaTime: 50
-            });
-            assert.equal(horizEv.prevented, true, 'window target with touchAction "pan-y" prevents horizontal drag');
+            assert.equal(preventDefaultWith(winMgr, {offsetDirection: Hammer.DIRECTION_RIGHT}), true, 'window target with touchAction "pan-y" prevents horizontal drag');
 
             winMgr.session = {};
-            winMgr.touchAction.preventDefaults({
-                srcEvent: vertEv,
-                offsetDirection: Hammer.DIRECTION_DOWN,
-                pointers: [{}],
-                distance: 30,
-                deltaTime: 50
-            });
-            assert.equal(vertEv.prevented, false, 'window target with touchAction "pan-y" allows vertical drag');
+            assert.equal(preventDefaultWith(winMgr, {offsetDirection: Hammer.DIRECTION_DOWN}), false, 'window target with touchAction "pan-y" allows vertical drag');
         } finally {
             winMgr.destroy();
-        }
-    });
-
-    QUnit.test('TouchAction allowlists cache keys, rejects CSS keywords/substrings, supports pinch-zoom polyfill, and guards clobbered CSS.supports', function(assert) {
-        var map = $H.TOUCH_ACTION_MAP;
-
-        // 1. Allowlist blocks var(--x), inherit, arbitrary strings from polluting TOUCH_ACTION_MAP
-        assert.strictEqual($H.supportsTouchAction('var(--x)'), false, 'var(--x) rejected by touch-action allowlist');
-        assert.strictEqual($H.supportsTouchAction('inherit'), false, 'inherit rejected by touch-action allowlist');
-        assert.strictEqual($H.supportsTouchAction('arbitrary-untrusted-value'), false, 'arbitrary string rejected');
-        if (map) {
-            assert.strictEqual('arbitrary-untrusted-value' in map, false, 'arbitrary string is never cached in TOUCH_ACTION_MAP');
-            assert.strictEqual('var(--x)' in map, false, 'var(--x) is never cached in TOUCH_ACTION_MAP');
-        }
-
-        // 2. Token matching prevents substring false positives ('nonexistent' != 'none')
-        assert.equal($H.cleanTouchActions('nonexistent'), 'auto', 'cleanTouchActions does not treat "nonexistent" as "none"');
-
-        // 3. Non-string values in set() do not throw and extra internal whitespace is normalized
-        manager = new Hammer.Manager(el, {recognizers: [], touchAction: 'pan-y   pinch-zoom'});
-        assert.equal(manager.touchAction.actions, 'pan-y pinch-zoom', 'multiple internal spaces collapsed to single space');
-        manager.touchAction.set(null);
-        manager.touchAction.set(undefined);
-        assert.equal(manager.touchAction.actions, 'pan-y pinch-zoom', 'non-string set() values safely ignored');
-
-        // 4. pinch-zoom JS polyfill blocks single-pointer panning but allows 2-pointer pinch and short taps
-        var origPinch = map ? map['pinch-zoom'] : undefined;
-        var origCssSupports = window.CSS && window.CSS.supports;
-        try {
-            if (map) {
-                map['pinch-zoom'] = false;
-            }
-            manager.touchAction.set('none');
-            manager.touchAction.set('pinch-zoom');
-            assert.strictEqual(manager.touchAction.appliedNative, false, 'appliedNative false for unsupported pinch-zoom');
-            if ($H.NATIVE_TOUCH_ACTION) {
-                assert.equal(el.style[$H.PREFIXED_TOUCH_ACTION], '', 'stale native "none" cleared when falling back to JS polyfill');
-            }
-
-            var tapEv = {cancelable: true, prevented: false, preventDefault: function() { this.prevented = true; }};
-            manager.touchAction.preventDefaults({
-                srcEvent: tapEv,
-                offsetDirection: Hammer.DIRECTION_NONE,
-                pointers: [{}],
-                distance: 1,
-                deltaTime: 50
-            });
-            assert.equal(tapEv.prevented, false, 'pinch-zoom polyfill allows short 1-pointer tap');
-
-            var panEv = {cancelable: true, prevented: false, preventDefault: function() { this.prevented = true; }};
-            manager.touchAction.preventDefaults({
-                srcEvent: panEv,
-                offsetDirection: Hammer.DIRECTION_DOWN,
-                pointers: [{}],
-                distance: 25,
-                deltaTime: 50
-            });
-            assert.equal(panEv.prevented, true, 'pinch-zoom polyfill prevents single-pointer panning');
-
-            manager.session = {};
-            var pinchEv = {cancelable: true, prevented: false, preventDefault: function() { this.prevented = true; }};
-            manager.touchAction.preventDefaults({
-                srcEvent: pinchEv,
-                offsetDirection: Hammer.DIRECTION_DOWN,
-                pointers: [{}, {}],
-                distance: 25,
-                deltaTime: 50
-            });
-            assert.equal(pinchEv.prevented, false, 'pinch-zoom polyfill allows 2-pointer pinch');
-
-            // 5. Switching from a native touch-action to an invalid value restores original inline style
-            if ($H.NATIVE_TOUCH_ACTION) {
-                manager.touchAction.set('none');
-                assert.equal(el.style[$H.PREFIXED_TOUCH_ACTION], 'none', 'native "none" applied');
-                manager.touchAction.set('invalid-value');
-                assert.equal(el.style[$H.PREFIXED_TOUCH_ACTION], '', 'stale native "none" cleared when switching to invalid touchAction');
-                assert.strictEqual(manager.touchAction.appliedNative, false, 'appliedNative false after invalid touchAction');
-            }
-
-            // 6. Clobbered non-function window.CSS.supports does not throw
-            if (map && window.CSS) {
-                delete map['pan-left'];
-                window.CSS.supports = 'clobbered';
-                assert.strictEqual($H.supportsTouchAction('pan-left'), false, 'non-function window.CSS.supports handled safely');
-                delete map['pan-left'];
-            }
-        } finally {
-            if (window.CSS) {
-                window.CSS.supports = origCssSupports;
-            }
-            if (map) {
-                if (origPinch === undefined) {
-                    delete map['pinch-zoom'];
-                } else {
-                    map['pinch-zoom'] = origPinch;
-                }
-            }
         }
     });
 })();

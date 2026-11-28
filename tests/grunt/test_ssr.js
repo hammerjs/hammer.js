@@ -2,6 +2,15 @@
 
 var vm = require('vm');
 
+function runInSandbox(code, extraGlobals) {
+    var sandbox = Object.assign({
+        setTimeout: setTimeout,
+        clearTimeout: clearTimeout
+    }, extraGlobals);
+    vm.runInNewContext(code, sandbox);
+    return sandbox;
+}
+
 // Note: Running Node/SSR load checks as a Grunt task is a bit of an odd place
 // for tests, but for now this is the easiest way to test importing Hammer in a Node
 // environment (CommonJS, bare VM, frozen window, and Web Worker) without window or document.
@@ -12,22 +21,14 @@ module.exports = function(grunt) {
         // 1. CommonJS / Node.js SSR without window, document, navigator, or self (using built hammer.js)
         var builtCode = grunt.file.read('hammer.js');
         var cjsModule = {exports: {}};
-        vm.runInNewContext(builtCode, {
-            module: cjsModule,
-            exports: cjsModule.exports,
-            setTimeout: setTimeout,
-            clearTimeout: clearTimeout
-        });
+        runInSandbox(builtCode, {module: cjsModule, exports: cjsModule.exports});
         if (typeof cjsModule.exports !== 'function' || typeof cjsModule.exports.Manager !== 'function' ||
             cjsModule.exports.VERSION !== pkg.version) {
             grunt.fail.fatal('SSR CommonJS load failed to export Hammer with version ' + pkg.version + ' (got ' + cjsModule.exports.VERSION + ')');
         }
 
         // 2. Bare runtime without window, document, navigator, or module
-        vm.runInNewContext(builtCode, {
-            setTimeout: setTimeout,
-            clearTimeout: clearTimeout
-        });
+        runInSandbox(builtCode);
 
         // 3. Minified hammer.min.js loads cleanly in Node SSR (CommonJS + bare) with pkg.version
         if (!grunt.file.exists('hammer.min.js')) {
@@ -35,12 +36,7 @@ module.exports = function(grunt) {
         }
         var minCode = grunt.file.read('hammer.min.js');
         var minModule = {exports: {}};
-        vm.runInNewContext(minCode, {
-            module: minModule,
-            exports: minModule.exports,
-            setTimeout: setTimeout,
-            clearTimeout: clearTimeout
-        });
+        runInSandbox(minCode, {module: minModule, exports: minModule.exports});
         if (typeof minModule.exports !== 'function' || minModule.exports.VERSION !== pkg.version) {
             grunt.fail.fatal('SSR CommonJS load of hammer.min.js failed');
         }
@@ -55,39 +51,19 @@ module.exports = function(grunt) {
         if (!strictThrew) {
             grunt.fail.fatal('hammer.min.js must execute in strict mode');
         }
-        vm.runInNewContext(minCode, {
-            setTimeout: setTimeout,
-            clearTimeout: clearTimeout
-        });
+        runInSandbox(minCode);
 
         // 4. Frozen window and null window/document globals load cleanly without throwing
-        var frozenWin = Object.freeze({});
         var frozenMod = {exports: {}};
-        vm.runInNewContext(builtCode, {
-            window: frozenWin,
-            module: frozenMod,
-            exports: frozenMod.exports,
-            setTimeout: setTimeout,
-            clearTimeout: clearTimeout
-        });
+        runInSandbox(builtCode, {window: Object.freeze({}), module: frozenMod, exports: frozenMod.exports});
         if (typeof frozenMod.exports !== 'function') {
             grunt.fail.fatal('hammer.js failed to load with frozen window global');
         }
-        vm.runInNewContext(builtCode, {
-            window: null,
-            document: null,
-            navigator: null,
-            setTimeout: setTimeout,
-            clearTimeout: clearTimeout
-        });
+        runInSandbox(builtCode, {window: null, document: null, navigator: null});
 
         // 5. Web Worker runtime with `self` global (no `window`) exposes self.Hammer
         var workerSelf = {};
-        vm.runInNewContext(builtCode, {
-            self: workerSelf,
-            setTimeout: setTimeout,
-            clearTimeout: clearTimeout
-        });
+        runInSandbox(builtCode, {self: workerSelf});
         if (typeof workerSelf.Hammer !== 'function') {
             grunt.fail.fatal('hammer.js must expose Hammer on self when window is undefined (Web Worker fallback)');
         }
