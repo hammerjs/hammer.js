@@ -45,20 +45,28 @@
             }
         });
 
-        // 1. Slow horizontal drag -> pan only (no swipe, no tap)
-        Simulator.gestures.pan(el, {duration: 200, deltaX: 40, deltaY: 0}, function() {
-            assert.deepEqual(events.sort(), ['panend', 'panright', 'panstart'], 'slow drag recognizes pan without swipe or tap');
+        // 1. Slow horizontal drag (60px over 600ms = 0.1 px/ms < swipe velocity 0.3) -> pan only (no swipe, no tap)
+        function feedSlow(type, x, t) {
+            var pt = [{clientX: x, clientY: 50}];
+            utils.feedInput(hammer, type, pt, pt, {target: el, timeStamp: t});
+        }
+        feedSlow($H.INPUT_START, 20, 1000);
+        feedSlow($H.INPUT_MOVE, 35, 1150);
+        feedSlow($H.INPUT_MOVE, 50, 1300);
+        feedSlow($H.INPUT_MOVE, 65, 1450);
+        feedSlow($H.INPUT_MOVE, 80, 1600);
+        feedSlow($H.INPUT_END, 80, 1610);
+        assert.deepEqual(events.sort(), ['panend', 'panright', 'panstart'], 'slow drag recognizes pan without swipe or tap');
 
-            // 2. Fast horizontal flick -> pan + swipe (no tap)
-            events = [];
-            Simulator.gestures.swipe(el, {duration: 60, deltaX: 200, deltaY: 0}, function() {
-                assert.deepEqual(
-                    events.sort(),
-                    ['panend', 'panright', 'panstart', 'swipe', 'swiperight'],
-                    'fast flick recognizes both pan and swipe without tap'
-                );
-                done();
-            });
+        // 2. Fast horizontal flick -> pan + swipe (no tap)
+        events = [];
+        Simulator.gestures.swipe(el, {duration: 60, deltaX: 200, deltaY: 0}, function() {
+            assert.deepEqual(
+                events.sort(),
+                ['panend', 'panright', 'panstart', 'swipe', 'swiperight'],
+                'fast flick recognizes both pan and swipe without tap'
+            );
+            done();
         });
     });
 
