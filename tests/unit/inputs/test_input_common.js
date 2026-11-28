@@ -283,4 +283,56 @@
             }
         }
     });
+
+    QUnit.test('Input binds evWin to inputTarget window, rebinds on set({inputTarget}), and unbinds on destroy', function(assert) {
+        function makeFakeWindow() {
+            var added = [];
+            var removed = [];
+            var win = {
+                added: added,
+                removed: removed,
+                addEventListener: function(type, fn) {
+                    added.push({type: type, fn: fn});
+                },
+                removeEventListener: function(type, fn) {
+                    removed.push({type: type, fn: fn});
+                }
+            };
+            win.window = win;
+            return win;
+        }
+
+        function makeFakeTarget(win) {
+            return {
+                ownerDocument: {defaultView: win},
+                addEventListener: function() {},
+                removeEventListener: function() {}
+            };
+        }
+
+        var winA = makeFakeWindow();
+        var winB = makeFakeWindow();
+        var targetA = makeFakeTarget(winA);
+        var targetB = makeFakeTarget(winB);
+
+        manager = new Hammer.Manager(el, {
+            inputClass: Hammer.PointerEventInput,
+            inputTarget: targetA,
+            recognizers: []
+        });
+
+        assert.strictEqual(manager.input._evWinTarget, winA, 'evWin resolves window from initial inputTarget');
+        assert.ok(winA.added.length > 0, 'evWin listeners bound on inputTarget window');
+
+        manager.set({inputTarget: targetB});
+        assert.equal(winA.removed.length, winA.added.length, 'old inputTarget window listeners removed on set({inputTarget})');
+        assert.strictEqual(manager.input._evWinTarget, winB, 'evWin rebound to new inputTarget window');
+        assert.ok(winB.added.length > 0, 'evWin listeners bound on new inputTarget window');
+
+        var inputRef = manager.input;
+        manager.destroy();
+        manager = null;
+        assert.equal(winB.removed.length, winB.added.length, 'new inputTarget window listeners removed on destroy()');
+        assert.strictEqual(inputRef._evWinTarget, null, 'destroy() clears _evWinTarget reference');
+    });
 })();

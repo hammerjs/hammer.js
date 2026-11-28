@@ -87,9 +87,10 @@ Input.prototype = {
     init: function() {
         this._evTargetOptions = (this.evTarget && inStr(this.evTarget, 'touch')) ? getTouchListenerOptions(this.manager) : false;
         this._evWinOptions = (this.evWin && inStr(this.evWin, 'touch')) ? getTouchListenerOptions(this.manager) : false;
+        this._evWinTarget = this.evWin ? getWindowForElement(this.target || this.element) : null;
         this.evEl && addEventListeners(this.element, this.evEl, this.domHandler);
         this.evTarget && addEventListeners(this.target, this.evTarget, this.domHandler, this._evTargetOptions);
-        this.evWin && addEventListeners(getWindowForElement(this.element), this.evWin, this.domHandler, this._evWinOptions);
+        this._evWinTarget && addEventListeners(this._evWinTarget, this.evWin, this.domHandler, this._evWinOptions);
     },
 
     /**
@@ -99,7 +100,11 @@ Input.prototype = {
         this.reset();
         this.evEl && removeEventListeners(this.element, this.evEl, this.domHandler);
         this.evTarget && removeEventListeners(this.target, this.evTarget, this.domHandler, this._evTargetOptions);
-        this.evWin && removeEventListeners(getWindowForElement(this.element), this.evWin, this.domHandler, this._evWinOptions);
+        if (this.evWin) {
+            var winTarget = this._evWinTarget || ((this.target || this.element) ? getWindowForElement(this.target || this.element) : null);
+            winTarget && removeEventListeners(winTarget, this.evWin, this.domHandler, this._evWinOptions);
+        }
+        this._evWinTarget = null;
     }
 };
 

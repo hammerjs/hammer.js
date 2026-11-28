@@ -21,31 +21,30 @@
     <script src="../../hammer.min.js"></script>
     <script>
 
-        Object.prototype.toDirString = function() {
+        function toDirString(obj) {
             var output = [];
-            for(var key in this) {
-                if(this.hasOwnProperty(key)) {
-                    var value = this[key];
-                    if(Array.isArray(value)) {
-                        value = "Array("+ value.length +"):"+ value;
-                    } else if(value instanceof HTMLElement) {
-                        value = value +" ("+ value.outerHTML.substring(0, 50) +"...)";
+            for (var key in obj) {
+                if (Object.prototype.hasOwnProperty.call(obj, key)) {
+                    var value = obj[key];
+                    if (Array.isArray(value)) {
+                        value = 'Array(' + value.length + '):' + value;
+                    } else if (value instanceof HTMLElement) {
+                        value = value + ' (' + value.outerHTML.substring(0, 50) + '...)';
                     }
-                    output.push(key +": "+ value);
+                    output.push(key + ': ' + value);
                 }
             }
-            return output.join("\n")
-        };
+            return output.join('\n');
+        }
 
-
-        var el = document.querySelector("#hit");
-        var log = document.querySelector("#log");
-        var debug = document.querySelector("#debug");
+        var el = document.querySelector('#hit');
+        var log = document.querySelector('#log');
+        var debug = document.querySelector('#debug');
 
         var mc = new Hammer(el);
         mc.get('pinch').set({ enable: true });
         mc.get('rotate').set({ enable: true });
-        mc.on("swipe pan panstart panmove panend pancancel multipan press pressup pinch rotate tap doubletap",
+        mc.on('swipe pan panstart panmove panend pancancel multipan press pressup pinch rotate tap doubletap',
                 logGesture);
 
         function DEBUG(str) {
@@ -53,7 +52,7 @@
         }
         function logGesture(ev) {
             console.log(ev.timeStamp, ev.type, ev);
-            log.textContent = ev.toDirString();
+            log.textContent = toDirString(ev);
         }
 
     </script>
