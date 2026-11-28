@@ -76,8 +76,6 @@ module.exports = [
             'node_modules/**',
             'src/hammer.prefix.js',
             'src/hammer.suffix.js',
-            'src/hammer.esm.prefix.js',
-            'src/hammer.esm.suffix.js',
             'tests/build.js'
         ]
     },
@@ -104,18 +102,6 @@ module.exports = [
             'no-undef': 'error',
             'no-unused-vars': ['error', {args: 'none', caughtErrors: 'none'}],
             'strict': ['error', 'function']
-        })
-    },
-    {
-        files: ['hammer.mjs'],
-        languageOptions: {
-            ecmaVersion: 2015,
-            sourceType: 'module',
-            globals: browserGlobals
-        },
-        rules: Object.assign({}, commonRules, {
-            'no-undef': 'error',
-            'no-unused-vars': ['error', {args: 'none', caughtErrors: 'none'}]
         })
     },
     {
