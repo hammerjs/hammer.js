@@ -85,7 +85,7 @@ Input.prototype = {
      * bind the events
      */
     init: function() {
-        this._evTargetOptions = this.evTarget ? getTouchListenerOptions(this.manager) : false;
+        this._evTargetOptions = (this.evTarget && inStr(this.evTarget, 'touch')) ? getTouchListenerOptions(this.manager) : false;
         this._evWinOptions = (this.evWin && inStr(this.evWin, 'touch')) ? getTouchListenerOptions(this.manager) : false;
         this.evEl && addEventListeners(this.element, this.evEl, this.domHandler);
         this.evTarget && addEventListeners(this.target, this.evTarget, this.domHandler, this._evTargetOptions);

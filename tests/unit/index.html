@@ -12,10 +12,18 @@
 
     <script src="../../node_modules/hammer-simulator/index.js"></script>
     <script>
-        // Match touch-event harness used by Hammer Simulator and utils.dispatchTouchEvent
-        delete window.PointerEvent;
-        Simulator.setType('touch');
-        Simulator.events.touch.fakeSupport();
+        if (window.location.search.indexOf('input=touch') !== -1) {
+            // Legacy touch-event harness (forces TouchMouseInput fallback)
+            delete window.PointerEvent;
+            Simulator.setType('touch');
+            Simulator.events.touch.fakeSupport();
+            utils.inputMode = 'touch';
+        } else {
+            // Modern default browser harness (uses native PointerEvent -> PointerEventInput)
+            Simulator.events.pointer.fakeSupport();
+            Simulator.setType('pointer');
+            utils.inputMode = 'pointer';
+        }
     </script>
 
     <script src="../build.js"></script>
@@ -24,24 +32,42 @@
 <div id="qunit"></div>
 <div id="qunit-fixture"></div>
 
+<!-- Core & utilities -->
 <script src="test_utils.js"></script>
-<script src="test_enable.js"></script>
+<script src="test_input_data.js"></script>
+<script src="test_velocity.js"></script>
+<script src="test_touchaction.js"></script>
 <script src="test_hammer.js"></script>
 <script src="test_events.js"></script>
-<script src="test_nested_gesture_recognizers.js"></script>
-<script src="test_simultaneous_recognition.js"></script>
-<script src="test_propagation_bubble.js"></script>
-<script src="test_gestures.js"></script>
-<script src="test_multiple_taps.js"></script>
-<script src="test_require_failure.js"></script>
+<script src="test_enable.js"></script>
+<script src="test_recognizer.js"></script>
 
-<script src="test_jquery_plugin.js"></script>
+<!-- Input drivers -->
+<script src="inputs/test_mouse.js"></script>
+<script src="inputs/test_pointerevent.js"></script>
+<script src="inputs/test_singletouch.js"></script>
+<script src="inputs/test_touch.js"></script>
+<script src="inputs/test_touchmouse.js"></script>
+<script src="inputs/test_input_common.js"></script>
+
+<!-- Recognizer coordination & propagation -->
+<script src="test_require_failure.js"></script>
+<script src="test_simultaneous_recognition.js"></script>
+<script src="test_nested_gesture_recognizers.js"></script>
+<script src="test_propagation_bubble.js"></script>
+
+<!-- Individual gestures -->
 <script src="gestures/test_pan.js"></script>
 <script src="gestures/test_pinch.js"></script>
+<script src="gestures/test_press.js"></script>
+<script src="gestures/test_rotate.js"></script>
 <script src="gestures/test_swipe.js"></script>
-<script src="test_inputs.js"></script>
-<script src="test_touchaction.js"></script>
-<script src="test_core_coverage.js"></script>
+<script src="gestures/test_tap.js"></script>
+
+<!-- Full integration & plugins -->
+<script src="test_gestures.js"></script>
+<script src="test_gesture_interactions.js"></script>
+<script src="test_jquery_plugin.js"></script>
 
 </body>
 </html>

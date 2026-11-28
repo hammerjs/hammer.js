@@ -33,7 +33,7 @@ function normalizePointerType(pointerType) {
  * @extends Input
  */
 function PointerEventInput() {
-    this.evEl = POINTER_ELEMENT_EVENTS;
+    this.evTarget = POINTER_ELEMENT_EVENTS;
     this.evWin = POINTER_WINDOW_EVENTS;
 
     Input.apply(this, arguments);

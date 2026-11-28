@@ -47,7 +47,8 @@ QUnit.test('When tap on the child and the child stops the input event propagatio
         throw new Error('parent tap gesture should not be recognized');
     });
 
-    child.addEventListener('touchend', function(ev) {
+    var stopEvent = utils.inputMode === 'pointer' ? 'pointerdown' : 'touchend';
+    child.addEventListener(stopEvent, function(ev) {
         ev.stopPropagation();
     });
 

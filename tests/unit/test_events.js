@@ -1,18 +1,22 @@
 QUnit.module('eventEmitter');
 
+function makeEventData(target, onPrevent) {
+    return {
+        target: target || document.body,
+        srcEvent: {
+            preventDefault: onPrevent || function() {},
+            target: target || document.body
+        }
+    };
+}
+
 QUnit.test('test the eventemitter', function(assert) {
     assert.expect(6);
 
     var ee = new Hammer.Manager(utils.createHitArea());
-    var inputData = {
-        target: document.body,
-        srcEvent: {
-            preventDefault: function() {
-                assert.ok(true, 'preventDefault ref');
-            },
-            target: document.body
-        }
-    };
+    var inputData = makeEventData(document.body, function() {
+        assert.ok(true, 'preventDefault ref');
+    });
 
     function event3Handler() {
         assert.ok(true, 'emitted event3');
@@ -32,29 +36,32 @@ QUnit.test('test the eventemitter', function(assert) {
     ee.emit('testEvent2', inputData);
     ee.emit('testEvent3', inputData);
 
-    // unbind testEvent2
+    // unbind testEvent2 and testEvent3
     ee.off('testEvent2');
     ee.off('testEvent3', event3Handler);
 
     ee.emit('testEvent1', inputData); // should trigger testEvent1 again
-    ee.emit('testEvent2', inputData); // doenst trigger a thing
-    ee.emit('testEvent3', inputData); // doenst trigger a thing
+    ee.emit('testEvent2', inputData); // doesn't trigger a thing
+    ee.emit('testEvent3', inputData); // doesn't trigger a thing
 
     // destroy
     ee.destroy();
 
-    ee.emit('testEvent1', inputData); // doenst trigger a thing
-    ee.emit('testEvent2', inputData); // doenst trigger a thing
-    ee.emit('testEvent3', inputData); // doenst trigger a thing
+    ee.emit('testEvent1', inputData);
+    ee.emit('testEvent2', inputData);
+    ee.emit('testEvent3', inputData);
 });
 
-/*
- * Hammer.Manager.off method : exception handling
- */
-QUnit.test("When Hammer.Manager didn't attach an event, 'off' method is ignored", function(assert) {
-    var hm = new Hammer(utils.createHitArea(), { inputTarget: document.body });
+QUnit.test("'on' and 'off' safely ignore missing arguments and unregistered events", function(assert) {
+    assert.expect(4);
+
+    var hm = new Hammer(utils.createHitArea(), {inputTarget: document.body});
+    assert.strictEqual(hm.on(undefined, function() {}), undefined, 'on(undefined) returns early');
+    assert.strictEqual(hm.on('tap', undefined), undefined, 'on(events, undefined) returns early');
+    assert.strictEqual(hm.off(undefined), undefined, 'off(undefined) returns early');
+
     hm.off('swipeleft', function() {});
-    assert.ok(true, 'nothing');
+    assert.ok(true, 'off() on unregistered event does not throw');
     hm.destroy();
 });
 
@@ -64,13 +71,7 @@ QUnit.test("'off' with an unregistered handler should not remove existing handle
     var ee = new Hammer.Manager(utils.createHitArea());
     var count1 = 0;
     var count2 = 0;
-    var inputData = {
-        target: document.body,
-        srcEvent: {
-            preventDefault: function() {},
-            target: document.body
-        }
-    };
+    var inputData = makeEventData(document.body);
 
     function handler1() {
         count1++;
@@ -98,13 +99,7 @@ QUnit.test("'on' ignores duplicate registrations of the same event and handler",
     var ee = new Hammer.Manager(utils.createHitArea());
     var count1 = 0;
     var count2 = 0;
-    var inputData = {
-        target: document.body,
-        srcEvent: {
-            preventDefault: function() {},
-            target: document.body
-        }
-    };
+    var inputData = makeEventData(document.body);
 
     function handler1() {
         count1++;
@@ -139,14 +134,9 @@ QUnit.test("'off' deletes empty handler buckets and 'emit' reuses preventDefault
     var ee = new Hammer.Manager(utils.createHitArea(), {domEvents: true});
     var fn = function() {};
     var prevented = 0;
-    var data = {
-        target: ee.element,
-        srcEvent: {
-            preventDefault: function() {
-                prevented++;
-            }
-        }
-    };
+    var data = makeEventData(ee.element, function() {
+        prevented++;
+    });
 
     ee.on('tap', fn);
     ee.off('tap', fn);
@@ -174,10 +164,7 @@ QUnit.test("Manager 'on', 'emit', and 'off' safely handle Object.prototype event
     var fn = function() {
         calls++;
     };
-    var data = {
-        target: ee.element,
-        srcEvent: {preventDefault: function() {}}
-    };
+    var data = makeEventData(ee.element);
 
     ee.on('constructor', fn);
     ee.emit('constructor', data);
@@ -191,4 +178,119 @@ QUnit.test("Manager 'on', 'emit', and 'off' safely handle Object.prototype event
     assert.equal(calls, 1, 'off("constructor", fn) unregisters handler cleanly');
 
     ee.destroy();
+});
+
+QUnit.test('Manager.emit populates data.type and data.preventDefault before dispatching DOM events', function(assert) {
+    assert.expect(4);
+
+    var el = utils.createHitArea();
+    var manager = new Hammer.Manager(el, {
+        domEvents: true,
+        recognizers: []
+    });
+
+    var srcEv = utils.createSrcEvent();
+    var seenTypes = [];
+    var onDomTap = function(ev) {
+        seenTypes.push(ev.gesture.type);
+        assert.strictEqual(ev.gesture.target, el, 'ev.gesture.target preserved on dispatched DOM event');
+        assert.equal(typeof ev.gesture.preventDefault, 'function', 'ev.gesture.preventDefault is defined on DOM event');
+        ev.gesture.preventDefault();
+    };
+    var onDomCustom = function(ev) {
+        seenTypes.push(ev.gesture.type);
+    };
+
+    el.addEventListener('tap', onDomTap, false);
+    el.addEventListener('custom', onDomCustom, false);
+
+    try {
+        var payload = {target: el, srcEvent: srcEv};
+        manager.emit('tap', payload);
+        manager.emit('custom', payload);
+
+        assert.deepEqual(seenTypes, ['tap', 'custom'], 'ev.gesture.type matches each dispatched DOM event');
+        assert.equal(srcEv.prevented, true, 'ev.gesture.preventDefault invokes srcEvent.preventDefault');
+    } finally {
+        el.removeEventListener('tap', onDomTap, false);
+        el.removeEventListener('custom', onDomCustom, false);
+        manager.destroy();
+    }
+});
+
+QUnit.test('domEvents: true dispatches composed DOM events that cross Shadow DOM boundaries to outer managers', function(assert) {
+    var el = utils.createHitArea();
+    var outer = document.createElement('div');
+    var host = document.createElement('div');
+    outer.appendChild(host);
+    el.appendChild(outer);
+
+    if (!host.attachShadow) {
+        assert.ok(true, 'Shadow DOM not supported in environment');
+        return;
+    }
+
+    var shadow = host.attachShadow({mode: 'open'});
+    var shadowLeaf = document.createElement('button');
+    shadow.appendChild(shadowLeaf);
+
+    var manager = new Hammer.Manager(outer, {
+        domEvents: true,
+        recognizers: [[Hammer.Tap]]
+    });
+
+    var hostEvents = [];
+    var outerEvents = [];
+    host.addEventListener('tap', function(ev) {
+        hostEvents.push({composed: ev.composed, target: ev.gesture && ev.gesture.target});
+    });
+    outer.addEventListener('tap', function(ev) {
+        outerEvents.push({composed: ev.composed, target: ev.gesture && ev.gesture.target});
+    });
+
+    function feedShadow(type) {
+        var ptr = [{clientX: 20, clientY: 20}];
+        utils.feedInput(manager, type, ptr, ptr, {
+            target: host,
+            composedPath: function() {
+                return [shadowLeaf, shadow, host, outer];
+            }
+        });
+    }
+
+    try {
+        feedShadow($H.INPUT_START);
+        feedShadow($H.INPUT_END);
+
+        assert.equal(hostEvents.length, 1, 'composed tap DOM event crosses ShadowRoot and reaches shadow host');
+        assert.equal(outerEvents.length, 1, 'composed tap DOM event bubbles to outer manager element');
+        assert.strictEqual(outerEvents[0] && outerEvents[0].composed, true, 'dispatched DOM event has composed: true');
+        assert.strictEqual(outerEvents[0] && outerEvents[0].target, shadowLeaf, 'ev.gesture.target retains inner shadow leaf');
+    } finally {
+        manager.destroy();
+    }
+});
+
+QUnit.test('domEvents: true falls back to document.createEvent when window.Event is not a function', function(assert) {
+    assert.expect(2);
+
+    var el = utils.createHitArea();
+    var manager = new Hammer.Manager(el, {domEvents: true, recognizers: []});
+    var origEvent = window.Event;
+    var received = null;
+    var onCustom = function(ev) {
+        received = ev;
+    };
+
+    el.addEventListener('legacytap', onCustom, false);
+    try {
+        window.Event = undefined;
+        manager.emit('legacytap', {target: el, srcEvent: utils.createSrcEvent()});
+        assert.ok(received && received.type === 'legacytap', 'dispatched DOM event via document.createEvent fallback');
+        assert.strictEqual(received && received.gesture && received.gesture.target, el, 'fallback DOM event carries gesture payload');
+    } finally {
+        window.Event = origEvent;
+        el.removeEventListener('legacytap', onCustom, false);
+        manager.destroy();
+    }
 });
