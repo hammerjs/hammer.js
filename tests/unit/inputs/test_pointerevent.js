@@ -52,13 +52,13 @@
             assert.equal(calls[0].pointerType, $H.INPUT_TYPE_TOUCH, 'IE10 enum 2 normalized to touch');
             assert.equal(calls[1].pointerType, $H.INPUT_TYPE_PEN, 'IE10 enum 3 normalized to pen');
 
-            // Cancel first pointer, release second via pointerout
+            // Cancel first pointer via MSPointerCancel, second via standard pointercancel
             input.handler({type: 'MSPointerCancel', pointerId: 10, pointerType: 2, clientX: 10, clientY: 10});
             assert.equal(calls[2].type, $H.INPUT_CANCEL, 'MSPointerCancel maps to INPUT_CANCEL');
             assert.equal(input.store.length, 1, 'cancelled pointer removed from store');
 
-            input.handler({type: 'pointerout', pointerId: 11, pointerType: 3, clientX: 50, clientY: 50});
-            assert.equal(calls[3].type, $H.INPUT_CANCEL, 'pointerout maps to INPUT_CANCEL');
+            input.handler({type: 'pointercancel', pointerId: 11, pointerType: 3, clientX: 50, clientY: 50});
+            assert.equal(calls[3].type, $H.INPUT_CANCEL, 'pointercancel maps to INPUT_CANCEL');
             assert.equal(input.store.length, 0, 'store empty after all pointers removed');
 
             // Unknown pointerup and prototype property names are ignored
