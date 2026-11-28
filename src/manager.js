@@ -62,7 +62,7 @@ Manager.prototype = {
             this.touchAction.update();
             if (options.inputTarget === undefined && this.input) {
                 var touchInput = this.input.touch || this.input;
-                if (touchInput.evTarget &&
+                if (touchInput.evTarget && inStr(touchInput.evTarget, 'touch') &&
                     Boolean(touchInput._evTargetOptions && touchInput._evTargetOptions.passive) !==
                     Boolean(getTouchListenerOptions(this).passive)) {
                     this.stop(true);

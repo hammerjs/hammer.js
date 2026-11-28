@@ -13,7 +13,7 @@ var MOUSE_WINDOW_EVENTS = 'mousemove mouseup blur';
  * @extends Input
  */
 function MouseInput() {
-    this.evEl = MOUSE_ELEMENT_EVENTS;
+    this.evTarget = MOUSE_ELEMENT_EVENTS;
     this.evWin = MOUSE_WINDOW_EVENTS;
 
     this.pressed = false; // mousedown state
