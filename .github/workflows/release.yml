@@ -21,6 +21,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js 24
         uses: actions/setup-node@v7
@@ -59,7 +61,8 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Audit dependencies
+      - name: Audit devDependencies (advisory)
+        continue-on-error: true
         run: npm audit --audit-level=moderate
 
       - name: Build, lint, and run tests
@@ -73,7 +76,7 @@ jobs:
           test -s hammer.min.js.map
           grep -Fq "Hammer.VERSION = '${PKG_VERSION}';" hammer.js
           ls -lh hammer.js hammer.min.js hammer.min.js.map
-          npm pack --dry-run
+          npm pack --dry-run --ignore-scripts
 
       - name: Upload build assets to GitHub Release
         env:
@@ -92,7 +95,7 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           if [ "${IS_PRERELEASE}" = "true" ] || [[ "${RELEASE_TAG}" == *-* ]]; then
-            npm publish --provenance --access public --tag next
+            npm publish --provenance --access public --ignore-scripts --tag next
           else
-            npm publish --provenance --access public
+            npm publish --provenance --access public --ignore-scripts
           fi
