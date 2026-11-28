@@ -91,6 +91,8 @@
             manager.set({touchAction: 'none'});
             manager.destroy();
             assert.equal(el.style[$H.PREFIXED_TOUCH_ACTION], '', 'destroy() clears inline touch-action when originally unset');
+            manager.destroy();
+            assert.equal(el.style[$H.PREFIXED_TOUCH_ACTION], '', 'calling destroy() twice preserves restored touch-action');
 
             // 2. Existing inline touch-action -> restored to original value
             el.style[$H.PREFIXED_TOUCH_ACTION] = 'manipulation';
@@ -223,6 +225,9 @@
 
         // Switching from a native touch-action to an invalid value restores original inline style
         manager.set({touchAction: 'none'});
+        if ($H.NATIVE_TOUCH_ACTION) {
+            assert.equal(el.style[$H.PREFIXED_TOUCH_ACTION], 'none', 'native "none" applied');
+        }
         manager.set({touchAction: 'not-a-valid-touch-action'});
         assert.strictEqual(manager.touchAction.appliedNative, false, 'appliedNative false after invalid touchAction');
         if ($H.NATIVE_TOUCH_ACTION) {

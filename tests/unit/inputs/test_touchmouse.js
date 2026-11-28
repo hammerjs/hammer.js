@@ -202,7 +202,7 @@
         assert.equal(taps, 0, 'synthetic mouse event following filtered touch is still deduplicated');
         manager.destroy();
 
-        // 3. Disabling manager via dynamic enable resets sibling child input & shares wasDisabled across children
+        // 3. Disabling manager via dynamic enable resets sibling child TouchInput via manager.input.reset()
         var enabled = true;
         manager = new Hammer.Manager(el, {
             inputClass: Hammer.TouchMouseInput,
@@ -216,14 +216,30 @@
         enabled = false;
         manager.input.mouse.domHandler({type: 'mousemove', button: 0, buttons: 0, which: 0, clientX: 20, clientY: 20, target: el});
         assert.equal(manager.input.touch.targetIds[1], undefined, 'disabling manager resets sibling child TouchInput via manager.input.reset()');
+    });
 
-        // Re-enable via mouse drag, then disable via touch event -> shared wasDisabled resets mouse.pressed
+    QUnit.test('shares wasDisabled state across touch and mouse child inputs', function(assert) {
+        var enabled = false;
+        manager = new Hammer.Manager(el, {
+            inputClass: Hammer.TouchMouseInput,
+            recognizers: [],
+            enable: function() {
+                return enabled;
+            }
+        });
+
+        // 1. Disabled touch event marks shared wasDisabled = true
+        utils.dispatchTouchEvent(el, 'start', 10, 10);
+        assert.strictEqual(manager.input.mouse.pressed, false, 'mouse is not pressed initially');
+
+        // 2. Re-enable and start a mouse drag (only mouse.domHandler sees enabled === true)
         enabled = true;
         var downEv = document.createEvent('MouseEvents');
         downEv.initMouseEvent('mousedown', true, true, window, 1, 10, 10, 10, 10, false, false, false, false, 0, null);
         el.dispatchEvent(downEv);
         assert.strictEqual(manager.input.mouse.pressed, true, 'mouse drag started after re-enabling');
 
+        // 3. Disable again and send a touch event: must stop(true) and reset mouse.pressed
         enabled = false;
         utils.dispatchTouchEvent(el, 'start', 20, 20);
         assert.strictEqual(manager.input.mouse.pressed, false, 'touch event after re-disabling resets active mouse drag via shared wasDisabled');

@@ -181,7 +181,7 @@ QUnit.test("Manager 'on', 'emit', and 'off' safely handle Object.prototype event
 });
 
 QUnit.test('Manager.emit populates data.type and data.preventDefault before dispatching DOM events', function(assert) {
-    assert.expect(3);
+    assert.expect(4);
 
     var el = utils.createHitArea();
     var manager = new Hammer.Manager(el, {
@@ -193,6 +193,7 @@ QUnit.test('Manager.emit populates data.type and data.preventDefault before disp
     var seenTypes = [];
     var onDomTap = function(ev) {
         seenTypes.push(ev.gesture.type);
+        assert.strictEqual(ev.gesture.target, el, 'ev.gesture.target preserved on dispatched DOM event');
         assert.equal(typeof ev.gesture.preventDefault, 'function', 'ev.gesture.preventDefault is defined on DOM event');
         ev.gesture.preventDefault();
     };

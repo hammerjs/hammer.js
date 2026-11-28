@@ -202,6 +202,9 @@
             el.style[userSelectProp] = 'text';
         }
         hammer = new Hammer.Manager(el, {recognizers: []});
+        if (userSelectProp) {
+            assert.equal(el.style[userSelectProp], 'none', 'initial cssProps applies userSelect: none');
+        }
 
         var updatedCss = {userSelect: 'all'};
         hammer.set({cssProps: updatedCss});

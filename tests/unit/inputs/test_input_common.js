@@ -90,6 +90,8 @@
             manager.set({pointerTypes: 'touch'});
             assert.strictEqual($H.isAllowedPointerType(manager, 'touch'), false, 'non-array string pointerTypes is not substring-matched');
             assert.strictEqual($H.isAllowedPointerType(manager, 't'), false, 'non-array string pointerTypes rejects single-char substring');
+            manager.set({pointerTypes: ['touch']});
+            assert.strictEqual($H.isAllowedPointerType(manager, 'touch'), true, 'array pointerTypes matches allowed type');
 
             // TouchInput and SingleTouchInput short-circuit before mutating state when touch is disallowed
             calls = [];
