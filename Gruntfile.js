@@ -30,7 +30,7 @@ module.exports = function(grunt) {
                     linebreak: true
                 },
                 files: {
-                    src: ['./hammer.js', './hammer.mjs']
+                    src: ['./hammer.js']
                 }
             }
         },
@@ -39,10 +39,6 @@ module.exports = function(grunt) {
             build: {
                 src: ['src/hammer.prefix.js'].concat(srcCore, ['src/hammer.suffix.js']),
                 dest: 'hammer.js'
-            },
-            esm: {
-                src: ['src/hammer.esm.prefix.js'].concat(srcCore, ['src/hammer.esm.suffix.js']),
-                dest: 'hammer.mjs'
             }
         },
 
@@ -97,7 +93,6 @@ module.exports = function(grunt) {
         eslint: {
             target: [
                 'hammer.js',
-                'hammer.mjs',
                 'hammer.min.js',
                 'src',
                 'tests',
@@ -107,16 +102,14 @@ module.exports = function(grunt) {
         }
     });
 
-    grunt.registerTask('string-replace', 'Replace {{PKG_VERSION}} in built bundles', function() {
+    grunt.registerTask('string-replace', 'Replace {{PKG_VERSION}} in built bundle', function() {
         var pkg = grunt.config('pkg');
-        ['hammer.js', 'hammer.mjs'].forEach(function(filepath) {
-            if (grunt.file.exists(filepath)) {
-                var content = grunt.file.read(filepath);
-                grunt.file.write(filepath, content.replace(/\{\{PKG_VERSION\}\}/g, function() {
-                    return pkg.version;
-                }));
-            }
-        });
+        if (grunt.file.exists('hammer.js')) {
+            var content = grunt.file.read('hammer.js');
+            grunt.file.write('hammer.js', content.replace(/\{\{PKG_VERSION\}\}/g, function() {
+                return pkg.version;
+            }));
+        }
     });
 
     grunt.registerTask('build-test', 'Build tests/build.js exposing internal symbols on window.$H', function() {
@@ -148,7 +141,7 @@ module.exports = function(grunt) {
         grunt.file.write('tests/build.js', wrapped);
     });
 
-    // Load Node/SSR/ESM load tests (slightly odd place to run tests via Grunt,
+    // Load Node/SSR load tests (slightly odd place to run tests via Grunt,
     // but for now the easiest way to test importing Hammer in a Node environment)
     grunt.loadTasks('tests/grunt');
 
