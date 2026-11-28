@@ -113,11 +113,37 @@
         assert.strictEqual(manager.input.touch.target, newTarget, 'child TouchInput target updated');
         assert.strictEqual(manager.input.mouse.target, newTarget, 'child MouseInput target updated');
 
-        utils.dispatchTap(el, 50, 50);
-        assert.equal(tapCount, 0, 'old inputTarget no longer triggers tap');
+        utils.dispatchRawTap(el, 50, 50);
+        assert.equal(tapCount, 0, 'old inputTarget no longer triggers touch tap');
 
-        utils.dispatchTap(newTarget, 50, 50);
-        assert.equal(tapCount, 1, 'new inputTarget triggers tap after set({inputTarget})');
+        utils.dispatchRawTap(newTarget, 50, 50);
+        assert.equal(tapCount, 1, 'new inputTarget triggers touch tap after set({inputTarget})');
+
+        function dispatchMouseTap(target, x, y) {
+            var down = document.createEvent('Event');
+            down.initEvent('mousedown', true, true);
+            down.button = 0;
+            down.buttons = 1;
+            down.which = 1;
+            down.clientX = x;
+            down.clientY = y;
+            target.dispatchEvent(down);
+
+            var up = document.createEvent('Event');
+            up.initEvent('mouseup', true, true);
+            up.button = 0;
+            up.buttons = 0;
+            up.which = 1;
+            up.clientX = x;
+            up.clientY = y;
+            target.dispatchEvent(up);
+        }
+
+        dispatchMouseTap(el, 200, 200);
+        assert.equal(tapCount, 1, 'old inputTarget no longer triggers mouse tap');
+
+        dispatchMouseTap(newTarget, 200, 200);
+        assert.equal(tapCount, 2, 'new inputTarget triggers mouse tap after set({inputTarget})');
     });
 
     QUnit.test('resets child MouseInput on suppressed synthetic mousedown so blur emits no phantom cancel', function(assert) {
@@ -229,7 +255,7 @@
         });
 
         // 1. Disabled touch event marks shared wasDisabled = true
-        utils.dispatchTouchEvent(el, 'start', 10, 10);
+        utils.dispatchRawTouchEvent(el, 'start', 10, 10);
         assert.strictEqual(manager.input.mouse.pressed, false, 'mouse is not pressed initially');
 
         // 2. Re-enable and start a mouse drag (only mouse.domHandler sees enabled === true)
@@ -241,7 +267,7 @@
 
         // 3. Disable again and send a touch event: must stop(true) and reset mouse.pressed
         enabled = false;
-        utils.dispatchTouchEvent(el, 'start', 20, 20);
+        utils.dispatchRawTouchEvent(el, 'start', 20, 20);
         assert.strictEqual(manager.input.mouse.pressed, false, 'touch event after re-disabling resets active mouse drag via shared wasDisabled');
         assert.strictEqual(manager.session.stopped, $H.FORCED_STOP, 'manager.stop(true) called when re-disabled via touch');
     });

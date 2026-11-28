@@ -710,7 +710,7 @@
         }
 
         // 1. Touch tap at (50, 50) followed by browser-emulated mouse events at (52, 50) -> only 1 touch tap
-        utils.dispatchTap(el, 50, 50);
+        utils.dispatchRawTap(el, 50, 50);
         dispatchMouse(el, 'mousedown', 52, 50, 1);
         dispatchMouse(window, 'mouseup', 52, 50, 0);
         assert.deepEqual(events, ['tap:touch'], 'synthetic mouse events near recent touch do not fire duplicate tap');

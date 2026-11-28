@@ -86,7 +86,10 @@ module.exports = function(grunt) {
             },
             all: {
                 options: {
-                    urls: ['http://127.0.0.1:8000/tests/unit/index.html']
+                    urls: [
+                        'http://127.0.0.1:8000/tests/unit/index.html',
+                        'http://127.0.0.1:8000/tests/unit/index.html?input=touch'
+                    ]
                 }
             }
         },

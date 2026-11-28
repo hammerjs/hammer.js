@@ -92,19 +92,19 @@
         });
 
         // 1. Touch on unrelated sibling element must not activate SingleTouchInput on el
-        utils.dispatchTouchEvent(sibling, 'start', 20, 20, 1);
+        utils.dispatchRawTouchEvent(sibling, 'start', 20, 20, 1);
         assert.equal(manager.input.started, false, 'touchstart on sibling does not activate SingleTouchInput');
         assert.equal(inputCalls.length, 0, 'touchstart on sibling does not emit hammer.input on el');
 
         // 2. Real bubbling touchstart only dispatches hammer.input and Press({time: 0}) once
-        utils.dispatchTouchEvent(el, 'start', 30, 30, 2);
+        utils.dispatchRawTouchEvent(el, 'start', 30, 30, 2);
         assert.equal(inputCalls.length, 1, 'bubbled touchstart only dispatches hammer.input once');
         assert.equal(pressCount, 1, 'Press({time: 0}) only emits press once on a single touchstart');
 
         // 3. Calling manager.stop(true) inside touchstart does not cause window bubble to re-dispatch
         inputCalls = [];
         shouldStop = true;
-        utils.dispatchTouchEvent(el, 'start', 20, 20, 3);
+        utils.dispatchRawTouchEvent(el, 'start', 20, 20, 3);
         assert.equal(inputCalls.length, 1, 'bubbled touchstart is still deduplicated after stop(true) calls reset()');
 
         // 4. Empty touchstart does not set started = true; unknown event ignored; non-start clears _lastEv

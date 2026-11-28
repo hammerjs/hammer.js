@@ -275,4 +275,37 @@
         manager.input.handler({type: 'pointerup', pointerId: 2, pointerType: 'touch', isPrimary: true, button: 0, clientX: 10, clientY: 10, target: el});
         assert.deepEqual(events, ['tap'], 'subsequent tap succeeds without bogus panmove');
     });
+
+    QUnit.test('binds to options.inputTarget and rebinds on Manager.set({inputTarget})', function(assert) {
+        var targetA = utils.createHitArea();
+        var targetB = utils.createHitArea();
+        var tapCount = 0;
+
+        manager = new Hammer.Manager(el, {
+            inputClass: Hammer.PointerEventInput,
+            inputTarget: targetA,
+            recognizers: [[Hammer.Tap]]
+        });
+        manager.on('tap', function() {
+            tapCount++;
+        });
+
+        function dispatchPointerTap(target, id) {
+            target.dispatchEvent(utils.createPointerEvent('start', 40, 40, id));
+            target.dispatchEvent(utils.createPointerEvent('end', 40, 40, id));
+        }
+
+        dispatchPointerTap(el, 1);
+        assert.equal(tapCount, 0, 'manager.element does not trigger when inputTarget is targetA');
+
+        dispatchPointerTap(targetA, 2);
+        assert.equal(tapCount, 1, 'initial options.inputTarget receives pointerdown and recognizes tap');
+
+        manager.set({inputTarget: targetB});
+        dispatchPointerTap(targetA, 3);
+        assert.equal(tapCount, 1, 'previous inputTarget stops receiving pointerdown after set({inputTarget})');
+
+        dispatchPointerTap(targetB, 4);
+        assert.equal(tapCount, 2, 'new inputTarget receives pointerdown after set({inputTarget})');
+    });
 })();

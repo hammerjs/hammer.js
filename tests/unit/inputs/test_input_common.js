@@ -13,6 +13,15 @@
         }
     });
 
+    QUnit.test('default Hammer(el) auto-selects PointerEventInput when PointerEvent is supported and TouchMouseInput otherwise', function(assert) {
+        manager = new Hammer(el);
+        if (utils.inputMode === 'pointer') {
+            assert.ok(manager.input instanceof Hammer.PointerEventInput, 'auto-selects PointerEventInput when window.PointerEvent is present');
+        } else {
+            assert.ok(manager.input instanceof Hammer.TouchMouseInput, 'auto-selects TouchMouseInput in legacy touch mode');
+        }
+    });
+
     QUnit.test('Input domHandler ignores events after destroy and destroy resets active Touch/SingleTouch state on set(inputTarget)', function(assert) {
         var newTarget = utils.createHitArea();
 

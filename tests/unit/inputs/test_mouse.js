@@ -114,4 +114,52 @@
             mi.destroy();
         }
     });
+
+    QUnit.test('binds to options.inputTarget and rebinds on Manager.set({inputTarget})', function(assert) {
+        var targetA = utils.createHitArea();
+        var targetB = utils.createHitArea();
+        var tapCount = 0;
+
+        manager = new Hammer.Manager(el, {
+            inputClass: Hammer.MouseInput,
+            inputTarget: targetA,
+            recognizers: [[Hammer.Tap]]
+        });
+        manager.on('tap', function() {
+            tapCount++;
+        });
+
+        function dispatchMouseClick(target) {
+            var down = document.createEvent('Event');
+            down.initEvent('mousedown', true, true);
+            down.button = 0;
+            down.buttons = 1;
+            down.which = 1;
+            down.clientX = 40;
+            down.clientY = 40;
+            target.dispatchEvent(down);
+
+            var up = document.createEvent('Event');
+            up.initEvent('mouseup', true, true);
+            up.button = 0;
+            up.buttons = 0;
+            up.which = 1;
+            up.clientX = 40;
+            up.clientY = 40;
+            target.dispatchEvent(up);
+        }
+
+        dispatchMouseClick(el);
+        assert.equal(tapCount, 0, 'manager.element does not trigger when inputTarget is targetA');
+
+        dispatchMouseClick(targetA);
+        assert.equal(tapCount, 1, 'initial options.inputTarget receives mousedown and recognizes tap');
+
+        manager.set({inputTarget: targetB});
+        dispatchMouseClick(targetA);
+        assert.equal(tapCount, 1, 'previous inputTarget stops receiving mousedown after set({inputTarget})');
+
+        dispatchMouseClick(targetB);
+        assert.equal(tapCount, 2, 'new inputTarget receives mousedown after set({inputTarget})');
+    });
 })();

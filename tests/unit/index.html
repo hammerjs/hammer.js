@@ -12,10 +12,18 @@
 
     <script src="../../node_modules/hammer-simulator/index.js"></script>
     <script>
-        // Match touch-event harness used by Hammer Simulator and utils.dispatchTouchEvent
-        delete window.PointerEvent;
-        Simulator.setType('touch');
-        Simulator.events.touch.fakeSupport();
+        if (window.location.search.indexOf('input=touch') !== -1) {
+            // Legacy touch-event harness (forces TouchMouseInput fallback)
+            delete window.PointerEvent;
+            Simulator.setType('touch');
+            Simulator.events.touch.fakeSupport();
+            utils.inputMode = 'touch';
+        } else {
+            // Modern default browser harness (uses native PointerEvent -> PointerEventInput)
+            Simulator.events.pointer.fakeSupport();
+            Simulator.setType('pointer');
+            utils.inputMode = 'pointer';
+        }
     </script>
 
     <script src="../build.js"></script>
