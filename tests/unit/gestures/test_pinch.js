@@ -100,4 +100,24 @@
         );
         assert.equal(hammer.session.curRecognizer.options.event, 'pinch', 'curRecognizer transitions to pinch');
     });
+
+    QUnit.test('PinchRecognizer emits pinchcancel on INPUT_CANCEL or pointer count drop', function(assert) {
+        assert.expect(2);
+
+        var pinch = hammer.add(new Hammer.Pinch({enable: true, threshold: 0.1}));
+        var events = [];
+        hammer.on('pinchstart pinchcancel pinchend', function(ev) {
+            events.push(ev.type);
+        });
+
+        var srcEv = utils.createSrcEvent();
+        pinch.recognize({eventType: $H.INPUT_MOVE, pointers: [{}, {}], scale: 1.5, srcEvent: srcEv});
+        pinch.recognize({eventType: $H.INPUT_CANCEL, pointers: [{}, {}], scale: 1.5, srcEvent: srcEv});
+        assert.deepEqual(events, ['pinchstart', 'pinchcancel'], 'Pinch emits pinchcancel on INPUT_CANCEL');
+
+        events = [];
+        pinch.recognize({eventType: $H.INPUT_MOVE, pointers: [{}, {}], scale: 1.5, srcEvent: srcEv});
+        pinch.recognize({eventType: $H.INPUT_MOVE, pointers: [{}], scale: 1.5, srcEvent: srcEv});
+        assert.deepEqual(events, ['pinchstart', 'pinchcancel'], 'Pinch cancels when pointer count drops below 2');
+    });
 })();

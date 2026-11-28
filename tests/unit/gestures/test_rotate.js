@@ -29,10 +29,24 @@
         rotate.recognize({eventType: $H.INPUT_MOVE, pointers: [{}, {}], rotation: 25, srcEvent: srcEv});
         rotate.recognize({eventType: $H.INPUT_END, pointers: [{}, {}], rotation: 25, srcEvent: srcEv});
         assert.deepEqual(rotateEvents, ['rotatestart', 'rotatemove', 'rotateend'], 'Rotate emits start, move, end above threshold');
+
+        // Rotate emits rotatecancel on INPUT_CANCEL and ends cleanly when dropping to 1 pointer
+        rotateEvents = [];
+        manager.on('rotatecancel', function(ev) {
+            rotateEvents.push(ev.type);
+        });
+        rotate.recognize({eventType: $H.INPUT_MOVE, pointers: [{}, {}], rotation: 15, srcEvent: srcEv});
+        rotate.recognize({eventType: $H.INPUT_CANCEL, pointers: [{}, {}], rotation: 15, srcEvent: srcEv});
+        assert.deepEqual(rotateEvents, ['rotatestart', 'rotatecancel'], 'Rotate emits rotatecancel on INPUT_CANCEL');
+
+        rotateEvents = [];
+        rotate.recognize({eventType: $H.INPUT_MOVE, pointers: [{}, {}], rotation: 15, srcEvent: srcEv});
+        rotate.recognize({eventType: $H.INPUT_MOVE, pointers: [{}], rotation: 15, srcEvent: srcEv});
+        assert.deepEqual(rotateEvents, ['rotatestart', 'rotatecancel'], 'Rotate cancels when pointer count drops below 2');
     });
 
     QUnit.test('getRotation computes angle differences, returns 0 when stationary, and unwraps across +-180deg', function(assert) {
-        assert.expect(8);
+        assert.expect(11);
 
         var startDiag = [{clientX: 0, clientY: 0}, {clientX: 100, clientY: 100}];
         assert.equal($H.getRotation(startDiag, startDiag), 0, 'stationary diagonal pointers have 0 rotation');
@@ -56,7 +70,7 @@
         assert.equal(Math.round($H.getRotation(startHoriz, cwSmall)), 10, 'small CW turn across +180deg returns +10 instead of -350');
         assert.equal(Math.round($H.getRotation(startHoriz, ccwSmall)), -10, 'small CCW turn across +180deg returns -10');
 
-        // Continuous multi-step rotation past +180deg unwraps smoothly without jumping to -170deg
+        // Continuous multi-step rotation past +180deg and -180deg unwraps smoothly
         manager = new Hammer.Manager(el, {recognizers: []});
         var step = function(deg, type) {
             var rad = deg * Math.PI / 180;
@@ -67,7 +81,7 @@
                 pointers: [p0, p1],
                 changedPointers: [p0, p1],
                 pointerType: 'touch',
-                srcEvent: {target: el, timeStamp: 10 + deg}
+                srcEvent: {target: el, timeStamp: 10 + Math.abs(deg)}
             };
             $H.computeInputData(manager, input);
             manager.session.prevInput = input;
@@ -79,6 +93,15 @@
         step(170, $H.INPUT_MOVE);
         assert.equal(step(190, $H.INPUT_MOVE), 190, 'crossing +180deg continues smoothly to +190');
         step(280, $H.INPUT_MOVE);
-        assert.equal(step(370, $H.INPUT_MOVE), 370, 'full revolution continues smoothly to +370');
+        assert.equal(step(370, $H.INPUT_MOVE), 370, 'full CW revolution continues smoothly to +370');
+
+        // Fresh CCW session crossing -180deg
+        manager.session = {};
+        assert.equal(step(0, $H.INPUT_START), 0, 'CCW initial rotation is 0');
+        step(-90, $H.INPUT_MOVE);
+        step(-170, $H.INPUT_MOVE);
+        assert.equal(step(-190, $H.INPUT_MOVE), -190, 'crossing -180deg continues smoothly to -190');
+        step(-280, $H.INPUT_MOVE);
+        assert.equal(step(-370, $H.INPUT_MOVE), -370, 'full CCW revolution continues smoothly to -370');
     });
 })();

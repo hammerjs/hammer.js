@@ -341,4 +341,93 @@
             done();
         }, 80);
     });
+
+    QUnit.test('TapRecognizer resets multi-tap count when exceeding posThreshold or interval', function(assert) {
+        assert.expect(4);
+
+        var localEl = utils.createHitArea();
+        var mgr = new Hammer.Manager(localEl, {
+            recognizers: [[Hammer.Tap, {event: 'doubletap', taps: 2, posThreshold: 10, interval: 100}]]
+        });
+        var doubleCount = 0;
+        mgr.on('doubletap', function() {
+            doubleCount++;
+        });
+
+        function tapAt(x, y, t) {
+            var pt = [{clientX: x, clientY: y}];
+            utils.feedInput(mgr, $H.INPUT_START, pt, pt, {target: localEl, timeStamp: t});
+            utils.feedInput(mgr, $H.INPUT_END, pt, pt, {target: localEl, timeStamp: t + 10});
+        }
+
+        try {
+            // 1. Second tap outside posThreshold (50px > 10px) resets count to 1
+            tapAt(50, 50, 100);
+            tapAt(100, 50, 130);
+            assert.equal(doubleCount, 0, 'taps farther apart than posThreshold do not trigger doubletap');
+            assert.equal(mgr.get('doubletap').count, 1, 'count resets to 1 after posThreshold miss');
+
+            // 2. Second tap after interval (> 100ms) resets count to 1
+            mgr.get('doubletap').pTime -= 200;
+            tapAt(100, 50, 400);
+            assert.equal(doubleCount, 0, 'taps slower than interval do not trigger doubletap');
+
+            // 3. Follow-up tap within both posThreshold and interval completes doubletap
+            tapAt(105, 50, 440);
+            assert.equal(doubleCount, 1, 'subsequent close and timely tap completes doubletap');
+        } finally {
+            mgr.destroy();
+        }
+    });
+
+    QUnit.test('delayed TapRecognizer timer aborts when disabled or blocked by exclusive curRecognizer', function(assert) {
+        var done = assert.async();
+        assert.expect(3);
+
+        var localEl = utils.createHitArea();
+        var tapEnabled = true;
+        var mgr1 = new Hammer.Manager(localEl, {recognizers: []});
+        var dt1 = mgr1.add(new Hammer.Tap({event: 'doubletap', taps: 2, interval: 25}));
+        var st1 = mgr1.add(new Hammer.Tap({
+            event: 'tap',
+            interval: 25,
+            enable: function() {
+                return tapEnabled;
+            }
+        }));
+        st1.requireFailure(dt1);
+
+        var fired1 = 0;
+        mgr1.on('tap', function() {
+            fired1++;
+        });
+        utils.dispatchTap(localEl, 50, 50);
+        // Flip dynamic enable to false before the requireFailure timer fires
+        tapEnabled = false;
+
+        // Second manager: an exclusive recognizer becomes active before the delayed tap timer fires
+        var localEl2 = utils.createHitArea();
+        var mgr2 = new Hammer.Manager(localEl2, {recognizers: []});
+        var pan2 = mgr2.add(new Hammer.Pan({threshold: 5}));
+        var dt2 = mgr2.add(new Hammer.Tap({event: 'doubletap', taps: 2, interval: 25}));
+        var st2 = mgr2.add(new Hammer.Tap({event: 'tap', interval: 25}));
+        st2.requireFailure(dt2);
+
+        var fired2 = 0;
+        mgr2.on('tap', function() {
+            fired2++;
+        });
+        utils.dispatchTap(localEl2, 50, 50);
+        pan2.state = $H.STATE_BEGAN;
+        mgr2.session.curRecognizer = pan2;
+
+        setTimeout(function() {
+            assert.equal(fired1, 0, 'delayed tap timer aborts when recognizer enable callback returns false');
+            assert.strictEqual(st1._input, null, 'aborted delayed tap timer resets and clears _input');
+            assert.equal(fired2, 0, 'delayed tap timer aborts when exclusive curRecognizer is active');
+            mgr1.destroy();
+            mgr2.destroy();
+            done();
+        }, 60);
+    });
 })();

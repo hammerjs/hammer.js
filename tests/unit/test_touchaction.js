@@ -115,7 +115,8 @@
         var origMap = map ? {
             none: map.none,
             'pan-x': map['pan-x'],
-            'pan-y': map['pan-y']
+            'pan-y': map['pan-y'],
+            'pan-x pan-y': map['pan-x pan-y']
         } : null;
 
         try {
@@ -123,6 +124,7 @@
                 map.none = false;
                 map['pan-x'] = false;
                 map['pan-y'] = false;
+                map['pan-x pan-y'] = false;
             }
 
             // 1. touchAction: none skips tap-like input (1 pointer, distance < 2, deltaTime < 250)
@@ -156,6 +158,11 @@
                 map.none = origMap.none;
                 map['pan-x'] = origMap['pan-x'];
                 map['pan-y'] = origMap['pan-y'];
+                if (origMap['pan-x pan-y'] === undefined) {
+                    delete map['pan-x pan-y'];
+                } else {
+                    map['pan-x pan-y'] = origMap['pan-x pan-y'];
+                }
             }
         }
     });
@@ -317,14 +324,23 @@
         }
     });
 
-    QUnit.test('supportsTouchAction allowlists cache keys, rejects prototype keys, and guards clobbered CSS.supports', function(assert) {
+    QUnit.test('supportsTouchAction allowlists cache keys, validates tokens, rejects prototype keys, and guards clobbered CSS.supports', function(assert) {
         var map = $H.TOUCH_ACTION_MAP;
 
+        assert.strictEqual($H.supportsTouchAction(''), false, 'empty string returns false');
+        assert.strictEqual($H.supportsTouchAction(null), false, 'null returns false');
+        assert.strictEqual($H.supportsTouchAction(123), false, 'non-string returns false');
+        assert.strictEqual($H.supportsTouchAction('pan-x pan-y pinch-zoom manipulation'), false, 'more than 3 tokens rejected');
         assert.strictEqual($H.supportsTouchAction('constructor'), false, 'supportsTouchAction("constructor") returns false');
         assert.strictEqual($H.supportsTouchAction('toString'), false, 'supportsTouchAction("toString") returns false');
         assert.strictEqual($H.supportsTouchAction('var(--x)'), false, 'var(--x) rejected by touch-action allowlist');
         assert.strictEqual($H.supportsTouchAction('inherit'), false, 'inherit rejected by touch-action allowlist');
         assert.strictEqual($H.supportsTouchAction('arbitrary-untrusted-value'), false, 'arbitrary string rejected');
+
+        assert.strictEqual($H.isValidTouchActionValue(''), false, 'isValidTouchActionValue rejects empty string');
+        assert.strictEqual($H.isValidTouchActionValue(null), false, 'isValidTouchActionValue rejects non-string');
+        assert.strictEqual($H.isValidTouchActionValue('pan-x pan-y pinch-zoom auto'), false, 'isValidTouchActionValue rejects >3 tokens');
+        assert.strictEqual($H.isValidTouchActionValue('pan-left pan-up'), true, 'isValidTouchActionValue accepts directional pan tokens');
 
         if (map) {
             assert.strictEqual('arbitrary-untrusted-value' in map, false, 'arbitrary string is never cached in TOUCH_ACTION_MAP');

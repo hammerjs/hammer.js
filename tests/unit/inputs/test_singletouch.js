@@ -107,10 +107,12 @@
         utils.dispatchTouchEvent(el, 'start', 20, 20, 3);
         assert.equal(inputCalls.length, 1, 'bubbled touchstart is still deduplicated after stop(true) calls reset()');
 
-        // 4. Empty touchstart does not set started = true; non-start event clears _lastEv
+        // 4. Empty touchstart does not set started = true; unknown event ignored; non-start clears _lastEv
         manager.input.reset();
         manager.input.handler({type: 'touchstart', touches: [], changedTouches: []});
         assert.equal(manager.input.started, false, 'empty touchstart does not set started = true');
+        manager.input.handler({type: 'unknownEvent', touches: [], changedTouches: []});
+        assert.equal(manager.input.started, false, 'unknown event type is safely ignored');
         manager.input.handler({type: 'touchend', touches: [], changedTouches: []});
         assert.strictEqual(manager.input._lastEv, null, 'non-start event clears _lastEv reference');
     });

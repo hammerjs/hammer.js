@@ -234,4 +234,24 @@
             done();
         }, 50);
     });
+
+    QUnit.test('PressRecognizer with pointers: 2 requires two pointers', function(assert) {
+        assert.expect(2);
+
+        var events = [];
+        manager = new Hammer.Manager(el, {
+            recognizers: [[Hammer.Press, {pointers: 2, time: 0}]]
+        });
+        manager.on('press pressup', function(ev) {
+            events.push(ev.type);
+        });
+
+        var srcEv = utils.createSrcEvent({target: el});
+        manager.recognize({eventType: $H.INPUT_START, pointers: [{}], distance: 0, deltaTime: 0, srcEvent: srcEv});
+        assert.deepEqual(events, [], '1 pointer does not trigger pointers: 2 press');
+
+        manager.recognize({eventType: $H.INPUT_START, pointers: [{}, {}], distance: 0, deltaTime: 0, srcEvent: srcEv});
+        manager.recognize({eventType: $H.INPUT_END, pointers: [{}, {}], distance: 0, deltaTime: 10, srcEvent: srcEv});
+        assert.deepEqual(events, ['press', 'pressup'], '2 pointers trigger pointers: 2 press and pressup');
+    });
 })();

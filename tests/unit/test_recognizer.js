@@ -192,5 +192,34 @@
         swipe.state = $H.STATE_RECOGNIZED;
         swipe.emit({offsetDirection: Hammer.DIRECTION_RIGHT, srcEvent: utils.createSrcEvent()});
         assert.deepEqual(events, ['swiperight'], 'SwipeRecognizer.emit stops emitting swipe after stop(true) in swiperight');
+
+        // Pre-stopped manager (FORCED_STOP) skips Recognizer.emit before first emit
+        events = [];
+        var pan = manager.get('pan');
+        pan.state = $H.STATE_BEGAN;
+        pan.emit({srcEvent: utils.createSrcEvent()});
+        assert.deepEqual(events, [], 'Recognizer.emit exits early when session is already FORCED_STOP');
+
+        // Detached Recognizer.emit does not throw
+        var detachedPan = new Hammer.Pan();
+        detachedPan.state = $H.STATE_BEGAN;
+        detachedPan.emit({srcEvent: utils.createSrcEvent()});
+        assert.ok(true, 'calling emit() on detached Recognizer does not throw');
+    });
+
+    QUnit.test('unattached Recognizer instances can link via recognizeWith and requireFailure before adding to Manager', function(assert) {
+        assert.expect(4);
+
+        var tap = new Hammer.Tap({event: 'tap'});
+        var doubletap = new Hammer.Tap({event: 'doubletap', taps: 2});
+        var pan = new Hammer.Pan();
+
+        tap.recognizeWith(pan);
+        tap.requireFailure(doubletap);
+
+        assert.equal(tap.canRecognizeWith(pan), true, 'unattached recognizeWith(instance) links recognizers');
+        assert.equal(pan.canRecognizeWith(tap), true, 'unattached recognizeWith(instance) is bidirectional');
+        assert.equal(tap.hasRequireFailures(), true, 'unattached requireFailure(instance) links recognizers');
+        assert.equal(tap.requireFail[0], doubletap, 'unattached requireFailure stores recognizer instance');
     });
 })();

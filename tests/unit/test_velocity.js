@@ -316,5 +316,24 @@
         $H.computeIntervalInputData(rebaseSession, rebasedMove);
         assert.equal(coalescedCalled, 0, 'getCoalescedEvents is skipped on rebase frame after INPUT_END');
         assert.ok(Math.abs(rebasedMove.velocityX) < 1e-6, 'rebased move does not inject false velocity from coalesced pre-liftoff samples');
+
+        // 5. Empty or 1-element getCoalescedEvents() falls back cleanly to main event sample
+        var singleCoalSession = {};
+        $H.computeIntervalInputData(singleCoalSession, makePointerFrame(Hammer.INPUT_START, 1000, 0, 0, 0, 0, 5000));
+        var emptyCoalMove = makePointerFrame(Hammer.INPUT_MOVE, 1010, 10, 0, 10, 0, 5010, []);
+        $H.computeIntervalInputData(singleCoalSession, emptyCoalMove);
+        assert.ok(Math.abs(emptyCoalMove.velocityX - 1.0) < 1e-6, 'empty getCoalescedEvents() falls back to main sample');
+
+        var oneCoalMove = makePointerFrame(Hammer.INPUT_MOVE, 1020, 20, 0, 20, 0, 5020, [{timeStamp: 5020, clientX: 20, clientY: 0}]);
+        $H.computeIntervalInputData(singleCoalSession, oneCoalMove);
+        assert.ok(Math.abs(oneCoalMove.velocityX - 1.0) < 1e-6, 'single-entry getCoalescedEvents() falls back to main sample');
+
+        // 6. Zero-delta stationary move preserves prevInput.direction
+        var stationarySession = {};
+        feedInterval(stationarySession, Hammer.INPUT_START, 0, 0, 0);
+        feedInterval(stationarySession, Hammer.INPUT_MOVE, 10, 20, 0);
+        var zeroPause = feedInterval(stationarySession, Hammer.INPUT_MOVE, 70, 20, 0);
+        assert.equal(zeroPause.velocity, 0, 'paused move zeroes velocity');
+        assert.equal(zeroPause.direction, Hammer.DIRECTION_RIGHT, 'stationary move preserves previous direction');
     });
 })();

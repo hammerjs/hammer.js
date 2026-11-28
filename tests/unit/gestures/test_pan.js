@@ -282,4 +282,36 @@
         hammer.get('pan').recognize(makePanInput({distance: 20, deltaX: 0, deltaY: 20, direction: Hammer.DIRECTION_DOWN}));
         assert.deepEqual(events, ['panstart', 'pandown'], 'asymmetric RIGHT|DOWN mask recognizes downward drag');
     });
+
+    QUnit.test('PanRecognizer handles vertical deltaY === 0, threshold: 0, and pointers: 0', function(assert) {
+        assert.expect(4);
+
+        // 1. Vertical-only Pan with deltaY === 0 rejects pure horizontal move
+        var vEvents = [];
+        var vPan = hammer.add(new Hammer.Pan({direction: Hammer.DIRECTION_VERTICAL, threshold: 0}));
+        hammer.on('panstart', function(ev) {
+            vEvents.push(ev.type);
+        });
+        vPan.recognize(makePanInput({distance: 20, deltaX: 20, deltaY: 0, direction: Hammer.DIRECTION_DOWN}));
+        assert.deepEqual(vEvents, [], 'vertical Pan with deltaY === 0 computes DIRECTION_NONE and does not start');
+
+        // 2. threshold: 0 recognizes immediately on minimal displacement
+        vPan.recognize(makePanInput({distance: 1, deltaX: 0, deltaY: 1, direction: Hammer.DIRECTION_DOWN}));
+        assert.deepEqual(vEvents, ['panstart'], 'Pan with threshold: 0 starts on 1px move');
+
+        // 3. pointers: 0 accepts both 1-pointer and 2-pointer drags
+        var starts = 0;
+        hammer.off('panstart');
+        var anyPtrPan = hammer.add(new Hammer.Pan({pointers: 0, threshold: 5}));
+        hammer.on('panstart', function() {
+            starts++;
+        });
+        anyPtrPan.recognize(makePanInput({pointers: [{}], deltaX: 20, distance: 20}));
+        anyPtrPan.recognize(makePanInput({eventType: $H.INPUT_END, pointers: [{}], deltaX: 20, distance: 20}));
+        assert.equal(starts, 1, 'pointers: 0 recognizes 1-pointer pan');
+
+        anyPtrPan.recognize(makePanInput({pointers: [{}, {}], deltaX: 20, distance: 20}));
+        anyPtrPan.recognize(makePanInput({eventType: $H.INPUT_END, pointers: [{}, {}], deltaX: 20, distance: 20}));
+        assert.equal(starts, 2, 'pointers: 0 recognizes 2-pointer pan');
+    });
 })();

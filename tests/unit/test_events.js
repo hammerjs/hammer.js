@@ -270,3 +270,27 @@ QUnit.test('domEvents: true dispatches composed DOM events that cross Shadow DOM
         manager.destroy();
     }
 });
+
+QUnit.test('domEvents: true falls back to document.createEvent when window.Event is not a function', function(assert) {
+    assert.expect(2);
+
+    var el = utils.createHitArea();
+    var manager = new Hammer.Manager(el, {domEvents: true, recognizers: []});
+    var origEvent = window.Event;
+    var received = null;
+    var onCustom = function(ev) {
+        received = ev;
+    };
+
+    el.addEventListener('legacytap', onCustom, false);
+    try {
+        window.Event = undefined;
+        manager.emit('legacytap', {target: el, srcEvent: utils.createSrcEvent()});
+        assert.ok(received && received.type === 'legacytap', 'dispatched DOM event via document.createEvent fallback');
+        assert.strictEqual(received && received.gesture && received.gesture.target, el, 'fallback DOM event carries gesture payload');
+    } finally {
+        window.Event = origEvent;
+        el.removeEventListener('legacytap', onCustom, false);
+        manager.destroy();
+    }
+});

@@ -298,4 +298,35 @@
         });
         assert.equal(swipeCount, 2, 'pointers: 0 recognizes 2-pointer swipe');
     });
+
+    QUnit.test('SwipeRecognizer enforces pointers > 1 and guards detached or pre-stopped emit', function(assert) {
+        assert.expect(4);
+
+        var swipe = hammer.add(new Hammer.Swipe({pointers: 2, threshold: 10, velocity: 0.3}));
+        hammer.on('swipe swiperight', function() {
+            swipeCount++;
+        });
+
+        recognizeSwipe({maxPointers: 1});
+        assert.equal(swipeCount, 0, '1-pointer swipe rejected when pointers: 2');
+
+        recognizeSwipe({
+            pointers: [{clientX: 120, clientY: 50}, {clientX: 130, clientY: 60}],
+            maxPointers: 2
+        });
+        assert.equal(swipeCount, 2, '2-pointer swipe emits both swiperight and swipe');
+
+        // Pre-stopped manager (FORCED_STOP) skips SwipeRecognizer.emit immediately
+        swipeCount = 0;
+        hammer.session.stopped = $H.FORCED_STOP;
+        swipe.state = $H.STATE_RECOGNIZED;
+        swipe.emit({offsetDirection: Hammer.DIRECTION_RIGHT, srcEvent: utils.createSrcEvent()});
+        assert.equal(swipeCount, 0, 'SwipeRecognizer.emit exits early when session is FORCED_STOP');
+
+        // Detached SwipeRecognizer.emit does not throw
+        var detachedSwipe = new Hammer.Swipe();
+        detachedSwipe.state = $H.STATE_RECOGNIZED;
+        detachedSwipe.emit({offsetDirection: Hammer.DIRECTION_RIGHT, srcEvent: utils.createSrcEvent()});
+        assert.ok(true, 'calling emit() on detached SwipeRecognizer does not throw');
+    });
 })();
