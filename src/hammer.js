@@ -30,8 +30,8 @@ Hammer.defaults = {
     domEvents: false,
 
     /**
-     * The value for the touchAction property/fallback.
-     * When set to `compute` it will magically set the correct value based on the added recognizers.
+     * The CSS `touch-action` property value applied to the target element.
+     * When set to `compute` it will automatically compute the appropriate value based on the added recognizers.
      * @type {String}
      * @default compute
      */

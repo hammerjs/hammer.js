@@ -1,9 +1,6 @@
 var VENDOR_PREFIXES = ['', 'webkit', 'Moz', 'MS', 'ms', 'o'];
 var TYPE_FUNCTION = 'function';
 
-var TEST_ELEMENT = (document && typeof document.createElement === TYPE_FUNCTION) ?
-    (document.createElement('div') || {style: {}}) : {style: {}};
-
 var abs = Math.abs;
 var now = Date.now;
 var hasOwn = Object.prototype.hasOwnProperty;

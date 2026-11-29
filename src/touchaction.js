@@ -1,6 +1,3 @@
-var PREFIXED_TOUCH_ACTION = prefixed(TEST_ELEMENT.style, 'touchAction');
-var NATIVE_TOUCH_ACTION = PREFIXED_TOUCH_ACTION !== undefined;
-
 // magical touchAction value
 var TOUCH_ACTION_COMPUTE = 'compute';
 var TOUCH_ACTION_AUTO = 'auto';
@@ -21,11 +18,11 @@ var VALID_TOUCH_ACTION_TOKENS = createMap({
     'pan-down': true,
     'pinch-zoom': true
 });
-var TOUCH_ACTION_MAP = getTouchActionProps();
+var TOUCH_ACTION_MAP = createMap();
 
 /**
  * Touch Action
- * sets the touchAction property or uses the js alternative
+ * manages the native CSS touch-action property on the manager's element
  * @param {Manager} manager
  * @param {String} value
  * @constructor
@@ -33,7 +30,6 @@ var TOUCH_ACTION_MAP = getTouchActionProps();
 function TouchAction(manager, value) {
     this.manager = manager;
     this.actions = '';
-    this.appliedNative = false;
     this.set(value);
 }
 
@@ -41,7 +37,7 @@ TouchAction.prototype = {
     constructor: TouchAction,
 
     /**
-     * set the touchAction value on the element or enable the polyfill
+     * set the CSS touch-action value on the element
      * @param {String} value
      */
     set: function(value) {
@@ -56,21 +52,18 @@ TouchAction.prototype = {
         }
 
         var element = this.manager.element;
-        if (element && element.style && supportsTouchAction(value)) {
-            if (!this.appliedNative || this.actions !== value) {
+        if (element && element.style) {
+            if (supportsTouchAction(value)) {
                 if (this.oldTouchAction === undefined) {
-                    this.oldTouchAction = element.style[PREFIXED_TOUCH_ACTION];
+                    this.oldTouchAction = element.style.touchAction;
                 }
-                element.style[PREFIXED_TOUCH_ACTION] = value;
-            }
-            this.appliedNative = true;
-        } else {
-            if (this.appliedNative &&
-                this.oldTouchAction !== undefined && element && element.style) {
-                element.style[PREFIXED_TOUCH_ACTION] = this.oldTouchAction;
+                if (element.style.touchAction !== value) {
+                    element.style.touchAction = value;
+                }
+            } else if (this.oldTouchAction !== undefined) {
+                element.style.touchAction = this.oldTouchAction;
                 this.oldTouchAction = undefined;
             }
-            this.appliedNative = false;
         }
         this.actions = value;
     },
@@ -88,7 +81,7 @@ TouchAction.prototype = {
     destroy: function() {
         var element = this.manager.element;
         if (this.oldTouchAction !== undefined && element && element.style) {
-            element.style[PREFIXED_TOUCH_ACTION] = this.oldTouchAction;
+            element.style.touchAction = this.oldTouchAction;
             this.oldTouchAction = undefined;
         }
     },
@@ -108,67 +101,6 @@ TouchAction.prototype = {
             }
         });
         return cleanTouchActions(actions.join(' '));
-    },
-
-    /**
-     * this method is called on each input cycle and provides the preventing of the browser behavior
-     * @param {Object} input
-     */
-    preventDefaults: function(input) {
-        var srcEvent = input.srcEvent;
-
-        // if the touch action did prevented once this session
-        if (this.manager.session.prevented) {
-            if (srcEvent.cancelable !== false) {
-                srcEvent.preventDefault();
-            }
-            return;
-        }
-
-        var actions = this.actions;
-        if (this.appliedNative && supportsTouchAction(actions)) {
-            return;
-        }
-
-        var direction = input.offsetDirection;
-        var hasNone = hasTouchActionToken(actions, TOUCH_ACTION_NONE);
-        var hasPanY = hasTouchActionToken(actions, TOUCH_ACTION_PAN_Y);
-        var hasPanX = hasTouchActionToken(actions, TOUCH_ACTION_PAN_X);
-        var hasPinchZoom = hasTouchActionToken(actions, TOUCH_ACTION_PINCH_ZOOM);
-
-        var blocksSinglePointerPan = hasNone || (hasPinchZoom && !hasPanX && !hasPanY && input.pointers.length === 1);
-        if (blocksSinglePointerPan) {
-            // do not prevent defaults if this is a tap gesture
-            var isTapPointer = input.pointers.length === 1;
-            var isTapMovement = input.distance < 2;
-            var isTapTouchTime = input.deltaTime < 250;
-
-            if (isTapPointer && isTapMovement && isTapTouchTime) {
-                return;
-            }
-        }
-
-        if (hasPanX && hasPanY && !hasNone) {
-            // `pan-x pan-y` means browser handles all scrolling/panning, do not prevent
-            return;
-        }
-
-        if (blocksSinglePointerPan ||
-            (hasPanY && direction & DIRECTION_HORIZONTAL) ||
-            (hasPanX && direction & DIRECTION_VERTICAL)) {
-            return this.preventSrc(srcEvent);
-        }
-    },
-
-    /**
-     * call preventDefault to prevent the browser's default behavior (scrolling in most cases)
-     * @param {Object} srcEvent
-     */
-    preventSrc: function(srcEvent) {
-        if (srcEvent.cancelable !== false) {
-            this.manager.session.prevented = true;
-            srcEvent.preventDefault();
-        }
     }
 };
 
@@ -201,7 +133,7 @@ function cleanTouchActions(actions) {
     // if both pan-x and pan-y are set (different recognizers
     // for different directions, e.g. horizontal pan but vertical swipe?)
     // we need none (as otherwise with pan-x pan-y combined none of these
-    // recognizers will work, since the browser would handle all panning
+    // recognizers will work, since the browser would handle all panning)
     if (hasPanX && hasPanY) {
         return TOUCH_ACTION_NONE;
     }
@@ -243,7 +175,7 @@ function isValidTouchActionValue(value) {
 }
 
 function supportsTouchAction(value) {
-    if (!TOUCH_ACTION_MAP || typeof value !== 'string' || !value) {
+    if (typeof value !== 'string' || !value) {
         return false;
     }
     if (hasOwn.call(TOUCH_ACTION_MAP, value)) {
@@ -264,19 +196,4 @@ function supportsTouchAction(value) {
  */
 function normalizeTouchAction(value) {
     return typeof value === 'string' ? value.toLowerCase().trim().replace(/\s+/g, ' ') : '';
-}
-
-function getTouchActionProps() {
-    if (!NATIVE_TOUCH_ACTION) {
-        return false;
-    }
-    var touchMap = createMap();
-    var cssSupports = window.CSS && typeof window.CSS.supports === TYPE_FUNCTION;
-    ['auto', 'manipulation', 'pan-y', 'pan-x', 'pan-x pan-y', 'none'].forEach(function(val) {
-
-        // If css.supports is not supported but there is native touch-action assume it supports
-        // all values. This is the case for IE 10 and 11.
-        touchMap[val] = cssSupports ? window.CSS.supports('touch-action', val) : true;
-    });
-    return touchMap;
 }
