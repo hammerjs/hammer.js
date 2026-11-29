@@ -204,28 +204,14 @@
         assert.strictEqual(outerEvents[0] && outerEvents[0].target, shadowLeaf, 'ev.gesture.target retains inner shadow leaf');
     });
 
-    QUnit.test('domEvents: true falls back to document.createEvent, manager.element, and target realm Event', function(assert) {
+    QUnit.test('domEvents: true falls back to manager.element and uses target realm Event', function(assert) {
         var manager = track(new Hammer.Manager(el, {domEvents: true, recognizers: []}));
-        var origEvent = window.Event;
         var received = null;
         var onEvent = function(ev) {
             received = ev;
         };
 
-        // 1. document.createEvent fallback when window.Event is not a function
-        el.addEventListener('legacytap', onEvent, false);
-        try {
-            window.Event = undefined;
-            manager.emit('legacytap', {target: el, srcEvent: utils.createSrcEvent()});
-            assert.ok(received && received.type === 'legacytap', 'dispatched DOM event via document.createEvent fallback');
-            assert.strictEqual(received && received.gesture && received.gesture.target, el, 'fallback DOM event carries gesture payload');
-        } finally {
-            window.Event = origEvent;
-            el.removeEventListener('legacytap', onEvent, false);
-        }
-
-        // 2. Falls back to manager.element when data.target is omitted
-        received = null;
+        // 1. Falls back to manager.element when data.target is omitted
         el.addEventListener('notarget', onEvent, false);
         try {
             manager.emit('notarget', {srcEvent: utils.createSrcEvent()});
@@ -234,7 +220,7 @@
             el.removeEventListener('notarget', onEvent, false);
         }
 
-        // 3. Uses target realm Event constructor in iframes
+        // 2. Uses target realm Event constructor in iframes
         var iframe = document.createElement('iframe');
         document.body.appendChild(iframe);
         try {

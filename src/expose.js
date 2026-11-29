@@ -34,15 +34,5 @@ assign(Hammer, {
     Swipe: SwipeRecognizer,
     Pinch: PinchRecognizer,
     Rotate: RotateRecognizer,
-    Press: PressRecognizer,
-
-    on: addEventListeners,
-    off: removeEventListeners,
-    each: each,
-    merge: merge,
-    extend: extend,
-    assign: assign,
-    inherit: inherit,
-    bindFn: bindFn,
-    prefixed: prefixed
+    Press: PressRecognizer
 });

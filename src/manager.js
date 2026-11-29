@@ -464,14 +464,10 @@ function triggerDomEvent(event, data, fallbackTarget) {
     var win = getWindowForElement(target);
     var EventCtor = (win && typeof win.Event === TYPE_FUNCTION) ? win.Event :
         (typeof Event === TYPE_FUNCTION ? Event : null);
-    var gestureEvent;
-    if (EventCtor) {
-        gestureEvent = new EventCtor(event, DOM_EVENT_INIT);
-    } else {
-        var doc = (target.nodeType === 9) ? target : (target.ownerDocument || document);
-        gestureEvent = doc.createEvent('Event');
-        gestureEvent.initEvent(event, true, true);
+    if (!EventCtor) {
+        return;
     }
+    var gestureEvent = new EventCtor(event, DOM_EVENT_INIT);
     gestureEvent.gesture = data;
     target.dispatchEvent(gestureEvent);
 }

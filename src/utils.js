@@ -1,4 +1,4 @@
-var VENDOR_PREFIXES = ['', 'webkit', 'Moz', 'MS', 'ms', 'o'];
+var VENDOR_PREFIXES = ['', 'webkit'];
 var TYPE_FUNCTION = 'function';
 
 var abs = Math.abs;
@@ -61,59 +61,7 @@ function each(obj, iterator, context) {
     }
 }
 
-/**
- * wrap a method with a deprecation warning and stack trace
- * @param {Function} method
- * @param {String} name
- * @param {String} message
- * @returns {Function} A new function wrapping the supplied method.
- */
-function deprecate(method, name, message) {
-    var deprecationMessage = 'DEPRECATED METHOD: ' + name + '\n' + message + ' AT \n';
-    return function() {
-        var e = new Error('get-stack-trace');
-        var stack = e && e.stack ? e.stack.replace(/^[^\(]+?[\n$]/gm, '')
-            .replace(/^\s+at\s+/gm, '')
-            .replace(/^Object.<anonymous>\s*\(/gm, '{anonymous}()@') : 'Unknown Stack Trace';
-
-        var log = window.console && (window.console.warn || window.console.log);
-        if (log) {
-            log.call(window.console, deprecationMessage, stack);
-        }
-        return method.apply(this, arguments);
-    };
-}
-
-/**
- * extend object.
- * means that properties in dest will be overwritten by the ones in src.
- * @param {Object} target
- * @param {...Object} objects_to_assign
- * @returns {Object} target
- */
-var assign;
-if (typeof Object.assign !== 'function') {
-    assign = function assign(target) {
-        if (target === undefined || target === null) {
-            throw new TypeError('Cannot convert undefined or null to object');
-        }
-
-        var output = Object(target);
-        for (var index = 1; index < arguments.length; index++) {
-            var source = arguments[index];
-            if (source !== undefined && source !== null) {
-                for (var nextKey in source) {
-                    if (hasOwn.call(source, nextKey)) {
-                        output[nextKey] = source[nextKey];
-                    }
-                }
-            }
-        }
-        return output;
-    };
-} else {
-    assign = Object.assign;
-}
+var assign = Object.assign;
 
 /**
  * create a prototype-less dictionary map, optionally populated with entries
@@ -124,41 +72,6 @@ function createMap(entries) {
     var map = Object.create(null);
     return entries ? assign(map, entries) : map;
 }
-
-function extendObj(dest, src, merge) {
-    var keys = Object.keys(src);
-    var i = 0;
-    while (i < keys.length) {
-        if (!merge || dest[keys[i]] === undefined) {
-            dest[keys[i]] = src[keys[i]];
-        }
-        i++;
-    }
-    return dest;
-}
-
-/**
- * extend object.
- * means that properties in dest will be overwritten by the ones in src.
- * @param {Object} dest
- * @param {Object} src
- * @param {Boolean} [merge=false]
- * @returns {Object} dest
- */
-var extend = deprecate(function extend(dest, src, merge) {
-    return extendObj(dest, src, merge);
-}, 'extend', 'Use `assign`.');
-
-/**
- * merge the values from src in the dest.
- * means that properties that exist in dest will not be overwritten by src
- * @param {Object} dest
- * @param {Object} src
- * @returns {Object} dest
- */
-var merge = deprecate(function merge(dest, src) {
-    return extendObj(dest, src, true);
-}, 'merge', 'Use `assign`.');
 
 /**
  * simple class inheritance
@@ -261,7 +174,7 @@ function hasParent(node, parent) {
         node = node.assignedSlot ||
             node.parentNode ||
             (node.nodeType === 11 /* Node.DOCUMENT_FRAGMENT_NODE */ && node.host) ||
-            (node.nodeType === 9 /* Node.DOCUMENT_NODE */ && (node.defaultView || node.parentWindow));
+            (node.nodeType === 9 /* Node.DOCUMENT_NODE */ && node.defaultView);
     }
     return false;
 }
@@ -361,5 +274,5 @@ function getWindowForElement(element) {
         return element;
     }
     var doc = element.ownerDocument || element;
-    return (doc.defaultView || doc.parentWindow || window);
+    return (doc.defaultView || window);
 }

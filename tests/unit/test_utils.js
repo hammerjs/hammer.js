@@ -3,39 +3,16 @@
 
     // for the tests, all hammer properties and methods of Hammer are exposed to window.$H
 
-    function withCapturedConsole(fn) {
-        var origWarn = window.console && window.console.warn;
-        var origLog = window.console && window.console.log;
-        var captured = {warnings: [], logs: []};
-
-        if (window.console) {
-            window.console.warn = function() {
-                captured.warnings.push(Array.prototype.slice.call(arguments).join(' '));
-            };
-            window.console.log = function() {
-                captured.logs.push(Array.prototype.slice.call(arguments).join(' '));
-            };
-        }
-        try {
-            return fn(captured);
-        } finally {
-            if (window.console) {
-                window.console.warn = origWarn;
-                window.console.log = origLog;
-            }
-        }
-    }
-
-    QUnit.test('prefixed resolves unprefixed/vendor-prefixed properties and guards invalid inputs', function(assert) {
+    QUnit.test('prefixed resolves unprefixed/webkit-prefixed properties and guards invalid inputs', function(assert) {
         assert.strictEqual($H.prefixed(window, 'FakeProperty'), undefined, 'non-existent property returns undefined');
 
         window.webkitFakeProperty = 1337;
-        assert.equal($H.prefixed(window, 'FakeProperty'), 'webkitFakeProperty', 'existent prefixed property returns the prefixed name');
+        assert.equal($H.prefixed(window, 'FakeProperty'), 'webkitFakeProperty', 'existent webkit-prefixed property returns the prefixed name');
         delete window.webkitFakeProperty;
 
-        assert.equal($H.prefixed({foo: 1, webkitFoo: 2}, 'foo'), 'foo', 'prefers unprefixed over vendor-prefixed');
-        assert.equal($H.prefixed({MozFoo: 1}, 'foo'), 'MozFoo', 'finds Moz-prefixed property');
-        assert.equal($H.prefixed({msFoo: 1}, 'foo'), 'msFoo', 'finds ms-prefixed property');
+        assert.equal($H.prefixed({foo: 1, webkitFoo: 2}, 'foo'), 'foo', 'prefers unprefixed over webkit-prefixed');
+        assert.strictEqual($H.prefixed({MozFoo: 1}, 'foo'), undefined, 'does not resolve legacy Moz-prefixed property');
+        assert.strictEqual($H.prefixed({msFoo: 1}, 'foo'), undefined, 'does not resolve legacy ms-prefixed property');
 
         assert.strictEqual($H.prefixed(null, 'touchAction'), undefined, 'returns undefined for null target');
         assert.strictEqual($H.prefixed(undefined, 'touchAction'), undefined, 'returns undefined for undefined target');
@@ -184,7 +161,7 @@
         nullProto.a = 1;
         nullProto.b = 2;
         results = [];
-        Hammer.each(nullProto, function(val, key) {
+        $H.each(nullProto, function(val, key) {
             results.push(key + ':' + val);
         });
         assert.deepEqual(results.sort(), ['a:1', 'b:2'], 'iterates Object.create(null) safely');
@@ -226,41 +203,6 @@
 
         var fromNull = $H.createMap(null);
         assert.strictEqual(Object.getPrototypeOf(fromNull), null, 'null entries returns an empty null-prototype map');
-    });
-
-    QUnit.test('extend, merge, and deprecate preserve semantics and emit deprecation warnings', function(assert) {
-        withCapturedConsole(function(captured) {
-            var dest = {a: 1, b: 2};
-            assert.strictEqual($H.extend(dest, {b: 20, c: 3}), dest, 'extend returns dest');
-            assert.deepEqual(dest, {a: 1, b: 20, c: 3}, 'extend overwrites existing keys');
-
-            captured.warnings.length = 0;
-            var mergeDest = {zero: 0, flag: false, empty: '', nil: null, undef: undefined};
-            assert.strictEqual($H.merge(mergeDest, {zero: 9, flag: true, empty: 'x', nil: 1, undef: 'filled', added: 42}),
-                mergeDest, 'merge returns dest');
-            assert.deepEqual(
-                mergeDest,
-                {zero: 0, flag: false, empty: '', nil: null, undef: 'filled', added: 42},
-                'merge keeps falsy defined values (0, false, "", null) and only fills undefined/missing keys'
-            );
-            if (window.console) {
-                assert.equal(captured.warnings.length, 1, 'merge logs only a single deprecation warning instead of double-warning via extend');
-            }
-
-            captured.warnings.length = 0;
-            var wrapped = $H.deprecate(function(x, y) {
-                return this.base + x + y;
-            }, 'oldMethod', 'Use newMethod.');
-
-            assert.equal(wrapped.call({base: 10}, 5, 2), 17, 'preserves context, arguments, and return value');
-            assert.ok(captured.warnings.length === 1 && captured.warnings[0].indexOf('DEPRECATED METHOD: oldMethod') !== -1, 'logs via console.warn');
-
-            if (window.console) {
-                window.console.warn = null;
-                assert.equal(wrapped.call({base: 1}, 2, 3), 6, 'works when console.warn is unavailable');
-                assert.ok(captured.logs.length === 1 && captured.logs[0].indexOf('DEPRECATED METHOD: oldMethod') !== -1, 'falls back to console.log');
-            }
-        });
     });
 
     QUnit.test('addEventListeners/removeEventListeners bind, unbind, default to false, and forward explicit options', function(assert) {
@@ -430,17 +372,28 @@
         }
     });
 
-    QUnit.test('getWindowForElement resolves window for elements, document, parentWindow, and cross-realm window', function(assert) {
+    QUnit.test('getWindowForElement resolves window for elements, document, defaultView, and cross-realm window', function(assert) {
         var div = document.createElement('div');
         assert.strictEqual($H.getWindowForElement(div), window, 'returns window for DOM element');
         assert.strictEqual($H.getWindowForElement(document), window, 'returns window for document');
 
         var fakeWin = {fake: true};
-        assert.strictEqual($H.getWindowForElement({ownerDocument: {parentWindow: fakeWin}}), fakeWin, 'falls back to doc.parentWindow');
+        assert.strictEqual($H.getWindowForElement({ownerDocument: {defaultView: fakeWin}}), fakeWin, 'uses doc.defaultView');
 
         var fakeIframeWin = {};
         fakeIframeWin.window = fakeIframeWin;
         assert.strictEqual($H.getWindowForElement(fakeIframeWin), fakeIframeWin, 'returns self-referential cross-realm window directly');
+    });
+
+    QUnit.test('public Hammer namespace omits removed legacy input drivers and internal utilities', function(assert) {
+        var removedExports = [
+            'TouchInput', 'MouseInput', 'TouchMouseInput', 'SingleTouchInput',
+            'on', 'off', 'each', 'merge', 'extend', 'assign', 'inherit', 'bindFn', 'prefixed'
+        ];
+        removedExports.forEach(function(name) {
+            assert.strictEqual(Hammer[name], undefined, 'Hammer.' + name + ' is removed in 3.0');
+        });
+        assert.strictEqual(typeof Hammer.PointerEventInput, 'function', 'Hammer.PointerEventInput remains exported');
     });
 
     QUnit.test('getDirection handles cardinal, diagonal, zero, and NaN inputs', function(assert) {

@@ -142,15 +142,13 @@
     QUnit.test('Manager cssProps applies, clones, updates, restores on destroy/disable, and guards unsupported/method/null targets', function(assert) {
         var beforeCssProps = {
             userSelect: 'text',
-            touchSelect: 'grippers',
             touchCallout: 'default',
-            contentZooming: 'chained',
             userDrag: 'element',
             tapHighlightColor: 'rgba(0, 1, 0, 0)'
         };
         var prop;
-        Hammer.each(Hammer.defaults.cssProps, function(value, name) {
-            prop = Hammer.prefixed(el.style, name);
+        Object.keys(Hammer.defaults.cssProps).forEach(function(name) {
+            prop = $H.prefixed(el.style, name);
             if (prop) {
                 el.style[prop] = beforeCssProps[name];
             }
@@ -159,8 +157,8 @@
         // 1. Default cssProps restored on destroy
         hammer = Hammer(el);
         hammer.destroy();
-        Hammer.each(Hammer.defaults.cssProps, function(value, name) {
-            prop = Hammer.prefixed(el.style, name);
+        Object.keys(Hammer.defaults.cssProps).forEach(function(name) {
+            prop = $H.prefixed(el.style, name);
             if (prop) {
                 assert.equal(el.style[prop], beforeCssProps[name], 'check if ' + name + ' is restored on destroy');
             }
@@ -174,7 +172,7 @@
         assert.ok(!('undefined' in el.style), 'element.style still has no "undefined" property after destroy');
 
         // 3. set({cssProps}) clones caller object, updates/restores styles, and skips CSSStyleDeclaration methods
-        var userSelectProp = Hammer.prefixed(el.style, 'userSelect');
+        var userSelectProp = $H.prefixed(el.style, 'userSelect');
         if (userSelectProp) {
             el.style[userSelectProp] = 'text';
         }

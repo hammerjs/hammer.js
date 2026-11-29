@@ -96,13 +96,6 @@ Hammer.defaults = {
         userSelect: 'none',
 
         /**
-         * Disable the Windows Phone grippers when pressing an element.
-         * @type {String}
-         * @default 'none'
-         */
-        touchSelect: 'none',
-
-        /**
          * Disables the default callout shown when you touch and hold a touch target.
          * On iOS, when you touch and hold a touch target such as a link, Safari displays
          * a callout containing information about the link. This property allows you to disable that callout.
@@ -110,13 +103,6 @@ Hammer.defaults = {
          * @default 'none'
          */
         touchCallout: 'none',
-
-        /**
-         * Specifies whether zooming is enabled. Used by IE10>
-         * @type {String}
-         * @default 'none'
-         */
-        contentZooming: 'none',
 
         /**
          * Specifies that an entire element should be draggable instead of its contents. Mainly for desktop browsers.
