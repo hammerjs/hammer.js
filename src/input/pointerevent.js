@@ -2,7 +2,11 @@ var POINTER_INPUT_MAP = assign(Object.create(null), {
     pointerdown: INPUT_START,
     pointermove: INPUT_MOVE,
     pointerup: INPUT_END,
-    pointercancel: INPUT_CANCEL
+    pointercancel: INPUT_CANCEL,
+    MSPointerDown: INPUT_START,
+    MSPointerMove: INPUT_MOVE,
+    MSPointerUp: INPUT_END,
+    MSPointerCancel: INPUT_CANCEL
 });
 
 // in IE10 the pointer types is defined as an enum
@@ -63,8 +67,7 @@ inherit(PointerEventInput, Input, {
             return;
         }
 
-        var eventType = POINTER_INPUT_MAP[ev.type] ||
-            POINTER_INPUT_MAP[ev.type.toLowerCase().replace('ms', '')];
+        var eventType = POINTER_INPUT_MAP[ev.type];
         if (!eventType) {
             return;
         }

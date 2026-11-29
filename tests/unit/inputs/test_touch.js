@@ -106,7 +106,7 @@
         }
     });
 
-    QUnit.test('multi-touch getTouches deduplicates and sorts TouchList-like inputs by identifier', function(assert) {
+    QUnit.test('multi-touch getTouches deduplicates first-seen, sorts by identifier, and cleans targetIds on end/cancel', function(assert) {
         var calls = [];
         manager = new Hammer.Manager(el, {recognizers: []});
         var input = new $H.TouchInput(manager, function(mgr, type, data) {
@@ -114,7 +114,7 @@
                 type: type,
                 ids: data.pointers.map(function(p) { return p.identifier; }),
                 changedIds: data.changedPointers.map(function(p) { return p.identifier; }),
-                firstX: data.pointers[0].clientX
+                xs: data.pointers.map(function(p) { return p.clientX; })
             });
         });
 
@@ -130,10 +130,16 @@
             input.handler({type: 'touchend', touches: {0: tHigh, length: 1}, changedTouches: {0: tLow, length: 1}});
 
             assert.deepEqual(calls[0].ids, [2, 10], 'touchstart deduplicates and sorts pointers by identifier');
-            assert.equal(calls[0].firstX, 50, 'sorted first pointer matches lowest identifier');
+            assert.deepEqual(calls[0].xs, [50, 10], 'deduplication keeps first-seen touch for duplicate identifier');
             assert.deepEqual(calls[1].ids, [2, 10], 'touchmove preserves sorted pointers');
             assert.deepEqual(calls[2].ids, [2, 10], 'touchend merges ended touch and keeps sorted order');
             assert.deepEqual(calls[2].changedIds, [2], 'touchend reports ended touch in changedPointers');
+            assert.strictEqual(input.targetIds[2], undefined, 'touchend deletes ended touch identifier from targetIds');
+            assert.strictEqual(input.targetIds[10], true, 'remaining touch stays in targetIds after partial touchend');
+
+            input.handler({type: 'touchcancel', touches: {length: 0}, changedTouches: {0: tHigh, length: 1}});
+            assert.equal(calls[3].type, $H.INPUT_CANCEL, 'touchcancel dispatches INPUT_CANCEL');
+            assert.strictEqual(input.targetIds[10], undefined, 'touchcancel deletes cancelled touch identifier from targetIds');
         } finally {
             input.destroy();
         }

@@ -49,6 +49,7 @@ Manager.prototype = {
      * @returns {Manager}
      */
     set: function(options) {
+        var prevTouchAction = this.options.touchAction;
         if (options.cssProps !== undefined) {
             toggleCssProps(this, false);
         }
@@ -60,6 +61,9 @@ Manager.prototype = {
             toggleCssProps(this, true);
         }
         if (options.touchAction !== undefined) {
+            if (typeof options.touchAction !== 'string') {
+                this.options.touchAction = prevTouchAction;
+            }
             this.touchAction.update();
             if (options.inputTarget === undefined && this.input) {
                 var touchInput = this.input.touch || this.input;
@@ -262,6 +266,10 @@ Manager.prototype = {
      * @returns {Manager} this
      */
     on: function(events, handler) {
+        if (events === undefined || handler === undefined) {
+            return this;
+        }
+
         var handlers = this.handlers;
         each(splitStr(events), function(event) {
             handlers[event] = handlers[event] || [];
@@ -279,6 +287,10 @@ Manager.prototype = {
      * @returns {Manager} this
      */
     off: function(events, handler) {
+        if (events === undefined) {
+            return this;
+        }
+
         var handlers = this.handlers;
         each(splitStr(events), function(event) {
             if (!handler) {
@@ -347,11 +359,7 @@ Manager.prototype = {
         each(this.recognizers, function(recognizer) {
             recognizer.manager = null;
         });
-        if (this._recognizing) {
-            this.recognizers = [];
-        } else {
-            this.recognizers.length = 0;
-        }
+        this.recognizers.length = 0;
         this.handlers = Object.create(null);
         this.session = {};
         this.input && this.input.destroy();

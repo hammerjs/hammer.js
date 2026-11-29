@@ -426,4 +426,18 @@
             assert.strictEqual($H.canUseNativeTouchAction(el, 'not-valid'), false, 'canUseNativeTouchAction returns false for invalid value');
         }
     });
+
+    QUnit.test('Manager.set({touchAction: null}) does not downgrade active non-passive polyfill listeners', function(assert) {
+        manager = new Hammer.Manager(el, {
+            inputClass: Hammer.TouchInput,
+            recognizers: [],
+            touchAction: 'pan-y bogus'
+        });
+        assert.strictEqual(manager.touchAction.appliedNative, false, 'invalid value runs JS polyfill');
+        assert.deepEqual(manager.input._evTargetOptions, {passive: false}, 'polyfilled TouchInput starts non-passive');
+
+        manager.set({touchAction: null});
+        assert.strictEqual(manager.touchAction.actions, 'pan-y bogus', 'non-string set({touchAction: null}) preserves active actions');
+        assert.deepEqual(manager.input._evTargetOptions, {passive: false}, 'polyfilled TouchInput stays non-passive after set({touchAction: null})');
+    });
 })();

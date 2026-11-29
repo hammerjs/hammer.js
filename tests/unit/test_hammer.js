@@ -572,13 +572,18 @@
         assert.strictEqual(hammer.session.curRecognizer, hammer.get('pan2'), 'pan2 becomes new curRecognizer');
     });
 
-    QUnit.test('Manager.recognize avoids per-frame slice allocations and recovers cleanly if a listener throws', function(assert) {
+    QUnit.test('Manager.recognize avoids per-frame slice allocations, handles mid-cycle add and re-entrancy, and recovers on throw', function(assert) {
         var sliceCalls = 0;
+        var tap1Fired = 0;
+        var tap2Count = 0;
         hammer = new Hammer.Manager(el, {
             recognizers: [
                 [Hammer.Tap, {event: 'tap1'}],
                 [Hammer.Tap, {event: 'tap2'}, ['tap1']]
             ]
+        });
+        hammer.on('tap1', function() {
+            tap1Fired++;
         });
 
         var origSlice = Array.prototype.slice;
@@ -588,11 +593,63 @@
         };
 
         utils.dispatchTap(el, 20, 20);
+        assert.equal(tap1Fired, 1, 'tap1 actually ran during normal recognize() cycle');
         assert.equal(sliceCalls, 0, 'normal recognize() cycle does not slice manager.recognizers');
+
+        // Adding a brand-new (non-colliding) recognizer inside recognize() must not run in the same cycle
+        var tap3Fired = 0;
+        var addNewOnTap1 = true;
+        hammer.on('tap1', function() {
+            if (addNewOnTap1) {
+                addNewOnTap1 = false;
+                var tap3 = hammer.add(new Hammer.Tap({event: 'tap3'}));
+                tap3.recognizeWith('tap1');
+            }
+        });
+        hammer.on('tap3', function() {
+            tap3Fired++;
+        });
+        utils.dispatchTap(el, 20, 20);
+        assert.equal(tap3Fired, 0, 'new recognizer added via add() during recognize() does not execute in the same cycle');
+
+        // Nested re-entrant recognize() preserves outer copy-on-write isolation
+        hammer.remove('tap3');
+        var nestedRuns = 0;
+        var nestedAddedFired = 0;
+        var triggerNested = true;
+        var pt = [{clientX: 20, clientY: 20}];
+        hammer.on('tap1', function() {
+            if (triggerNested) {
+                triggerNested = false;
+                nestedRuns++;
+                hammer.recognize({
+                    eventType: $H.INPUT_MOVE,
+                    pointers: pt,
+                    changedPointers: pt,
+                    maxPointers: 1,
+                    distance: 0,
+                    deltaX: 0,
+                    deltaY: 0,
+                    deltaTime: 5,
+                    direction: Hammer.DIRECTION_NONE,
+                    offsetDirection: Hammer.DIRECTION_NONE,
+                    srcEvent: utils.createSrcEvent()
+                });
+                // Still inside outer recognize() after inner recognize() finished
+                var tap4 = hammer.add(new Hammer.Tap({event: 'tap4'}));
+                tap4.recognizeWith('tap1');
+            }
+        });
+        hammer.on('tap4', function() {
+            nestedAddedFired++;
+        });
+        utils.feedInput(hammer, $H.INPUT_START, pt, pt, {target: el, timeStamp: 10});
+        utils.feedInput(hammer, $H.INPUT_END, pt, pt, {target: el, timeStamp: 20});
+        assert.equal(nestedRuns, 1, 'nested recognize() ran inside tap1 listener');
+        assert.equal(nestedAddedFired, 0, 'outer recognize() remains isolated after inner recognize() returns');
 
         // Exception inside a listener must not leak copy-on-write depth counter
         var shouldThrow = true;
-        var tap2Count = 0;
         hammer.on('tap1', function() {
             if (shouldThrow) {
                 throw new Error('listener boom');
@@ -603,10 +660,9 @@
         });
 
         var caught = false;
-        var pt = [{clientX: 20, clientY: 20}];
         try {
-            utils.feedInput(hammer, $H.INPUT_START, pt, pt, {target: el, timeStamp: 10});
-            utils.feedInput(hammer, $H.INPUT_END, pt, pt, {target: el, timeStamp: 20});
+            utils.feedInput(hammer, $H.INPUT_START, pt, pt, {target: el, timeStamp: 30});
+            utils.feedInput(hammer, $H.INPUT_END, pt, pt, {target: el, timeStamp: 40});
         } catch (err) {
             caught = true;
         }

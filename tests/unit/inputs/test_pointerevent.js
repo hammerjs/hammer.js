@@ -321,10 +321,12 @@
             calls = [];
 
             input.handler({type: 'pointerover', pointerId: 1, pointerType: 'mouse', button: 0, clientX: 99, clientY: 99});
+            input.handler({type: 'pointerdownms', pointerId: 1, pointerType: 'mouse', button: 0, clientX: 95, clientY: 95});
             input.handler({type: 'toString', pointerId: 1, pointerType: 'mouse', button: 0, clientX: 88, clientY: 88});
             input.handler({type: '', pointerId: 1, pointerType: 'mouse', button: 0, clientX: 77, clientY: 77});
+            input.handler({pointerId: 1, pointerType: 'mouse', button: 0, clientX: 66, clientY: 66});
 
-            assert.equal(calls.length, 0, 'unmapped event types do not invoke callback while pointer is active');
+            assert.equal(calls.length, 0, 'unmapped and missing event types do not invoke callback while pointer is active');
             assert.equal(input.store.length, 1, 'active pointer remains in store');
             assert.equal(input.store[0].clientX, 10, 'stored pointer event is not overwritten by unmapped event');
 
