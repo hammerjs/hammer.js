@@ -29,7 +29,7 @@ inherit(PinchRecognizer, AttrRecognizer, {
     },
 
     emit: function(input) {
-        if (input.scale !== 1) {
+        if (isFiniteNumber(input.scale) && input.scale !== 1) {
             var inOut = input.scale < 1 ? 'in' : 'out';
             input.additionalEvent = this.options.event + inOut;
         }

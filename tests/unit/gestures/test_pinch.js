@@ -120,4 +120,21 @@
         pinch.recognize({eventType: $H.INPUT_MOVE, pointers: [{}], scale: 1.5, srcEvent: srcEv});
         assert.deepEqual(events, ['pinchstart', 'pinchcancel'], 'Pinch cancels when pointer count drops below 2');
     });
+
+    QUnit.test('getScale guards Infinity coordinates and PinchRecognizer.emit skips pinchin/pinchout on NaN scale', function(assert) {
+        var infPair = [{clientX: 0, clientY: 0}, {clientX: 1e308, clientY: 1e308}];
+        assert.strictEqual($H.getScale(infPair, infPair), 1, 'getScale returns 1 instead of NaN when distance overflows to Infinity');
+
+        var pinch = hammer.add(new Hammer.Pinch({enable: true, threshold: 0.1}));
+        var events = [];
+        hammer.on('pinch pinchin pinchout', function(ev) {
+            events.push(ev.type);
+        });
+        var srcEv = utils.createSrcEvent();
+        pinch.recognize({eventType: $H.INPUT_MOVE, pointers: [{}, {}], scale: 1.5, srcEvent: srcEv});
+        events = [];
+        pinch.recognize({eventType: $H.INPUT_MOVE, pointers: [{}, {}], scale: NaN, srcEvent: srcEv});
+        assert.equal(events.indexOf('pinchout'), -1, 'NaN scale does not falsely emit pinchout');
+        assert.equal(events.indexOf('pinchin'), -1, 'NaN scale does not falsely emit pinchin');
+    });
 })();
