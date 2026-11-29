@@ -173,15 +173,7 @@ if (typeof Object.assign !== 'function') {
     assign = Object.assign;
 }
 
-/**
- * extend object.
- * means that properties in dest will be overwritten by the ones in src.
- * @param {Object} dest
- * @param {Object} src
- * @param {Boolean} [merge=false]
- * @returns {Object} dest
- */
-var extend = deprecate(function extend(dest, src, merge) {
+function extendObj(dest, src, merge) {
     var keys = Object.keys(src);
     var i = 0;
     while (i < keys.length) {
@@ -191,6 +183,18 @@ var extend = deprecate(function extend(dest, src, merge) {
         i++;
     }
     return dest;
+}
+
+/**
+ * extend object.
+ * means that properties in dest will be overwritten by the ones in src.
+ * @param {Object} dest
+ * @param {Object} src
+ * @param {Boolean} [merge=false]
+ * @returns {Object} dest
+ */
+var extend = deprecate(function extend(dest, src, merge) {
+    return extendObj(dest, src, merge);
 }, 'extend', 'Use `assign`.');
 
 /**
@@ -201,7 +205,7 @@ var extend = deprecate(function extend(dest, src, merge) {
  * @returns {Object} dest
  */
 var merge = deprecate(function merge(dest, src) {
-    return extend(dest, src, true);
+    return extendObj(dest, src, true);
 }, 'merge', 'Use `assign`.');
 
 /**

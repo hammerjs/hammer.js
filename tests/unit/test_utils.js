@@ -222,8 +222,11 @@ QUnit.test('assign merges multiple sources, skips null/undefined, clones, and re
 
 QUnit.test('extend and merge preserve falsy values in merge mode and overwrite otherwise', function(assert) {
     var origWarn = window.console && window.console.warn;
+    var warnings = [];
     if (window.console) {
-        window.console.warn = function() {};
+        window.console.warn = function() {
+            warnings.push(Array.prototype.slice.call(arguments).join(' '));
+        };
     }
 
     try {
@@ -231,6 +234,7 @@ QUnit.test('extend and merge preserve falsy values in merge mode and overwrite o
         assert.strictEqual($H.extend(dest, {b: 20, c: 3}), dest, 'extend returns dest');
         assert.deepEqual(dest, {a: 1, b: 20, c: 3}, 'extend overwrites existing keys');
 
+        warnings = [];
         var mergeDest = {zero: 0, flag: false, empty: '', nil: null, undef: undefined};
         assert.strictEqual($H.merge(mergeDest, {zero: 9, flag: true, empty: 'x', nil: 1, undef: 'filled', added: 42}),
             mergeDest, 'merge returns dest');
@@ -239,6 +243,9 @@ QUnit.test('extend and merge preserve falsy values in merge mode and overwrite o
             {zero: 0, flag: false, empty: '', nil: null, undef: 'filled', added: 42},
             'merge keeps falsy defined values (0, false, "", null) and only fills undefined/missing keys'
         );
+        if (window.console) {
+            assert.equal(warnings.length, 1, 'merge logs only a single deprecation warning instead of double-warning via extend');
+        }
     } finally {
         if (window.console) {
             window.console.warn = origWarn;
