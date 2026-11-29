@@ -62,7 +62,7 @@ inherit(MouseInput, Input, {
             return;
         }
 
-        if (eventType & INPUT_MOVE && ev.which !== 1 && !(ev.buttons & 1)) {
+        if (eventType & INPUT_MOVE && (typeof ev.buttons === 'number' ? !(ev.buttons & 1) : ev.which !== 1)) {
             eventType = INPUT_END;
         }
 

@@ -116,4 +116,25 @@
         manager.input.handler({type: 'touchend', touches: [], changedTouches: []});
         assert.strictEqual(manager.input._lastEv, null, 'non-start event clears _lastEv reference');
     });
+
+    QUnit.test('sorts multi-touch pointers by identifier on start and move to avoid 180deg end jump', function(assert) {
+        var pointerOrders = [];
+        manager = new Hammer.Manager(el, {recognizers: []});
+        var input = new $H.SingleTouchInput(manager, function(mgr, type, data) {
+            pointerOrders.push(data.pointers.map(function(p) { return p.identifier; }));
+        });
+
+        try {
+            var tHigh = {identifier: 10, clientX: 100, clientY: 50};
+            var tLow = {identifier: 2, clientX: 20, clientY: 50};
+
+            input.handler({type: 'touchstart', touches: [tHigh, tLow], changedTouches: [tHigh, tLow]});
+            input.handler({type: 'touchmove', touches: [tHigh, tLow], changedTouches: [tHigh, tLow]});
+            input.handler({type: 'touchend', touches: [tHigh], changedTouches: [tLow]});
+
+            assert.deepEqual(pointerOrders, [[2, 10], [2, 10], [2, 10]], 'pointers stay sorted by identifier across start, move, and end');
+        } finally {
+            input.destroy();
+        }
+    });
 })();

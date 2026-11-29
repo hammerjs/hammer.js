@@ -46,8 +46,16 @@ inherit(TouchInput, Input, {
     }
 });
 
-function compareTouchIdentifier(a, b) {
-    return a.identifier > b.identifier ? 1 : a.identifier < b.identifier ? -1 : 0;
+function isTouchTargetInComposedPath(touchTarget, target, ev, pathState) {
+    if (pathState.targetPathIdx === -2) {
+        pathState.composedPath = ev.composedPath ? ev.composedPath() : null;
+        pathState.targetPathIdx = pathState.composedPath ? inArray(pathState.composedPath, target) : -1;
+    }
+    if (pathState.targetPathIdx < 0) {
+        return false;
+    }
+    var touchPathIdx = inArray(pathState.composedPath, touchTarget);
+    return touchPathIdx > -1 && touchPathIdx <= pathState.targetPathIdx;
 }
 
 /**
@@ -58,12 +66,22 @@ function compareTouchIdentifier(a, b) {
  */
 function getTouches(ev, type) {
     var rawTouches = ev.touches;
+    var rawChangedTouches = ev.changedTouches;
     var targetIds = this.targetIds;
+    var target = this.target;
+    var pathState = null;
 
     // when there is only one touch, the process can be simplified
     if (rawTouches.length === 1) {
         var singleTouch = rawTouches[0];
         if (type === INPUT_START) {
+            var singleTarget = singleTouch.target || ev.target;
+            if (!hasParent(singleTarget, target)) {
+                pathState = {composedPath: null, targetPathIdx: -2};
+                if (!isTouchTargetInComposedPath(singleTarget, target, ev, pathState)) {
+                    return;
+                }
+            }
             targetIds = this.targetIds = Object.create(null);
             targetIds[singleTouch.identifier] = true;
             var startArr = [singleTouch];
@@ -75,36 +93,39 @@ function getTouches(ev, type) {
         }
     }
 
-    var i, touch, id,
-        rawChangedTouches = ev.changedTouches,
+    // simultaneous fresh multi-touch start: purge leaked targetIds from earlier dropped touches
+    if (type === INPUT_START && rawTouches.length === rawChangedTouches.length) {
+        targetIds = this.targetIds = Object.create(null);
+    }
+
+    var i, touch, id, touchTarget,
         targetTouches = [],
         changedTargetTouches = [],
-        seenIds = Object.create(null),
-        target = this.target,
-        composedPath = null,
-        targetPathIdx = -2;
+        seenIds = Object.create(null);
 
-    // get target touches from touches
+    // enroll newly started touches on this target only from changedTouches
+    if (type === INPUT_START) {
+        for (i = 0; i < rawChangedTouches.length; i++) {
+            touch = rawChangedTouches[i];
+            touchTarget = touch.target || ev.target;
+            if (hasParent(touchTarget, target)) {
+                targetIds[touch.identifier] = true;
+            } else {
+                if (!pathState) {
+                    pathState = {composedPath: null, targetPathIdx: -2};
+                }
+                if (isTouchTargetInComposedPath(touchTarget, target, ev, pathState)) {
+                    targetIds[touch.identifier] = true;
+                }
+            }
+        }
+    }
+
+    // collect active target touches via tracked targetIds
     for (i = 0; i < rawTouches.length; i++) {
         touch = rawTouches[i];
         id = touch.identifier;
-        if (!targetIds[id] && !hasParent(touch.target, target)) {
-            if (targetPathIdx === -2) {
-                composedPath = ev.composedPath ? ev.composedPath() : null;
-                targetPathIdx = composedPath ? inArray(composedPath, target) : -1;
-            }
-            if (targetPathIdx < 0) {
-                continue;
-            }
-            var touchPathIdx = inArray(composedPath, touch.target);
-            if (touchPathIdx < 0 || touchPathIdx > targetPathIdx) {
-                continue;
-            }
-        }
-        if (type === INPUT_START) {
-            targetIds[id] = true;
-        }
-        if (!seenIds[id]) {
+        if (targetIds[id] && !seenIds[id]) {
             seenIds[id] = true;
             targetTouches.push(touch);
         }

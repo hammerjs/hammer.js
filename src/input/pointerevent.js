@@ -38,10 +38,9 @@ function normalizePointerType(pointerType) {
 function PointerEventInput() {
     this.evTarget = POINTER_ELEMENT_EVENTS;
     this.evWin = POINTER_WINDOW_EVENTS;
+    this.store = [];
 
     Input.apply(this, arguments);
-
-    this.store = [];
 }
 
 inherit(PointerEventInput, Input, {

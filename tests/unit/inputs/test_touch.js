@@ -144,4 +144,48 @@
             input.destroy();
         }
     });
+
+    QUnit.test('rejects foreign single touchstart, purges leaked targetIds on simultaneous start, and avoids adopting untracked touches after disable', function(assert) {
+        var otherEl = document.createElement('div');
+        var calls = [];
+        manager = new Hammer.Manager(el, {recognizers: []});
+        var input = new $H.TouchInput(manager, function(mgr, type, data) {
+            calls.push({
+                type: type,
+                ids: data.pointers.map(function(p) { return p.identifier; }),
+                changedIds: data.changedPointers.map(function(p) { return p.identifier; })
+            });
+        });
+
+        try {
+            // 1. Single-touch INPUT_START with foreign touch.target is ignored
+            var foreignSingle = {identifier: 50, clientX: 10, clientY: 10, target: otherEl};
+            input.handler({type: 'touchstart', touches: [foreignSingle], changedTouches: [foreignSingle], target: otherEl});
+            assert.equal(calls.length, 0, 'foreign single touchstart is not accepted');
+            assert.strictEqual(input.targetIds[50], undefined, 'foreign single touch is not added to targetIds');
+
+            // 2. Simultaneous 2-finger touchstart purges leaked targetIds from earlier dropped gesture
+            input.targetIds[999] = true;
+            var a1 = {identifier: 1, clientX: 20, clientY: 20, target: el};
+            var a2 = {identifier: 2, clientX: 60, clientY: 20, target: el};
+            input.handler({type: 'touchstart', touches: [a1, a2], changedTouches: [a1, a2], target: el});
+            assert.strictEqual(input.targetIds[999], undefined, 'simultaneous 2-finger touchstart purges stale targetIds');
+            assert.deepEqual(calls[0].ids, [1, 2], 'both newly started touches are tracked');
+
+            // 3. After disable/reset while a1 remains down, new finger a2 must not adopt untracked a1
+            calls = [];
+            input.reset();
+            var a3 = {identifier: 3, clientX: 80, clientY: 20, target: el};
+            input.handler({type: 'touchstart', touches: [a1, a3], changedTouches: [a3], target: el});
+            assert.equal(calls.length, 1, 'new touch after reset dispatches start');
+            assert.deepEqual(calls[0].ids, [3], 'pre-existing untracked finger is not adopted on touchstart');
+            assert.deepEqual(calls[0].changedIds, [3], 'pointers and changedPointers match so isFirst resets session cleanly');
+
+            // 4. Subsequent touchmove must not adopt untracked fingers
+            input.handler({type: 'touchmove', touches: [a1, a3], changedTouches: [a3], target: el});
+            assert.deepEqual(calls[1].ids, [3], 'untracked pre-existing finger is not adopted on touchmove');
+        } finally {
+            input.destroy();
+        }
+    });
 })();
