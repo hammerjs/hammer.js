@@ -36,25 +36,28 @@
         }
     });
 
-    QUnit.test('Swipe & Press: press fires when swipe fails, blocked when swipe recognizes', function(assert) {
+    QUnit.test('Swipe & Press: press fires when swipe fails, pressup blocked when swipe recognizes', function(assert) {
         var done = assert.async();
-        assert.expect(3);
+        assert.expect(4);
 
         var allowRig = createPressPair(new Hammer.Swipe({threshold: 1}), 'swipe');
         var blockRig = createPressPair(new Hammer.Swipe({threshold: 1}), 'swipe');
+        var blockPressUp = utils.recordEvents(blockRig.hammer, 'pressup');
 
         // Hold without swiping on allowRig -> press should fire
         utils.dispatchTouchEvent(allowRig.el, 'start', 50, 50, 10);
 
-        // Fast swipe (< pressThreshold) on blockRig -> swipe recognizes and blocks press
+        // Start press on blockRig, let press recognize, then finish with a fast swipe (< pressThreshold)
         utils.feedPoint(blockRig.hammer, $H.INPUT_START, 50, 50, {target: blockRig.el, timeStamp: 10});
-        utils.feedPoint(blockRig.hammer, $H.INPUT_MOVE, 58, 50, {target: blockRig.el, timeStamp: 18});
-        utils.feedPoint(blockRig.hammer, $H.INPUT_END, 65, 50, {target: blockRig.el, timeStamp: 25});
 
         setTimeout(function() {
+            utils.feedPoint(blockRig.hammer, $H.INPUT_MOVE, 58, 50, {target: blockRig.el, timeStamp: 60});
+            utils.feedPoint(blockRig.hammer, $H.INPUT_END, 65, 50, {target: blockRig.el, timeStamp: 68});
+
             assert.equal(allowRig.pressEvents.length, 1, 'press fires when swipe does not recognize');
+            assert.equal(blockRig.pressEvents.length, 1, 'press recognized before swipe end');
             assert.ok(blockRig.blockerEvents.length > 0, 'swipe gesture recognized');
-            assert.equal(blockRig.pressEvents.length, 0, 'press blocked while swipe recognizes');
+            assert.equal(blockPressUp.length, 0, 'pressup blocked by requireFailure(swipe) when swipe recognizes');
             done();
         }, pressPeriod + 40);
     });

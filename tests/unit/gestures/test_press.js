@@ -173,7 +173,7 @@
                 [Hammer.Pan, {threshold: 5}]
             ]
         });
-        var events = utils.recordEvents(manager, 'press');
+        var events = utils.recordEvents(manager, 'press press2');
         var pan = manager.get('pan');
         var press = manager.get('press');
 
@@ -182,7 +182,7 @@
         pressAllowed = false;
 
         // 2. Press.set({enable: false}) clears pending timer, _input, and sets STATE_FAILED
-        var press2 = manager.add(new Hammer.Press({time: 20}));
+        var press2 = manager.add(new Hammer.Press({event: 'press2', time: 20}));
         press2.recognize(makePressInput());
         assert.ok(press2._input !== null, 'Press stores _input while pending');
         press2.set({enable: false});
@@ -197,6 +197,7 @@
 
         setTimeout(function() {
             assert.deepEqual(events, [], 'pending Press timer does not fire when disabled or blocked by exclusive curRecognizer');
+            assert.strictEqual(press._input, null, 'disabled press timer cleared _input via reset()');
 
             // 4. Press._input is nulled after emitting and detached emit() does not throw
             manager.session.curRecognizer = null;
