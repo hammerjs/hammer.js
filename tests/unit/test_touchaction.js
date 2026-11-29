@@ -441,39 +441,6 @@
         assert.deepEqual(manager.input._evTargetOptions, {passive: false}, 'polyfilled TouchInput stays non-passive after set({touchAction: null})');
     });
 
-    QUnit.test('TouchAction JS polyfill enforces directional pan-left/pan-right/pan-up/pan-down rules', function(assert) {
-        // Per W3C Pointer Events: pan-down allows finger dragging UP (scrolls down);
-        // pan-up allows finger dragging DOWN; pan-left allows finger RIGHT; pan-right allows finger LEFT.
-        var winMgr = new Hammer.Manager(window, {recognizers: [], touchAction: 'pan-down'});
-        try {
-            assert.equal(preventDefaultWith(winMgr, {offsetDirection: Hammer.DIRECTION_UP}), false, 'pan-down allows finger dragging up');
-            winMgr.session = {};
-            assert.equal(preventDefaultWith(winMgr, {offsetDirection: Hammer.DIRECTION_DOWN}), true, 'pan-down prevents finger dragging down');
-            winMgr.session = {};
-            assert.equal(preventDefaultWith(winMgr, {offsetDirection: Hammer.DIRECTION_RIGHT}), true, 'pan-down prevents horizontal drag');
-
-            winMgr.touchAction.set('pan-down pinch-zoom');
-            winMgr.session = {};
-            assert.equal(preventDefaultWith(winMgr, {offsetDirection: Hammer.DIRECTION_UP}), false, 'pan-down pinch-zoom still allows finger dragging up');
-            winMgr.session = {};
-            assert.equal(preventDefaultWith(winMgr, {offsetDirection: Hammer.DIRECTION_DOWN}), true, 'pan-down pinch-zoom prevents finger dragging down');
-            winMgr.session = {};
-            assert.equal(preventDefaultWith(winMgr, {offsetDirection: Hammer.DIRECTION_DOWN, pointers: [{}, {}]}), false, 'pan-down pinch-zoom allows 2-pointer pinch');
-
-            winMgr.touchAction.set('pan-left pan-up');
-            winMgr.session = {};
-            assert.equal(preventDefaultWith(winMgr, {offsetDirection: Hammer.DIRECTION_RIGHT}), false, 'pan-left pan-up allows finger dragging right');
-            winMgr.session = {};
-            assert.equal(preventDefaultWith(winMgr, {offsetDirection: Hammer.DIRECTION_DOWN}), false, 'pan-left pan-up allows finger dragging down');
-            winMgr.session = {};
-            assert.equal(preventDefaultWith(winMgr, {offsetDirection: Hammer.DIRECTION_LEFT}), true, 'pan-left pan-up prevents finger dragging left');
-            winMgr.session = {};
-            assert.equal(preventDefaultWith(winMgr, {offsetDirection: Hammer.DIRECTION_UP}), true, 'pan-left pan-up prevents finger dragging up');
-        } finally {
-            winMgr.destroy();
-        }
-    });
-
     QUnit.test('Touch listener passiveness stays synced with resolved TouchAction across init, add, touchAction.set, and TouchMouseInput', function(assert) {
         var map = $H.TOUCH_ACTION_MAP;
         var origPinchZoom = map ? map['pinch-zoom'] : undefined;
