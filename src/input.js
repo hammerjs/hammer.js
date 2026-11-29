@@ -146,6 +146,9 @@ function syncTouchListeners(manager) {
     var curOpts = hasTouchTarget ? touchInput._evTargetOptions : touchInput._evWinOptions;
     if (Boolean(curOpts && curOpts.passive) !== Boolean(getTouchListenerOptions(manager).passive)) {
         manager.stop(true);
+        if (input !== touchInput) {
+            input.reset();
+        }
         touchInput.destroy();
         touchInput.init();
     }

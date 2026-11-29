@@ -344,4 +344,31 @@
             input.destroy();
         }
     });
+
+    QUnit.test('resets _touchActive when syncTouchListeners rebinds child TouchInput mid-touch', function(assert) {
+        var events = [];
+        // Use document (no .style) so touchAction uses JS fallback and flips passive-ness between 'auto' and 'none'
+        manager = new Hammer.Manager(document, {
+            inputClass: Hammer.TouchMouseInput,
+            touchAction: 'auto',
+            recognizers: [[Hammer.Tap]]
+        });
+        manager.on('tap', function(ev) {
+            events.push(ev.pointerType);
+        });
+
+        var t = {identifier: 9, clientX: 50, clientY: 50, target: el};
+        manager.input.touch.handler({type: 'touchstart', touches: [t], changedTouches: [t], target: el});
+        assert.strictEqual(manager.input._touchActive, true, '_touchActive is true during active touch');
+
+        // Flip passive-ness mid-touch ('auto' passive:true -> 'none' passive:false)
+        manager.set({touchAction: 'none'});
+        assert.strictEqual(manager.input._touchActive, false, 'syncTouchListeners resets parent TouchMouseInput._touchActive');
+
+        // Ending the now-untracked touch and clicking with a distant mouse must still work
+        manager.input.touch.handler({type: 'touchend', touches: [], changedTouches: [t], target: el});
+        manager.input.mouse.handler({type: 'mousedown', button: 0, buttons: 1, which: 1, clientX: 300, clientY: 300, target: el});
+        manager.input.mouse.handler({type: 'mouseup', button: 0, buttons: 0, which: 1, clientX: 300, clientY: 300, target: el});
+        assert.deepEqual(events, ['mouse'], 'subsequent mouse input is not permanently blocked after passive flip mid-touch');
+    });
 })();

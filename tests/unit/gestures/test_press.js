@@ -289,4 +289,63 @@
             }, 50);
         }, 45);
     });
+
+    QUnit.test('PressRecognizer claims curRecognizer on emit so Tap does not fire alongside press or swallow pressup', function(assert) {
+        var done = assert.async();
+        assert.expect(3);
+
+        // 1. Synchronous press (time: 0) with Tap earlier in preset and no intermediate INPUT_MOVE
+        manager = new Hammer.Manager(el, {
+            recognizers: [
+                [Hammer.Tap, {time: 250}],
+                [Hammer.Press, {time: 0, threshold: 9}]
+            ]
+        });
+        var events = [];
+        manager.on('press pressup tap', function(ev) {
+            events.push(ev.type);
+        });
+
+        utils.feedInput(manager, $H.INPUT_START, [{clientX: 50, clientY: 50}], [{clientX: 50, clientY: 50}], {target: el, timeStamp: 10});
+        utils.feedInput(manager, $H.INPUT_END, [{clientX: 50, clientY: 50}], [{clientX: 50, clientY: 50}], {target: el, timeStamp: 60});
+        assert.deepEqual(events, ['press', 'pressup'], 'time:0 press without intermediate move emits press + pressup and blocks tap');
+        manager.destroy();
+
+        // 2. Timed press (time < tap.time) without intermediate INPUT_MOVE
+        manager = new Hammer.Manager(el, {
+            recognizers: [
+                [Hammer.Tap, {time: 250}],
+                [Hammer.Press, {time: 20, threshold: 9}]
+            ]
+        });
+        events = [];
+        manager.on('press pressup tap', function(ev) {
+            events.push(ev.type);
+        });
+
+        utils.feedInput(manager, $H.INPUT_START, [{clientX: 50, clientY: 50}], [{clientX: 50, clientY: 50}], {target: el, timeStamp: 10});
+        setTimeout(function() {
+            utils.feedInput(manager, $H.INPUT_END, [{clientX: 50, clientY: 50}], [{clientX: 50, clientY: 50}], {target: el, timeStamp: 60});
+            assert.deepEqual(events, ['press', 'pressup'], 'timed press without intermediate move emits press + pressup and blocks tap');
+
+            // 3. Moving past threshold after press releases curRecognizer cleanly so Pan can begin
+            manager.destroy();
+            manager = new Hammer.Manager(el, {
+                recognizers: [
+                    [Hammer.Pan, {threshold: 5}],
+                    [Hammer.Press, {time: 0, threshold: 9}]
+                ]
+            });
+            events = [];
+            manager.on('press pressup panstart panend', function(ev) {
+                events.push(ev.type);
+            });
+            utils.feedInput(manager, $H.INPUT_START, [{clientX: 50, clientY: 50}], [{clientX: 50, clientY: 50}], {target: el, timeStamp: 10});
+            utils.feedInput(manager, $H.INPUT_MOVE, [{clientX: 80, clientY: 50}], [{clientX: 80, clientY: 50}], {target: el, timeStamp: 20});
+            utils.feedInput(manager, $H.INPUT_MOVE, [{clientX: 90, clientY: 50}], [{clientX: 90, clientY: 50}], {target: el, timeStamp: 30});
+            utils.feedInput(manager, $H.INPUT_END, [{clientX: 90, clientY: 50}], [{clientX: 90, clientY: 50}], {target: el, timeStamp: 40});
+            assert.deepEqual(events, ['press', 'panstart', 'panend'], 'moving past threshold after press fails press and allows Pan');
+            done();
+        }, 40);
+    });
 })();

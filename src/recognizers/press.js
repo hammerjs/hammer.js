@@ -79,6 +79,11 @@ inherit(PressRecognizer, Recognizer, {
             var pressInput = this._input;
             this._input = null;
             this._recognized = true;
+            this.state = STATE_BEGAN;
+            var cur = this.manager.session.curRecognizer;
+            if (!cur || (cur.state & (STATE_RECOGNIZED | STATE_CANCELLED | STATE_FAILED))) {
+                this.manager.session.curRecognizer = this;
+            }
             var prevTimeStamp = pressInput.timeStamp;
             pressInput.timeStamp = now();
             if (typeof prevTimeStamp === 'number' && typeof pressInput.deltaTime === 'number') {
