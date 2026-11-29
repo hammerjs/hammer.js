@@ -2,9 +2,16 @@
   "name": "hammerjs",
   "title": "Hammer.JS",
   "description": "A javascript library for multi-touch gestures",
-  "version": "2.1.0-rc.2",
+  "version": "3.0.0-alpha.1",
   "homepage": "https://hammerjs.github.io/",
   "license": "MIT",
+  "browserslist": [
+    "Chrome >= 111",
+    "Edge >= 111",
+    "Firefox >= 114",
+    "Safari >= 16.4",
+    "iOS >= 16.4"
+  ],
   "keywords": [
     "touch",
     "gestures",
@@ -53,7 +60,7 @@
     "src/"
   ],
   "engines": {
-    "node": ">=14.0.0"
+    "node": ">=20.19.0"
   },
   "scripts": {
     "build": "grunt build",
