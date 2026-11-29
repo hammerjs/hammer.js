@@ -1,39 +1,20 @@
 /**
  * Swipe
  * Recognized when the pointer is moving fast (velocity), with enough distance in the allowed direction.
- * @constructor
  * @extends AttrRecognizer
  */
-function SwipeRecognizer() {
-    AttrRecognizer.apply(this, arguments);
-}
-
-inherit(SwipeRecognizer, AttrRecognizer, {
-    /**
-     * @namespace
-     * @memberof SwipeRecognizer
-     */
-    defaults: {
-        event: 'swipe',
-        threshold: 30,
-        velocity: 0.3,
-        maxVelocity: 80,
-        direction: DIRECTION_HORIZONTAL | DIRECTION_VERTICAL,
-        pointers: 1
-    },
-
-    getTouchAction: function() {
+class SwipeRecognizer extends AttrRecognizer {
+    getTouchAction() {
         return PanRecognizer.prototype.getTouchAction.call(this);
-    },
+    }
 
-    attrTest: function(input) {
+    attrTest(input) {
         if (!(input.eventType & INPUT_END)) {
             return false;
         }
-        var direction = this.options.direction;
-        var offsetDirection = input.offsetDirection;
-        var maxVelocity = this.options.maxVelocity;
-        var velocity;
+        const {direction, maxVelocity} = this.options;
+        const {offsetDirection} = input;
+        let velocity;
 
         if (offsetDirection === DIRECTION_LEFT) {
             velocity = -input.velocityX;
@@ -47,24 +28,24 @@ inherit(SwipeRecognizer, AttrRecognizer, {
             velocity = 0;
         }
 
-        return this._super.attrTest.call(this, input) &&
+        return super.attrTest(input) &&
             direction & offsetDirection &&
             input.distance > this.options.threshold &&
-            (this.options.pointers === 0 ? input.isFinal !== false : input.maxPointers == this.options.pointers) &&
+            (this.options.pointers === 0 ? input.isFinal !== false : input.maxPointers === this.options.pointers) &&
             velocity > this.options.velocity &&
             (!(maxVelocity > 0) || velocity <= maxVelocity);
-    },
+    }
 
-    process: function(input) {
+    process(input) {
         return this.attrTest(input) ? STATE_RECOGNIZED : STATE_FAILED;
-    },
+    }
 
-    emit: function(input) {
-        var manager = this.manager;
+    emit(input) {
+        const {manager} = this;
         if (!manager || manager.session.stopped === FORCED_STOP) {
             return;
         }
-        var direction = directionStr(input.offsetDirection);
+        const direction = directionStr(input.offsetDirection);
         if (direction) {
             manager.emit(this.options.event + direction, input);
         }
@@ -73,4 +54,17 @@ inherit(SwipeRecognizer, AttrRecognizer, {
             manager.emit(this.options.event, input);
         }
     }
-});
+}
+
+/**
+ * @namespace
+ * @memberof SwipeRecognizer
+ */
+SwipeRecognizer.prototype.defaults = {
+    event: 'swipe',
+    threshold: 30,
+    velocity: 0.3,
+    maxVelocity: 80,
+    direction: DIRECTION_HORIZONTAL | DIRECTION_VERTICAL,
+    pointers: 1
+};

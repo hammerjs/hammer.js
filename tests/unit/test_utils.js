@@ -25,60 +25,6 @@
         assert.strictEqual($H.prefixed(window, 123), undefined, 'returns undefined for non-string property');
     });
 
-    QUnit.test('bindFn binds context, forwards arguments, and returns value', function(assert) {
-        var ctx = {factor: 3};
-        var fn = $H.bindFn(function(a, b) {
-            return (a + b) * this.factor;
-        }, ctx);
-
-        assert.equal(fn(2, 4), 18, 'forwards multiple args, binds this, and returns result');
-    });
-
-    QUnit.test('inherit sets up prototype chain, optional properties, and does not mutate base', function(assert) {
-        function Base() {
-            this.name = true;
-        }
-        Base.prototype.greet = function() {
-            return 'base';
-        };
-
-        function Child() {
-            Base.call(this);
-        }
-        $H.inherit(Child, Base, {
-            newMethod: function() {},
-            greet: function() {
-                return 'child';
-            }
-        });
-
-        var inst = new Child();
-        assert.ok(inst.name === true, 'child has extended from base');
-        assert.ok(inst.newMethod, 'child has a new method');
-        assert.ok(Child.prototype.newMethod, 'child has a new prototype method');
-        assert.ok(inst instanceof Child, 'is instanceof Child');
-        assert.ok(inst instanceof Base, 'is instanceof Base');
-        assert.strictEqual(inst._super, Base.prototype, '_super is ref to prototype of Base');
-        assert.equal(inst.greet(), 'child', 'child override takes effect');
-        assert.equal(new Base().greet(), 'base', 'Base.prototype is not mutated by child properties');
-
-        function ChildNoProps() {}
-        $H.inherit(ChildNoProps, Base);
-        assert.equal(new ChildNoProps().greet(), 'base', 'inherits base prototype methods without properties arg');
-        assert.strictEqual(ChildNoProps.prototype.constructor, ChildNoProps, 'sets child constructor properly');
-    });
-
-    QUnit.test('inArray finds items by value, key, and array-like fallback', function(assert) {
-        assert.strictEqual($H.inArray([1, 2, 3, 4, 'hammer'], 'hammer'), 4, 'found item and returned the index');
-        assert.strictEqual($H.inArray([1, 2, 3, 4, 'hammer'], 'notfound'), -1, 'not found returns -1');
-        assert.strictEqual($H.inArray([{id: 2}, {id: 24}], '24', 'id'), 1, 'find by key returns index');
-        assert.strictEqual($H.inArray([{id: 2}, {id: 24}], '22', 'id'), -1, 'not found by key returns -1');
-
-        var arrayLike = {0: 'a', 1: 'b', length: 2};
-        assert.strictEqual($H.inArray(arrayLike, 'b'), 1, 'finds item without Array.prototype.indexOf');
-        assert.strictEqual($H.inArray(arrayLike, 'z'), -1, 'returns -1 when absent without indexOf');
-    });
-
     QUnit.test('splitStr splits on whitespace and handles empty or single tokens', function(assert) {
         assert.deepEqual($H.splitStr(' a  b  c d   '), ['a', 'b', 'c', 'd'], 'str split valid');
         assert.deepEqual($H.splitStr('pan\t swipe\n  tap'), ['pan', 'swipe', 'tap'], 'splits on mixed whitespace');
@@ -106,26 +52,6 @@
         assert.equal($H.boolOrFn(function() {
             return arguments.length === 0;
         }), true, 'works cleanly when args are omitted');
-    });
-
-    QUnit.test('ifUndefined only substitutes for undefined, preserving falsy values', function(assert) {
-        assert.equal($H.ifUndefined(undefined, 'fallback'), 'fallback', 'replaces undefined');
-        assert.equal($H.ifUndefined(null, 'fallback'), null, 'preserves null');
-        assert.equal($H.ifUndefined(0, 'fallback'), 0, 'preserves 0');
-        assert.equal($H.ifUndefined(false, 'fallback'), false, 'preserves false');
-        assert.equal($H.ifUndefined('', 'fallback'), '', 'preserves empty string');
-    });
-
-    QUnit.test('assign merges multiple sources, skips null/undefined, clones, and returns target', function(assert) {
-        var target = {a: 1};
-        var ret = $H.assign(target, {a: 2, b: 2}, null, undefined, {b: 3, c: 4});
-        assert.strictEqual(ret, target, 'returns exact target object reference');
-        assert.deepEqual(target, {a: 2, b: 3, c: 4}, 'applies multiple sources left-to-right and skips null/undefined');
-
-        var src = {foo: true};
-        var dest = $H.assign({}, src);
-        src.foo = false;
-        assert.deepEqual(dest, {foo: true}, 'clones into fresh object');
     });
 
     QUnit.test('createMap creates a null-prototype dictionary and optionally populates entries', function(assert) {
@@ -174,49 +100,62 @@
         };
         var noop = function() {};
 
-        $H.addEventListeners(fakeTarget, 'touchstart touchmove touchend mousedown', noop);
-        $H.removeEventListeners(fakeTarget, 'touchstart touchmove touchend mousedown', noop);
+        $H.addEventListeners(fakeTarget, 'pointerdown pointermove pointerup pointercancel', noop);
+        $H.removeEventListeners(fakeTarget, 'pointerdown pointermove pointerup pointercancel', noop);
         assert.deepEqual(added.map(function(e) { return e.opts; }), [false, false, false, false], 'addEventListeners defaults to false');
         assert.deepEqual(removed.map(function(e) { return e.opts; }), [false, false, false, false], 'removeEventListeners defaults to false');
 
         added = [];
         removed = [];
-        $H.addEventListeners(fakeTarget, 'touchstart touchmove', noop, {passive: false});
-        $H.removeEventListeners(fakeTarget, 'touchstart touchmove', noop, {passive: false});
+        $H.addEventListeners(fakeTarget, 'pointerdown pointermove', noop, {passive: false});
+        $H.removeEventListeners(fakeTarget, 'pointerdown pointermove', noop, {passive: false});
         assert.deepEqual(added[0].opts, {passive: false}, 'explicit {passive: false} forwarded on addEventListeners');
         assert.deepEqual(removed[0].opts, {passive: false}, 'explicit {passive: false} forwarded on removeEventListeners');
 
-        var onWindowTouchMove = function(ev) {
+        var onWindowCustom = function(ev) {
             ev.preventDefault();
         };
-        $H.addEventListeners(window, 'touchmove', onWindowTouchMove, {passive: false});
+        $H.addEventListeners(window, 'customNonPassive', onWindowCustom, {passive: false});
         try {
-            var ev = document.createEvent('Event');
-            ev.initEvent('touchmove', true, true);
+            var ev = new Event('customNonPassive', {bubbles: true, cancelable: true});
             window.dispatchEvent(ev);
-            assert.strictEqual(ev.defaultPrevented, true, 'explicit non-passive window touchmove listener can call preventDefault()');
+            assert.strictEqual(ev.defaultPrevented, true, 'explicit non-passive window listener can call preventDefault()');
         } finally {
-            $H.removeEventListeners(window, 'touchmove', onWindowTouchMove, {passive: false});
+            $H.removeEventListeners(window, 'customNonPassive', onWindowCustom, {passive: false});
         }
     });
 
-    QUnit.test('setTimeoutContext binds context and returns clearable timer id', function(assert) {
-        var done = assert.async();
-        assert.expect(2);
+    QUnit.test('ES2022 class subclassing works cleanly for Hammer.Recognizer and Hammer.Input', function(assert) {
+        class CustomRecognizer extends Hammer.AttrRecognizer {
+            attrTest(input) {
+                return super.attrTest(input) && input.distance > this.options.threshold;
+            }
+        }
+        CustomRecognizer.prototype.defaults = {event: 'custom', pointers: 1, threshold: 5};
 
-        var ctx = {marker: 'bound'};
-        var cancelledCalled = false;
+        class CustomInput extends Hammer.Input {
+            handler(ev) {
+                this.seen = ev.type;
+            }
+        }
+        CustomInput.prototype.evTarget = 'customdown';
 
-        var cancelledId = $H.setTimeoutContext(function() {
-            cancelledCalled = true;
-        }, 10, ctx);
-        clearTimeout(cancelledId);
+        var hit = utils.createHitArea();
+        var mgr = new Hammer.Manager(hit, {
+            inputClass: CustomInput,
+            recognizers: [[CustomRecognizer]]
+        });
+        try {
+            var rec = mgr.get('custom');
+            assert.ok(rec instanceof Hammer.AttrRecognizer && rec instanceof Hammer.Recognizer, 'custom ES class recognizer inherits prototype chain');
+            assert.strictEqual(rec.options.threshold, 5, 'custom recognizer defaults merged');
+            assert.ok(mgr.input instanceof CustomInput && mgr.input instanceof Hammer.Input, 'custom ES class input inherits prototype chain');
 
-        $H.setTimeoutContext(function() {
-            assert.equal(this, ctx, 'callback executes with bound context');
-            assert.equal(cancelledCalled, false, 'returned timer id can be cancelled with clearTimeout');
-            done();
-        }, 25, ctx);
+            hit.dispatchEvent(new Event('customdown'));
+            assert.strictEqual(mgr.input.seen, 'customdown', 'custom Input subclass binds evTarget from prototype during super()');
+        } finally {
+            mgr.destroy();
+        }
     });
 
     QUnit.test('invokeArrayArg dispatches method per item only for arrays', function(assert) {

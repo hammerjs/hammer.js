@@ -1,38 +1,33 @@
 /**
  * Pinch
  * Recognized when two or more pointers are moving toward (zoom-in) or away from each other (zoom-out).
- * @constructor
  * @extends AttrRecognizer
  */
-function PinchRecognizer() {
-    AttrRecognizer.apply(this, arguments);
-}
-
-inherit(PinchRecognizer, AttrRecognizer, {
-    /**
-     * @namespace
-     * @memberof PinchRecognizer
-     */
-    defaults: {
-        event: 'pinch',
-        threshold: 0,
-        pointers: 2
-    },
-
-    getTouchAction: function() {
+class PinchRecognizer extends AttrRecognizer {
+    getTouchAction() {
         return [TOUCH_ACTION_NONE];
-    },
+    }
 
-    attrTest: function(input) {
-        return this._super.attrTest.call(this, input) &&
+    attrTest(input) {
+        return super.attrTest(input) &&
             (abs(input.scale - 1) > this.options.threshold || this.state & STATE_BEGAN);
-    },
+    }
 
-    emit: function(input) {
-        if (isFiniteNumber(input.scale) && input.scale !== 1) {
-            var inOut = input.scale < 1 ? 'in' : 'out';
+    emit(input) {
+        if (Number.isFinite(input.scale) && input.scale !== 1) {
+            const inOut = input.scale < 1 ? 'in' : 'out';
             input.additionalEvent = this.options.event + inOut;
         }
-        this._super.emit.call(this, input);
+        super.emit(input);
     }
-});
+}
+
+/**
+ * @namespace
+ * @memberof PinchRecognizer
+ */
+PinchRecognizer.prototype.defaults = {
+    event: 'pinch',
+    threshold: 0,
+    pointers: 2
+};

@@ -2,7 +2,7 @@
     var el, manager;
 
     function makePressInput(overrides) {
-        return $H.assign({
+        return Object.assign({
             eventType: $H.INPUT_START,
             pointers: [{}],
             distance: 0,

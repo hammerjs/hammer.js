@@ -1,14 +1,14 @@
 /**
  * Recognizer flow explained; *
- * All recognizers have the initial state of POSSIBLE when a input session starts.
- * The definition of a input session is from the first input until the last input, with all it's movement in it. *
- * Example session for mouse-input: mousedown -> mousemove -> mouseup
+ * All recognizers have the initial state of POSSIBLE when an input session starts.
+ * The definition of an input session is from the first input until the last input, with all its movement in it. *
+ * Example session: pointerdown -> pointermove -> pointerup
  *
  * On each recognizing cycle (see Manager.recognize) the .recognize() method is executed
- * which determines with state it should be.
+ * which determines which state it should be.
  *
  * If the recognizer has the state FAILED, CANCELLED or RECOGNIZED (equals ENDED), it is reset to
- * POSSIBLE to give it another change on the next cycle.
+ * POSSIBLE to give it another chance on the next cycle.
  *
  *               Possible
  *                  |
@@ -25,92 +25,87 @@
  *                                         |
  *                                  Ended/Recognized
  */
-var STATE_POSSIBLE = 1;
-var STATE_BEGAN = 2;
-var STATE_CHANGED = 4;
-var STATE_ENDED = 8;
-var STATE_RECOGNIZED = STATE_ENDED;
-var STATE_CANCELLED = 16;
-var STATE_FAILED = 32;
+const STATE_POSSIBLE = 1;
+const STATE_BEGAN = 2;
+const STATE_CHANGED = 4;
+const STATE_ENDED = 8;
+const STATE_RECOGNIZED = STATE_ENDED;
+const STATE_CANCELLED = 16;
+const STATE_FAILED = 32;
 
 /**
  * Recognizer
  * Every recognizer needs to extend from this class.
- * @constructor
- * @param {Object} [options]
  */
-function Recognizer(options) {
-    this.options = assign({}, this.defaults, options || {});
-
-    this.id = uniqueId();
-
-    this.manager = null;
-
-    // default is enable true
-    this.options.enable = ifUndefined(this.options.enable, true);
-
-    this.state = STATE_POSSIBLE;
-
-    this.simultaneous = createMap();
-    this.requireFail = [];
-    this._requiredBy = [];
-}
-
-Recognizer.prototype = {
-    constructor: Recognizer,
-
+class Recognizer {
     /**
-     * @virtual
-     * @type {Object}
+     * @param {Object} [options]
      */
-    defaults: {},
+    constructor(options) {
+        this.options = {...this.defaults, ...options};
+
+        this.id = uniqueId();
+
+        this.manager = null;
+
+        // default is enable true
+        if (this.options.enable === undefined) {
+            this.options.enable = true;
+        }
+
+        this.state = STATE_POSSIBLE;
+
+        this.simultaneous = createMap();
+        this.requireFail = [];
+        this._requiredBy = [];
+    }
 
     /**
      * set options
      * @param {Object} [options]
      * @return {Recognizer}
      */
-    set: function(options) {
-        assign(this.options, options);
+    set(options) {
+        Object.assign(this.options, options);
 
-        if (options && options.enable !== undefined && !boolOrFn(this.options.enable, [this, this._input])) {
+        if (options?.enable !== undefined && !boolOrFn(this.options.enable, [this, this._input])) {
             this.reset();
             this.state = STATE_FAILED;
-            if (this.manager && this.manager.session.curRecognizer === this) {
+            if (this.manager?.session.curRecognizer === this) {
                 this.manager.session.curRecognizer = null;
             }
         }
 
         // also update the touchAction, in case something changed about the directions/enabled state
-        this.manager && this.manager.touchAction.update();
+        this.manager?.touchAction.update();
         return this;
-    },
+    }
 
     /**
      * recognize simultaneous with an other recognizer.
      * @param {Recognizer|String|Array.<Recognizer|String>} otherRecognizer
      * @returns {Recognizer} this
      */
-    recognizeWith: function(otherRecognizer) {
+    recognizeWith(otherRecognizer) {
         if (invokeArrayArg(otherRecognizer, 'recognizeWith', this)) {
             return this;
         }
 
-        var simultaneous = this.simultaneous;
+        const {simultaneous} = this;
         otherRecognizer = getRecognizerByNameIfManager(otherRecognizer, this);
         if (otherRecognizer && otherRecognizer !== this && !simultaneous[otherRecognizer.id]) {
             simultaneous[otherRecognizer.id] = otherRecognizer;
             otherRecognizer.recognizeWith(this);
         }
         return this;
-    },
+    }
 
     /**
      * drop the simultaneous link. it doesnt remove the link on the other recognizer.
      * @param {Recognizer|String|Array.<Recognizer|String>} otherRecognizer
      * @returns {Recognizer} this
      */
-    dropRecognizeWith: function(otherRecognizer) {
+    dropRecognizeWith(otherRecognizer) {
         if (invokeArrayArg(otherRecognizer, 'dropRecognizeWith', this)) {
             return this;
         }
@@ -120,82 +115,82 @@ Recognizer.prototype = {
             delete this.simultaneous[otherRecognizer.id];
         }
         return this;
-    },
+    }
 
     /**
      * recognizer can only run when an other is failing
      * @param {Recognizer|String|Array.<Recognizer|String>} otherRecognizer
      * @returns {Recognizer} this
      */
-    requireFailure: function(otherRecognizer) {
+    requireFailure(otherRecognizer) {
         if (invokeArrayArg(otherRecognizer, 'requireFailure', this)) {
             return this;
         }
 
-        var requireFail = this.requireFail;
+        const {requireFail} = this;
         otherRecognizer = getRecognizerByNameIfManager(otherRecognizer, this);
-        if (otherRecognizer && otherRecognizer !== this && inArray(requireFail, otherRecognizer) === -1) {
+        if (otherRecognizer && otherRecognizer !== this && !requireFail.includes(otherRecognizer)) {
             requireFail.push(otherRecognizer);
-            if (inArray(otherRecognizer._requiredBy, this) === -1) {
+            if (!otherRecognizer._requiredBy.includes(this)) {
                 otherRecognizer._requiredBy.push(this);
             }
         }
         return this;
-    },
+    }
 
     /**
      * drop the requireFailure link. it does not remove the link on the other recognizer.
      * @param {Recognizer|String|Array.<Recognizer|String>} otherRecognizer
      * @returns {Recognizer} this
      */
-    dropRequireFailure: function(otherRecognizer) {
+    dropRequireFailure(otherRecognizer) {
         if (invokeArrayArg(otherRecognizer, 'dropRequireFailure', this)) {
             return this;
         }
 
         otherRecognizer = getRecognizerByNameIfManager(otherRecognizer, this);
         if (otherRecognizer) {
-            var index = inArray(this.requireFail, otherRecognizer);
+            const index = this.requireFail.indexOf(otherRecognizer);
             if (index > -1) {
                 this.requireFail.splice(index, 1);
             }
-            var depIndex = inArray(otherRecognizer._requiredBy, this);
+            const depIndex = otherRecognizer._requiredBy.indexOf(this);
             if (depIndex > -1) {
                 otherRecognizer._requiredBy.splice(depIndex, 1);
             }
         }
         return this;
-    },
+    }
 
     /**
      * has require failures boolean
      * @returns {boolean}
      */
-    hasRequireFailures: function() {
+    hasRequireFailures() {
         return this.requireFail.length > 0;
-    },
+    }
 
     /**
      * if the recognizer can recognize simultaneous with an other recognizer
      * @param {Recognizer} otherRecognizer
      * @returns {Boolean}
      */
-    canRecognizeWith: function(otherRecognizer) {
-        return !!this.simultaneous[otherRecognizer.id];
-    },
+    canRecognizeWith(otherRecognizer) {
+        return Boolean(this.simultaneous[otherRecognizer.id]);
+    }
 
     /**
      * You should use `tryEmit` instead of `emit` directly to check
      * that all the needed recognizers has failed before emitting.
      * @param {Object} input
      */
-    emit: function(input) {
-        var manager = this.manager;
+    emit(input) {
+        const {manager} = this;
         if (!manager || manager.session.stopped === FORCED_STOP) {
             return;
         }
-        var event = this.options.event;
-        var state = this.state;
+        const {event} = this.options;
+        const {state} = this;
 
         // 'panstart' and 'panmove'
         if (state < STATE_ENDED) {
@@ -215,7 +210,7 @@ Recognizer.prototype = {
         if (state >= STATE_ENDED && canContinueEmit(this)) {
             manager.emit(event + stateStr(state), input);
         }
-    },
+    }
 
     /**
      * Check that all the require failure recognizers has failed,
@@ -223,37 +218,36 @@ Recognizer.prototype = {
      * otherwise, setup the state to FAILED.
      * @param {Object} input
      */
-    tryEmit: function(input) {
+    tryEmit(input) {
         if (this.canEmit()) {
             return this.emit(input);
         }
         // it's failing anyway
         this.reset();
         this.state = STATE_FAILED;
-    },
+    }
 
     /**
      * can we emit?
      * @returns {boolean}
      */
-    canEmit: function() {
-        var i = 0;
-        while (i < this.requireFail.length) {
-            if (!(this.requireFail[i].state & (STATE_FAILED | STATE_POSSIBLE))) {
+    canEmit() {
+        for (const req of this.requireFail) {
+            if (!(req.state & (STATE_FAILED | STATE_POSSIBLE))) {
                 return false;
             }
-            i++;
         }
         return true;
-    },
+    }
 
     /**
      * update the recognizer
      * @param {Object} inputData
      */
-    recognize: function(inputData) {
+    recognize(inputData) {
         // avoid cloning inputData when statically disabled
-        if (!this.options.enable) {
+        const {enable} = this.options;
+        if (!enable) {
             this.reset();
             this.state = STATE_FAILED;
             return;
@@ -261,11 +255,10 @@ Recognizer.prototype = {
 
         // make a new copy of the inputData
         // so we can change the inputData without messing up the other recognizers
-        var inputDataClone = assign({}, inputData);
+        const inputDataClone = {...inputData};
 
         // is it enabled and allow recognizing?
-        var enable = this.options.enable;
-        if (typeof enable === TYPE_FUNCTION && !enable.call(this, this, inputDataClone)) {
+        if (typeof enable === 'function' && !enable.call(this, this, inputDataClone)) {
             this.reset();
             this.state = STATE_FAILED;
             return;
@@ -283,7 +276,7 @@ Recognizer.prototype = {
         if (this.state & (STATE_BEGAN | STATE_CHANGED | STATE_ENDED | STATE_CANCELLED)) {
             this.tryEmit(inputDataClone);
         }
-    },
+    }
 
     /**
      * return the state of the recognizer
@@ -292,22 +285,28 @@ Recognizer.prototype = {
      * @param {Object} inputData
      * @returns {Const} STATE
      */
-    process: function(inputData) { },
+    process(inputData) {}
 
     /**
      * return the preferred touch-action
      * @virtual
      * @returns {Array}
      */
-    getTouchAction: function() { },
+    getTouchAction() {}
 
     /**
      * called when the gesture isn't allowed to recognize
      * like when another is being recognized or it is disabled
      * @virtual
      */
-    reset: function() { }
-};
+    reset() {}
+}
+
+/**
+ * @virtual
+ * @type {Object}
+ */
+Recognizer.prototype.defaults = {};
 
 /**
  * get a usable string, used as event postfix
@@ -333,13 +332,13 @@ function stateStr(state) {
  * @returns {String}
  */
 function directionStr(direction) {
-    if (direction == DIRECTION_DOWN) {
+    if (direction === DIRECTION_DOWN) {
         return 'down';
-    } else if (direction == DIRECTION_UP) {
+    } else if (direction === DIRECTION_UP) {
         return 'up';
-    } else if (direction == DIRECTION_LEFT) {
+    } else if (direction === DIRECTION_LEFT) {
         return 'left';
-    } else if (direction == DIRECTION_RIGHT) {
+    } else if (direction === DIRECTION_RIGHT) {
         return 'right';
     }
     return '';
@@ -352,7 +351,7 @@ function directionStr(direction) {
  * @returns {Recognizer}
  */
 function getRecognizerByNameIfManager(otherRecognizer, recognizer) {
-    var manager = recognizer.manager;
+    const {manager} = recognizer;
     if (manager) {
         return manager.get(otherRecognizer);
     }
@@ -365,15 +364,15 @@ function getRecognizerByNameIfManager(otherRecognizer, recognizer) {
  * @returns {Boolean}
  */
 function isRecognizerActive(recognizer) {
-    var manager = recognizer.manager;
+    const {manager} = recognizer;
     if (!manager || !manager.element || manager.session.stopped ||
         !boolOrFn(manager.options.enable, [manager]) ||
         !boolOrFn(recognizer.options.enable, [recognizer, recognizer._input])) {
         return false;
     }
-    var cur = manager.session.curRecognizer;
+    const cur = manager.session.curRecognizer;
     return !cur || cur === recognizer ||
-        !!(cur.state & (STATE_RECOGNIZED | STATE_CANCELLED | STATE_FAILED)) ||
+        Boolean(cur.state & (STATE_RECOGNIZED | STATE_CANCELLED | STATE_FAILED)) ||
         recognizer.canRecognizeWith(cur);
 }
 
@@ -383,6 +382,6 @@ function isRecognizerActive(recognizer) {
  * @returns {Boolean}
  */
 function canContinueEmit(recognizer) {
-    return !!(recognizer.manager && recognizer.state !== STATE_FAILED &&
+    return Boolean(recognizer.manager && recognizer.state !== STATE_FAILED &&
         recognizer.manager.session.stopped !== FORCED_STOP);
 }

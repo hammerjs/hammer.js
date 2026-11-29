@@ -1,6 +1,6 @@
 (function() {
     function feedInterval(session, eventType, timeStamp, deltaX, deltaY, extra) {
-        var inp = $H.assign({
+        var inp = Object.assign({
             eventType: eventType,
             timeStamp: timeStamp,
             deltaX: deltaX,

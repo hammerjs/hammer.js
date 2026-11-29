@@ -98,6 +98,8 @@ module.exports = [
         rules: Object.assign({}, commonRules, {
             'no-undef': 'error',
             'no-unused-vars': ['error', {args: 'none', caughtErrors: 'none'}],
+            'no-var': 'error',
+            'prefer-const': 'error',
             'strict': ['error', 'function']
         })
     },
@@ -108,7 +110,9 @@ module.exports = [
             sourceType: 'script'
         },
         rules: Object.assign({}, commonRules, {
-            'eol-last': ['error', 'always']
+            'eol-last': ['error', 'always'],
+            'no-var': 'error',
+            'prefer-const': 'error'
         })
     },
     {

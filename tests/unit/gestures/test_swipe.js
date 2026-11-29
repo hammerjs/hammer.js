@@ -3,7 +3,7 @@
 
     function recognizeSwipe(overrides) {
         var pointer = {clientX: 120, clientY: 50};
-        hammer.recognize($H.assign({
+        hammer.recognize(Object.assign({
             pointers: [pointer],
             changedPointers: [pointer],
             eventType: Hammer.INPUT_END,
@@ -99,7 +99,7 @@
         assert.deepEqual(events, ['swiperight'], 'diagonal swipe under DIRECTION_ALL emits swiperight when velocityX exceeds threshold');
 
         events.length = 0;
-        recognizeSwipe($H.assign({}, curved, {velocity: 0.90, velocityX: 0.10, velocityY: 0.90}));
+        recognizeSwipe(Object.assign({}, curved, {velocity: 0.90, velocityX: 0.10, velocityY: 0.90}));
         assert.deepEqual(events, [], 'vertical velocity below velocityX threshold does not trigger swiperight under DIRECTION_ALL');
     });
 

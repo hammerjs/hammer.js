@@ -2,7 +2,7 @@
     var el, hammer;
 
     function makePanInput(overrides) {
-        return $H.assign({
+        return Object.assign({
             eventType: $H.INPUT_MOVE,
             pointers: [{}],
             distance: 20,

@@ -562,8 +562,6 @@ function getCenter(pointers) {
     };
 }
 
-const isFiniteNumber = Number.isFinite;
-
 /**
  * get the direction between two points
  * @param {Number} x

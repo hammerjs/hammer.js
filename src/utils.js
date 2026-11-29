@@ -1,19 +1,7 @@
 const VENDOR_PREFIXES = ['', 'webkit'];
-const TYPE_FUNCTION = 'function';
 
 const abs = Math.abs;
 const now = Date.now;
-
-/**
- * set a timeout with a given scope
- * @param {Function} fn
- * @param {Number} timeout
- * @param {Object} context
- * @returns {number}
- */
-function setTimeoutContext(fn, timeout, context) {
-    return setTimeout(bindFn(fn, context), timeout);
-}
 
 /**
  * if the argument is an array, we want to execute the fn on each entry
@@ -34,8 +22,6 @@ function invokeArrayArg(arg, fn, context) {
     return false;
 }
 
-const assign = Object.assign;
-
 /**
  * create a prototype-less dictionary map, optionally populated with entries
  * @param {Object} [entries]
@@ -44,35 +30,6 @@ const assign = Object.assign;
 function createMap(entries) {
     const map = Object.create(null);
     return entries ? Object.assign(map, entries) : map;
-}
-
-/**
- * simple class inheritance
- * @param {Function} child
- * @param {Function} base
- * @param {Object} [properties]
- */
-function inherit(child, base, properties) {
-    const baseP = base.prototype;
-    const childP = child.prototype = Object.create(baseP);
-    childP.constructor = child;
-    childP._super = baseP;
-
-    if (properties) {
-        Object.assign(childP, properties);
-    }
-}
-
-/**
- * simple function bind
- * @param {Function} fn
- * @param {Object} context
- * @returns {Function}
- */
-function bindFn(fn, context) {
-    return function boundFn(...args) {
-        return fn.apply(context, args);
-    };
 }
 
 /**
@@ -87,16 +44,6 @@ function boolOrFn(val, args) {
         return val.apply(args ? args[0] || undefined : undefined, args);
     }
     return val;
-}
-
-/**
- * use the val2 when val1 is undefined
- * @param {*} val1
- * @param {*} val2
- * @returns {*}
- */
-function ifUndefined(val1, val2) {
-    return (val1 === undefined) ? val2 : val1;
 }
 
 /**
@@ -156,33 +103,6 @@ function hasParent(node, parent) {
 function splitStr(str) {
     const trimmed = str.trim();
     return trimmed ? trimmed.split(/\s+/g) : [];
-}
-
-/**
- * find if a array contains the object using indexOf or a simple polyFill
- * @param {Array} src
- * @param {*} find
- * @param {String} [findByKey]
- * @return {number} -1 when not found, or the index
- */
-function inArray(src, find, findByKey) {
-    if (src.indexOf && !findByKey) {
-        return src.indexOf(find);
-    }
-    if (findByKey) {
-        for (let i = 0; i < src.length; i++) {
-            if (src[i][findByKey] == find) {
-                return i;
-            }
-        }
-    } else {
-        for (let i = 0; i < src.length; i++) {
-            if (src[i] === find) {
-                return i;
-            }
-        }
-    }
-    return -1;
 }
 
 /**
