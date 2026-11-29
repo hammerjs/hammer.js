@@ -84,4 +84,64 @@
             input.destroy();
         }
     });
+
+    QUnit.test('ignores unmapped event types while touches are active', function(assert) {
+        var calls = [];
+        manager = new Hammer.Manager(el, {recognizers: []});
+        var input = new $H.TouchInput(manager, function(mgr, type) {
+            calls.push(type);
+        });
+
+        try {
+            var t1 = {identifier: 1, clientX: 20, clientY: 20, target: el};
+            var t2 = {identifier: 2, clientX: 80, clientY: 80, target: el};
+            input.handler({type: 'touchstart', touches: [t1, t2], changedTouches: [t1, t2]});
+            calls = [];
+
+            input.handler({type: 'touchforcechange', touches: [t1, t2], changedTouches: [t1]});
+            input.handler({type: 'toString', touches: [t1, t2], changedTouches: [t1]});
+            assert.equal(calls.length, 0, 'unmapped touch event types do not invoke callback');
+        } finally {
+            input.destroy();
+        }
+    });
+
+    QUnit.test('multi-touch getTouches deduplicates first-seen, sorts by identifier, and cleans targetIds on end/cancel', function(assert) {
+        var calls = [];
+        manager = new Hammer.Manager(el, {recognizers: []});
+        var input = new $H.TouchInput(manager, function(mgr, type, data) {
+            calls.push({
+                type: type,
+                ids: data.pointers.map(function(p) { return p.identifier; }),
+                changedIds: data.changedPointers.map(function(p) { return p.identifier; }),
+                xs: data.pointers.map(function(p) { return p.clientX; })
+            });
+        });
+
+        try {
+            var tHigh = {identifier: 10, clientX: 10, clientY: 10, target: el};
+            var tLow = {identifier: 2, clientX: 50, clientY: 50, target: el};
+            var tDup = {identifier: 10, clientX: 99, clientY: 99, target: el};
+            var touchListLike = {0: tHigh, 1: tLow, 2: tDup, length: 3};
+            var changedListLike = {0: tHigh, 1: tLow, length: 2};
+
+            input.handler({type: 'touchstart', touches: touchListLike, changedTouches: changedListLike});
+            input.handler({type: 'touchmove', touches: {0: tHigh, 1: tLow, length: 2}, changedTouches: {0: tHigh, length: 1}});
+            input.handler({type: 'touchend', touches: {0: tHigh, length: 1}, changedTouches: {0: tLow, length: 1}});
+
+            assert.deepEqual(calls[0].ids, [2, 10], 'touchstart deduplicates and sorts pointers by identifier');
+            assert.deepEqual(calls[0].xs, [50, 10], 'deduplication keeps first-seen touch for duplicate identifier');
+            assert.deepEqual(calls[1].ids, [2, 10], 'touchmove preserves sorted pointers');
+            assert.deepEqual(calls[2].ids, [2, 10], 'touchend merges ended touch and keeps sorted order');
+            assert.deepEqual(calls[2].changedIds, [2], 'touchend reports ended touch in changedPointers');
+            assert.strictEqual(input.targetIds[2], undefined, 'touchend deletes ended touch identifier from targetIds');
+            assert.strictEqual(input.targetIds[10], true, 'remaining touch stays in targetIds after partial touchend');
+
+            input.handler({type: 'touchcancel', touches: {length: 0}, changedTouches: {0: tHigh, length: 1}});
+            assert.equal(calls[3].type, $H.INPUT_CANCEL, 'touchcancel dispatches INPUT_CANCEL');
+            assert.strictEqual(input.targetIds[10], undefined, 'touchcancel deletes cancelled touch identifier from targetIds');
+        } finally {
+            input.destroy();
+        }
+    });
 })();

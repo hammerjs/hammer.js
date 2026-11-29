@@ -117,15 +117,11 @@ function getTouchListenerOptions(manager) {
     if (!SUPPORT_PASSIVE_EVENTS) {
         return false;
     }
-    var touchAction = manager && manager.options && manager.options.touchAction;
-    var normalized = typeof touchAction === 'string' ? touchAction.toLowerCase().trim().replace(/\s+/g, ' ') : '';
-    if (normalized === 'auto' || normalized === 'manipulation') {
+    var normalized = normalizeTouchAction(manager.options.touchAction);
+    if (normalized === TOUCH_ACTION_AUTO || normalized === TOUCH_ACTION_MANIPULATION) {
         return PASSIVE_LISTENER_OPTIONS;
     }
-    var element = manager && manager.element;
-    if (element && element.style && TOUCH_ACTION_MAP &&
-        TOUCH_ACTION_MAP.none && TOUCH_ACTION_MAP['pan-x'] && TOUCH_ACTION_MAP['pan-y'] &&
-        (!normalized || normalized === 'compute' || supportsTouchAction(normalized))) {
+    if (canUseNativeTouchAction(manager.element, normalized)) {
         return PASSIVE_LISTENER_OPTIONS;
     }
     return NON_PASSIVE_LISTENER_OPTIONS;
@@ -134,7 +130,7 @@ function getTouchListenerOptions(manager) {
 /**
  * create new input type manager
  * called by the Manager constructor
- * @param {Hammer} manager
+ * @param {Manager} manager
  * @returns {Input}
  */
 function createInputInstance(manager) {
@@ -169,7 +165,7 @@ function isAllowedPointerType(manager, pointerType) {
 /**
  * handle input events
  * @param {Manager} manager
- * @param {String} eventType
+ * @param {Number} eventType
  * @param {Object} input
  */
 function inputHandler(manager, eventType, input) {
@@ -213,7 +209,7 @@ function inputHandler(manager, eventType, input) {
 
 /**
  * extend the data with some usable properties like scale, rotate, velocity etc
- * @param {Object} manager
+ * @param {Manager} manager
  * @param {Object} input
  */
 function computeInputData(manager, input) {

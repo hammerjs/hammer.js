@@ -44,7 +44,7 @@ function setTimeoutContext(fn, timeout, context) {
  * this is used by all the methods that accept a single and array argument.
  * @param {*|Array} arg
  * @param {String} fn
- * @param {Object} [context]
+ * @param {Object} context
  * @returns {Boolean}
  */
 function invokeArrayArg(arg, fn, context) {
@@ -57,9 +57,9 @@ function invokeArrayArg(arg, fn, context) {
 
 /**
  * walk objects and arrays
- * @param {Object} obj
+ * @param {Object|Array} obj
  * @param {Function} iterator
- * @param {Object} context
+ * @param {Object} [context]
  */
 function each(obj, iterator, context) {
     var i;
@@ -294,7 +294,7 @@ function splitStr(str) {
 /**
  * find if a array contains the object using indexOf or a simple polyFill
  * @param {Array} src
- * @param {String} find
+ * @param {*} find
  * @param {String} [findByKey]
  * @return {number} -1 when not found, or the index
  */
@@ -389,11 +389,11 @@ function uniqueId() {
 
 /**
  * get the window object of an element
- * @param {HTMLElement} element
+ * @param {EventTarget} element
  * @returns {DocumentView|Window}
  */
 function getWindowForElement(element) {
-    if (element && element.window === element) {
+    if (element.window === element) {
         return element;
     }
     var doc = element.ownerDocument || element;

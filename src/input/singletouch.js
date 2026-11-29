@@ -48,7 +48,7 @@ inherit(SingleTouchInput, Input, {
         }
 
         var isEndOrCancel = type & (INPUT_END | INPUT_CANCEL);
-        var touches = normalizeSingleTouches.call(this, ev, type);
+        var touches = normalizeSingleTouches(ev, type);
         if (!touches[0].length || (isEndOrCancel && !touches[1].length)) {
             if (isEndOrCancel && !touches[0].length) {
                 this.started = false;
@@ -84,10 +84,9 @@ inherit(SingleTouchInput, Input, {
 });
 
 /**
- * @this {TouchInput}
  * @param {Object} ev
  * @param {Number} type flag
- * @returns {undefined|Array} [all, changed]
+ * @returns {Array} [all, changed]
  */
 function normalizeSingleTouches(ev, type) {
     var all = toArray(ev.touches);

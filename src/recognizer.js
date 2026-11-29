@@ -37,7 +37,7 @@ var STATE_FAILED = 32;
  * Recognizer
  * Every recognizer needs to extend from this class.
  * @constructor
- * @param {Object} options
+ * @param {Object} [options]
  */
 function Recognizer(options) {
     this.options = assign({}, this.defaults, options || {});
@@ -87,7 +87,7 @@ Recognizer.prototype = {
 
     /**
      * recognize simultaneous with an other recognizer.
-     * @param {Recognizer} otherRecognizer
+     * @param {Recognizer|String|Array.<Recognizer|String>} otherRecognizer
      * @returns {Recognizer} this
      */
     recognizeWith: function(otherRecognizer) {
@@ -106,7 +106,7 @@ Recognizer.prototype = {
 
     /**
      * drop the simultaneous link. it doesnt remove the link on the other recognizer.
-     * @param {Recognizer} otherRecognizer
+     * @param {Recognizer|String|Array.<Recognizer|String>} otherRecognizer
      * @returns {Recognizer} this
      */
     dropRecognizeWith: function(otherRecognizer) {
@@ -123,7 +123,7 @@ Recognizer.prototype = {
 
     /**
      * recognizer can only run when an other is failing
-     * @param {Recognizer} otherRecognizer
+     * @param {Recognizer|String|Array.<Recognizer|String>} otherRecognizer
      * @returns {Recognizer} this
      */
     requireFailure: function(otherRecognizer) {
@@ -142,7 +142,7 @@ Recognizer.prototype = {
 
     /**
      * drop the requireFailure link. it does not remove the link on the other recognizer.
-     * @param {Recognizer} otherRecognizer
+     * @param {Recognizer|String|Array.<Recognizer|String>} otherRecognizer
      * @returns {Recognizer} this
      */
     dropRequireFailure: function(otherRecognizer) {
