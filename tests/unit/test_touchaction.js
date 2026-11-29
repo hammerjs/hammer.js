@@ -407,4 +407,23 @@
             winMgr.destroy();
         }
     });
+
+    QUnit.test('TouchAction initializes actions and appliedNative safely when constructed with non-string value', function(assert) {
+        manager = new Hammer.Manager(el, {recognizers: [], touchAction: null});
+        assert.strictEqual(manager.touchAction.actions, '', 'non-string initial touchAction initializes actions to empty string');
+        assert.strictEqual(manager.touchAction.appliedNative, false, 'non-string initial touchAction initializes appliedNative to false');
+        assert.equal(preventDefaultWith(manager, {offsetDirection: Hammer.DIRECTION_RIGHT}), false, 'preventDefaults does not prevent when actions is empty');
+    });
+
+    QUnit.test('normalizeTouchAction and canUseNativeTouchAction centralize touch-action parsing and support checks', function(assert) {
+        assert.strictEqual($H.normalizeTouchAction('  PAN-Y   PINCH-ZOOM '), 'pan-y pinch-zoom', 'normalizeTouchAction trims, lowercases, and collapses whitespace');
+        assert.strictEqual($H.normalizeTouchAction(null), '', 'normalizeTouchAction returns empty string for null');
+        assert.strictEqual($H.normalizeTouchAction(undefined), '', 'normalizeTouchAction returns empty string for undefined');
+
+        assert.strictEqual($H.canUseNativeTouchAction(window, 'none'), false, 'canUseNativeTouchAction returns false for unstyled target');
+        if ($H.TOUCH_ACTION_MAP && $H.TOUCH_ACTION_MAP.none && $H.TOUCH_ACTION_MAP['pan-x'] && $H.TOUCH_ACTION_MAP['pan-y']) {
+            assert.strictEqual($H.canUseNativeTouchAction(el, 'compute'), true, 'canUseNativeTouchAction returns true for compute on styled element');
+            assert.strictEqual($H.canUseNativeTouchAction(el, 'not-valid'), false, 'canUseNativeTouchAction returns false for invalid value');
+        }
+    });
 })();

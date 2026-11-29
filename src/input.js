@@ -117,15 +117,11 @@ function getTouchListenerOptions(manager) {
     if (!SUPPORT_PASSIVE_EVENTS) {
         return false;
     }
-    var touchAction = manager && manager.options && manager.options.touchAction;
-    var normalized = typeof touchAction === 'string' ? touchAction.toLowerCase().trim().replace(/\s+/g, ' ') : '';
-    if (normalized === 'auto' || normalized === 'manipulation') {
+    var normalized = normalizeTouchAction(manager && manager.options && manager.options.touchAction);
+    if (normalized === TOUCH_ACTION_AUTO || normalized === TOUCH_ACTION_MANIPULATION) {
         return PASSIVE_LISTENER_OPTIONS;
     }
-    var element = manager && manager.element;
-    if (element && element.style && TOUCH_ACTION_MAP &&
-        TOUCH_ACTION_MAP.none && TOUCH_ACTION_MAP['pan-x'] && TOUCH_ACTION_MAP['pan-y'] &&
-        (!normalized || normalized === 'compute' || supportsTouchAction(normalized))) {
+    if (canUseNativeTouchAction(manager && manager.element, normalized)) {
         return PASSIVE_LISTENER_OPTIONS;
     }
     return NON_PASSIVE_LISTENER_OPTIONS;
