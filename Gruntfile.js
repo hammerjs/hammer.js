@@ -1,5 +1,7 @@
 'use strict';
 
+var terser = require('terser');
+
 module.exports = function(grunt) {
 
     var srcCore = [
@@ -43,26 +45,6 @@ module.exports = function(grunt) {
             }
         },
 
-        uglify: {
-            min: {
-                options: {
-                    report: 'gzip',
-                    compress: {
-                        arrows: false,
-                        directives: false
-                    },
-                    output: {
-                        comments: /^!/
-                    },
-                    sourceMap: true,
-                    sourceMapName: 'hammer.min.js.map'
-                },
-                files: {
-                    'hammer.min.js': ['hammer.js']
-                }
-            }
-        },
-
         connect: {
             server: {
                 options: {
@@ -87,8 +69,7 @@ module.exports = function(grunt) {
             all: {
                 options: {
                     urls: [
-                        'http://127.0.0.1:8000/tests/unit/index.html',
-                        'http://127.0.0.1:8000/tests/unit/index.html?input=touch'
+                        'http://127.0.0.1:8000/tests/unit/index.html'
                     ]
                 }
             }
@@ -116,6 +97,35 @@ module.exports = function(grunt) {
         }
     });
 
+    grunt.registerTask('minify', 'Minify hammer.js with Terser targeting ES2022', function() {
+        var done = this.async();
+        var code = grunt.file.read('hammer.js');
+        terser.minify({'hammer.js': code}, {
+            ecma: 2022,
+            compress: {
+                directives: false
+            },
+            format: {
+                comments: /^!/
+            },
+            sourceMap: {
+                filename: 'hammer.min.js',
+                url: 'hammer.min.js.map'
+            }
+        }).then(function(result) {
+            grunt.file.write('hammer.min.js', result.code);
+            grunt.file.write('hammer.min.js.map', result.map);
+            var rawKb = (Buffer.byteLength(code) / 1024).toFixed(1);
+            var minKb = (Buffer.byteLength(result.code) / 1024).toFixed(1);
+            grunt.log.ok('1 sourcemap created.');
+            grunt.log.ok('1 file created ' + rawKb + ' kB -> ' + minKb + ' kB');
+            done();
+        }, function(err) {
+            grunt.fail.fatal(err);
+            done(false);
+        });
+    });
+
     grunt.registerTask('build-test', 'Build tests/build.js exposing internal symbols on window.$H', function() {
         var files = grunt.file.expand(srcCore);
         var body = files.map(function(filepath) {
@@ -123,7 +133,7 @@ module.exports = function(grunt) {
         }).join('\n');
 
         var names = {};
-        var re = /^(?:var|function)\s+([A-Za-z_$][A-Za-z0-9_$]*)/gm;
+        var re = /^(?:var|let|const|function|class)\s+([A-Za-z_$][A-Za-z0-9_$]*)/gm;
         var match;
         while ((match = re.exec(body)) !== null) {
             names[match[1]] = true;
@@ -150,14 +160,13 @@ module.exports = function(grunt) {
     grunt.loadTasks('tests/grunt');
 
     grunt.loadNpmTasks('grunt-contrib-concat');
-    grunt.loadNpmTasks('grunt-contrib-uglify');
     grunt.loadNpmTasks('grunt-contrib-connect');
     grunt.loadNpmTasks('grunt-contrib-qunit');
     grunt.loadNpmTasks('grunt-eslint');
     grunt.loadNpmTasks('grunt-banner');
 
     grunt.registerTask('default', ['connect:server:keepalive']);
-    grunt.registerTask('dist', ['concat', 'string-replace', 'usebanner', 'uglify:min']);
+    grunt.registerTask('dist', ['concat', 'string-replace', 'usebanner', 'minify']);
     grunt.registerTask('lint', ['dist', 'eslint']);
     grunt.registerTask('test', ['dist', 'eslint', 'test-ssr', 'build-test', 'connect:server', 'qunit', 'test-cdp-touch']);
     grunt.registerTask('build', ['test']);

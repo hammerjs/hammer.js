@@ -16,10 +16,7 @@ var browserGlobals = {
     Event: 'readonly',
     CustomEvent: 'readonly',
     MouseEvent: 'readonly',
-    TouchEvent: 'readonly',
-    PointerEvent: 'readonly',
-    MSPointerEvent: 'readonly',
-    DocumentTouch: 'readonly'
+    PointerEvent: 'readonly'
 };
 
 var umdGlobals = Object.assign({}, browserGlobals, {
@@ -82,7 +79,7 @@ module.exports = [
     {
         files: ['hammer.min.js'],
         languageOptions: {
-            ecmaVersion: 5,
+            ecmaVersion: 2022,
             sourceType: 'script',
             globals: umdGlobals
         },
@@ -94,7 +91,7 @@ module.exports = [
     {
         files: ['hammer.js'],
         languageOptions: {
-            ecmaVersion: 5,
+            ecmaVersion: 2022,
             sourceType: 'script',
             globals: umdGlobals
         },
@@ -107,7 +104,7 @@ module.exports = [
     {
         files: ['src/**/*.js'],
         languageOptions: {
-            ecmaVersion: 5,
+            ecmaVersion: 2022,
             sourceType: 'script'
         },
         rules: Object.assign({}, commonRules, {
@@ -133,7 +130,7 @@ module.exports = [
     {
         files: ['tests/unit/utils.js'],
         languageOptions: {
-            ecmaVersion: 5,
+            ecmaVersion: 2022,
             sourceType: 'script',
             globals: browserGlobals
         },
@@ -146,7 +143,7 @@ module.exports = [
         files: ['tests/unit/**/*.js'],
         ignores: ['tests/unit/utils.js'],
         languageOptions: {
-            ecmaVersion: 5,
+            ecmaVersion: 2022,
             sourceType: 'script',
             globals: Object.assign({}, browserGlobals, {
                 QUnit: 'readonly',
