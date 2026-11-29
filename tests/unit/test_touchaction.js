@@ -415,16 +415,10 @@
         assert.equal(preventDefaultWith(manager, {offsetDirection: Hammer.DIRECTION_RIGHT}), false, 'preventDefaults does not prevent when actions is empty');
     });
 
-    QUnit.test('normalizeTouchAction and canUseNativeTouchAction centralize touch-action parsing and support checks', function(assert) {
+    QUnit.test('normalizeTouchAction trims, lowercases, and collapses whitespace', function(assert) {
         assert.strictEqual($H.normalizeTouchAction('  PAN-Y   PINCH-ZOOM '), 'pan-y pinch-zoom', 'normalizeTouchAction trims, lowercases, and collapses whitespace');
         assert.strictEqual($H.normalizeTouchAction(null), '', 'normalizeTouchAction returns empty string for null');
         assert.strictEqual($H.normalizeTouchAction(undefined), '', 'normalizeTouchAction returns empty string for undefined');
-
-        assert.strictEqual($H.canUseNativeTouchAction(window, 'none'), false, 'canUseNativeTouchAction returns false for unstyled target');
-        if ($H.TOUCH_ACTION_MAP && $H.TOUCH_ACTION_MAP.none && $H.TOUCH_ACTION_MAP['pan-x'] && $H.TOUCH_ACTION_MAP['pan-y']) {
-            assert.strictEqual($H.canUseNativeTouchAction(el, 'compute'), true, 'canUseNativeTouchAction returns true for compute on styled element');
-            assert.strictEqual($H.canUseNativeTouchAction(el, 'not-valid'), false, 'canUseNativeTouchAction returns false for invalid value');
-        }
     });
 
     QUnit.test('Manager.set({touchAction: null}) does not downgrade active non-passive polyfill listeners', function(assert) {
@@ -439,5 +433,77 @@
         manager.set({touchAction: null});
         assert.strictEqual(manager.touchAction.actions, 'pan-y bogus', 'non-string set({touchAction: null}) preserves active actions');
         assert.deepEqual(manager.input._evTargetOptions, {passive: false}, 'polyfilled TouchInput stays non-passive after set({touchAction: null})');
+    });
+
+    QUnit.test('Touch listener passiveness stays synced with resolved TouchAction across init, add, touchAction.set, and TouchMouseInput', function(assert) {
+        var map = $H.TOUCH_ACTION_MAP;
+        var origPinchZoom = map ? map['pinch-zoom'] : undefined;
+
+        function PinchZoomOnlyRecognizer() {
+            Hammer.Recognizer.apply(this, arguments);
+        }
+        Hammer.inherit(PinchZoomOnlyRecognizer, Hammer.Recognizer, {
+            getTouchAction: function() {
+                return ['pinch-zoom'];
+            }
+        });
+
+        try {
+            // 1. compute resolving to unsupported pinch-zoom binds non-passive touch listeners
+            if (map) {
+                map['pinch-zoom'] = false;
+            }
+            manager = new Hammer.Manager(el, {
+                inputClass: Hammer.TouchInput,
+                recognizers: [[PinchZoomOnlyRecognizer]]
+            });
+            assert.strictEqual(manager.touchAction.appliedNative, false, 'unsupported pinch-zoom falls back to JS polyfill');
+            assert.deepEqual(manager.input._evTargetOptions, {passive: false}, 'compute -> unsupported pinch-zoom binds {passive: false}');
+            manager.destroy();
+            manager = null;
+
+            // 2. document with Tap under default compute resolves to manipulation -> passive listeners (no root scroll blocking)
+            var docMgr = new Hammer.Manager(document, {
+                inputClass: Hammer.TouchInput,
+                recognizers: [[Hammer.Tap]]
+            });
+            try {
+                assert.equal(docMgr.touchAction.actions, 'manipulation', 'document Tap computes manipulation');
+                assert.deepEqual(docMgr.input._evTargetOptions, {passive: true}, 'document Tap binds {passive: true}');
+
+                // Adding Pan changes computed touchAction to none -> auto-rebinds to {passive: false}
+                docMgr.add(new Hammer.Pan());
+                assert.deepEqual(docMgr.input._evTargetOptions, {passive: false}, 'adding Pan on document auto-rebinds to {passive: false}');
+
+                // Direct touchAction.set('auto') auto-rebinds back to {passive: true}
+                docMgr.touchAction.set('auto');
+                assert.deepEqual(docMgr.input._evTargetOptions, {passive: true}, 'direct touchAction.set("auto") auto-rebinds to {passive: true}');
+            } finally {
+                docMgr.destroy();
+            }
+
+            // 3. TouchMouseInput passive rebind preserves lastTouches dedup history
+            var winTm = new Hammer.Manager(window, {
+                inputClass: Hammer.TouchMouseInput,
+                touchAction: 'auto',
+                recognizers: [[Hammer.Tap]]
+            });
+            try {
+                winTm.input.lastTouches.push({x: 50, y: 50, t: Date.now()});
+                winTm.set({touchAction: 'none'});
+                assert.deepEqual(winTm.input.touch._evTargetOptions, {passive: false}, 'TouchMouseInput child touch rebound to {passive: false}');
+                assert.equal(winTm.input.lastTouches.length, 1, 'TouchMouseInput passive rebind preserves lastTouches dedup history');
+            } finally {
+                winTm.destroy();
+            }
+        } finally {
+            if (map) {
+                if (origPinchZoom === undefined) {
+                    delete map['pinch-zoom'];
+                } else {
+                    map['pinch-zoom'] = origPinchZoom;
+                }
+            }
+        }
     });
 })();

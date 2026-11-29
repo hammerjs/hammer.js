@@ -1,4 +1,4 @@
-var TOUCH_INPUT_MAP = assign(Object.create(null), {
+var TOUCH_INPUT_MAP = createMap({
     touchstart: INPUT_START,
     touchmove: INPUT_MOVE,
     touchend: INPUT_END,
@@ -14,7 +14,7 @@ var TOUCH_TARGET_EVENTS = 'touchstart touchmove touchend touchcancel';
  */
 function TouchInput() {
     this.evTarget = TOUCH_TARGET_EVENTS;
-    this.targetIds = Object.create(null);
+    this.targetIds = createMap();
 
     Input.apply(this, arguments);
 }
@@ -42,13 +42,9 @@ inherit(TouchInput, Input, {
     },
 
     reset: function() {
-        this.targetIds = Object.create(null);
+        this.targetIds = createMap();
     }
 });
-
-function compareTouchIdentifier(a, b) {
-    return a.identifier > b.identifier ? 1 : a.identifier < b.identifier ? -1 : 0;
-}
 
 /**
  * @this {TouchInput}
@@ -58,13 +54,18 @@ function compareTouchIdentifier(a, b) {
  */
 function getTouches(ev, type) {
     var rawTouches = ev.touches;
+    var rawChangedTouches = ev.changedTouches;
     var targetIds = this.targetIds;
+    var target = this.target;
 
     // when there is only one touch, the process can be simplified
     if (rawTouches.length === 1) {
         var singleTouch = rawTouches[0];
         if (type === INPUT_START) {
-            targetIds = this.targetIds = Object.create(null);
+            if (!hasParent(singleTouch.target || ev.target, target)) {
+                return;
+            }
+            targetIds = this.targetIds = createMap();
             targetIds[singleTouch.identifier] = true;
             var startArr = [singleTouch];
             return [startArr, startArr];
@@ -75,25 +76,33 @@ function getTouches(ev, type) {
         }
     }
 
+    // simultaneous fresh multi-touch start: purge leaked targetIds from earlier dropped touches
+    if (type === INPUT_START && rawTouches.length === rawChangedTouches.length) {
+        targetIds = this.targetIds = createMap();
+    }
+
     var i, touch, id,
-        rawChangedTouches = ev.changedTouches,
         targetTouches = [],
         changedTargetTouches = [],
-        seenIds = Object.create(null),
-        target = this.target;
+        seenIds = createMap();
 
-    // get target touches from touches
+    // enroll newly started touches on this target only from changedTouches
+    if (type === INPUT_START) {
+        for (i = 0; i < rawChangedTouches.length; i++) {
+            touch = rawChangedTouches[i];
+            if (hasParent(touch.target || ev.target, target)) {
+                targetIds[touch.identifier] = true;
+            }
+        }
+    }
+
+    // collect active target touches via tracked targetIds
     for (i = 0; i < rawTouches.length; i++) {
         touch = rawTouches[i];
         id = touch.identifier;
-        if (targetIds[id] || hasParent(touch.target, target)) {
-            if (type === INPUT_START) {
-                targetIds[id] = true;
-            }
-            if (!seenIds[id]) {
-                seenIds[id] = true;
-                targetTouches.push(touch);
-            }
+        if (targetIds[id] && !seenIds[id]) {
+            seenIds[id] = true;
+            targetTouches.push(touch);
         }
     }
 

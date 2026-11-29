@@ -1,4 +1,4 @@
-var SINGLE_TOUCH_INPUT_MAP = assign(Object.create(null), {
+var SINGLE_TOUCH_INPUT_MAP = createMap({
     touchstart: INPUT_START,
     touchmove: INPUT_MOVE,
     touchend: INPUT_END,
@@ -94,6 +94,8 @@ function normalizeSingleTouches(ev, type) {
 
     if (type & (INPUT_END | INPUT_CANCEL)) {
         all = uniqueArray(all.concat(changed), 'identifier', true);
+    } else if (all.length > 1) {
+        all.sort(compareTouchIdentifier);
     }
 
     return [all, changed];

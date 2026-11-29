@@ -147,13 +147,13 @@
         hammer.off('panstart');
         var vpan = hammer.add(new Hammer.Pan({direction: Hammer.DIRECTION_VERTICAL, threshold: 5}));
         var vEvents = [];
-        hammer.on('panstart panup pandown panend', function(ev) {
+        hammer.on('panstart panup pandown panleft panright panend', function(ev) {
             vEvents.push(ev.type);
         });
         vpan.recognize(makePanInput({distance: 30, deltaX: 25, deltaY: -12, direction: Hammer.DIRECTION_RIGHT}));
         vpan.recognize(makePanInput({distance: 35, deltaX: 30, deltaY: 18, direction: Hammer.DIRECTION_RIGHT}));
         vpan.recognize(makePanInput({eventType: $H.INPUT_END, distance: 35, deltaX: 30, deltaY: 18, direction: Hammer.DIRECTION_DOWN}));
-        assert.deepEqual(vEvents, ['panstart', 'panup', 'pandown', 'panend'], 'vertical Pan locks to Y axis and emits panup/pandown');
+        assert.deepEqual(vEvents, ['panstart', 'panup', 'pandown', 'pandown', 'panend'], 'vertical Pan locks to Y axis and emits panup/pandown without panright');
     });
 
     QUnit.test('single-axis Pan checks axis displacement against threshold and ignores perpendicular wiggle', function(assert) {
@@ -313,5 +313,25 @@
         anyPtrPan.recognize(makePanInput({pointers: [{}, {}], deltaX: 20, distance: 20}));
         anyPtrPan.recognize(makePanInput({eventType: $H.INPUT_END, pointers: [{}, {}], deltaX: 20, distance: 20}));
         assert.equal(starts, 2, 'pointers: 0 recognizes 2-pointer pan');
+    });
+
+    QUnit.test('single-axis PanRecognizer stays axis-locked after panstart and never emits perpendicular events', function(assert) {
+        hammer.add(new Hammer.Pan({direction: Hammer.DIRECTION_HORIZONTAL, threshold: 10}));
+        var events = [];
+        hammer.on('panstart panleft panright panup pandown panend', function(ev) {
+            events.push(ev.type);
+        });
+
+        utils.feedInput(hammer, $H.INPUT_START, [{clientX: 10, clientY: 50}], [{clientX: 10, clientY: 50}], {target: el, timeStamp: 1000});
+        utils.feedInput(hammer, $H.INPUT_MOVE, [{clientX: 30, clientY: 50}], [{clientX: 30, clientY: 50}], {target: el, timeStamp: 1016});
+        // Curved move with stronger vertical delta (+2px right, +25px down)
+        utils.feedInput(hammer, $H.INPUT_MOVE, [{clientX: 32, clientY: 75}], [{clientX: 32, clientY: 75}], {target: el, timeStamp: 1032});
+        // Reversal along allowed axis (-15px left, +2px down)
+        utils.feedInput(hammer, $H.INPUT_MOVE, [{clientX: 17, clientY: 77}], [{clientX: 17, clientY: 77}], {target: el, timeStamp: 1048});
+        utils.feedInput(hammer, $H.INPUT_END, [{clientX: 17, clientY: 77}], [{clientX: 17, clientY: 77}], {target: el, timeStamp: 1060});
+
+        assert.equal(events.indexOf('panup'), -1, 'horizontal Pan never emits panup');
+        assert.equal(events.indexOf('pandown'), -1, 'horizontal Pan never emits pandown');
+        assert.ok(events.indexOf('panright') > -1 && events.indexOf('panleft') > -1, 'horizontal Pan still emits both panright and reversed panleft');
     });
 })();

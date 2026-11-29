@@ -675,4 +675,137 @@
         assert.strictEqual(hammer.recognizers, origList, 'recognizers array mutated in-place after exception recovery');
         assert.equal(tap2Count, 0, 'tap2 did not run on aborted cycle');
     });
+
+    QUnit.test('Manager.add preserves links on re-add, detaches from old manager, set() is no-op after destroy, and undefined options keep defaults', function(assert) {
+        // 1. Explicit undefined enable/touchAction options fall back to Hammer.defaults
+        hammer = new Hammer(el, {enable: undefined, touchAction: undefined});
+        assert.strictEqual(hammer.options.enable, true, 'explicit enable: undefined keeps default true');
+        assert.strictEqual(hammer.options.touchAction, 'compute', 'explicit touchAction: undefined keeps default compute');
+
+        // 2. Re-adding an already attached recognizer preserves recognizeWith/requireFailure links
+        var tap = hammer.get('tap');
+        var dt = hammer.get('doubletap');
+        tap.requireFailure(dt);
+        hammer.add(tap);
+        assert.strictEqual(tap.canRecognizeWith(dt), true, 're-adding existing recognizer preserves recognizeWith links');
+        assert.equal(tap.requireFail.length, 1, 're-adding existing recognizer preserves requireFailure links');
+
+        // 3. Moving recognizer to a second manager detaches it cleanly from the first
+        hammer2 = new Hammer.Manager(el2, {recognizers: []});
+        hammer2.add(tap);
+        assert.strictEqual(hammer.get('tap'), null, 'moving recognizer removes it from previous manager');
+        hammer.destroy();
+        hammer = null;
+        assert.strictEqual(tap.manager, hammer2, 'destroying previous manager does not detach moved recognizer from new manager');
+
+        // 4. Recognizer.set() with no args does not throw
+        assert.strictEqual(tap.set(), tap, 'Recognizer.set() with undefined options returns recognizer without throwing');
+
+        // 5. Manager.set() after destroy is a no-op and does not re-retain inputTarget
+        hammer2.destroy();
+        hammer2.set({inputTarget: el, touchAction: 'none'});
+        assert.strictEqual(hammer2.options.inputTarget, null, 'set() after destroy does not re-retain DOM inputTarget');
+        hammer2 = null;
+    });
+
+    QUnit.test('Manager.recognize handles cancelled curRecognizer, mid-loop cancel handoff, listener throws, and stop(true) precedence', function(assert) {
+        // 1. Cancelled AttrRecognizer must NOT be promoted to curRecognizer; mid-loop cancel clears curRecognizer for 2-finger Press
+        hammer = new Hammer.Manager(el, {
+            recognizers: [
+                [Hammer.Pan, {pointers: 1, threshold: 5}],
+                [Hammer.Press, {pointers: 2, time: 0}]
+            ]
+        });
+        var pressCount = 0;
+        hammer.on('press', function() {
+            pressCount++;
+        });
+        var f1a = {clientX: 10, clientY: 50};
+        var f1b = {clientX: 30, clientY: 50};
+        var f2 = {clientX: 80, clientY: 50};
+        utils.feedInput(hammer, $H.INPUT_START, [f1a], [f1a], {target: el, timeStamp: 10});
+        utils.feedInput(hammer, $H.INPUT_MOVE, [f1b], [f1b], {target: el, timeStamp: 20});
+        utils.feedInput(hammer, $H.INPUT_START, [f1b, f2], [f2], {target: el, timeStamp: 30});
+        assert.equal(pressCount, 1, '2-finger Press recognizes immediately when 1-finger Pan cancels on 2nd finger down');
+        hammer.destroy();
+
+        // 2. Cancelled simultaneous AttrRecognizer is never promoted to curRecognizer when curRecognizer is null
+        hammer = new Hammer.Manager(el, {
+            recognizers: [
+                [Hammer.Rotate, {pointers: 2, enable: true}],
+                [Hammer.Pinch, {pointers: 2, enable: true}, ['rotate']],
+                [Hammer.Pan, {pointers: 1, threshold: 5}]
+            ]
+        });
+        var panStarts = 0;
+        hammer.on('panstart', function() {
+            panStarts++;
+        });
+        utils.feedInput(hammer, $H.INPUT_START, [f1a, f2], [f1a, f2], {target: el, timeStamp: 10});
+        utils.feedInput(hammer, $H.INPUT_MOVE, [{clientX: 10, clientY: 40}, {clientX: 110, clientY: 60}], [{clientX: 110, clientY: 60}], {target: el, timeStamp: 20});
+        hammer.get('rotate').set({enable: false});
+        utils.feedInput(hammer, $H.INPUT_MOVE, [{clientX: 40, clientY: 40}], [{clientX: 40, clientY: 40}], {target: el, timeStamp: 30});
+        assert.equal(panStarts, 1, 'cancelled Pinch is not promoted to curRecognizer and does not block 1-finger Pan');
+        hammer.destroy();
+
+        // 3. Throwing in a gesture listener still records curRecognizer and updates session.prevInput
+        hammer = new Hammer.Manager(el, {
+            recognizers: [
+                [Hammer.Pan, {event: 'panA', threshold: 20}],
+                [Hammer.Pan, {event: 'panB', threshold: 5}]
+            ]
+        });
+        var panAStarts = 0;
+        hammer.on('panBstart', function() {
+            throw new Error('panB boom');
+        });
+        hammer.on('panAstart', function() {
+            panAStarts++;
+        });
+        utils.feedInput(hammer, $H.INPUT_START, [{clientX: 0, clientY: 0}], [{clientX: 0, clientY: 0}], {target: el, timeStamp: 10});
+        try {
+            utils.feedInput(hammer, $H.INPUT_MOVE, [{clientX: 10, clientY: 0}], [{clientX: 10, clientY: 0}], {target: el, timeStamp: 20});
+        } catch (e) {}
+        assert.strictEqual(hammer.session.curRecognizer, hammer.get('panB'), 'curRecognizer is recorded even if start listener throws');
+        assert.ok(hammer.session.prevInput !== null, 'session.prevInput updated even if listener throws');
+        utils.feedInput(hammer, $H.INPUT_MOVE, [{clientX: 30, clientY: 0}], [{clientX: 30, clientY: 0}], {target: el, timeStamp: 30});
+        assert.equal(panAStarts, 0, 'exclusive panA stays blocked by panB after panBstart threw');
+        hammer.destroy();
+
+        // 4. Calling stop() after stop(true) does not downgrade FORCED_STOP; disabling recognizer inside panstart halts pan/panright
+        hammer = new Hammer.Manager(el, {
+            recognizers: [[Hammer.Pan, {threshold: 5}]]
+        });
+        var seen = [];
+        hammer.on('panstart', function() {
+            seen.push('panstart-1');
+            hammer.stop(true);
+        });
+        hammer.on('panstart', function() {
+            seen.push('panstart-2');
+            hammer.stop();
+        });
+        hammer.on('pan panright', function(ev) {
+            seen.push(ev.type);
+        });
+        utils.feedInput(hammer, $H.INPUT_START, [{clientX: 0, clientY: 0}], [{clientX: 0, clientY: 0}], {target: el, timeStamp: 10});
+        utils.feedInput(hammer, $H.INPUT_MOVE, [{clientX: 20, clientY: 0}], [{clientX: 20, clientY: 0}], {target: el, timeStamp: 20});
+        assert.equal(hammer.session.stopped, $H.FORCED_STOP, 'stop() does not downgrade FORCED_STOP');
+        assert.deepEqual(seen, ['panstart-1', 'panstart-2'], 'FORCED_STOP prevents subsequent pan/panright emits');
+
+        hammer.destroy();
+        hammer = new Hammer.Manager(el, {
+            recognizers: [[Hammer.Pan, {threshold: 5}]]
+        });
+        seen = [];
+        hammer.on('panstart pan panright', function(ev) {
+            seen.push(ev.type);
+            if (ev.type === 'panstart') {
+                hammer.get('pan').set({enable: false});
+            }
+        });
+        utils.feedInput(hammer, $H.INPUT_START, [{clientX: 0, clientY: 0}], [{clientX: 0, clientY: 0}], {target: el, timeStamp: 10});
+        utils.feedInput(hammer, $H.INPUT_MOVE, [{clientX: 20, clientY: 0}], [{clientX: 20, clientY: 0}], {target: el, timeStamp: 20});
+        assert.deepEqual(seen, ['panstart'], 'disabling recognizer inside panstart halts subsequent pan/panright emits');
+    });
 })();

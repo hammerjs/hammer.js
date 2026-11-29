@@ -48,10 +48,10 @@ inherit(PanRecognizer, AttrRecognizer, {
         // lock to axis?
         if (isHorizontal && !isVertical) {
             distance = abs(x);
-            direction = (x === 0) ? DIRECTION_NONE : (x < 0) ? DIRECTION_LEFT : DIRECTION_RIGHT;
+            direction = getAxisDirection(x, DIRECTION_LEFT, DIRECTION_RIGHT);
         } else if (isVertical && !isHorizontal) {
             distance = abs(y);
-            direction = (y === 0) ? DIRECTION_NONE : (y < 0) ? DIRECTION_UP : DIRECTION_DOWN;
+            direction = getAxisDirection(y, DIRECTION_UP, DIRECTION_DOWN);
         } else if (optDirection !== DIRECTION_ALL || !(direction & optDirection)) {
             direction = getDirection(x, y);
         }
@@ -66,6 +66,15 @@ inherit(PanRecognizer, AttrRecognizer, {
     },
 
     emit: function(input) {
+        var optDirection = this.options.direction;
+        if (!(optDirection & DIRECTION_VERTICAL) && (optDirection & DIRECTION_HORIZONTAL) &&
+            (input.direction & DIRECTION_VERTICAL)) {
+            input.direction = getAxisDirection(input.velocityX || input.deltaX, DIRECTION_LEFT, DIRECTION_RIGHT);
+        } else if (!(optDirection & DIRECTION_HORIZONTAL) && (optDirection & DIRECTION_VERTICAL) &&
+            (input.direction & DIRECTION_HORIZONTAL)) {
+            input.direction = getAxisDirection(input.velocityY || input.deltaY, DIRECTION_UP, DIRECTION_DOWN);
+        }
+
         var direction = directionStr(input.direction);
 
         if (direction) {
@@ -74,3 +83,7 @@ inherit(PanRecognizer, AttrRecognizer, {
         this._super.emit.call(this, input);
     }
 });
+
+function getAxisDirection(value, negDir, posDir) {
+    return !value ? DIRECTION_NONE : (value < 0 ? negDir : posDir);
+}

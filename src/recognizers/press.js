@@ -53,6 +53,8 @@ inherit(PressRecognizer, Recognizer, {
         } else if (input.eventType & INPUT_END) {
             this.reset();
             return STATE_RECOGNIZED;
+        } else if (this._recognized) {
+            return STATE_BEGAN;
         } else {
             this._input = input;
         }
@@ -66,7 +68,8 @@ inherit(PressRecognizer, Recognizer, {
     },
 
     emit: function(input) {
-        if (this.state !== STATE_RECOGNIZED || !this.manager) {
+        if (this.state !== STATE_RECOGNIZED || !this.manager ||
+            this.manager.session.stopped === FORCED_STOP) {
             return;
         }
 
@@ -76,7 +79,11 @@ inherit(PressRecognizer, Recognizer, {
             var pressInput = this._input;
             this._input = null;
             this._recognized = true;
+            var prevTimeStamp = pressInput.timeStamp;
             pressInput.timeStamp = now();
+            if (typeof prevTimeStamp === 'number' && typeof pressInput.deltaTime === 'number') {
+                pressInput.deltaTime += pressInput.timeStamp - prevTimeStamp;
+            }
             this.manager.emit(this.options.event, pressInput);
         }
     }

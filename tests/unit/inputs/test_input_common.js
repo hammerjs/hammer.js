@@ -208,11 +208,11 @@
             assert.deepEqual(firstTouchMove(elAdded).opts, {passive: true}, 'TouchInput on element with native touch-action uses {passive: true}');
             manager.destroy();
 
-            // 3. TouchInput falls back to {passive: false} when native touch-action is unavailable
+            // 3. TouchInput falls back to {passive: false} when native touch-action is unavailable for computed action
             if (map) {
                 map.none = false;
                 elAdded = [];
-                manager = new Hammer.Manager(el, {inputClass: Hammer.TouchInput, recognizers: []});
+                manager = new Hammer.Manager(el, {inputClass: Hammer.TouchInput, recognizers: [[Hammer.Pan]]});
                 assert.deepEqual(firstTouchMove(elAdded).opts, {passive: false}, 'TouchInput uses {passive: false} when native touch-action is unavailable');
                 manager.destroy();
                 map.none = origNone;
@@ -334,5 +334,30 @@
         manager = null;
         assert.equal(winB.removed.length, winB.added.length, 'new inputTarget window listeners removed on destroy()');
         assert.strictEqual(inputRef._evWinTarget, null, 'destroy() clears _evWinTarget reference');
+    });
+
+    QUnit.test('touchend and touchcancel listeners are never registered passive so ev.preventDefault works on tap/panend', function(assert) {
+        var added = [];
+        var origAdd = el.addEventListener;
+        el.addEventListener = function(type, fn, opts) {
+            added.push({type: type, opts: opts});
+            return origAdd.call(this, type, fn, opts);
+        };
+        try {
+            manager = new Hammer.Manager(el, {
+                inputClass: Hammer.TouchInput,
+                recognizers: [[Hammer.Tap]]
+            });
+            var byType = {};
+            added.forEach(function(item) {
+                byType[item.type] = item.opts;
+            });
+            assert.deepEqual(byType.touchstart, {passive: true}, 'touchstart uses passive when native touch-action applies');
+            assert.deepEqual(byType.touchmove, {passive: true}, 'touchmove uses passive when native touch-action applies');
+            assert.strictEqual(byType.touchend, false, 'touchend is non-passive so tap/panend handlers can preventDefault');
+            assert.strictEqual(byType.touchcancel, false, 'touchcancel is non-passive');
+        } finally {
+            el.addEventListener = origAdd;
+        }
     });
 })();

@@ -51,7 +51,14 @@ inherit(TapRecognizer, Recognizer, {
         // Trailing finger move/liftoff after a multi-pointer tap already matched
         if (options.pointers > 1 && (input.eventType & (INPUT_MOVE | INPUT_END)) &&
             input.pointers.length < options.pointers && input.maxPointers === options.pointers) {
-            return this.state === STATE_BEGAN ? STATE_BEGAN : STATE_FAILED;
+            var dx = input.deltaX || 0;
+            var dy = input.deltaY || 0;
+            var validTrailingMove = validTouchTime && Math.sqrt((dx * dx) + (dy * dy)) < options.threshold;
+            if (validTrailingMove) {
+                return this.state === STATE_BEGAN ? STATE_BEGAN : STATE_FAILED;
+            }
+            this.reset();
+            return STATE_FAILED;
         }
 
         this.reset(true);
@@ -80,6 +87,10 @@ inherit(TapRecognizer, Recognizer, {
                 this._timer = setTimeoutContext(function() {
                     if (!isRecognizerActive(this)) {
                         this.reset();
+                        this.state = STATE_FAILED;
+                        if (this.manager && this.manager.session.curRecognizer === this) {
+                            this.manager.session.curRecognizer = null;
+                        }
                         return;
                     }
                     this.state = STATE_RECOGNIZED;
@@ -106,7 +117,8 @@ inherit(TapRecognizer, Recognizer, {
     },
 
     emit: function() {
-        if (this.state == STATE_RECOGNIZED && this.manager && this._input) {
+        if (this.state == STATE_RECOGNIZED && this.manager &&
+            this.manager.session.stopped !== FORCED_STOP && this._input) {
             var input = this._input;
             this._input = null;
             input.tapCount = this.count;

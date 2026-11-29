@@ -336,4 +336,45 @@
         assert.equal(zeroPause.velocity, 0, 'paused move zeroes velocity');
         assert.equal(zeroPause.direction, Hammer.DIRECTION_RIGHT, 'stationary move preserves previous direction');
     });
+
+    QUnit.test('guards sub-ms dt spikes, high-Hz stationary-then-flick, VSync coalesced dupes, and non-finite timestamps', function(assert) {
+        // 1. Sub-millisecond 2-finger PointerEvent skew (0.05ms) does not spike velocity > maxVelocity
+        var twoFingerSession = {};
+        $H.computeIntervalInputData(twoFingerSession, makePointerFrame(
+            Hammer.INPUT_START, 1000, 0, 0, 0, 0, 5000.0, null, [{clientX: 0, clientY: 0}, {clientX: 0, clientY: 100}]
+        ));
+        $H.computeIntervalInputData(twoFingerSession, makePointerFrame(
+            Hammer.INPUT_MOVE, 1016, 16, 0, 32, 0, 5016.0, null, [{clientX: 32, clientY: 0}, {clientX: 0, clientY: 100}]
+        ));
+        var skewed = makePointerFrame(
+            Hammer.INPUT_MOVE, 1016, 32, 0, 32, 100, 5016.05, null, [{clientX: 32, clientY: 0}, {clientX: 32, clientY: 100}]
+        );
+        $H.computeIntervalInputData(twoFingerSession, skewed);
+        assert.ok(Math.abs(skewed.velocityX - 2.0) < 1e-6, '0.05ms 2-finger PointerEvent skew computes exact 2.0 px/ms instead of spiking');
+
+        // 2. High-Hz stationary samples (>= 3 at 0,0) followed by 1-frame flick still computes positive flick velocity
+        var highHzSession = {};
+        feedInterval(highHzSession, Hammer.INPUT_START, 0, 0, 0);
+        feedInterval(highHzSession, Hammer.INPUT_MOVE, 4, 0, 0);
+        feedInterval(highHzSession, Hammer.INPUT_MOVE, 8, 0, 0);
+        var highHzEnd = feedInterval(highHzSession, Hammer.INPUT_END, 20, 60, 0);
+        assert.ok(highHzEnd.velocityX > 2.0, '1-frame flick after >= 2 stationary high-Hz samples still computes positive velocity');
+
+        // 3. Duplicate-position VSync srcEvent after coalesced samples preserves true hardware velocity
+        var vsyncSession = {};
+        $H.computeIntervalInputData(vsyncSession, makePointerFrame(Hammer.INPUT_START, 1000, 0, 0, 100, 100, 5000));
+        var vsyncMove = makePointerFrame(Hammer.INPUT_MOVE, 1016, 16, 0, 116, 100, 5016, [
+            {timeStamp: 5004, clientX: 108, clientY: 100},
+            {timeStamp: 5008, clientX: 116, clientY: 100}
+        ]);
+        $H.computeIntervalInputData(vsyncSession, vsyncMove);
+        assert.ok(Math.abs(vsyncMove.velocityX - 2.0) < 1e-6, 'stale VSync timestamp at same position as last coalesced event does not halve velocity');
+
+        // 4. Infinity srcEvent.timeStamp does not poison velocity with NaN/Infinity
+        var infTsSession = {};
+        $H.computeIntervalInputData(infTsSession, makePointerFrame(Hammer.INPUT_START, 1000, 0, 0, 0, 0, 1000));
+        var infTsMove = makePointerFrame(Hammer.INPUT_MOVE, 1010, 20, 0, 20, 0, Infinity);
+        $H.computeIntervalInputData(infTsSession, infTsMove);
+        assert.ok(isFinite(infTsMove.velocityX) && Math.abs(infTsMove.velocityX - 2.0) < 1e-6, 'Infinity srcEvent.timeStamp falls back to input.timeStamp without poisoning velocity');
+    });
 })();

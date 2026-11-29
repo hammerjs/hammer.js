@@ -220,10 +220,33 @@ QUnit.test('assign merges multiple sources, skips null/undefined, clones, and re
     assert.deepEqual(dest, {foo: true}, 'clones into fresh object');
 });
 
+QUnit.test('createMap creates a null-prototype dictionary and optionally populates entries', function(assert) {
+    var empty = $H.createMap();
+    assert.strictEqual(Object.getPrototypeOf(empty), null, 'empty map has null prototype');
+    assert.strictEqual('toString' in empty, false, 'empty map does not inherit Object.prototype properties');
+    assert.strictEqual(empty.constructor, undefined, 'constructor lookup is undefined');
+
+    var source = {a: 1, b: true};
+    var populated = $H.createMap(source);
+    assert.strictEqual(Object.getPrototypeOf(populated), null, 'populated map has null prototype');
+    assert.strictEqual(populated.a, 1, 'copies numeric entry');
+    assert.strictEqual(populated.b, true, 'copies boolean entry');
+    assert.strictEqual('toString' in populated, false, 'populated map does not inherit Object.prototype properties');
+
+    populated.a = 2;
+    assert.strictEqual(source.a, 1, 'mutating returned map does not mutate input entries object');
+
+    var fromNull = $H.createMap(null);
+    assert.strictEqual(Object.getPrototypeOf(fromNull), null, 'null entries returns an empty null-prototype map');
+});
+
 QUnit.test('extend and merge preserve falsy values in merge mode and overwrite otherwise', function(assert) {
     var origWarn = window.console && window.console.warn;
+    var warnings = [];
     if (window.console) {
-        window.console.warn = function() {};
+        window.console.warn = function() {
+            warnings.push(Array.prototype.slice.call(arguments).join(' '));
+        };
     }
 
     try {
@@ -231,6 +254,7 @@ QUnit.test('extend and merge preserve falsy values in merge mode and overwrite o
         assert.strictEqual($H.extend(dest, {b: 20, c: 3}), dest, 'extend returns dest');
         assert.deepEqual(dest, {a: 1, b: 20, c: 3}, 'extend overwrites existing keys');
 
+        warnings = [];
         var mergeDest = {zero: 0, flag: false, empty: '', nil: null, undef: undefined};
         assert.strictEqual($H.merge(mergeDest, {zero: 9, flag: true, empty: 'x', nil: 1, undef: 'filled', added: 42}),
             mergeDest, 'merge returns dest');
@@ -239,6 +263,9 @@ QUnit.test('extend and merge preserve falsy values in merge mode and overwrite o
             {zero: 0, flag: false, empty: '', nil: null, undef: 'filled', added: 42},
             'merge keeps falsy defined values (0, false, "", null) and only fills undefined/missing keys'
         );
+        if (window.console) {
+            assert.equal(warnings.length, 1, 'merge logs only a single deprecation warning instead of double-warning via extend');
+        }
     } finally {
         if (window.console) {
             window.console.warn = origWarn;
@@ -402,6 +429,21 @@ QUnit.test('hasParent handles DOM trees, window, detached nodes, Shadow DOM, and
         var detachedAnchor = document.createElement('a');
         detachedAnchor.href = 'https://example.com/';
         assert.equal($H.hasParent(detachedAnchor, 'example.com'), false, 'detached anchor .host string does not falsely match');
+
+        // Window named-access DOM clobbering (<div id="parentNode"> / <div id="assignedSlot">) must not loop infinitely
+        var clobberParentDiv = document.createElement('div');
+        clobberParentDiv.id = 'parentNode';
+        var clobberSlotDiv = document.createElement('div');
+        clobberSlotDiv.id = 'assignedSlot';
+        document.body.appendChild(clobberParentDiv);
+        document.body.appendChild(clobberSlotDiv);
+        try {
+            assert.strictEqual($H.hasParent(document.body, root), false, 'hasParent terminates on Window despite #parentNode/#assignedSlot elements');
+            assert.strictEqual($H.hasParent(window, root), false, 'hasParent(window, element) returns false without looping');
+        } finally {
+            document.body.removeChild(clobberParentDiv);
+            document.body.removeChild(clobberSlotDiv);
+        }
 
         if (Element.prototype.attachShadow) {
             var outer = document.createElement('div');

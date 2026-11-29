@@ -51,8 +51,9 @@ function Recognizer(options) {
 
     this.state = STATE_POSSIBLE;
 
-    this.simultaneous = Object.create(null);
+    this.simultaneous = createMap();
     this.requireFail = [];
+    this._requiredBy = [];
 }
 
 Recognizer.prototype = {
@@ -66,13 +67,13 @@ Recognizer.prototype = {
 
     /**
      * set options
-     * @param {Object} options
+     * @param {Object} [options]
      * @return {Recognizer}
      */
     set: function(options) {
         assign(this.options, options);
 
-        if (options.enable !== undefined && !boolOrFn(this.options.enable, [this, this._input])) {
+        if (options && options.enable !== undefined && !boolOrFn(this.options.enable, [this, this._input])) {
             this.reset();
             this.state = STATE_FAILED;
             if (this.manager && this.manager.session.curRecognizer === this) {
@@ -97,7 +98,7 @@ Recognizer.prototype = {
 
         var simultaneous = this.simultaneous;
         otherRecognizer = getRecognizerByNameIfManager(otherRecognizer, this);
-        if (otherRecognizer && !simultaneous[otherRecognizer.id]) {
+        if (otherRecognizer && otherRecognizer !== this && !simultaneous[otherRecognizer.id]) {
             simultaneous[otherRecognizer.id] = otherRecognizer;
             otherRecognizer.recognizeWith(this);
         }
@@ -133,9 +134,11 @@ Recognizer.prototype = {
 
         var requireFail = this.requireFail;
         otherRecognizer = getRecognizerByNameIfManager(otherRecognizer, this);
-        if (otherRecognizer && inArray(requireFail, otherRecognizer) === -1) {
+        if (otherRecognizer && otherRecognizer !== this && inArray(requireFail, otherRecognizer) === -1) {
             requireFail.push(otherRecognizer);
-            otherRecognizer.requireFailure(this);
+            if (inArray(otherRecognizer._requiredBy, this) === -1) {
+                otherRecognizer._requiredBy.push(this);
+            }
         }
         return this;
     },
@@ -155,6 +158,10 @@ Recognizer.prototype = {
             var index = inArray(this.requireFail, otherRecognizer);
             if (index > -1) {
                 this.requireFail.splice(index, 1);
+            }
+            var depIndex = inArray(otherRecognizer._requiredBy, this);
+            if (depIndex > -1) {
+                otherRecognizer._requiredBy.splice(depIndex, 1);
             }
         }
         return this;
@@ -195,17 +202,17 @@ Recognizer.prototype = {
             manager.emit(event + stateStr(state), input);
         }
 
-        if (!this.manager || manager.session.stopped === FORCED_STOP) {
+        if (!canContinueEmit(this)) {
             return;
         }
         manager.emit(event, input); // simple 'eventName' events
 
-        if (input.additionalEvent && this.manager && manager.session.stopped !== FORCED_STOP) { // additional event(panleft, panright, pinchin, pinchout...)
+        if (input.additionalEvent && canContinueEmit(this)) { // additional event(panleft, panright, pinchin, pinchout...)
             manager.emit(input.additionalEvent, input);
         }
 
         // panend and pancancel
-        if (state >= STATE_ENDED && this.manager && manager.session.stopped !== FORCED_STOP) {
+        if (state >= STATE_ENDED && canContinueEmit(this)) {
             manager.emit(event + stateStr(state), input);
         }
     },
@@ -367,4 +374,14 @@ function isRecognizerActive(recognizer) {
     return !cur || cur === recognizer ||
         !!(cur.state & (STATE_RECOGNIZED | STATE_CANCELLED | STATE_FAILED)) ||
         recognizer.canRecognizeWith(cur);
+}
+
+/**
+ * check whether a recognizer may continue emitting secondary events in the current cycle
+ * @param {Recognizer} recognizer
+ * @returns {Boolean}
+ */
+function canContinueEmit(recognizer) {
+    return !!(recognizer.manager && recognizer.state !== STATE_FAILED &&
+        recognizer.manager.session.stopped !== FORCED_STOP);
 }

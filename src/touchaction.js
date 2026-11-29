@@ -4,12 +4,12 @@ var NATIVE_TOUCH_ACTION = PREFIXED_TOUCH_ACTION !== undefined;
 // magical touchAction value
 var TOUCH_ACTION_COMPUTE = 'compute';
 var TOUCH_ACTION_AUTO = 'auto';
-var TOUCH_ACTION_MANIPULATION = 'manipulation'; // not implemented
+var TOUCH_ACTION_MANIPULATION = 'manipulation';
 var TOUCH_ACTION_NONE = 'none';
 var TOUCH_ACTION_PAN_X = 'pan-x';
 var TOUCH_ACTION_PAN_Y = 'pan-y';
 var TOUCH_ACTION_PINCH_ZOOM = 'pinch-zoom';
-var VALID_TOUCH_ACTION_TOKENS = assign(Object.create(null), {
+var VALID_TOUCH_ACTION_TOKENS = createMap({
     auto: true,
     none: true,
     manipulation: true,
@@ -73,6 +73,7 @@ TouchAction.prototype = {
             this.appliedNative = false;
         }
         this.actions = value;
+        syncTouchListeners(this.manager);
     },
 
     /**
@@ -148,7 +149,7 @@ TouchAction.prototype = {
             }
         }
 
-        if (hasPanX && hasPanY) {
+        if (hasPanX && hasPanY && !hasNone) {
             // `pan-x pan-y` means browser handles all scrolling/panning, do not prevent
             return;
         }
@@ -266,23 +267,11 @@ function normalizeTouchAction(value) {
     return typeof value === 'string' ? value.toLowerCase().trim().replace(/\s+/g, ' ') : '';
 }
 
-/**
- * check whether native CSS touch-action can handle the given element and normalized value
- * @param {EventTarget} element
- * @param {String} normalized
- * @returns {Boolean}
- */
-function canUseNativeTouchAction(element, normalized) {
-    return !!(element && element.style && TOUCH_ACTION_MAP &&
-        TOUCH_ACTION_MAP.none && TOUCH_ACTION_MAP['pan-x'] && TOUCH_ACTION_MAP['pan-y'] &&
-        (!normalized || normalized === TOUCH_ACTION_COMPUTE || supportsTouchAction(normalized)));
-}
-
 function getTouchActionProps() {
     if (!NATIVE_TOUCH_ACTION) {
         return false;
     }
-    var touchMap = Object.create(null);
+    var touchMap = createMap();
     var cssSupports = window.CSS && typeof window.CSS.supports === TYPE_FUNCTION;
     ['auto', 'manipulation', 'pan-y', 'pan-x', 'pan-x pan-y', 'none'].forEach(function(val) {
 

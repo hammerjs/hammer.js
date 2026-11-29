@@ -305,3 +305,43 @@ QUnit.test('domEvents: true falls back to document.createEvent when window.Event
         manager.destroy();
     }
 });
+
+QUnit.test('domEvents: true falls back to manager.element when data.target is omitted and uses target realm Event', function(assert) {
+    var el = utils.createHitArea();
+    var manager = new Hammer.Manager(el, {domEvents: true, recognizers: []});
+    var received = null;
+    var onCustom = function(ev) {
+        received = ev;
+    };
+    el.addEventListener('notarget', onCustom, false);
+    try {
+        manager.emit('notarget', {srcEvent: utils.createSrcEvent()});
+        assert.ok(received && received.type === 'notarget', 'dispatches on manager.element when data.target is omitted');
+    } finally {
+        el.removeEventListener('notarget', onCustom, false);
+        manager.destroy();
+    }
+
+    var iframe = document.createElement('iframe');
+    document.body.appendChild(iframe);
+    try {
+        var iframeDoc = iframe.contentDocument;
+        var iframeWin = iframe.contentWindow;
+        var iframeDiv = iframeDoc.createElement('div');
+        iframeDoc.body.appendChild(iframeDiv);
+
+        var iframeMgr = new Hammer.Manager(iframeDiv, {domEvents: true, recognizers: []});
+        var iframeEvent = null;
+        iframeDiv.addEventListener('iframetap', function(ev) {
+            iframeEvent = ev;
+        }, false);
+        try {
+            iframeMgr.emit('iframetap', {target: iframeDiv, srcEvent: utils.createSrcEvent()});
+            assert.ok(iframeEvent instanceof iframeWin.Event, 'DOM event dispatched in iframe is an instance of iframeWindow.Event');
+        } finally {
+            iframeMgr.destroy();
+        }
+    } finally {
+        document.body.removeChild(iframe);
+    }
+});

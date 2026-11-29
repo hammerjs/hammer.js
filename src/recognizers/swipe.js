@@ -47,7 +47,7 @@ inherit(SwipeRecognizer, AttrRecognizer, {
         return this._super.attrTest.call(this, input) &&
             direction & offsetDirection &&
             input.distance > this.options.threshold &&
-            (this.options.pointers === 0 || input.maxPointers == this.options.pointers) &&
+            (this.options.pointers === 0 ? input.isFinal !== false : input.maxPointers == this.options.pointers) &&
             velocity > this.options.velocity &&
             (!(maxVelocity > 0) || velocity <= maxVelocity) &&
             input.eventType & INPUT_END;
@@ -67,7 +67,7 @@ inherit(SwipeRecognizer, AttrRecognizer, {
             manager.emit(this.options.event + direction, input);
         }
 
-        if (this.manager && manager.session.stopped !== FORCED_STOP) {
+        if (canContinueEmit(this)) {
             manager.emit(this.options.event, input);
         }
     }
