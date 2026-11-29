@@ -571,4 +571,52 @@
         assert.deepEqual(pan2Events, ['pan2start'], 'pan2 starts once curRecognizer is cleared from STATE_FAILED');
         assert.strictEqual(hammer.session.curRecognizer, hammer.get('pan2'), 'pan2 becomes new curRecognizer');
     });
+
+    QUnit.test('Manager.recognize avoids per-frame slice allocations and recovers cleanly if a listener throws', function(assert) {
+        var sliceCalls = 0;
+        hammer = new Hammer.Manager(el, {
+            recognizers: [
+                [Hammer.Tap, {event: 'tap1'}],
+                [Hammer.Tap, {event: 'tap2'}, ['tap1']]
+            ]
+        });
+
+        var origSlice = Array.prototype.slice;
+        hammer.recognizers.slice = function() {
+            sliceCalls++;
+            return origSlice.apply(this, arguments);
+        };
+
+        utils.dispatchTap(el, 20, 20);
+        assert.equal(sliceCalls, 0, 'normal recognize() cycle does not slice manager.recognizers');
+
+        // Exception inside a listener must not leak copy-on-write depth counter
+        var shouldThrow = true;
+        var tap2Count = 0;
+        hammer.on('tap1', function() {
+            if (shouldThrow) {
+                throw new Error('listener boom');
+            }
+        });
+        hammer.on('tap2', function() {
+            tap2Count++;
+        });
+
+        var caught = false;
+        var pt = [{clientX: 20, clientY: 20}];
+        try {
+            utils.feedInput(hammer, $H.INPUT_START, pt, pt, {target: el, timeStamp: 10});
+            utils.feedInput(hammer, $H.INPUT_END, pt, pt, {target: el, timeStamp: 20});
+        } catch (err) {
+            caught = true;
+        }
+        assert.ok(caught, 'listener error propagates out of recognize()');
+
+        // After a thrown recognize(), normal add/remove outside recognize() mutates in-place again
+        shouldThrow = false;
+        var origList = hammer.recognizers;
+        hammer.add(new Hammer.Press());
+        assert.strictEqual(hammer.recognizers, origList, 'recognizers array mutated in-place after exception recovery');
+        assert.equal(tap2Count, 0, 'tap2 did not run on aborted cycle');
+    });
 })();

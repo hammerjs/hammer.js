@@ -52,15 +52,22 @@ QUnit.test('test the eventemitter', function(assert) {
     ee.emit('testEvent3', inputData);
 });
 
-QUnit.test("'on' and 'off' safely ignore missing arguments and unregistered events", function(assert) {
-    assert.expect(4);
+QUnit.test("'on' and 'off' preserve chaining when arguments are missing and ignore unregistered events", function(assert) {
+    assert.expect(6);
 
     var hm = new Hammer(utils.createHitArea(), {inputTarget: document.body});
-    assert.strictEqual(hm.on(undefined, function() {}), undefined, 'on(undefined) returns early');
-    assert.strictEqual(hm.on('tap', undefined), undefined, 'on(events, undefined) returns early');
-    assert.strictEqual(hm.off(undefined), undefined, 'off(undefined) returns early');
+    assert.strictEqual(hm.on(undefined, function() {}), hm, 'on(undefined) returns manager for chaining');
+    assert.strictEqual(hm.on('tap', undefined), hm, 'on(events, undefined) returns manager for chaining');
+    assert.strictEqual(hm.off(undefined), hm, 'off(undefined) returns manager for chaining');
 
-    hm.off('swipeleft', function() {});
+    var called = 0;
+    hm.off(undefined).on('tap', function() {
+        called++;
+    });
+    hm.emit('tap', makeEventData(hm.element));
+    assert.equal(called, 1, 'chained off(undefined).on(...) registers handler');
+
+    assert.strictEqual(hm.off('swipeleft', function() {}), hm, 'off() on unregistered event returns manager');
     assert.ok(true, 'off() on unregistered event does not throw');
     hm.destroy();
 });
