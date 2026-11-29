@@ -104,4 +104,46 @@
         step(-280, $H.INPUT_MOVE);
         assert.equal(step(-370, $H.INPUT_MOVE), -370, 'full CCW revolution continues smoothly to -370');
     });
+
+    QUnit.test('overlapping pointers preserve rotation without +-180deg jumps or +-360deg unwrap slips', function(assert) {
+        var overlapping = [{clientX: 50, clientY: 50}, {clientX: 50, clientY: 50}];
+        var vertical = [{clientX: 50, clientY: 0}, {clientX: 50, clientY: 100}];
+        assert.strictEqual($H.getRotation(overlapping, vertical), 0, 'getRotation returns 0 when start pointers overlap');
+        assert.strictEqual($H.getRotation(vertical, overlapping), 0, 'getRotation returns 0 when end pointers overlap');
+
+        manager = new Hammer.Manager(el, {recognizers: []});
+        function feed(type, p0, p1, t) {
+            var inp = {
+                eventType: type,
+                pointers: [p0, p1],
+                changedPointers: [p0, p1],
+                pointerType: 'touch',
+                srcEvent: {target: el, timeStamp: t}
+            };
+            $H.computeInputData(manager, inp);
+            manager.session.prevInput = inp;
+            return Math.round(inp.rotation);
+        }
+
+        // Start horizontal (p0 left, p1 right), rotate CW to +140deg, momentarily overlap, then continue to +150deg
+        var rad140 = 140 * Math.PI / 180;
+        var rad150 = 150 * Math.PI / 180;
+        feed($H.INPUT_START, {pointerId: 1, clientX: 100, clientY: 50}, {pointerId: 2, clientX: 0, clientY: 50}, 10);
+        var r140 = feed($H.INPUT_MOVE,
+            {pointerId: 1, clientX: 50 + 50 * Math.cos(rad140), clientY: 50 + 50 * Math.sin(rad140)},
+            {pointerId: 2, clientX: 50 - 50 * Math.cos(rad140), clientY: 50 - 50 * Math.sin(rad140)},
+            20
+        );
+        assert.equal(r140, 140, 'rotates to +140deg');
+
+        var rOverlap = feed($H.INPUT_MOVE, {pointerId: 1, clientX: 50, clientY: 50}, {pointerId: 2, clientX: 50, clientY: 50}, 30);
+        assert.equal(rOverlap, 140, 'momentary pointer overlap preserves +140deg instead of jumping to 0deg or +-180deg');
+
+        var r150 = feed($H.INPUT_MOVE,
+            {pointerId: 1, clientX: 50 + 50 * Math.cos(rad150), clientY: 50 + 50 * Math.sin(rad150)},
+            {pointerId: 2, clientX: 50 - 50 * Math.cos(rad150), clientY: 50 - 50 * Math.sin(rad150)},
+            40
+        );
+        assert.equal(r150, 150, 'separating after overlap continues smoothly to +150deg without +-360deg slip');
+    });
 })();

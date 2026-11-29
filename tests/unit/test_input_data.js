@@ -187,4 +187,87 @@
         utils.dispatchTouchEvent(el, 'cancel', 10, 10);
         assert.strictEqual(manager.session.prevInput, null, 'session.prevInput is cleared to null after final INPUT_CANCEL');
     });
+
+    QUnit.test('distance and angle remain coherent with rebased deltaX/deltaY after 2->1 liftoff', function(assert) {
+        manager = new Hammer.Manager(el, {recognizers: []});
+
+        function feed(type, pointers, changed, t) {
+            var inp = {
+                eventType: type,
+                pointers: pointers,
+                changedPointers: changed,
+                pointerType: 'touch',
+                srcEvent: {target: el, timeStamp: t}
+            };
+            $H.computeInputData(manager, inp);
+            manager.session.prevInput = inp;
+            return inp;
+        }
+
+        var f1 = {identifier: 1, clientX: 10, clientY: 50};
+        var f2 = {identifier: 2, clientX: 200, clientY: 50};
+        feed($H.INPUT_START, [f1, f2], [f1, f2], 10);
+        feed($H.INPUT_END, [f1, f2], [f1], 20);
+
+        // 0.5px twitch on remaining finger 2 after finger 1 lifts
+        var twitch = feed($H.INPUT_MOVE, [{identifier: 2, clientX: 200.5, clientY: 50}], [{identifier: 2, clientX: 200.5, clientY: 50}], 30);
+        assert.equal(twitch.deltaX, 0, 'rebase move immediately after liftoff keeps deltaX continuous');
+        assert.equal(twitch.distance, 0, 'rebase move does not jump distance to 95.5px');
+
+        var smallMove = feed($H.INPUT_MOVE, [{identifier: 2, clientX: 201, clientY: 50}], [{identifier: 2, clientX: 201, clientY: 50}], 40);
+        assert.ok(Math.abs(smallMove.distance - 0.5) < 1e-6, '0.5px twitch reports distance 0.5 instead of 96px');
+
+        // Drag 100px left back toward firstInput.center (105, 50)
+        var backMove = feed($H.INPUT_MOVE, [{identifier: 2, clientX: 100.5, clientY: 50}], [{identifier: 2, clientX: 100.5, clientY: 50}], 50);
+        assert.ok(Math.abs(backMove.distance - 100) < 1e-6, 'dragging 100px back toward firstInput.center reports distance 100');
+        assert.equal(Math.round(backMove.angle), 180, 'angle matches leftward rebased displacement (180deg)');
+    });
+
+    QUnit.test('3->2 liftoff and lower-ID insertion rebase firstMultiple without scale/rotation jumps, and empty pointers/normalizeAngle(-0) are safe', function(assert) {
+        manager = new Hammer.Manager(el, {recognizers: []});
+
+        function feed(type, pointers, changed, t) {
+            var inp = {
+                eventType: type,
+                pointers: pointers,
+                changedPointers: changed,
+                pointerType: 'touch',
+                srcEvent: {target: el, timeStamp: t}
+            };
+            $H.computeInputData(manager, inp);
+            manager.session.prevInput = inp;
+            return inp;
+        }
+
+        // 1. 3 fingers down, lift pointer 0 with 0px movement -> scale stays 1 and rotation stays 0
+        var p1 = {pointerId: 1, clientX: 0, clientY: 0};
+        var p2 = {pointerId: 2, clientX: 100, clientY: 0};
+        var p3 = {pointerId: 3, clientX: 0, clientY: 200};
+        feed($H.INPUT_START, [p1, p2, p3], [p1, p2, p3], 10);
+        feed($H.INPUT_END, [p1, p2, p3], [p1], 20);
+        var afterLift = feed($H.INPUT_MOVE, [p2, p3], [p2], 30);
+        assert.ok(Math.abs(afterLift.scale - 1) < 1e-6, '3->2 liftoff of pointer 0 with 0px movement keeps scale === 1 (not 2.24)');
+        assert.ok(Math.abs(afterLift.rotation) < 1e-6, '3->2 liftoff of pointer 0 with 0px movement keeps rotation === 0 (not 116deg)');
+
+        // 2. Lower-ID insertion while zoomed to scale=2 keeps scale smooth without jumping
+        manager.session = {};
+        var a = {pointerId: 2, clientX: 0, clientY: 0};
+        var b1 = {pointerId: 3, clientX: 50, clientY: 0};
+        var b2 = {pointerId: 3, clientX: 100, clientY: 0};
+        var low = {pointerId: 1, clientX: 0, clientY: 200};
+        feed($H.INPUT_START, [a, b1], [a, b1], 10);
+        var zoomed = feed($H.INPUT_MOVE, [a, b2], [b2], 20);
+        assert.ok(Math.abs(zoomed.scale - 2) < 1e-6, 'initial zoom reaches scale 2');
+        var inserted = feed($H.INPUT_START, [low, a, b2], [low], 30);
+        assert.ok(Math.abs(inserted.scale - 2) < 1e-6, 'inserting lower-ID pointer preserves current scale (2) without jumping');
+        assert.ok(Math.abs(inserted.rotation) < 1e-6, 'inserting lower-ID pointer preserves current rotation (0) without jumping');
+
+        // 3. Empty pointers array does not throw when firstMultiple was active
+        var emptyOut = feed($H.INPUT_CANCEL, [], [], 40);
+        assert.strictEqual(emptyOut.scale, 1, 'empty pointers clears firstMultiple cleanly without throwing');
+
+        // 4. normalizeAngle(-0) returns +0
+        var zero = $H.normalizeAngle(-0);
+        assert.strictEqual(1 / zero, Infinity, 'normalizeAngle(-0) returns +0 instead of -0');
+    });
 })();

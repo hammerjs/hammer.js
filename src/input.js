@@ -13,6 +13,12 @@ var VELOCITY_HISTORY_CAPACITY = 32;
 var VELOCITY_HORIZON_MS = 100;
 var VELOCITY_ASSUME_STOPPED_MS = 40;
 var VELOCITY_MIN_COALESCED_INTERVAL_MS = 4;
+var VELOCITY_MIN_SAMPLE_INTERVAL_MS = 1;
+var VELOCITY_PAUSE_PEELOFF_DIST_SQ = 100;
+
+function compareTouchIdentifier(a, b) {
+    return a.identifier > b.identifier ? 1 : a.identifier < b.identifier ? -1 : 0;
+}
 
 var INPUT_START = 1;
 var INPUT_MOVE = 2;
@@ -282,38 +288,77 @@ function inputHandler(manager, eventType, input) {
  * @param {Manager} manager
  * @param {Object} input
  */
+function getPointerId(pointer) {
+    if (pointer.pointerId !== undefined) {
+        return pointer.pointerId;
+    }
+    if (pointer.identifier !== undefined) {
+        return pointer.identifier;
+    }
+    return undefined;
+}
+
+function hasSamePrimaryPointerPair(startPointers, pointers) {
+    if (startPointers.length < 2 || pointers.length < 2) {
+        return false;
+    }
+    var s0 = startPointers[0].pointerId;
+    var s1 = startPointers[1].pointerId;
+    var p0 = getPointerId(pointers[0]);
+    var p1 = getPointerId(pointers[1]);
+    if (s0 === undefined && s1 === undefined && p0 === undefined && p1 === undefined) {
+        return true;
+    }
+    return s0 === p0 && s1 === p1;
+}
+
 function computeInputData(manager, input) {
     var session = manager.session;
     var pointers = input.pointers;
     var pointersLength = pointers.length;
+    var timeStamp = now();
 
     // store the first input to calculate the distance and direction
     if (!session.firstInput) {
-        session.firstInput = simpleCloneInputData(input);
+        session.firstInput = simpleCloneInputData(input, timeStamp);
     }
 
     // to compute scale and rotation we need to store the multiple touches
     var isNewMultiple = false;
-    if (pointersLength > 1 && !session.firstMultiple) {
-        session.firstMultiple = simpleCloneInputData(input);
-        isNewMultiple = true;
-    } else if (pointersLength === 1) {
+    if (pointersLength > 1) {
+        if (!session.firstMultiple) {
+            session.firstMultiple = simpleCloneInputData(input, timeStamp);
+            session.firstMultiple.baseScale = 1;
+            session.firstMultiple.baseRotation = 0;
+            isNewMultiple = true;
+        } else if (!hasSamePrimaryPointerPair(session.firstMultiple.pointers, pointers)) {
+            var prevBaseScale = (session.prevInput && isFiniteNumber(session.prevInput.scale)) ? session.prevInput.scale : 1;
+            var prevBaseRotation = (session.prevInput && isFiniteNumber(session.prevInput.rotation)) ? session.prevInput.rotation : 0;
+            session.firstMultiple = simpleCloneInputData(input, timeStamp);
+            session.firstMultiple.baseScale = prevBaseScale;
+            session.firstMultiple.baseRotation = prevBaseRotation;
+            isNewMultiple = true;
+        }
+    } else {
         session.firstMultiple = false;
     }
 
     var firstInput = session.firstInput;
     var firstMultiple = session.firstMultiple;
-    var offsetCenter = firstMultiple ? firstMultiple.center : firstInput.center;
 
-    var center = input.center = getCenter(pointers);
-    input.timeStamp = now();
+    input.center = getCenter(pointers);
+    input.timeStamp = timeStamp;
     input.deltaTime = input.timeStamp - firstInput.timeStamp;
-
-    input.angle = getAngle(offsetCenter, center);
-    input.distance = getDistance(offsetCenter, center);
 
     computeDeltaXY(session, input);
     input.offsetDirection = getDirection(input.deltaX, input.deltaY);
+    if (firstMultiple) {
+        input.angle = getAngle(firstMultiple.center, input.center);
+        input.distance = getDistance(firstMultiple.center, input.center);
+    } else {
+        input.angle = Math.atan2(input.deltaY || 0, input.deltaX || 0) * 180 / Math.PI;
+        input.distance = Math.sqrt((input.deltaX * input.deltaX) + (input.deltaY * input.deltaY));
+    }
 
     var overallVelocityX = input.deltaTime ? (input.deltaX / input.deltaTime) : 0;
     var overallVelocityY = input.deltaTime ? (input.deltaY / input.deltaTime) : 0;
@@ -321,10 +366,19 @@ function computeInputData(manager, input) {
     input.overallVelocityY = overallVelocityY;
     input.overallVelocity = (abs(overallVelocityX) > abs(overallVelocityY)) ? overallVelocityX : overallVelocityY;
 
-    input.scale = firstMultiple ? getScale(firstMultiple.pointers, pointers) : 1;
-    input.rotation = firstMultiple ? getRotation(firstMultiple.pointers, pointers) : 0;
-    if (firstMultiple && !isNewMultiple && session.prevInput && session.prevInput.pointers.length > 1) {
-        input.rotation = session.prevInput.rotation + normalizeAngle(input.rotation - session.prevInput.rotation);
+    input.scale = firstMultiple ? (firstMultiple.baseScale * getScale(firstMultiple.pointers, pointers)) : 1;
+    if (firstMultiple) {
+        if (!getDistance(pointers[0], pointers[1], PROPS_CLIENT_XY)) {
+            input.rotation = (!isNewMultiple && session.prevInput && session.prevInput.pointers.length > 1) ?
+                session.prevInput.rotation : firstMultiple.baseRotation;
+        } else {
+            input.rotation = firstMultiple.baseRotation + getRotation(firstMultiple.pointers, pointers);
+            if (!isNewMultiple && session.prevInput && session.prevInput.pointers.length > 1) {
+                input.rotation = session.prevInput.rotation + normalizeAngle(input.rotation - session.prevInput.rotation);
+            }
+        }
+    } else {
+        input.rotation = 0;
     }
     if ((input.eventType & (INPUT_END | INPUT_CANCEL)) &&
         (pointersLength - input.changedPointers.length) < 2) {
@@ -390,13 +444,33 @@ function computeIntervalInputData(session, input) {
     var samples = session.velocitySamples || (session.velocitySamples = []);
     var eventType = input.eventType;
     var srcEvent = input.srcEvent;
-    var timeStamp = (srcEvent && srcEvent.timeStamp > 0) ? srcEvent.timeStamp : input.timeStamp;
+    var srcTs = srcEvent ? srcEvent.timeStamp : undefined;
+    var hasSrcTs = isFiniteNumber(srcTs) && srcTs > 0;
+    var timeStamp;
+    if (hasSrcTs) {
+        timeStamp = srcTs;
+        if (isFiniteNumber(input.timeStamp)) {
+            session._tsOffset = input.timeStamp - srcTs;
+        }
+        if (session._zeroSrcTs && samples.length === 1 && srcTs <= VELOCITY_ASSUME_STOPPED_MS) {
+            samples[0].t = 0;
+        }
+        session._zeroSrcTs = false;
+    } else if (session._tsOffset !== undefined && isFiniteNumber(input.timeStamp)) {
+        timeStamp = input.timeStamp - session._tsOffset;
+    } else {
+        timeStamp = input.timeStamp;
+        if (srcTs === 0 && samples.length === 0) {
+            session._zeroSrcTs = true;
+        }
+    }
     var x = input.deltaX;
     var y = input.deltaY;
     var lastSample, dt;
 
     if (eventType === INPUT_CANCEL) {
         samples.length = 0;
+        session._velocityPaused = false;
         input.velocity = 0;
         input.velocityX = 0;
         input.velocityY = 0;
@@ -405,22 +479,37 @@ function computeIntervalInputData(session, input) {
     }
 
     if (eventType === INPUT_END) {
-        if (samples.length > 0) {
+        if (samples.length > 0 && isFiniteNumber(timeStamp) && isFiniteNumber(x) && isFiniteNumber(y)) {
             lastSample = samples[samples.length - 1];
             dt = timeStamp - lastSample.t;
             if (dt > VELOCITY_ASSUME_STOPPED_MS || dt < -VELOCITY_HORIZON_MS) {
                 samples.length = 0;
-            } else if (samples.length < 3 && dt > 0 && (x !== lastSample.x || y !== lastSample.y)) {
-                // Only include liftoff for 1-2 sample flicks; multi-frame drags rely on pre-liftoff motion to avoid release jitter
-                samples.push({t: timeStamp, x: x, y: y});
+            } else if (dt >= VELOCITY_MIN_SAMPLE_INTERVAL_MS && (x !== lastSample.x || y !== lastSample.y)) {
+                var hasPreLiftoffMotion = false;
+                for (var si = 0; si < samples.length - 1; si++) {
+                    if (samples[si].x !== lastSample.x || samples[si].y !== lastSample.y) {
+                        hasPreLiftoffMotion = true;
+                        break;
+                    }
+                }
+                var endDx = x - lastSample.x;
+                var endDy = y - lastSample.y;
+                var isPostPausePeeloff = session._velocityPaused &&
+                    ((endDx * endDx) + (endDy * endDy)) < VELOCITY_PAUSE_PEELOFF_DIST_SQ;
+                if ((!hasPreLiftoffMotion || samples.length < 3) && !isPostPausePeeloff) {
+                    samples.push({t: timeStamp, x: x, y: y});
+                }
             }
         }
     } else {
+        var capturedByCoalesced = false;
         if (eventType === INPUT_MOVE &&
             !(session.prevInput && (session.prevInput.eventType & (INPUT_END | INPUT_CANCEL)))) {
-            ingestCoalescedSamples(samples, input, srcEvent, timeStamp, x, y);
+            capturedByCoalesced = ingestCoalescedSamples(session, samples, input, srcEvent, timeStamp, x, y);
         }
-        recordVelocitySample(samples, timeStamp, x, y);
+        if (!capturedByCoalesced && isFiniteNumber(timeStamp) && isFiniteNumber(x) && isFiniteNumber(y)) {
+            recordVelocitySample(session, samples, timeStamp, x, y);
+        }
     }
 
     computeWeightedVelocity(samples, input);
@@ -434,61 +523,79 @@ function computeIntervalInputData(session, input) {
 
 /**
  * ingest sub-frame coalesced PointerEvent samples for single-pointer moves
+ * @param {Object} session
  * @param {Array} samples
  * @param {Object} input
  * @param {Object} srcEvent
  * @param {Number} timeStamp
  * @param {Number} x
  * @param {Number} y
+ * @returns {Boolean} true if the final coalesced sample already captured (x, y) within the active window
  */
-function ingestCoalescedSamples(samples, input, srcEvent, timeStamp, x, y) {
+function ingestCoalescedSamples(session, samples, input, srcEvent, timeStamp, x, y) {
     if (!input.pointers || input.pointers.length !== 1 ||
-        !srcEvent || !(srcEvent.timeStamp > 0) ||
+        !srcEvent || !isFiniteNumber(srcEvent.timeStamp) || !(srcEvent.timeStamp > 0) ||
         typeof srcEvent.getCoalescedEvents !== TYPE_FUNCTION ||
-        !isFiniteNumber(srcEvent.clientX) || !isFiniteNumber(srcEvent.clientY)) {
-        return;
+        !isFiniteNumber(srcEvent.clientX) || !isFiniteNumber(srcEvent.clientY) ||
+        !isFiniteNumber(x) || !isFiniteNumber(y)) {
+        return false;
     }
 
     var coalesced = srcEvent.getCoalescedEvents();
     if (!coalesced || coalesced.length <= 1) {
-        return;
+        return false;
     }
+
+    var lastRecordedT = -1;
+    var lastRecordedX = 0;
+    var lastRecordedY = 0;
 
     for (var i = 0; i < coalesced.length; i++) {
         var c = coalesced[i];
         var cTime = c.timeStamp;
-        if (cTime > 0 && cTime < timeStamp && (timeStamp - cTime) <= VELOCITY_HORIZON_MS &&
+        if (isFiniteNumber(cTime) && cTime > 0 &&
+            (timeStamp - cTime) >= VELOCITY_MIN_SAMPLE_INTERVAL_MS &&
+            (timeStamp - cTime) <= VELOCITY_HORIZON_MS &&
             isFiniteNumber(c.clientX) && isFiniteNumber(c.clientY) &&
             (samples.length === 0 || (cTime - samples[samples.length - 1].t) >= VELOCITY_MIN_COALESCED_INTERVAL_MS)) {
-            recordVelocitySample(
-                samples,
-                cTime,
-                x + (c.clientX - srcEvent.clientX),
-                y + (c.clientY - srcEvent.clientY)
-            );
+            var cx = x + (c.clientX - srcEvent.clientX);
+            var cy = y + (c.clientY - srcEvent.clientY);
+            recordVelocitySample(session, samples, cTime, cx, cy);
+            lastRecordedT = cTime;
+            lastRecordedX = cx;
+            lastRecordedY = cy;
         }
     }
+
+    return lastRecordedT !== -1 && lastRecordedX === x && lastRecordedY === y &&
+        (timeStamp - lastRecordedT) <= VELOCITY_ASSUME_STOPPED_MS;
 }
 
 /**
- * append a velocity sample to the bounded session buffer with pause-reset and same-timestamp dedupe
+ * append a velocity sample to the bounded session buffer with pause-reset and sub-ms dedupe
+ * @param {Object} session
  * @param {Array} samples
  * @param {Number} timeStamp
  * @param {Number} x
  * @param {Number} y
  */
-function recordVelocitySample(samples, timeStamp, x, y) {
+function recordVelocitySample(session, samples, timeStamp, x, y) {
     if (samples.length > 0) {
         var lastSample = samples[samples.length - 1];
         var dt = timeStamp - lastSample.t;
         if (dt > VELOCITY_ASSUME_STOPPED_MS || dt < -VELOCITY_HORIZON_MS) {
             samples.length = 0;
+            if (dt > VELOCITY_ASSUME_STOPPED_MS) {
+                session._velocityPaused = true;
+            }
         } else if (dt < 0) {
             return;
-        } else if (dt === 0) {
+        } else if (dt < VELOCITY_MIN_SAMPLE_INTERVAL_MS) {
             lastSample.x = x;
             lastSample.y = y;
             return;
+        } else if (x !== lastSample.x || y !== lastSample.y) {
+            session._velocityPaused = false;
         }
     }
 
@@ -566,23 +673,26 @@ function computeWeightedVelocity(samples, input) {
 /**
  * create a simple clone from the input used for storage of firstInput and firstMultiple
  * @param {Object} input
+ * @param {Number} [timeStamp]
  * @returns {Object} clonedInputData
  */
-function simpleCloneInputData(input) {
+function simpleCloneInputData(input, timeStamp) {
     // make a simple copy of the pointers because we will get a reference if we don't
-    // we only need clientXY for the calculations
+    // we only need clientXY and pointer identity for the calculations
     var pointers = [];
     var i = 0;
     while (i < input.pointers.length) {
+        var pointer = input.pointers[i];
         pointers[i] = {
-            clientX: input.pointers[i].clientX,
-            clientY: input.pointers[i].clientY
+            clientX: pointer.clientX,
+            clientY: pointer.clientY,
+            pointerId: getPointerId(pointer)
         };
         i++;
     }
 
     return {
-        timeStamp: now(),
+        timeStamp: timeStamp !== undefined ? timeStamp : now(),
         pointers: pointers,
         center: getCenter(pointers)
     };
@@ -684,13 +794,16 @@ function getAngle(p1, p2, props) {
  * @return {Number}
  */
 function normalizeAngle(angle) {
+    if (!isFiniteNumber(angle)) {
+        return 0;
+    }
     angle = angle % 360;
     if (angle > 180) {
         angle -= 360;
     } else if (angle < -180) {
         angle += 360;
     }
-    return angle;
+    return angle || 0;
 }
 
 /**
@@ -700,6 +813,11 @@ function normalizeAngle(angle) {
  * @return {Number} rotation
  */
 function getRotation(start, end) {
+    var startDist = getDistance(start[0], start[1], PROPS_CLIENT_XY);
+    var endDist = getDistance(end[0], end[1], PROPS_CLIENT_XY);
+    if (!startDist || !endDist || !isFinite(startDist) || !isFinite(endDist)) {
+        return 0;
+    }
     return normalizeAngle(getAngle(end[1], end[0], PROPS_CLIENT_XY) - getAngle(start[1], start[0], PROPS_CLIENT_XY));
 }
 
@@ -712,5 +830,9 @@ function getRotation(start, end) {
  */
 function getScale(start, end) {
     var startDist = getDistance(start[0], start[1], PROPS_CLIENT_XY);
-    return startDist ? getDistance(end[0], end[1], PROPS_CLIENT_XY) / startDist : 1;
+    if (!startDist || !isFinite(startDist)) {
+        return 1;
+    }
+    var endDist = getDistance(end[0], end[1], PROPS_CLIENT_XY);
+    return isFinite(endDist) ? (endDist / startDist) : 1;
 }
