@@ -21,6 +21,16 @@ var VALID_TOUCH_ACTION_TOKENS = createMap({
     'pan-down': true,
     'pinch-zoom': true
 });
+// Per W3C Pointer Events, pan-left/right/up/down refer to scroll direction
+// (opposite to the user's finger drag direction).
+var TOUCH_ACTION_DIRECTIONS = createMap({
+    'pan-x': DIRECTION_HORIZONTAL,
+    'pan-left': DIRECTION_RIGHT,
+    'pan-right': DIRECTION_LEFT,
+    'pan-y': DIRECTION_VERTICAL,
+    'pan-up': DIRECTION_DOWN,
+    'pan-down': DIRECTION_UP
+});
 var TOUCH_ACTION_MAP = getTouchActionProps();
 
 /**
@@ -132,32 +142,18 @@ TouchAction.prototype = {
         }
 
         var direction = input.offsetDirection;
-        var hasNone = hasTouchActionToken(actions, TOUCH_ACTION_NONE);
-        var hasPanX = hasTouchActionToken(actions, TOUCH_ACTION_PAN_X);
-        var hasPanY = hasTouchActionToken(actions, TOUCH_ACTION_PAN_Y);
-        var hasPinchZoom = hasTouchActionToken(actions, TOUCH_ACTION_PINCH_ZOOM);
-
-        // Per W3C Pointer Events, pan-left/right/up/down refer to scroll direction
-        // (opposite to the user's finger drag direction).
+        var tokens = splitStr(actions);
+        var hasNone = false;
+        var hasPinchZoom = false;
         var allowedDirs = 0;
-        if (hasPanX) {
-            allowedDirs |= DIRECTION_HORIZONTAL;
-        } else {
-            if (hasTouchActionToken(actions, 'pan-left')) {
-                allowedDirs |= DIRECTION_RIGHT;
-            }
-            if (hasTouchActionToken(actions, 'pan-right')) {
-                allowedDirs |= DIRECTION_LEFT;
-            }
-        }
-        if (hasPanY) {
-            allowedDirs |= DIRECTION_VERTICAL;
-        } else {
-            if (hasTouchActionToken(actions, 'pan-up')) {
-                allowedDirs |= DIRECTION_DOWN;
-            }
-            if (hasTouchActionToken(actions, 'pan-down')) {
-                allowedDirs |= DIRECTION_UP;
+        for (var i = 0; i < tokens.length; i++) {
+            var token = tokens[i];
+            if (token === TOUCH_ACTION_NONE) {
+                hasNone = true;
+            } else if (token === TOUCH_ACTION_PINCH_ZOOM) {
+                hasPinchZoom = true;
+            } else if (TOUCH_ACTION_DIRECTIONS[token]) {
+                allowedDirs |= TOUCH_ACTION_DIRECTIONS[token];
             }
         }
 

@@ -95,8 +95,8 @@ Input.prototype = {
         this._evWinOptions = (this.evWin && inStr(this.evWin, 'touch')) ? getTouchListenerOptions(this.manager) : false;
         this._evWinTarget = this.evWin ? getWindowForElement(this.target || this.element) : null;
         this.evEl && addEventListeners(this.element, this.evEl, this.domHandler);
-        this.evTarget && bindInputListeners(this.target, this.evTarget, this.domHandler, this._evTargetOptions, true);
-        this._evWinTarget && bindInputListeners(this._evWinTarget, this.evWin, this.domHandler, this._evWinOptions, true);
+        this.evTarget && updateInputListeners(this.target, this.evTarget, this.domHandler, this._evTargetOptions, 'addEventListener');
+        this._evWinTarget && updateInputListeners(this._evWinTarget, this.evWin, this.domHandler, this._evWinOptions, 'addEventListener');
     },
 
     /**
@@ -105,10 +105,10 @@ Input.prototype = {
     destroy: function() {
         this.reset();
         this.evEl && removeEventListeners(this.element, this.evEl, this.domHandler);
-        this.evTarget && bindInputListeners(this.target, this.evTarget, this.domHandler, this._evTargetOptions, false);
+        this.evTarget && updateInputListeners(this.target, this.evTarget, this.domHandler, this._evTargetOptions, 'removeEventListener');
         if (this.evWin) {
             var winTarget = this._evWinTarget || ((this.target || this.element) ? getWindowForElement(this.target || this.element) : null);
-            winTarget && bindInputListeners(winTarget, this.evWin, this.domHandler, this._evWinOptions, false);
+            winTarget && updateInputListeners(winTarget, this.evWin, this.domHandler, this._evWinOptions, 'removeEventListener');
         }
         this._evWinTarget = null;
     }
@@ -120,24 +120,12 @@ Input.prototype = {
  * @param {String} types
  * @param {Function} handler
  * @param {Boolean|Object} touchOptions
- * @param {Boolean} bind
+ * @param {String} method 'addEventListener' or 'removeEventListener'
  */
-function bindInputListeners(target, types, handler, touchOptions, bind) {
-    if (!touchOptions) {
-        if (bind) {
-            addEventListeners(target, types, handler, false);
-        } else {
-            removeEventListeners(target, types, handler, false);
-        }
-        return;
-    }
+function updateInputListeners(target, types, handler, touchOptions, method) {
     each(splitStr(types), function(type) {
-        var opts = (type === 'touchstart' || type === 'touchmove') ? touchOptions : false;
-        if (bind) {
-            target.addEventListener(type, handler, opts);
-        } else {
-            target.removeEventListener(type, handler, opts);
-        }
+        var opts = (touchOptions && (type === 'touchstart' || type === 'touchmove')) ? touchOptions : false;
+        target[method](type, handler, opts);
     });
 }
 
@@ -173,22 +161,15 @@ function getTouchListenerOptions(manager) {
     if (!SUPPORT_PASSIVE_EVENTS) {
         return false;
     }
-    if (manager.touchAction) {
-        var actions = manager.touchAction.actions;
-        if (manager.touchAction.appliedNative || !actions ||
-            actions === TOUCH_ACTION_AUTO || actions === TOUCH_ACTION_MANIPULATION) {
-            return PASSIVE_LISTENER_OPTIONS;
-        }
-        return NON_PASSIVE_LISTENER_OPTIONS;
-    }
-    var normalized = normalizeTouchAction(manager.options.touchAction);
-    if (normalized === TOUCH_ACTION_AUTO || normalized === TOUCH_ACTION_MANIPULATION) {
+    var touchAction = manager.touchAction;
+    var actions = touchAction ? touchAction.actions : normalizeTouchAction(manager.options.touchAction);
+    if (actions === TOUCH_ACTION_AUTO || actions === TOUCH_ACTION_MANIPULATION) {
         return PASSIVE_LISTENER_OPTIONS;
     }
-    if (canUseNativeTouchAction(manager.element, normalized)) {
-        return PASSIVE_LISTENER_OPTIONS;
-    }
-    return NON_PASSIVE_LISTENER_OPTIONS;
+    var isPassive = touchAction ?
+        (touchAction.appliedNative || !actions) :
+        canUseNativeTouchAction(manager.element, actions);
+    return isPassive ? PASSIVE_LISTENER_OPTIONS : NON_PASSIVE_LISTENER_OPTIONS;
 }
 
 /**
@@ -249,10 +230,8 @@ function inputHandler(manager, eventType, input) {
         each(manager.recognizers, function(recognizer) {
             if (stopped || (recognizer.state & (STATE_BEGAN | STATE_CHANGED))) {
                 recognizer.reset(!stopped);
-                recognizer.state = STATE_POSSIBLE;
-            } else if (recognizer.state & (STATE_RECOGNIZED | STATE_CANCELLED | STATE_FAILED)) {
-                recognizer.state = STATE_POSSIBLE;
             }
+            recognizer.state = STATE_POSSIBLE;
             each(recognizer.requireFail, function(req) {
                 if (req.manager && req.manager !== manager &&
                     !req.manager.session.prevInput &&
@@ -283,19 +262,8 @@ function inputHandler(manager, eventType, input) {
     }
 }
 
-/**
- * extend the data with some usable properties like scale, rotate, velocity etc
- * @param {Manager} manager
- * @param {Object} input
- */
 function getPointerId(pointer) {
-    if (pointer.pointerId !== undefined) {
-        return pointer.pointerId;
-    }
-    if (pointer.identifier !== undefined) {
-        return pointer.identifier;
-    }
-    return undefined;
+    return pointer.pointerId !== undefined ? pointer.pointerId : pointer.identifier;
 }
 
 function hasSamePrimaryPointerPair(startPointers, pointers) {
@@ -312,6 +280,11 @@ function hasSamePrimaryPointerPair(startPointers, pointers) {
     return s0 === p0 && s1 === p1;
 }
 
+/**
+ * extend the data with some usable properties like scale, rotate, velocity etc
+ * @param {Manager} manager
+ * @param {Object} input
+ */
 function computeInputData(manager, input) {
     var session = manager.session;
     var pointers = input.pointers;
@@ -326,17 +299,11 @@ function computeInputData(manager, input) {
     // to compute scale and rotation we need to store the multiple touches
     var isNewMultiple = false;
     if (pointersLength > 1) {
-        if (!session.firstMultiple) {
+        if (!session.firstMultiple || !hasSamePrimaryPointerPair(session.firstMultiple.pointers, pointers)) {
+            var prevForRebase = session.firstMultiple && session.prevInput;
             session.firstMultiple = simpleCloneInputData(input, timeStamp);
-            session.firstMultiple.baseScale = 1;
-            session.firstMultiple.baseRotation = 0;
-            isNewMultiple = true;
-        } else if (!hasSamePrimaryPointerPair(session.firstMultiple.pointers, pointers)) {
-            var prevBaseScale = (session.prevInput && isFiniteNumber(session.prevInput.scale)) ? session.prevInput.scale : 1;
-            var prevBaseRotation = (session.prevInput && isFiniteNumber(session.prevInput.rotation)) ? session.prevInput.rotation : 0;
-            session.firstMultiple = simpleCloneInputData(input, timeStamp);
-            session.firstMultiple.baseScale = prevBaseScale;
-            session.firstMultiple.baseRotation = prevBaseRotation;
+            session.firstMultiple.baseScale = (prevForRebase && isFiniteNumber(prevForRebase.scale)) ? prevForRebase.scale : 1;
+            session.firstMultiple.baseRotation = (prevForRebase && isFiniteNumber(prevForRebase.rotation)) ? prevForRebase.rotation : 0;
             isNewMultiple = true;
         }
     } else {
@@ -367,18 +334,16 @@ function computeInputData(manager, input) {
     input.overallVelocity = (abs(overallVelocityX) > abs(overallVelocityY)) ? overallVelocityX : overallVelocityY;
 
     input.scale = firstMultiple ? (firstMultiple.baseScale * getScale(firstMultiple.pointers, pointers)) : 1;
-    if (firstMultiple) {
-        if (!getDistance(pointers[0], pointers[1], PROPS_CLIENT_XY)) {
-            input.rotation = (!isNewMultiple && session.prevInput && session.prevInput.pointers.length > 1) ?
-                session.prevInput.rotation : firstMultiple.baseRotation;
-        } else {
-            input.rotation = firstMultiple.baseRotation + getRotation(firstMultiple.pointers, pointers);
-            if (!isNewMultiple && session.prevInput && session.prevInput.pointers.length > 1) {
-                input.rotation = session.prevInput.rotation + normalizeAngle(input.rotation - session.prevInput.rotation);
-            }
-        }
-    } else {
+    var hasPrevMultiple = !isNewMultiple && session.prevInput && session.prevInput.pointers.length > 1;
+    if (!firstMultiple) {
         input.rotation = 0;
+    } else if (!getDistance(pointers[0], pointers[1], PROPS_CLIENT_XY)) {
+        input.rotation = hasPrevMultiple ? session.prevInput.rotation : firstMultiple.baseRotation;
+    } else {
+        input.rotation = firstMultiple.baseRotation + getRotation(firstMultiple.pointers, pointers);
+        if (hasPrevMultiple) {
+            input.rotation = session.prevInput.rotation + normalizeAngle(input.rotation - session.prevInput.rotation);
+        }
     }
     if ((input.eventType & (INPUT_END | INPUT_CANCEL)) &&
         (pointersLength - input.changedPointers.length) < 2) {
@@ -398,17 +363,10 @@ function computeInputData(manager, input) {
         composedPath = srcEvent.composedPath();
         srcEventTarget = composedPath[0] || srcEventTarget;
     }
-    if (hasParent(srcEventTarget, target)) {
+    if (hasParent(srcEventTarget, target) ||
+        (srcEventTarget && srcEvent.composedPath &&
+            isInComposedPath(srcEventTarget, target, composedPath || srcEvent.composedPath()))) {
         target = srcEventTarget;
-    } else if (srcEventTarget && srcEvent.composedPath) {
-        composedPath = composedPath || srcEvent.composedPath();
-        var targetPathIdx = inArray(composedPath, target);
-        if (targetPathIdx > -1) {
-            var srcPathIdx = inArray(composedPath, srcEventTarget);
-            if (srcPathIdx > -1 && srcPathIdx <= targetPathIdx) {
-                target = srcEventTarget;
-            }
-        }
     }
     input.target = target;
 }
@@ -436,19 +394,15 @@ function computeDeltaXY(session, input) {
 }
 
 /**
- * track recent samples on the session and compute recency-weighted linear velocity (px/ms)
+ * resolve a consistent monotonic timestamp for velocity tracking within a session
  * @param {Object} session
  * @param {Object} input
+ * @param {Array} samples
+ * @returns {Number}
  */
-function computeIntervalInputData(session, input) {
-    var samples = session.velocitySamples || (session.velocitySamples = []);
-    var eventType = input.eventType;
-    var srcEvent = input.srcEvent;
-    var srcTs = srcEvent ? srcEvent.timeStamp : undefined;
-    var hasSrcTs = isFiniteNumber(srcTs) && srcTs > 0;
-    var timeStamp;
-    if (hasSrcTs) {
-        timeStamp = srcTs;
+function resolveVelocityTimeStamp(session, input, samples) {
+    var srcTs = input.srcEvent ? input.srcEvent.timeStamp : undefined;
+    if (isFiniteNumber(srcTs) && srcTs > 0) {
         if (isFiniteNumber(input.timeStamp)) {
             session._tsOffset = input.timeStamp - srcTs;
         }
@@ -456,17 +410,55 @@ function computeIntervalInputData(session, input) {
             samples[0].t = 0;
         }
         session._zeroSrcTs = false;
-    } else if (session._tsOffset !== undefined && isFiniteNumber(input.timeStamp)) {
-        timeStamp = input.timeStamp - session._tsOffset;
-    } else {
-        timeStamp = input.timeStamp;
-        if (srcTs === 0 && samples.length === 0) {
-            session._zeroSrcTs = true;
+        return srcTs;
+    }
+    if (session._tsOffset !== undefined && isFiniteNumber(input.timeStamp)) {
+        return input.timeStamp - session._tsOffset;
+    }
+    if (srcTs === 0 && samples.length === 0) {
+        session._zeroSrcTs = true;
+    }
+    return input.timeStamp;
+}
+
+/**
+ * decide whether an INPUT_END liftoff displacement should be appended to velocity samples
+ * @param {Object} session
+ * @param {Array} samples
+ * @param {Number} x
+ * @param {Number} y
+ * @returns {Boolean}
+ */
+function shouldIncludeLiftoffSample(session, samples, x, y) {
+    var lastSample = samples[samples.length - 1];
+    if (session._velocityPaused) {
+        var dx = x - lastSample.x;
+        var dy = y - lastSample.y;
+        if ((dx * dx) + (dy * dy) < VELOCITY_PAUSE_PEELOFF_DIST_SQ) {
+            return false;
         }
     }
+    if (samples.length < 3) {
+        return true;
+    }
+    for (var i = 0; i < samples.length - 1; i++) {
+        if (samples[i].x !== lastSample.x || samples[i].y !== lastSample.y) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/**
+ * track recent samples on the session and compute recency-weighted linear velocity (px/ms)
+ * @param {Object} session
+ * @param {Object} input
+ */
+function computeIntervalInputData(session, input) {
+    var samples = session.velocitySamples || (session.velocitySamples = []);
+    var eventType = input.eventType;
     var x = input.deltaX;
     var y = input.deltaY;
-    var lastSample, dt;
 
     if (eventType === INPUT_CANCEL) {
         samples.length = 0;
@@ -478,36 +470,26 @@ function computeIntervalInputData(session, input) {
         return;
     }
 
+    var timeStamp = resolveVelocityTimeStamp(session, input, samples);
+    var hasFiniteSample = isFiniteNumber(timeStamp) && isFiniteNumber(x) && isFiniteNumber(y);
+
     if (eventType === INPUT_END) {
-        if (samples.length > 0 && isFiniteNumber(timeStamp) && isFiniteNumber(x) && isFiniteNumber(y)) {
-            lastSample = samples[samples.length - 1];
-            dt = timeStamp - lastSample.t;
+        if (samples.length > 0 && hasFiniteSample) {
+            var lastSample = samples[samples.length - 1];
+            var dt = timeStamp - lastSample.t;
             if (dt > VELOCITY_ASSUME_STOPPED_MS || dt < -VELOCITY_HORIZON_MS) {
                 samples.length = 0;
-            } else if (dt >= VELOCITY_MIN_SAMPLE_INTERVAL_MS && (x !== lastSample.x || y !== lastSample.y)) {
-                var hasPreLiftoffMotion = false;
-                for (var si = 0; si < samples.length - 1; si++) {
-                    if (samples[si].x !== lastSample.x || samples[si].y !== lastSample.y) {
-                        hasPreLiftoffMotion = true;
-                        break;
-                    }
-                }
-                var endDx = x - lastSample.x;
-                var endDy = y - lastSample.y;
-                var isPostPausePeeloff = session._velocityPaused &&
-                    ((endDx * endDx) + (endDy * endDy)) < VELOCITY_PAUSE_PEELOFF_DIST_SQ;
-                if ((!hasPreLiftoffMotion || samples.length < 3) && !isPostPausePeeloff) {
-                    samples.push({t: timeStamp, x: x, y: y});
-                }
+            } else if (dt >= VELOCITY_MIN_SAMPLE_INTERVAL_MS &&
+                (x !== lastSample.x || y !== lastSample.y) &&
+                shouldIncludeLiftoffSample(session, samples, x, y)) {
+                samples.push({t: timeStamp, x: x, y: y});
             }
         }
     } else {
-        var capturedByCoalesced = false;
-        if (eventType === INPUT_MOVE &&
-            !(session.prevInput && (session.prevInput.eventType & (INPUT_END | INPUT_CANCEL)))) {
-            capturedByCoalesced = ingestCoalescedSamples(session, samples, input, srcEvent, timeStamp, x, y);
-        }
-        if (!capturedByCoalesced && isFiniteNumber(timeStamp) && isFiniteNumber(x) && isFiniteNumber(y)) {
+        var capturedByCoalesced = eventType === INPUT_MOVE &&
+            !(session.prevInput && (session.prevInput.eventType & (INPUT_END | INPUT_CANCEL))) &&
+            ingestCoalescedSamples(session, samples, input, input.srcEvent, timeStamp, x, y);
+        if (!capturedByCoalesced && hasFiniteSample) {
             recordVelocitySample(session, samples, timeStamp, x, y);
         }
     }

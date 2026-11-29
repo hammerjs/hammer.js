@@ -33,16 +33,8 @@ inherit(TouchMouseInput, Input, {
      * @param {Object} inputData
      */
     handler: function TMEhandler(manager, inputEvent, inputData) {
-        var isTouch = (inputData.pointerType == INPUT_TYPE_TOUCH),
-            isMouse = (inputData.pointerType == INPUT_TYPE_MOUSE),
-            isActiveMouseContinuation = isMouse && this._activeMouse && !(inputEvent & INPUT_START);
-
-        if (isMouse && !isActiveMouseContinuation && inputData.srcEvent && inputData.srcEvent.sourceCapabilities &&
-            inputData.srcEvent.sourceCapabilities.firesTouchEvents) {
-            this.mouse.reset();
-            this._activeMouse = false;
-            return;
-        }
+        var isTouch = (inputData.pointerType == INPUT_TYPE_TOUCH);
+        var isMouse = (inputData.pointerType == INPUT_TYPE_MOUSE);
 
         // when we're in a touch event, record touches to de-dupe synthetic mouse events
         if (isTouch) {
@@ -58,7 +50,12 @@ inherit(TouchMouseInput, Input, {
                 this._activeMouse = false;
             }
         } else if (isMouse) {
-            if (this._touchActive || (!isActiveMouseContinuation && isSyntheticEvent.call(this, inputData))) {
+            var isActiveMouseContinuation = this._activeMouse && !(inputEvent & INPUT_START);
+            var isFromTouch = !isActiveMouseContinuation &&
+                ((inputData.srcEvent && inputData.srcEvent.sourceCapabilities &&
+                    inputData.srcEvent.sourceCapabilities.firesTouchEvents) ||
+                isSyntheticEvent.call(this, inputData));
+            if (this._touchActive || isFromTouch) {
                 this.mouse.reset();
                 this._activeMouse = false;
                 return;

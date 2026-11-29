@@ -1,14 +1,14 @@
 var VENDOR_PREFIXES = ['', 'webkit', 'Moz', 'MS', 'ms', 'o'];
 var TYPE_FUNCTION = 'function';
 
-var TEST_ELEMENT = (document && typeof document.createElement === TYPE_FUNCTION) ?
-    document.createElement('div') : {style: {}};
-if (!TEST_ELEMENT.style && document && typeof document.createElementNS === TYPE_FUNCTION) {
-    TEST_ELEMENT = document.createElementNS('http://www.w3.org/1999/xhtml', 'div');
-}
-if (!TEST_ELEMENT || !TEST_ELEMENT.style) {
-    TEST_ELEMENT = {style: {}};
-}
+var TEST_ELEMENT = (function() {
+    var el = (document && typeof document.createElement === TYPE_FUNCTION) ?
+        document.createElement('div') : null;
+    if ((!el || !el.style) && document && typeof document.createElementNS === TYPE_FUNCTION) {
+        el = document.createElementNS('http://www.w3.org/1999/xhtml', 'div');
+    }
+    return (el && el.style) ? el : {style: {}};
+})();
 
 var abs = Math.abs;
 var now = Date.now;
@@ -29,11 +29,8 @@ var NATIVE_ASSIGNED_SLOT_GETTER = getProtoGetter(typeof Element !== 'undefined' 
 var NATIVE_OWNER_DOCUMENT_GETTER = getProtoGetter(typeof Node !== 'undefined' && Node, 'ownerDocument');
 
 function callNativeGetter(getter, node) {
-    if (!getter) {
-        return null;
-    }
     try {
-        return getter.call(node);
+        return getter ? getter.call(node) : null;
     } catch (e) {
         return null;
     }
@@ -327,6 +324,25 @@ function hasParent(node, parent) {
         }
     }
     return false;
+}
+
+/**
+ * check if a node precedes or equals parent in an event's composedPath()
+ * @param {EventTarget} node
+ * @param {EventTarget} parent
+ * @param {Array} path
+ * @returns {Boolean}
+ */
+function isInComposedPath(node, parent, path) {
+    if (!node || !path) {
+        return false;
+    }
+    var parentIdx = inArray(path, parent);
+    if (parentIdx < 0) {
+        return false;
+    }
+    var nodeIdx = inArray(path, node);
+    return nodeIdx > -1 && nodeIdx <= parentIdx;
 }
 
 /**
