@@ -9,6 +9,8 @@ var FORCED_STOP = 2;
  */
 function Manager(element, options) {
     this.options = assign({}, Hammer.defaults, options || {});
+    this.options.enable = ifUndefined(this.options.enable, Hammer.defaults.enable);
+    this.options.touchAction = ifUndefined(this.options.touchAction, Hammer.defaults.touchAction);
     if (this.options.cssProps) {
         this.options.cssProps = assign({}, this.options.cssProps);
     }
@@ -51,6 +53,9 @@ Manager.prototype = {
      * @returns {Manager}
      */
     set: function(options) {
+        if (!this.element) {
+            return this;
+        }
         var prevTouchAction = this.options.touchAction;
         if (options.cssProps !== undefined) {
             toggleCssProps(this, false);
@@ -91,7 +96,9 @@ Manager.prototype = {
      * @param {Boolean} [force]
      */
     stop: function(force) {
-        this.session.stopped = force ? FORCED_STOP : STOP;
+        if (force || this.session.stopped !== FORCED_STOP) {
+            this.session.stopped = force ? FORCED_STOP : STOP;
+        }
         if (force) {
             each(this.recognizers, function(recognizer) {
                 recognizer.reset();
@@ -144,17 +151,21 @@ Manager.prototype = {
                     if (session.stopped !== FORCED_STOP && ( // 1
                             !curRecognizer || recognizer == curRecognizer || // 2
                             recognizer.canRecognizeWith(curRecognizer))) { // 3
-                        recognizer.recognize(inputData);
+                        try {
+                            recognizer.recognize(inputData);
+                        } finally {
+                            // keep curRecognizer consistent even if a gesture listener throws
+                            curRecognizer = session.curRecognizer;
+                            if (curRecognizer === recognizer && (recognizer.state & (STATE_CANCELLED | STATE_FAILED))) {
+                                curRecognizer = session.curRecognizer = null;
+                            } else if (!curRecognizer && recognizer.manager === this &&
+                                (recognizer.state & (STATE_BEGAN | STATE_CHANGED | STATE_ENDED)) &&
+                                !(recognizer.state & STATE_CANCELLED)) {
+                                curRecognizer = session.curRecognizer = recognizer;
+                            }
+                        }
                     } else {
                         recognizer.reset();
-                    }
-
-                    // if the recognizer has been recognizing the input as a valid gesture, we want to store this one as the
-                    // current active recognizer. but only if we don't already have an active recognizer
-                    curRecognizer = session.curRecognizer;
-                    if (!curRecognizer && recognizer.manager === this &&
-                        recognizer.state & (STATE_BEGAN | STATE_CHANGED | STATE_ENDED)) {
-                        curRecognizer = session.curRecognizer = recognizer;
                     }
                 }
                 i++;
@@ -194,10 +205,18 @@ Manager.prototype = {
             return this;
         }
 
-        // remove existing
+        // re-adding an already attached recognizer is a no-op (preserves links)
         var existing = this.get(recognizer.options.event);
+        if (existing === recognizer) {
+            return recognizer;
+        }
         if (existing) {
             this.remove(existing);
+        }
+
+        // detach cleanly if moving from another manager
+        if (recognizer.manager && recognizer.manager !== this) {
+            recognizer.manager.remove(recognizer);
         }
 
         if (this._recognizing) {
@@ -235,12 +254,7 @@ Manager.prototype = {
                 if (this.session.curRecognizer === recognizer) {
                     this.session.curRecognizer = null;
                 }
-                each(recognizers, function(other) {
-                    other.dropRequireFailure(recognizer);
-                    other.dropRecognizeWith(recognizer);
-                });
-                recognizer.requireFail.length = 0;
-                recognizer.simultaneous = Object.create(null);
+                detachRecognizerLinks(recognizer);
                 recognizer.reset();
                 recognizer.state = STATE_POSSIBLE;
                 recognizer.manager = null;
@@ -349,6 +363,7 @@ Manager.prototype = {
 
         this.stop(true);
         each(this.recognizers, function(recognizer) {
+            detachRecognizerLinks(recognizer);
             recognizer.manager = null;
         });
         this.recognizers.length = 0;
@@ -360,6 +375,24 @@ Manager.prototype = {
         this.options.inputTarget = null;
     }
 };
+
+/**
+ * detach all incoming and outgoing requireFailure / recognizeWith links (including cross-manager links)
+ * @param {Recognizer} recognizer
+ */
+function detachRecognizerLinks(recognizer) {
+    each(recognizer._requiredBy.slice(), function(dependent) {
+        dependent.dropRequireFailure(recognizer);
+    });
+    each(recognizer.requireFail.slice(), function(required) {
+        recognizer.dropRequireFailure(required);
+    });
+    var simKeys = Object.keys(recognizer.simultaneous);
+    for (var i = 0; i < simKeys.length; i++) {
+        recognizer.simultaneous[simKeys[i]].dropRecognizeWith(recognizer);
+    }
+    recognizer.simultaneous = Object.create(null);
+}
 
 var DISALLOWED_CSS_PROPS = assign(Object.create(null), {
     cssText: true,

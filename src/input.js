@@ -244,7 +244,16 @@ function inputHandler(manager, eventType, input) {
             if (stopped || (recognizer.state & (STATE_BEGAN | STATE_CHANGED))) {
                 recognizer.reset(!stopped);
                 recognizer.state = STATE_POSSIBLE;
+            } else if (recognizer.state & (STATE_RECOGNIZED | STATE_CANCELLED | STATE_FAILED)) {
+                recognizer.state = STATE_POSSIBLE;
             }
+            each(recognizer.requireFail, function(req) {
+                if (req.manager && req.manager !== manager &&
+                    !req.manager.session.prevInput &&
+                    (req.state & (STATE_RECOGNIZED | STATE_CANCELLED))) {
+                    req.state = STATE_POSSIBLE;
+                }
+            });
         });
         manager.session = {};
     }
@@ -259,9 +268,12 @@ function inputHandler(manager, eventType, input) {
     // emit secret event
     manager.emit('hammer.input', input);
 
-    manager.recognize(input);
-    if (manager.element) {
-        manager.session.prevInput = input.isFinal ? null : input;
+    try {
+        manager.recognize(input);
+    } finally {
+        if (manager.element) {
+            manager.session.prevInput = input.isFinal ? null : input;
+        }
     }
 }
 
