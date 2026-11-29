@@ -162,4 +162,30 @@
         dispatchMouseClick(targetB);
         assert.equal(tapCount, 2, 'new inputTarget receives mousedown after set({inputTarget})');
     });
+
+    QUnit.test('ignores unmapped event types while mouse is pressed without corrupting lastEv', function(assert) {
+        var calls = [];
+        manager = new Hammer.Manager(el, {recognizers: []});
+        var input = new $H.MouseInput(manager, function(mgr, type, data) {
+            calls.push({type: type, x: data.pointers[0].clientX});
+        });
+
+        try {
+            input.handler({type: 'mousedown', button: 0, which: 1, clientX: 15, clientY: 25});
+            calls = [];
+
+            input.handler({type: 'mouseover', button: 0, which: 1, clientX: 99, clientY: 99});
+            input.handler({type: 'toString', button: 0, which: 1, clientX: 88, clientY: 88});
+
+            assert.equal(calls.length, 0, 'unmapped event types do not invoke callback while pressed');
+            assert.equal(input.pressed, true, 'pressed state remains true');
+            assert.equal(input.lastEv && input.lastEv.clientX, 15, 'lastEv is not overwritten by unmapped event');
+
+            input.handler({type: 'mouseup', button: 0, which: 1, clientX: 15, clientY: 25});
+            assert.equal(calls.length, 1, 'subsequent mouseup still dispatches cleanly');
+            assert.equal(calls[0].type, $H.INPUT_END, 'mouseup maps to INPUT_END');
+        } finally {
+            input.destroy();
+        }
+    });
 })();

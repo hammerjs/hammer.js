@@ -64,7 +64,10 @@ inherit(PointerEventInput, Input, {
         }
 
         var eventType = POINTER_INPUT_MAP[ev.type] ||
-            POINTER_INPUT_MAP[ev.type.toLowerCase().replace('ms', '')];
+            (ev.type && POINTER_INPUT_MAP[ev.type.toLowerCase().replace('ms', '')]);
+        if (!eventType) {
+            return;
+        }
         var pointerType = normalizePointerType(ev.pointerType);
 
         if (!isAllowedPointerType(this.manager, pointerType)) {

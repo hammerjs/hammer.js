@@ -46,6 +46,9 @@ inherit(MouseInput, Input, {
             return;
         }
         var eventType = MOUSE_INPUT_MAP[ev.type];
+        if (!eventType) {
+            return;
+        }
 
         // on start we want to have the left mouse button down
         if (eventType & INPUT_START) {

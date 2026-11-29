@@ -308,4 +308,31 @@
         dispatchPointerTap(targetB, 4);
         assert.equal(tapCount, 2, 'new inputTarget receives pointerdown after set({inputTarget})');
     });
+
+    QUnit.test('ignores unmapped event types while a pointer is active without corrupting store', function(assert) {
+        var calls = [];
+        manager = new Hammer.Manager(el, {recognizers: []});
+        var input = new $H.PointerEventInput(manager, function(mgr, type, data) {
+            calls.push({type: type, x: data.changedPointers[0].clientX});
+        });
+
+        try {
+            input.handler({type: 'pointerdown', pointerId: 1, pointerType: 'mouse', button: 0, clientX: 10, clientY: 20});
+            calls = [];
+
+            input.handler({type: 'pointerover', pointerId: 1, pointerType: 'mouse', button: 0, clientX: 99, clientY: 99});
+            input.handler({type: 'toString', pointerId: 1, pointerType: 'mouse', button: 0, clientX: 88, clientY: 88});
+            input.handler({type: '', pointerId: 1, pointerType: 'mouse', button: 0, clientX: 77, clientY: 77});
+
+            assert.equal(calls.length, 0, 'unmapped event types do not invoke callback while pointer is active');
+            assert.equal(input.store.length, 1, 'active pointer remains in store');
+            assert.equal(input.store[0].clientX, 10, 'stored pointer event is not overwritten by unmapped event');
+
+            input.handler({type: 'pointerup', pointerId: 1, pointerType: 'mouse', button: 0, clientX: 10, clientY: 20});
+            assert.equal(calls.length, 1, 'subsequent pointerup still dispatches cleanly');
+            assert.equal(calls[0].type, $H.INPUT_END, 'pointerup maps to INPUT_END');
+        } finally {
+            input.destroy();
+        }
+    });
 })();

@@ -25,6 +25,9 @@ inherit(TouchInput, Input, {
             return;
         }
         var type = TOUCH_INPUT_MAP[ev.type];
+        if (!type) {
+            return;
+        }
         var touches = getTouches.call(this, ev, type);
         if (!touches) {
             return;
@@ -43,6 +46,10 @@ inherit(TouchInput, Input, {
     }
 });
 
+function compareTouchIdentifier(a, b) {
+    return a.identifier > b.identifier ? 1 : a.identifier < b.identifier ? -1 : 0;
+}
+
 /**
  * @this {TouchInput}
  * @param {Object} ev
@@ -50,62 +57,75 @@ inherit(TouchInput, Input, {
  * @returns {undefined|Array} [all, changed]
  */
 function getTouches(ev, type) {
-    var allTouches = toArray(ev.touches);
+    var rawTouches = ev.touches;
     var targetIds = this.targetIds;
 
     // when there is only one touch, the process can be simplified
-    if (allTouches.length === 1) {
+    if (rawTouches.length === 1) {
+        var singleTouch = rawTouches[0];
         if (type === INPUT_START) {
             targetIds = this.targetIds = Object.create(null);
-            targetIds[allTouches[0].identifier] = true;
-            return [allTouches, allTouches];
+            targetIds[singleTouch.identifier] = true;
+            var startArr = [singleTouch];
+            return [startArr, startArr];
         }
-        if (type === INPUT_MOVE && targetIds[allTouches[0].identifier]) {
-            return [allTouches, allTouches];
+        if (type === INPUT_MOVE && targetIds[singleTouch.identifier]) {
+            var moveArr = [singleTouch];
+            return [moveArr, moveArr];
         }
     }
 
-    var i,
-        targetTouches,
-        changedTouches = toArray(ev.changedTouches),
+    var i, touch, id,
+        rawChangedTouches = ev.changedTouches,
+        targetTouches = [],
         changedTargetTouches = [],
+        seenIds = Object.create(null),
         target = this.target;
 
     // get target touches from touches
-    targetTouches = allTouches.filter(function(touch) {
-        return targetIds[touch.identifier] || hasParent(touch.target, target);
-    });
-
-    // collect touches
-    if (type === INPUT_START) {
-        i = 0;
-        while (i < targetTouches.length) {
-            targetIds[targetTouches[i].identifier] = true;
-            i++;
+    for (i = 0; i < rawTouches.length; i++) {
+        touch = rawTouches[i];
+        id = touch.identifier;
+        if (targetIds[id] || hasParent(touch.target, target)) {
+            if (type === INPUT_START) {
+                targetIds[id] = true;
+            }
+            if (!seenIds[id]) {
+                seenIds[id] = true;
+                targetTouches.push(touch);
+            }
         }
     }
 
     // filter changed touches to only contain touches that exist in the collected target ids
-    i = 0;
-    while (i < changedTouches.length) {
-        if (targetIds[changedTouches[i].identifier]) {
-            changedTargetTouches.push(changedTouches[i]);
+    for (i = 0; i < rawChangedTouches.length; i++) {
+        touch = rawChangedTouches[i];
+        id = touch.identifier;
+        if (targetIds[id]) {
+            changedTargetTouches.push(touch);
+            if (!seenIds[id]) {
+                seenIds[id] = true;
+                targetTouches.push(touch);
+            }
         }
 
         // cleanup removed touches
         if (type & (INPUT_END | INPUT_CANCEL)) {
-            delete targetIds[changedTouches[i].identifier];
+            delete targetIds[id];
         }
-        i++;
     }
 
     if (!changedTargetTouches.length) {
         return;
     }
 
+    if (targetTouches.length > 1) {
+        targetTouches.sort(compareTouchIdentifier);
+    }
+
     return [
-        // merge targetTouches with changedTargetTouches so it contains ALL touches, including 'end' and 'cancel'
-        uniqueArray(targetTouches.concat(changedTargetTouches), 'identifier', true),
+        // contains ALL target touches, including 'end' and 'cancel'
+        targetTouches,
         changedTargetTouches
     ];
 }
