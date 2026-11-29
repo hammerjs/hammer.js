@@ -66,6 +66,19 @@ inherit(PanRecognizer, AttrRecognizer, {
     },
 
     emit: function(input) {
+        var optDirection = this.options.direction;
+        var isHorizontal = !!(optDirection & DIRECTION_HORIZONTAL);
+        var isVertical = !!(optDirection & DIRECTION_VERTICAL);
+        if (isHorizontal && !isVertical && (input.direction & DIRECTION_VERTICAL)) {
+            var vx = input.velocityX;
+            var axisX = (typeof vx === 'number' && vx !== 0) ? vx : input.deltaX;
+            input.direction = (axisX === 0) ? DIRECTION_NONE : (axisX < 0) ? DIRECTION_LEFT : DIRECTION_RIGHT;
+        } else if (isVertical && !isHorizontal && (input.direction & DIRECTION_HORIZONTAL)) {
+            var vy = input.velocityY;
+            var axisY = (typeof vy === 'number' && vy !== 0) ? vy : input.deltaY;
+            input.direction = (axisY === 0) ? DIRECTION_NONE : (axisY < 0) ? DIRECTION_UP : DIRECTION_DOWN;
+        }
+
         var direction = directionStr(input.direction);
 
         if (direction) {

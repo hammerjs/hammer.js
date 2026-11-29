@@ -329,4 +329,24 @@
         detachedSwipe.emit({offsetDirection: Hammer.DIRECTION_RIGHT, srcEvent: utils.createSrcEvent()});
         assert.ok(true, 'calling emit() on detached SwipeRecognizer does not throw');
     });
+
+    QUnit.test('SwipeRecognizer with pointers: 0 emits only once across staggered multi-finger liftoff', function(assert) {
+        hammer.add(new Hammer.Swipe({pointers: 0, threshold: 30, velocity: 0.3}));
+        var events = [];
+        hammer.on('swipe swiperight', function(ev) {
+            events.push(ev.type);
+        });
+
+        var f1Start = {clientX: 10, clientY: 50};
+        var f2Start = {clientX: 10, clientY: 90};
+        var f1End = {clientX: 110, clientY: 50};
+        var f2End = {clientX: 110, clientY: 90};
+
+        utils.feedInput(hammer, $H.INPUT_START, [f1Start, f2Start], [f1Start, f2Start], {target: el, timeStamp: 1000});
+        utils.feedInput(hammer, $H.INPUT_MOVE, [f1End, f2End], [f1End, f2End], {target: el, timeStamp: 1030});
+        utils.feedInput(hammer, $H.INPUT_END, [f1End, f2End], [f2End], {target: el, timeStamp: 1035});
+        utils.feedInput(hammer, $H.INPUT_END, [f1End], [f1End], {target: el, timeStamp: 1040});
+
+        assert.deepEqual(events, ['swiperight', 'swipe'], 'staggered 2-finger liftoff emits swipe once on final liftoff');
+    });
 })();
