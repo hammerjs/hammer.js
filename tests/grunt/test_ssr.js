@@ -68,7 +68,38 @@ module.exports = function(grunt) {
             grunt.fail.fatal('hammer.js must expose Hammer on self when window is undefined (Web Worker fallback)');
         }
 
-        // 6. Package metadata: strict 2.x UMD/CommonJS compatibility (no ESM entry points until 3.0)
+        // 6. UMD AMD-only loader and CommonJS + AMD coexistence (e.g. Electron / Monaco / RequireJS pages)
+        var amdExport = null;
+        var amdDefine = function(factory) {
+            amdExport = factory();
+        };
+        amdDefine.amd = true;
+        runInSandbox(builtCode, {define: amdDefine});
+        if (typeof amdExport !== 'function' || amdExport.VERSION !== pkg.version) {
+            grunt.fail.fatal('hammer.js failed to export via AMD define()');
+        }
+
+        var coexModule = {exports: {}};
+        var coexAmdExport = null;
+        var coexDefine = function(factory) {
+            coexAmdExport = factory();
+        };
+        coexDefine.amd = true;
+        runInSandbox(builtCode, {module: coexModule, exports: coexModule.exports, define: coexDefine});
+        if (typeof coexModule.exports !== 'function' || coexModule.exports.VERSION !== pkg.version) {
+            grunt.fail.fatal('hammer.js must populate module.exports when both CommonJS and AMD define.amd are present');
+        }
+        if (coexAmdExport !== null) {
+            grunt.fail.fatal('hammer.js should not invoke AMD define() when CommonJS module.exports is present');
+        }
+
+        var minCoexModule = {exports: {}};
+        runInSandbox(minCode, {module: minCoexModule, exports: minCoexModule.exports, define: coexDefine});
+        if (typeof minCoexModule.exports !== 'function' || minCoexModule.exports.VERSION !== pkg.version) {
+            grunt.fail.fatal('hammer.min.js must populate module.exports when both CommonJS and AMD define.amd are present');
+        }
+
+        // 7. Package metadata: strict 2.x UMD/CommonJS compatibility (no ESM entry points until 3.0)
         if (pkg.sideEffects !== true) {
             grunt.fail.fatal('package.json must explicitly set "sideEffects": true');
         }
@@ -76,6 +107,6 @@ module.exports = function(grunt) {
             grunt.fail.fatal('package.json must not set "module" or "exports" in 2.x');
         }
 
-        grunt.log.ok('SSR load passed (CommonJS, minified, bare runtime, frozen window, and Web Worker).');
+        grunt.log.ok('SSR/UMD load passed (CommonJS, AMD, CJS+AMD coexistence, minified, bare runtime, frozen window, and Web Worker).');
     });
 };
