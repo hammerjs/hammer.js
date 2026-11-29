@@ -27,6 +27,9 @@ inherit(SwipeRecognizer, AttrRecognizer, {
     },
 
     attrTest: function(input) {
+        if (!(input.eventType & INPUT_END)) {
+            return false;
+        }
         var direction = this.options.direction;
         var offsetDirection = input.offsetDirection;
         var maxVelocity = this.options.maxVelocity;
@@ -49,8 +52,7 @@ inherit(SwipeRecognizer, AttrRecognizer, {
             input.distance > this.options.threshold &&
             (this.options.pointers === 0 ? input.isFinal !== false : input.maxPointers == this.options.pointers) &&
             velocity > this.options.velocity &&
-            (!(maxVelocity > 0) || velocity <= maxVelocity) &&
-            input.eventType & INPUT_END;
+            (!(maxVelocity > 0) || velocity <= maxVelocity);
     },
 
     process: function(input) {

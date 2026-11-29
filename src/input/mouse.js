@@ -42,11 +42,11 @@ inherit(MouseInput, Input, {
             }
             return;
         }
-        if (!isAllowedPointerType(this.manager, INPUT_TYPE_MOUSE)) {
+        var eventType = MOUSE_INPUT_MAP[ev.type];
+        if (!eventType || (!this.pressed && !(eventType & INPUT_START))) {
             return;
         }
-        var eventType = MOUSE_INPUT_MAP[ev.type];
-        if (!eventType) {
+        if (!isAllowedPointerType(this.manager, INPUT_TYPE_MOUSE)) {
             return;
         }
 
@@ -56,19 +56,12 @@ inherit(MouseInput, Input, {
                 return;
             }
             this.pressed = true;
-        }
-
-        if (eventType & INPUT_END && ev.button !== undefined && ev.button !== 0) {
-            return;
-        }
-
-        if (eventType & INPUT_MOVE && (typeof ev.buttons === 'number' ? !(ev.buttons & 1) : ev.which !== 1)) {
+        } else if (eventType & INPUT_END) {
+            if (ev.button !== undefined && ev.button !== 0) {
+                return;
+            }
+        } else if (typeof ev.buttons === 'number' ? !(ev.buttons & 1) : ev.which !== 1) {
             eventType = INPUT_END;
-        }
-
-        // mouse must be down
-        if (!this.pressed) {
-            return;
         }
 
         if (eventType & INPUT_END) {

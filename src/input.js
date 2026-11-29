@@ -57,7 +57,8 @@ function Input(manager, callback) {
         if (!manager.element) {
             return;
         }
-        if (boolOrFn(manager.options.enable, [manager])) {
+        var enable = manager.options.enable;
+        if (typeof enable === TYPE_FUNCTION ? enable.call(manager, manager) : enable) {
             manager._wasDisabled = false;
             self.handler(ev);
         } else if (!manager._wasDisabled) {
@@ -146,6 +147,9 @@ function syncTouchListeners(manager) {
     var curOpts = hasTouchTarget ? touchInput._evTargetOptions : touchInput._evWinOptions;
     if (Boolean(curOpts && curOpts.passive) !== Boolean(getTouchListenerOptions(manager).passive)) {
         manager.stop(true);
+        if (input !== touchInput) {
+            input.reset();
+        }
         touchInput.destroy();
         touchInput.init();
     }
@@ -361,7 +365,7 @@ function computeInputData(manager, input) {
     if ((!srcEventTarget || srcEventTarget.shadowRoot) && srcEvent.composedPath) {
         srcEventTarget = srcEvent.composedPath()[0] || srcEventTarget;
     }
-    if (hasParent(srcEventTarget, target)) {
+    if (srcEventTarget !== target && hasParent(srcEventTarget, target)) {
         target = srcEventTarget;
     }
     input.target = target;
@@ -369,14 +373,14 @@ function computeInputData(manager, input) {
 
 function computeDeltaXY(session, input) {
     var center = input.center;
-    var offset = session.offsetDelta || {};
-    var prevDelta = session.prevDelta || {};
-    var prevInput = session.prevInput || {};
+    var offset = session.offsetDelta;
+    var prevDelta = session.prevDelta;
+    var prevInput = session.prevInput;
 
-    if (!session.offsetDelta || input.eventType === INPUT_START || prevInput.eventType & (INPUT_END | INPUT_CANCEL)) {
+    if (!offset || input.eventType === INPUT_START || (prevInput && prevInput.eventType & (INPUT_END | INPUT_CANCEL))) {
         prevDelta = session.prevDelta = {
-            x: prevInput.deltaX || 0,
-            y: prevInput.deltaY || 0
+            x: prevInput ? prevInput.deltaX : 0,
+            y: prevInput ? prevInput.deltaY : 0
         };
 
         offset = session.offsetDelta = {
@@ -524,9 +528,14 @@ function recordVelocitySample(samples, timeStamp, x, y) {
         }
     }
 
-    samples.push({t: timeStamp, x: x, y: y});
-    if (samples.length > VELOCITY_HISTORY_CAPACITY) {
-        samples.shift();
+    if (samples.length >= VELOCITY_HISTORY_CAPACITY) {
+        var recycled = samples.shift();
+        recycled.t = timeStamp;
+        recycled.x = x;
+        recycled.y = y;
+        samples.push(recycled);
+    } else {
+        samples.push({t: timeStamp, x: x, y: y});
     }
 }
 

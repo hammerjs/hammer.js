@@ -264,7 +264,8 @@ Recognizer.prototype = {
         var inputDataClone = assign({}, inputData);
 
         // is it enabled and allow recognizing?
-        if (!boolOrFn(this.options.enable, [this, inputDataClone])) {
+        var enable = this.options.enable;
+        if (typeof enable === TYPE_FUNCTION && !enable.call(this, this, inputDataClone)) {
             this.reset();
             this.state = STATE_FAILED;
             return;

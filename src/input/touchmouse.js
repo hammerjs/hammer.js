@@ -12,7 +12,6 @@ var DEDUP_TIMEOUT = 2500;
 var DEDUP_DISTANCE = 25;
 
 function TouchMouseInput() {
-    this.primaryTouch = null;
     this.lastTouches = [];
     this._activeMouse = false;
     this._touchActive = false;
@@ -111,21 +110,22 @@ function recordTouches(eventType, eventData) {
         var changed = eventData.changedPointers;
         var lts = this.lastTouches;
         var t = now();
-        pruneLastTouches(lts);
+        pruneLastTouches(lts, t);
         for (var i = 0; i < changed.length; i++) {
             var touch = changed[i];
             lts.push({x: touch.clientX, y: touch.clientY, t: t});
         }
-        if (eventType & INPUT_START && changed.length) {
-            this.primaryTouch = changed[0].identifier;
-        }
     }
 }
 
-function pruneLastTouches(lts) {
-    var cutoff = now() - DEDUP_TIMEOUT;
-    while (lts.length && lts[0].t < cutoff) {
-        lts.shift();
+function pruneLastTouches(lts, currentTime) {
+    var cutoff = (currentTime !== undefined ? currentTime : now()) - DEDUP_TIMEOUT;
+    var i = 0;
+    while (i < lts.length && lts[i].t < cutoff) {
+        i++;
+    }
+    if (i > 0) {
+        lts.splice(0, i);
     }
 }
 
