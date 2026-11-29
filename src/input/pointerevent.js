@@ -1,38 +1,34 @@
-var POINTER_INPUT_MAP = createMap({
+const POINTER_INPUT_MAP = createMap({
     pointerdown: INPUT_START,
     pointermove: INPUT_MOVE,
     pointerup: INPUT_END,
     pointercancel: INPUT_CANCEL
 });
 
-var POINTER_ELEMENT_EVENTS = 'pointerdown';
-var POINTER_WINDOW_EVENTS = 'pointermove pointerup pointercancel blur';
+const POINTER_ELEMENT_EVENTS = 'pointerdown';
+const POINTER_WINDOW_EVENTS = 'pointermove pointerup pointercancel blur';
 
 /**
  * Pointer events input
- * @constructor
  * @extends Input
  */
-function PointerEventInput() {
-    this.evTarget = POINTER_ELEMENT_EVENTS;
-    this.evWin = POINTER_WINDOW_EVENTS;
-    this.store = [];
+class PointerEventInput extends Input {
+    constructor(manager, callback) {
+        super(manager, callback);
+        this.store = [];
+    }
 
-    Input.apply(this, arguments);
-}
-
-inherit(PointerEventInput, Input, {
     /**
      * handle pointer events
      * @param {Event} ev
      */
-    handler: function PEhandler(ev) {
-        var store = this.store;
-        var removePointer = false;
+    handler(ev) {
+        const {store} = this;
+        let removePointer = false;
 
         if (ev.type === 'blur') {
             if (store.length) {
-                var cancelled = store.slice();
+                const cancelled = store.slice();
                 store.length = 0;
                 this.callback(this.manager, INPUT_CANCEL, {
                     pointers: cancelled,
@@ -44,17 +40,17 @@ inherit(PointerEventInput, Input, {
             return;
         }
 
-        var eventType = POINTER_INPUT_MAP[ev.type];
+        let eventType = POINTER_INPUT_MAP[ev.type];
         if (!eventType || (!(eventType & INPUT_START) && !store.length)) {
             return;
         }
-        var pointerType = ev.pointerType;
+        const {pointerType} = ev;
 
         if (!isAllowedPointerType(this.manager, pointerType)) {
             return;
         }
 
-        var storeIndex;
+        let storeIndex;
         if (eventType & INPUT_START) {
             // start and mouse must be down
             if (ev.button !== 0 && pointerType !== INPUT_TYPE_TOUCH) {
@@ -63,19 +59,19 @@ inherit(PointerEventInput, Input, {
             // Per W3C Pointer Events, a primary pointerdown only occurs when no other
             // pointer of that type is active; purge any leaked pointers of the same type.
             if (ev.isPrimary && store.length) {
-                for (var i = store.length - 1; i >= 0; i--) {
+                for (let i = store.length - 1; i >= 0; i--) {
                     if (store[i].pointerType === pointerType) {
                         store.splice(i, 1);
                     }
                 }
             }
-            storeIndex = inArray(store, ev.pointerId, 'pointerId');
+            storeIndex = store.findIndex((p) => p.pointerId === ev.pointerId);
             if (storeIndex < 0) {
                 store.push(ev);
                 storeIndex = store.length - 1;
             }
         } else {
-            storeIndex = inArray(store, ev.pointerId, 'pointerId');
+            storeIndex = store.findIndex((p) => p.pointerId === ev.pointerId);
             if (storeIndex < 0) {
                 return;
             }
@@ -92,7 +88,7 @@ inherit(PointerEventInput, Input, {
 
         // update the event in the store
         store[storeIndex] = ev;
-        var pointers = store.slice();
+        const pointers = store.slice();
 
         if (removePointer) {
             // remove from the store
@@ -100,14 +96,17 @@ inherit(PointerEventInput, Input, {
         }
 
         this.callback(this.manager, eventType, {
-            pointers: pointers,
+            pointers,
             changedPointers: [ev],
-            pointerType: pointerType,
+            pointerType,
             srcEvent: ev
         });
-    },
+    }
 
-    reset: function() {
+    reset() {
         this.store.length = 0;
     }
-});
+}
+
+PointerEventInput.prototype.evTarget = POINTER_ELEMENT_EVENTS;
+PointerEventInput.prototype.evWin = POINTER_WINDOW_EVENTS;

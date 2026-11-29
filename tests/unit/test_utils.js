@@ -79,13 +79,6 @@
         assert.strictEqual($H.inArray(arrayLike, 'z'), -1, 'returns -1 when absent without indexOf');
     });
 
-    QUnit.test('inStr detects substrings at start, middle, empty needle, and misses', function(assert) {
-        assert.equal($H.inStr('pan-x pan-y', 'pan-x'), true, 'matches at index 0');
-        assert.equal($H.inStr('pan-x pan-y', 'pan-y'), true, 'matches later in string');
-        assert.equal($H.inStr('pan-x pan-y', 'none'), false, 'returns false when absent');
-        assert.equal($H.inStr('abc', ''), true, 'matches empty substring');
-    });
-
     QUnit.test('splitStr splits on whitespace and handles empty or single tokens', function(assert) {
         assert.deepEqual($H.splitStr(' a  b  c d   '), ['a', 'b', 'c', 'd'], 'str split valid');
         assert.deepEqual($H.splitStr('pan\t swipe\n  tap'), ['pan', 'swipe', 'tap'], 'splits on mixed whitespace');
@@ -121,56 +114,6 @@
         assert.equal($H.ifUndefined(0, 'fallback'), 0, 'preserves 0');
         assert.equal($H.ifUndefined(false, 'fallback'), false, 'preserves false');
         assert.equal($H.ifUndefined('', 'fallback'), '', 'preserves empty string');
-    });
-
-    QUnit.test('each iterates arrays, array-likes, objects, and null-prototype objects safely', function(assert) {
-        var ctx = {tag: 'ctx'};
-        var results = [];
-
-        assert.equal($H.each(null, function() { assert.ok(false, 'null should not iterate'); }), undefined, 'null is a no-op');
-        assert.equal($H.each(undefined, function() { assert.ok(false, 'undefined should not iterate'); }), undefined, 'undefined is a no-op');
-
-        $H.each(['x', 'y'], function(val, idx) {
-            results.push(this.tag + ':' + idx + ':' + val);
-        }, ctx);
-        assert.deepEqual(results, ['ctx:0:x', 'ctx:1:y'], 'array forEach path preserves context and index');
-
-        var noForEachArr = ['a', 'b', 'c'];
-        noForEachArr.forEach = null;
-        results = [];
-        $H.each(noForEachArr, function(val) {
-            results.push(val);
-        });
-        assert.deepEqual(results, ['a', 'b', 'c'], 'array loop without Array.forEach');
-
-        results = [];
-        $H.each({0: 'm', 1: 'n', length: 2}, function(val, idx) {
-            results.push(this.tag + ':' + idx + ':' + val);
-        }, ctx);
-        assert.deepEqual(results, ['ctx:0:m', 'ctx:1:n'], 'array-like path preserves context and index');
-
-        var obj = Object.create({inherited: 1});
-        obj.own = 2;
-        results = [];
-        $H.each(obj, function(val, key) {
-            results.push(this.tag + ':' + key + ':' + val);
-        }, ctx);
-        assert.deepEqual(results, ['ctx:own:2'], 'object loop preserves context and skips inherited properties');
-
-        var nullProto = Object.create(null);
-        nullProto.a = 1;
-        nullProto.b = 2;
-        results = [];
-        $H.each(nullProto, function(val, key) {
-            results.push(key + ':' + val);
-        });
-        assert.deepEqual(results.sort(), ['a:1', 'b:2'], 'iterates Object.create(null) safely');
-
-        results = [];
-        $H.each({forEach: true, a: 1}, function(val, key) {
-            results.push(key + ':' + val);
-        });
-        assert.deepEqual(results.sort(), ['a:1', 'forEach:true'], 'ignores truthy non-function forEach properties');
     });
 
     QUnit.test('assign merges multiple sources, skips null/undefined, clones, and returns target', function(assert) {

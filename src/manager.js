@@ -1,76 +1,81 @@
-var STOP = 1;
-var FORCED_STOP = 2;
+const STOP = 1;
+const FORCED_STOP = 2;
 
 /**
  * Manager
- * @param {EventTarget} element
- * @param {Object} [options]
- * @constructor
  */
-function Manager(element, options) {
-    this.options = assign({}, Hammer.defaults, options || {});
-    this.options.enable = ifUndefined(this.options.enable, Hammer.defaults.enable);
-    this.options.touchAction = ifUndefined(this.options.touchAction, Hammer.defaults.touchAction);
-    if (this.options.cssProps) {
-        this.options.cssProps = assign({}, this.options.cssProps);
-    }
-
-    this.options.inputTarget = this.options.inputTarget || element;
-
-    this.handlers = createMap();
-    this.session = {};
-    this.recognizers = [];
-    this._recognizing = 0;
-    this._batching = 0;
-    this.oldCssProps = createMap();
-
-    this.element = element;
-    this.input = null;
-    this.touchAction = new TouchAction(this, this.options.touchAction);
-
-    toggleCssProps(this, true);
-
-    var addedRecognizers = [];
-    this._batching++;
-    each(this.options.recognizers, function(item) {
-        addedRecognizers.push(this.add(new (item[0])(item[1])));
-    }, this);
-    this._batching--;
-    if (addedRecognizers.length) {
-        this.touchAction.update();
-    }
-    each(this.options.recognizers, function(item, i) {
-        var recognizer = addedRecognizers[i];
-        if (recognizer.manager === this) {
-            item[2] && recognizer.recognizeWith(item[2]);
-            item[3] && recognizer.requireFailure(item[3]);
+class Manager {
+    /**
+     * @param {EventTarget} element
+     * @param {Object} [options]
+     */
+    constructor(element, options) {
+        this.options = {...Hammer.defaults, ...options};
+        if (this.options.enable === undefined) {
+            this.options.enable = Hammer.defaults.enable;
         }
-    }, this);
+        if (this.options.touchAction === undefined) {
+            this.options.touchAction = Hammer.defaults.touchAction;
+        }
+        if (this.options.cssProps) {
+            this.options.cssProps = {...this.options.cssProps};
+        }
 
-    this.input = createInputInstance(this);
-}
+        this.options.inputTarget = this.options.inputTarget || element;
 
-Manager.prototype = {
-    constructor: Manager,
+        this.handlers = createMap();
+        this.session = {};
+        this.recognizers = [];
+        this._recognizing = 0;
+        this._batching = 0;
+        this.oldCssProps = createMap();
+
+        this.element = element;
+        this.input = null;
+        this.touchAction = new TouchAction(this, this.options.touchAction);
+
+        toggleCssProps(this, true);
+
+        const recognizers = this.options.recognizers;
+        if (Array.isArray(recognizers) && recognizers.length) {
+            const addedRecognizers = [];
+            this._batching++;
+            for (const item of recognizers) {
+                addedRecognizers.push(this.add(new item[0](item[1])));
+            }
+            this._batching--;
+            this.touchAction.update();
+            for (let i = 0; i < recognizers.length; i++) {
+                const item = recognizers[i];
+                const recognizer = addedRecognizers[i];
+                if (recognizer.manager === this) {
+                    item[2] && recognizer.recognizeWith(item[2]);
+                    item[3] && recognizer.requireFailure(item[3]);
+                }
+            }
+        }
+
+        this.input = createInputInstance(this);
+    }
 
     /**
      * set options
      * @param {Object} options
      * @returns {Manager}
      */
-    set: function(options) {
+    set(options) {
         if (!this.element) {
             return this;
         }
-        var prevTouchAction = this.options.touchAction;
+        const prevTouchAction = this.options.touchAction;
         if (options.cssProps !== undefined) {
             toggleCssProps(this, false);
         }
-        assign(this.options, options);
+        Object.assign(this.options, options);
 
         // Options that need a little more setup
         if (options.cssProps !== undefined && this.options.cssProps) {
-            this.options.cssProps = assign({}, this.options.cssProps);
+            this.options.cssProps = {...this.options.cssProps};
             toggleCssProps(this, true);
         }
         if (options.touchAction !== undefined) {
@@ -90,10 +95,10 @@ Manager.prototype = {
         if ((options.enable !== undefined && !boolOrFn(this.options.enable, [this])) ||
             options.pointerTypes !== undefined) {
             this.stop(true);
-            this.input && this.input.reset();
+            this.input?.reset();
         }
         return this;
-    },
+    }
 
     /**
      * stop recognizing for this session.
@@ -101,17 +106,17 @@ Manager.prototype = {
      * When forced, the recognizer cycle is stopped immediately.
      * @param {Boolean} [force]
      */
-    stop: function(force) {
+    stop(force) {
         if (force || this.session.stopped !== FORCED_STOP) {
             this.session.stopped = force ? FORCED_STOP : STOP;
         }
         if (force) {
-            each(this.recognizers, function(recognizer) {
+            for (const recognizer of this.recognizers) {
                 recognizer.reset();
                 recognizer.state = STATE_POSSIBLE;
-            });
+            }
         }
-    },
+    }
 
     /**
      * run the recognizers!
@@ -119,19 +124,18 @@ Manager.prototype = {
      * it walks through all the recognizers and tries to detect the gesture that is being made
      * @param {Object} inputData
      */
-    recognize: function(inputData) {
-        var session = this.session;
+    recognize(inputData) {
+        const {session} = this;
         if (session.stopped || !this.element) {
             return;
         }
 
-        var recognizer;
-        var recognizers = this.recognizers;
+        const {recognizers} = this;
 
         // this holds the recognizer that is being recognized.
         // so the recognizer's state needs to be BEGAN, CHANGED, ENDED or RECOGNIZED
         // if no recognizer is detecting a thing, it is set to `null`
-        var curRecognizer = session.curRecognizer;
+        let curRecognizer = session.curRecognizer;
 
         // reset when the last recognizer is recognized, cancelled, or failed
         // or when we're in a new session
@@ -141,9 +145,7 @@ Manager.prototype = {
 
         this._recognizing++;
         try {
-            var i = 0;
-            while (i < recognizers.length) {
-                recognizer = recognizers[i];
+            for (const recognizer of recognizers) {
                 if (recognizer.manager === this) {
                     // find out if we are allowed try to recognize the input for this one.
                     // 1.   allow if the session is NOT forced stopped (see the .stop() method)
@@ -152,7 +154,7 @@ Manager.prototype = {
                     // 3.   allow if the recognizer is allowed to run simultaneous with the current recognized recognizer.
                     //      this can be setup with the `recognizeWith()` method on the recognizer.
                     if (session.stopped !== FORCED_STOP && ( // 1
-                            !curRecognizer || recognizer == curRecognizer || // 2
+                            !curRecognizer || recognizer === curRecognizer || // 2
                             recognizer.canRecognizeWith(curRecognizer))) { // 3
                         try {
                             recognizer.recognize(inputData);
@@ -171,31 +173,29 @@ Manager.prototype = {
                         recognizer.reset();
                     }
                 }
-                i++;
             }
         } finally {
             this._recognizing--;
         }
-    },
+    }
 
     /**
      * get a recognizer by its event name.
      * @param {Recognizer|String} recognizer
      * @returns {Recognizer|Null}
      */
-    get: function(recognizer) {
+    get(recognizer) {
         if (recognizer instanceof Recognizer) {
             return recognizer;
         }
 
-        var recognizers = this.recognizers;
-        for (var i = 0; i < recognizers.length; i++) {
-            if (recognizers[i].options.event == recognizer) {
-                return recognizers[i];
+        for (const item of this.recognizers) {
+            if (item.options.event == recognizer) {
+                return item;
             }
         }
         return null;
-    },
+    }
 
     /**
      * add a recognizer to the manager
@@ -203,13 +203,13 @@ Manager.prototype = {
      * @param {Recognizer|Array.<Recognizer>} recognizer
      * @returns {Recognizer|Manager}
      */
-    add: function(recognizer) {
+    add(recognizer) {
         if (invokeArrayArg(recognizer, 'add', this)) {
             return this;
         }
 
         // re-adding an already attached recognizer is a no-op (preserves links)
-        var existing = this.get(recognizer.options.event);
+        const existing = this.get(recognizer.options.event);
         if (existing === recognizer) {
             return recognizer;
         }
@@ -232,14 +232,14 @@ Manager.prototype = {
             this.touchAction.update();
         }
         return recognizer;
-    },
+    }
 
     /**
      * remove a recognizer by name or instance
      * @param {Recognizer|String|Array.<Recognizer|String>} recognizer
      * @returns {Manager}
      */
-    remove: function(recognizer) {
+    remove(recognizer) {
         if (invokeArrayArg(recognizer, 'remove', this)) {
             return this;
         }
@@ -248,8 +248,8 @@ Manager.prototype = {
 
         // let's make sure this recognizer exists
         if (recognizer) {
-            var recognizers = this.recognizers;
-            var index = inArray(recognizers, recognizer);
+            let {recognizers} = this;
+            const index = recognizers.indexOf(recognizer);
 
             if (index !== -1) {
                 if (this._recognizing) {
@@ -270,7 +270,7 @@ Manager.prototype = {
         }
 
         return this;
-    },
+    }
 
     /**
      * bind event
@@ -278,20 +278,20 @@ Manager.prototype = {
      * @param {Function} handler
      * @returns {Manager} this
      */
-    on: function(events, handler) {
+    on(events, handler) {
         if (events === undefined || handler === undefined) {
             return this;
         }
 
-        var handlers = this.handlers;
-        each(splitStr(events), function(event) {
-            handlers[event] = handlers[event] || [];
-            if (inArray(handlers[event], handler) < 0) {
+        const {handlers} = this;
+        for (const event of splitStr(events)) {
+            handlers[event] ||= [];
+            if (!handlers[event].includes(handler)) {
                 handlers[event].push(handler);
             }
-        });
+        }
         return this;
-    },
+    }
 
     /**
      * unbind event, leave handler blank to remove all handlers
@@ -299,17 +299,17 @@ Manager.prototype = {
      * @param {Function} [handler]
      * @returns {Manager} this
      */
-    off: function(events, handler) {
+    off(events, handler) {
         if (events === undefined) {
             return this;
         }
 
-        var handlers = this.handlers;
-        each(splitStr(events), function(event) {
+        const {handlers} = this;
+        for (const event of splitStr(events)) {
             if (!handler) {
                 delete handlers[event];
             } else if (handlers[event]) {
-                var index = inArray(handlers[event], handler);
+                const index = handlers[event].indexOf(handler);
                 if (index > -1) {
                     handlers[event].splice(index, 1);
                     if (!handlers[event].length) {
@@ -317,28 +317,28 @@ Manager.prototype = {
                     }
                 }
             }
-        });
+        }
         return this;
-    },
+    }
 
     /**
      * emit event to the listeners
      * @param {String} event
      * @param {Object} data
      */
-    emit: function(event, data) {
+    emit(event, data) {
         if (!this.element) {
             return;
         }
-        var domEvents = this.options.domEvents;
-        var handlers = this.handlers[event];
-        if (!domEvents && (!handlers || !handlers.length)) {
+        const {domEvents} = this.options;
+        let handlers = this.handlers[event];
+        if (!domEvents && !handlers?.length) {
             return;
         }
 
         data.type = event;
         if (!data.preventDefault) {
-            data.preventDefault = function() {
+            data.preventDefault = () => {
                 data.srcEvent.preventDefault();
             };
         }
@@ -347,7 +347,7 @@ Manager.prototype = {
         if (domEvents) {
             triggerDomEvent(event, data, this.element);
             handlers = this.handlers[event];
-            if (!handlers || !handlers.length) {
+            if (!handlers?.length) {
                 return;
             }
         }
@@ -356,51 +356,50 @@ Manager.prototype = {
             handlers[0](data);
             return;
         }
-        handlers = handlers.slice();
-        var i = 0;
-        while (i < handlers.length && this.element) {
-            handlers[i](data);
-            i++;
+        for (const handler of handlers.slice()) {
+            if (!this.element) {
+                break;
+            }
+            handler(data);
         }
-    },
+    }
 
     /**
      * destroy the manager and unbinds all events
      * it doesn't unbind dom events, that is the user own responsibility
      */
-    destroy: function() {
+    destroy() {
         toggleCssProps(this, false);
-        this.touchAction && this.touchAction.destroy();
+        this.touchAction?.destroy();
 
         this.stop(true);
-        each(this.recognizers, function(recognizer) {
+        for (const recognizer of this.recognizers) {
             detachRecognizerLinks(recognizer);
             recognizer.manager = null;
-        });
+        }
         this.recognizers.length = 0;
         this.handlers = createMap();
         this.session = {};
-        this.input && this.input.destroy();
+        this.input?.destroy();
         this.input = null;
         this.element = null;
         this.options.inputTarget = null;
     }
-};
+}
 
 /**
  * detach all incoming and outgoing requireFailure / recognizeWith links (including cross-manager links)
  * @param {Recognizer} recognizer
  */
 function detachRecognizerLinks(recognizer) {
-    each(recognizer._requiredBy.slice(), function(dependent) {
+    for (const dependent of recognizer._requiredBy.slice()) {
         dependent.dropRequireFailure(recognizer);
-    });
-    each(recognizer.requireFail.slice(), function(required) {
+    }
+    for (const required of recognizer.requireFail.slice()) {
         recognizer.dropRequireFailure(required);
-    });
-    var simKeys = Object.keys(recognizer.simultaneous);
-    for (var i = 0; i < simKeys.length; i++) {
-        recognizer.simultaneous[simKeys[i]].dropRecognizeWith(recognizer);
+    }
+    for (const sim of Object.values(recognizer.simultaneous)) {
+        sim.dropRecognizeWith(recognizer);
     }
     recognizer.simultaneous = createMap();
 }
@@ -411,40 +410,36 @@ function detachRecognizerLinks(recognizer) {
  * @param {Boolean} add
  */
 function toggleCssProps(manager, add) {
-    var element = manager.element;
-    if (!element || !element.style) {
+    const {element} = manager;
+    if (!element?.style) {
         return;
     }
-    var style = element.style;
-    var oldCssProps = manager.oldCssProps;
-    var i, prop;
+    const {style} = element;
+    const {oldCssProps} = manager;
 
     if (add) {
-        var cssProps = manager.options.cssProps;
+        const {cssProps} = manager.options;
         if (!cssProps || typeof cssProps !== 'object') {
             return;
         }
-        var keys = Object.keys(cssProps);
-        for (i = 0; i < keys.length; i++) {
-            prop = prefixed(style, keys[i]);
-            if (prop && typeof style[prop] !== TYPE_FUNCTION) {
+        for (const [key, value] of Object.entries(cssProps)) {
+            const prop = prefixed(style, key);
+            if (prop && typeof style[prop] !== 'function') {
                 if (!(prop in oldCssProps)) {
                     oldCssProps[prop] = style[prop];
                 }
-                style[prop] = cssProps[keys[i]];
+                style[prop] = value;
             }
         }
     } else {
-        var oldKeys = Object.keys(oldCssProps);
-        for (i = 0; i < oldKeys.length; i++) {
-            prop = oldKeys[i];
-            style[prop] = oldCssProps[prop] || '';
+        for (const [prop, value] of Object.entries(oldCssProps)) {
+            style[prop] = value || '';
         }
         manager.oldCssProps = createMap();
     }
 }
 
-var DOM_EVENT_INIT = {
+const DOM_EVENT_INIT = {
     bubbles: true,
     cancelable: true,
     composed: true
@@ -457,17 +452,17 @@ var DOM_EVENT_INIT = {
  * @param {EventTarget} [fallbackTarget]
  */
 function triggerDomEvent(event, data, fallbackTarget) {
-    var target = data.target || fallbackTarget;
-    if (!target || typeof target.dispatchEvent !== TYPE_FUNCTION) {
+    const target = data.target || fallbackTarget;
+    if (typeof target?.dispatchEvent !== 'function') {
         return;
     }
-    var win = getWindowForElement(target);
-    var EventCtor = (win && typeof win.Event === TYPE_FUNCTION) ? win.Event :
-        (typeof Event === TYPE_FUNCTION ? Event : null);
+    const win = getWindowForElement(target);
+    const EventCtor = typeof win?.Event === 'function' ? win.Event :
+        (typeof Event === 'function' ? Event : null);
     if (!EventCtor) {
         return;
     }
-    var gestureEvent = new EventCtor(event, DOM_EVENT_INIT);
+    const gestureEvent = new EventCtor(event, DOM_EVENT_INIT);
     gestureEvent.gesture = data;
     target.dispatchEvent(gestureEvent);
 }

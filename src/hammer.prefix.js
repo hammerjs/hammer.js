@@ -1,2 +1,2 @@
-(function(window, document, exportName, undefined) {
+(function(window, document, exportName) {
   'use strict';

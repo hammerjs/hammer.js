@@ -1,12 +1,12 @@
 // magical touchAction value
-var TOUCH_ACTION_COMPUTE = 'compute';
-var TOUCH_ACTION_AUTO = 'auto';
-var TOUCH_ACTION_MANIPULATION = 'manipulation';
-var TOUCH_ACTION_NONE = 'none';
-var TOUCH_ACTION_PAN_X = 'pan-x';
-var TOUCH_ACTION_PAN_Y = 'pan-y';
-var TOUCH_ACTION_PINCH_ZOOM = 'pinch-zoom';
-var VALID_TOUCH_ACTION_TOKENS = createMap({
+const TOUCH_ACTION_COMPUTE = 'compute';
+const TOUCH_ACTION_AUTO = 'auto';
+const TOUCH_ACTION_MANIPULATION = 'manipulation';
+const TOUCH_ACTION_NONE = 'none';
+const TOUCH_ACTION_PAN_X = 'pan-x';
+const TOUCH_ACTION_PAN_Y = 'pan-y';
+const TOUCH_ACTION_PINCH_ZOOM = 'pinch-zoom';
+const VALID_TOUCH_ACTION_TOKENS = createMap({
     auto: true,
     none: true,
     manipulation: true,
@@ -18,41 +18,40 @@ var VALID_TOUCH_ACTION_TOKENS = createMap({
     'pan-down': true,
     'pinch-zoom': true
 });
-var TOUCH_ACTION_MAP = createMap();
+const TOUCH_ACTION_MAP = createMap();
 
 /**
  * Touch Action
  * manages the native CSS touch-action property on the manager's element
- * @param {Manager} manager
- * @param {String} value
- * @constructor
  */
-function TouchAction(manager, value) {
-    this.manager = manager;
-    this.actions = '';
-    this.set(value);
-}
-
-TouchAction.prototype = {
-    constructor: TouchAction,
+class TouchAction {
+    /**
+     * @param {Manager} manager
+     * @param {String} value
+     */
+    constructor(manager, value) {
+        this.manager = manager;
+        this.actions = '';
+        this.set(value);
+    }
 
     /**
      * set the CSS touch-action value on the element
      * @param {String} value
      */
-    set: function(value) {
+    set(value) {
         if (typeof value !== 'string') {
             return;
         }
         value = normalizeTouchAction(value);
 
         // find out the touch-action by the event handlers
-        if (value == TOUCH_ACTION_COMPUTE) {
+        if (value === TOUCH_ACTION_COMPUTE) {
             value = this.compute();
         }
 
-        var element = this.manager.element;
-        if (element && element.style) {
+        const {element} = this.manager;
+        if (element?.style) {
             if (supportsTouchAction(value)) {
                 if (this.oldTouchAction === undefined) {
                     this.oldTouchAction = element.style.touchAction;
@@ -66,43 +65,43 @@ TouchAction.prototype = {
             }
         }
         this.actions = value;
-    },
+    }
 
     /**
      * just re-set the touchAction value
      */
-    update: function() {
+    update() {
         this.set(this.manager.options.touchAction);
-    },
+    }
 
     /**
      * restore the original inline touch-action style on the element
      */
-    destroy: function() {
-        var element = this.manager.element;
-        if (this.oldTouchAction !== undefined && element && element.style) {
+    destroy() {
+        const {element} = this.manager;
+        if (this.oldTouchAction !== undefined && element?.style) {
             element.style.touchAction = this.oldTouchAction;
             this.oldTouchAction = undefined;
         }
-    },
+    }
 
     /**
      * compute the value for the touchAction property based on the recognizer's settings
      * @returns {String} value
      */
-    compute: function() {
-        var actions = [];
-        each(this.manager.recognizers, function(recognizer) {
+    compute() {
+        const actions = [];
+        for (const recognizer of this.manager.recognizers) {
             if (boolOrFn(recognizer.options.enable, [recognizer])) {
-                var ta = recognizer.getTouchAction();
-                if (ta && ta.length) {
-                    actions.push.apply(actions, ta);
+                const ta = recognizer.getTouchAction();
+                if (ta?.length) {
+                    actions.push(...ta);
                 }
             }
-        });
+        }
         return cleanTouchActions(actions.join(' '));
     }
-};
+}
 
 /**
  * check if a space-separated touch-action string contains a whole token
@@ -111,7 +110,7 @@ TouchAction.prototype = {
  * @returns {Boolean}
  */
 function hasTouchActionToken(actions, token) {
-    return inStr(' ' + actions + ' ', ' ' + token + ' ');
+    return ` ${actions} `.includes(` ${token} `);
 }
 
 /**
@@ -120,15 +119,15 @@ function hasTouchActionToken(actions, token) {
  * @returns {String}
  */
 function cleanTouchActions(actions) {
-    var normalized = actions.replace(/\s+/g, ' ');
+    const normalized = actions.replace(/\s+/g, ' ');
 
     // none
     if (hasTouchActionToken(normalized, TOUCH_ACTION_NONE)) {
         return TOUCH_ACTION_NONE;
     }
 
-    var hasPanX = hasTouchActionToken(normalized, TOUCH_ACTION_PAN_X);
-    var hasPanY = hasTouchActionToken(normalized, TOUCH_ACTION_PAN_Y);
+    const hasPanX = hasTouchActionToken(normalized, TOUCH_ACTION_PAN_X);
+    const hasPanY = hasTouchActionToken(normalized, TOUCH_ACTION_PAN_Y);
 
     // if both pan-x and pan-y are set (different recognizers
     // for different directions, e.g. horizontal pan but vertical swipe?)
@@ -140,8 +139,8 @@ function cleanTouchActions(actions) {
 
     // pan-x OR pan-y (preserve native pinch-zoom when supported and no multi-touch recognizer blocked it)
     if (hasPanX || hasPanY) {
-        var panAction = hasPanX ? TOUCH_ACTION_PAN_X : TOUCH_ACTION_PAN_Y;
-        var withPinchZoom = panAction + ' ' + TOUCH_ACTION_PINCH_ZOOM;
+        const panAction = hasPanX ? TOUCH_ACTION_PAN_X : TOUCH_ACTION_PAN_Y;
+        const withPinchZoom = `${panAction} ${TOUCH_ACTION_PINCH_ZOOM}`;
         return supportsTouchAction(withPinchZoom) ? withPinchZoom : panAction;
     }
 
@@ -162,12 +161,12 @@ function isValidTouchActionValue(value) {
     if (typeof value !== 'string' || !value) {
         return false;
     }
-    var tokens = splitStr(value);
+    const tokens = splitStr(value);
     if (!tokens.length || tokens.length > 3) {
         return false;
     }
-    for (var i = 0; i < tokens.length; i++) {
-        if (!VALID_TOUCH_ACTION_TOKENS[tokens[i]]) {
+    for (const token of tokens) {
+        if (!VALID_TOUCH_ACTION_TOKENS[token]) {
             return false;
         }
     }
@@ -178,14 +177,14 @@ function supportsTouchAction(value) {
     if (typeof value !== 'string' || !value) {
         return false;
     }
-    if (hasOwn.call(TOUCH_ACTION_MAP, value)) {
+    if (Object.hasOwn(TOUCH_ACTION_MAP, value)) {
         return TOUCH_ACTION_MAP[value];
     }
     if (!isValidTouchActionValue(value)) {
         return false;
     }
-    TOUCH_ACTION_MAP[value] = !!(window.CSS && typeof window.CSS.supports === TYPE_FUNCTION &&
-        window.CSS.supports('touch-action', value));
+    TOUCH_ACTION_MAP[value] = typeof window.CSS?.supports === 'function' &&
+        window.CSS.supports('touch-action', value);
     return TOUCH_ACTION_MAP[value];
 }
 

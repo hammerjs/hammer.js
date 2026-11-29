@@ -1,9 +1,8 @@
-var VENDOR_PREFIXES = ['', 'webkit'];
-var TYPE_FUNCTION = 'function';
+const VENDOR_PREFIXES = ['', 'webkit'];
+const TYPE_FUNCTION = 'function';
 
-var abs = Math.abs;
-var now = Date.now;
-var hasOwn = Object.prototype.hasOwnProperty;
+const abs = Math.abs;
+const now = Date.now;
 
 /**
  * set a timeout with a given scope
@@ -27,41 +26,15 @@ function setTimeoutContext(fn, timeout, context) {
  */
 function invokeArrayArg(arg, fn, context) {
     if (Array.isArray(arg)) {
-        each(arg, context[fn], context);
+        for (const item of arg) {
+            context[fn](item);
+        }
         return true;
     }
     return false;
 }
 
-/**
- * walk objects and arrays
- * @param {Object|Array} obj
- * @param {Function} iterator
- * @param {Object} [context]
- */
-function each(obj, iterator, context) {
-    var i;
-
-    if (!obj) {
-        return;
-    }
-
-    if (typeof obj.forEach === TYPE_FUNCTION) {
-        obj.forEach(iterator, context);
-    } else if (obj.length !== undefined) {
-        i = 0;
-        while (i < obj.length) {
-            iterator.call(context, obj[i], i, obj);
-            i++;
-        }
-    } else {
-        for (i in obj) {
-            hasOwn.call(obj, i) && iterator.call(context, obj[i], i, obj);
-        }
-    }
-}
-
-var assign = Object.assign;
+const assign = Object.assign;
 
 /**
  * create a prototype-less dictionary map, optionally populated with entries
@@ -69,8 +42,8 @@ var assign = Object.assign;
  * @returns {Object}
  */
 function createMap(entries) {
-    var map = Object.create(null);
-    return entries ? assign(map, entries) : map;
+    const map = Object.create(null);
+    return entries ? Object.assign(map, entries) : map;
 }
 
 /**
@@ -80,15 +53,13 @@ function createMap(entries) {
  * @param {Object} [properties]
  */
 function inherit(child, base, properties) {
-    var baseP = base.prototype,
-        childP;
-
-    childP = child.prototype = Object.create(baseP);
+    const baseP = base.prototype;
+    const childP = child.prototype = Object.create(baseP);
     childP.constructor = child;
     childP._super = baseP;
 
     if (properties) {
-        assign(childP, properties);
+        Object.assign(childP, properties);
     }
 }
 
@@ -99,8 +70,8 @@ function inherit(child, base, properties) {
  * @returns {Function}
  */
 function bindFn(fn, context) {
-    return function boundFn() {
-        return fn.apply(context, arguments);
+    return function boundFn(...args) {
+        return fn.apply(context, args);
     };
 }
 
@@ -112,7 +83,7 @@ function bindFn(fn, context) {
  * @returns {Boolean}
  */
 function boolOrFn(val, args) {
-    if (typeof val == TYPE_FUNCTION) {
+    if (typeof val === 'function') {
         return val.apply(args ? args[0] || undefined : undefined, args);
     }
     return val;
@@ -135,11 +106,10 @@ function ifUndefined(val1, val2) {
  * @param {Function} handler
  * @param {Boolean|Object} [options=false]
  */
-function addEventListeners(target, types, handler, options) {
-    var listenerOptions = options === undefined ? false : options;
-    each(splitStr(types), function(type) {
-        target.addEventListener(type, handler, listenerOptions);
-    });
+function addEventListeners(target, types, handler, options = false) {
+    for (const type of splitStr(types)) {
+        target.addEventListener(type, handler, options);
+    }
 }
 
 /**
@@ -149,11 +119,10 @@ function addEventListeners(target, types, handler, options) {
  * @param {Function} handler
  * @param {Boolean|Object} [options=false]
  */
-function removeEventListeners(target, types, handler, options) {
-    var listenerOptions = options === undefined ? false : options;
-    each(splitStr(types), function(type) {
-        target.removeEventListener(type, handler, listenerOptions);
-    });
+function removeEventListeners(target, types, handler, options = false) {
+    for (const type of splitStr(types)) {
+        target.removeEventListener(type, handler, options);
+    }
 }
 
 /**
@@ -180,22 +149,12 @@ function hasParent(node, parent) {
 }
 
 /**
- * small indexOf wrapper
- * @param {String} str
- * @param {String} find
- * @returns {Boolean} found
- */
-function inStr(str, find) {
-    return str.indexOf(find) > -1;
-}
-
-/**
  * split string on whitespace
  * @param {String} str
  * @returns {Array} words
  */
 function splitStr(str) {
-    var trimmed = str.trim();
+    const trimmed = str.trim();
     return trimmed ? trimmed.split(/\s+/g) : [];
 }
 
@@ -210,20 +169,17 @@ function inArray(src, find, findByKey) {
     if (src.indexOf && !findByKey) {
         return src.indexOf(find);
     }
-    var i = 0;
     if (findByKey) {
-        while (i < src.length) {
+        for (let i = 0; i < src.length; i++) {
             if (src[i][findByKey] == find) {
                 return i;
             }
-            i++;
         }
     } else {
-        while (i < src.length) {
+        for (let i = 0; i < src.length; i++) {
             if (src[i] === find) {
                 return i;
             }
-            i++;
         }
     }
     return -1;
@@ -236,21 +192,15 @@ function inArray(src, find, findByKey) {
  * @returns {String|Undefined} prefixed
  */
 function prefixed(obj, property) {
-    if (!obj || (typeof obj !== 'object' && typeof obj !== TYPE_FUNCTION) || typeof property !== 'string' || !property) {
+    if (!obj || (typeof obj !== 'object' && typeof obj !== 'function') || typeof property !== 'string' || !property) {
         return undefined;
     }
-    var prefix, prop;
-    var camelProp = property[0].toUpperCase() + property.slice(1);
-
-    var i = 0;
-    while (i < VENDOR_PREFIXES.length) {
-        prefix = VENDOR_PREFIXES[i];
-        prop = (prefix) ? prefix + camelProp : property;
-
+    const camelProp = property[0].toUpperCase() + property.slice(1);
+    for (const prefix of VENDOR_PREFIXES) {
+        const prop = prefix ? prefix + camelProp : property;
         if (prop in obj) {
             return prop;
         }
-        i++;
     }
     return undefined;
 }
@@ -259,7 +209,7 @@ function prefixed(obj, property) {
  * get a unique id
  * @returns {number} uniqueId
  */
-var _uniqueId = 1;
+let _uniqueId = 1;
 function uniqueId() {
     return _uniqueId++;
 }
@@ -273,6 +223,6 @@ function getWindowForElement(element) {
     if (element.window === element) {
         return element;
     }
-    var doc = element.ownerDocument || element;
-    return (doc.defaultView || window);
+    const doc = element.ownerDocument || element;
+    return doc.defaultView || window;
 }

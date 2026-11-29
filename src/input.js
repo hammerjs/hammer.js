@@ -1,105 +1,101 @@
-var INPUT_TYPE_TOUCH = 'touch';
-var INPUT_TYPE_PEN = 'pen';
-var INPUT_TYPE_MOUSE = 'mouse';
+const INPUT_TYPE_TOUCH = 'touch';
+const INPUT_TYPE_PEN = 'pen';
+const INPUT_TYPE_MOUSE = 'mouse';
 
-var VELOCITY_HISTORY_CAPACITY = 32;
-var VELOCITY_HORIZON_MS = 100;
-var VELOCITY_ASSUME_STOPPED_MS = 40;
-var VELOCITY_MIN_COALESCED_INTERVAL_MS = 4;
-var VELOCITY_MIN_SAMPLE_INTERVAL_MS = 1;
+const VELOCITY_HISTORY_CAPACITY = 32;
+const VELOCITY_HORIZON_MS = 100;
+const VELOCITY_ASSUME_STOPPED_MS = 40;
+const VELOCITY_MIN_COALESCED_INTERVAL_MS = 4;
+const VELOCITY_MIN_SAMPLE_INTERVAL_MS = 1;
 
-var INPUT_START = 1;
-var INPUT_MOVE = 2;
-var INPUT_END = 4;
-var INPUT_CANCEL = 8;
+const INPUT_START = 1;
+const INPUT_MOVE = 2;
+const INPUT_END = 4;
+const INPUT_CANCEL = 8;
 
-var DIRECTION_NONE = 1;
-var DIRECTION_LEFT = 2;
-var DIRECTION_RIGHT = 4;
-var DIRECTION_UP = 8;
-var DIRECTION_DOWN = 16;
+const DIRECTION_NONE = 1;
+const DIRECTION_LEFT = 2;
+const DIRECTION_RIGHT = 4;
+const DIRECTION_UP = 8;
+const DIRECTION_DOWN = 16;
 
-var DIRECTION_HORIZONTAL = DIRECTION_LEFT | DIRECTION_RIGHT;
-var DIRECTION_VERTICAL = DIRECTION_UP | DIRECTION_DOWN;
-var DIRECTION_ALL = DIRECTION_HORIZONTAL | DIRECTION_VERTICAL;
+const DIRECTION_HORIZONTAL = DIRECTION_LEFT | DIRECTION_RIGHT;
+const DIRECTION_VERTICAL = DIRECTION_UP | DIRECTION_DOWN;
+const DIRECTION_ALL = DIRECTION_HORIZONTAL | DIRECTION_VERTICAL;
 
-var PROPS_XY = ['x', 'y'];
-var PROPS_CLIENT_XY = ['clientX', 'clientY'];
+const PROPS_XY = ['x', 'y'];
+const PROPS_CLIENT_XY = ['clientX', 'clientY'];
 
 /**
  * create new input type manager
- * @param {Manager} manager
- * @param {Function} callback
- * @returns {Input}
- * @constructor
  */
-function Input(manager, callback) {
-    var self = this;
-    this.manager = manager;
-    this.callback = callback;
-    this.element = manager.element;
-    this.target = manager.options.inputTarget;
+class Input {
+    /**
+     * @param {Manager} manager
+     * @param {Function} callback
+     */
+    constructor(manager, callback) {
+        this.manager = manager;
+        this.callback = callback;
+        this.element = manager.element;
+        this.target = manager.options.inputTarget;
 
-    // smaller wrapper around the handler, for the scope and the enabled state of the manager,
-    // so when disabled the input events are completely bypassed.
-    this.domHandler = function(ev) {
-        if (!manager.element) {
-            return;
-        }
-        var enable = manager.options.enable;
-        if (typeof enable === TYPE_FUNCTION ? enable.call(manager, manager) : enable) {
-            manager._wasDisabled = false;
-            self.handler(ev);
-        } else if (!manager._wasDisabled) {
-            manager._wasDisabled = true;
-            manager.stop(true);
-            (manager.input || self).reset();
-        }
-    };
+        // smaller wrapper around the handler, for the scope and the enabled state of the manager,
+        // so when disabled the input events are completely bypassed.
+        this.domHandler = (ev) => {
+            if (!manager.element) {
+                return;
+            }
+            const {enable} = manager.options;
+            if (typeof enable === 'function' ? enable.call(manager, manager) : enable) {
+                manager._wasDisabled = false;
+                this.handler(ev);
+            } else if (!manager._wasDisabled) {
+                manager._wasDisabled = true;
+                manager.stop(true);
+                (manager.input || this).reset();
+            }
+        };
 
-    this.init();
-
-}
-
-Input.prototype = {
-    constructor: Input,
+        this.init();
+    }
 
     /**
      * should handle the inputEvent data and trigger the callback
      * @virtual
      */
-    handler: function() { },
+    handler() {}
 
     /**
      * clear any tracked active pointer state
      * @virtual
      */
-    reset: function() { },
+    reset() {}
 
     /**
      * bind the events
      */
-    init: function() {
+    init() {
         this._evWinTarget = this.evWin ? getWindowForElement(this.target || this.element) : null;
         this.evEl && addEventListeners(this.element, this.evEl, this.domHandler);
         this.evTarget && addEventListeners(this.target, this.evTarget, this.domHandler);
         this._evWinTarget && addEventListeners(this._evWinTarget, this.evWin, this.domHandler);
-    },
+    }
 
     /**
      * unbind the events
      */
-    destroy: function() {
+    destroy() {
         this.reset();
         this.evEl && removeEventListeners(this.element, this.evEl, this.domHandler);
         this.evTarget && removeEventListeners(this.target, this.evTarget, this.domHandler);
         if (this.evWin) {
-            var winTarget = this._evWinTarget || ((this.target || this.element) ? getWindowForElement(this.target || this.element) : null);
+            const winTarget = this._evWinTarget || ((this.target || this.element) ? getWindowForElement(this.target || this.element) : null);
             winTarget && removeEventListeners(winTarget, this.evWin, this.domHandler);
         }
         this._evWinTarget = null;
     }
-};
+}
 
 /**
  * create new input type manager
@@ -108,8 +104,8 @@ Input.prototype = {
  * @returns {Input}
  */
 function createInputInstance(manager) {
-    var Type = manager.options.inputClass || PointerEventInput;
-    return new (Type)(manager, inputHandler);
+    const Type = manager.options.inputClass || PointerEventInput;
+    return new Type(manager, inputHandler);
 }
 
 /**
@@ -119,8 +115,8 @@ function createInputInstance(manager) {
  * @returns {Boolean}
  */
 function isAllowedPointerType(manager, pointerType) {
-    var allowed = manager.options.pointerTypes;
-    return !allowed || (Array.isArray(allowed) && inArray(allowed, pointerType) > -1);
+    const allowed = manager.options.pointerTypes;
+    return !allowed || (Array.isArray(allowed) && allowed.includes(pointerType));
 }
 
 /**
@@ -133,34 +129,34 @@ function inputHandler(manager, eventType, input) {
     if (!isAllowedPointerType(manager, input.pointerType)) {
         return;
     }
-    var pointersLen = input.pointers.length;
-    var changedPointersLen = input.changedPointers.length;
-    var isFirst = (eventType & INPUT_START && (pointersLen - changedPointersLen === 0));
-    var isFinal = (eventType & (INPUT_END | INPUT_CANCEL) && (pointersLen - changedPointersLen === 0));
+    const pointersLen = input.pointers.length;
+    const changedPointersLen = input.changedPointers.length;
+    const isFirst = Boolean(eventType & INPUT_START && (pointersLen - changedPointersLen === 0));
+    const isFinal = Boolean(eventType & (INPUT_END | INPUT_CANCEL) && (pointersLen - changedPointersLen === 0));
 
-    input.isFirst = !!isFirst;
-    input.isFinal = !!isFinal;
+    input.isFirst = isFirst;
+    input.isFinal = isFinal;
 
     if (isFirst) {
-        var stopped = manager.session.stopped;
-        each(manager.recognizers, function(recognizer) {
+        const stopped = manager.session.stopped;
+        for (const recognizer of manager.recognizers) {
             if (stopped || (recognizer.state & (STATE_BEGAN | STATE_CHANGED))) {
                 recognizer.reset(!stopped);
             }
             recognizer.state = STATE_POSSIBLE;
-            each(recognizer.requireFail, function(req) {
+            for (const req of recognizer.requireFail) {
                 if (req.manager && req.manager !== manager &&
                     !req.manager.session.prevInput &&
                     (req.state & (STATE_RECOGNIZED | STATE_CANCELLED))) {
                     req.state = STATE_POSSIBLE;
                 }
-            });
-        });
+            }
+        }
         manager.session = {};
     }
 
     // source event is the normalized value of the domEvents
-    // like 'touchstart, mouseup, pointerdown'
+    // like 'pointerdown, pointermove, pointerup'
     input.eventType = eventType;
 
     // compute scale, rotation etc
@@ -182,10 +178,10 @@ function hasSamePrimaryPointerPair(startPointers, pointers) {
     if (startPointers.length < 2 || pointers.length < 2) {
         return false;
     }
-    var s0 = startPointers[0].pointerId;
-    var s1 = startPointers[1].pointerId;
-    var p0 = pointers[0].pointerId;
-    var p1 = pointers[1].pointerId;
+    const s0 = startPointers[0].pointerId;
+    const s1 = startPointers[1].pointerId;
+    const p0 = pointers[0].pointerId;
+    const p1 = pointers[1].pointerId;
     if (s0 === undefined && s1 === undefined && p0 === undefined && p1 === undefined) {
         return true;
     }
@@ -198,10 +194,10 @@ function hasSamePrimaryPointerPair(startPointers, pointers) {
  * @param {Object} input
  */
 function computeInputData(manager, input) {
-    var session = manager.session;
-    var pointers = input.pointers;
-    var pointersLength = pointers.length;
-    var timeStamp = now();
+    const {session} = manager;
+    const {pointers} = input;
+    const pointersLength = pointers.length;
+    const timeStamp = now();
 
     // store the first input to calculate the distance and direction
     if (!session.firstInput) {
@@ -209,21 +205,20 @@ function computeInputData(manager, input) {
     }
 
     // to compute scale and rotation we need to store the multiple touches
-    var isNewMultiple = false;
+    let isNewMultiple = false;
     if (pointersLength > 1) {
         if (!session.firstMultiple || !hasSamePrimaryPointerPair(session.firstMultiple.pointers, pointers)) {
-            var prevForRebase = session.firstMultiple && session.prevInput;
+            const prevForRebase = session.firstMultiple && session.prevInput;
             session.firstMultiple = simpleCloneInputData(input, timeStamp);
-            session.firstMultiple.baseScale = (prevForRebase && isFiniteNumber(prevForRebase.scale)) ? prevForRebase.scale : 1;
-            session.firstMultiple.baseRotation = (prevForRebase && isFiniteNumber(prevForRebase.rotation)) ? prevForRebase.rotation : 0;
+            session.firstMultiple.baseScale = (prevForRebase && Number.isFinite(prevForRebase.scale)) ? prevForRebase.scale : 1;
+            session.firstMultiple.baseRotation = (prevForRebase && Number.isFinite(prevForRebase.rotation)) ? prevForRebase.rotation : 0;
             isNewMultiple = true;
         }
     } else {
         session.firstMultiple = false;
     }
 
-    var firstInput = session.firstInput;
-    var firstMultiple = session.firstMultiple;
+    const {firstInput, firstMultiple} = session;
 
     input.center = getCenter(pointers);
     input.timeStamp = timeStamp;
@@ -239,14 +234,14 @@ function computeInputData(manager, input) {
         input.distance = Math.sqrt((input.deltaX * input.deltaX) + (input.deltaY * input.deltaY));
     }
 
-    var overallVelocityX = input.deltaTime ? (input.deltaX / input.deltaTime) : 0;
-    var overallVelocityY = input.deltaTime ? (input.deltaY / input.deltaTime) : 0;
+    const overallVelocityX = input.deltaTime ? (input.deltaX / input.deltaTime) : 0;
+    const overallVelocityY = input.deltaTime ? (input.deltaY / input.deltaTime) : 0;
     input.overallVelocityX = overallVelocityX;
     input.overallVelocityY = overallVelocityY;
     input.overallVelocity = (abs(overallVelocityX) > abs(overallVelocityY)) ? overallVelocityX : overallVelocityY;
 
     input.scale = firstMultiple ? (firstMultiple.baseScale * getScale(firstMultiple.pointers, pointers)) : 1;
-    var hasPrevMultiple = !isNewMultiple && session.prevInput && session.prevInput.pointers.length > 1;
+    const hasPrevMultiple = !isNewMultiple && session.prevInput && session.prevInput.pointers.length > 1;
     if (!firstMultiple) {
         input.rotation = 0;
     } else if (!getDistance(pointers[0], pointers[1], PROPS_CLIENT_XY)) {
@@ -267,9 +262,9 @@ function computeInputData(manager, input) {
     computeIntervalInputData(session, input);
 
     // find the correct target (use composedPath when target is retargeted to a ShadowRoot host)
-    var target = manager.element;
-    var srcEvent = input.srcEvent;
-    var srcEventTarget = srcEvent.target;
+    let target = manager.element;
+    const {srcEvent} = input;
+    let srcEventTarget = srcEvent.target;
     if ((!srcEventTarget || srcEventTarget.shadowRoot) && srcEvent.composedPath) {
         srcEventTarget = srcEvent.composedPath()[0] || srcEventTarget;
     }
@@ -280,10 +275,10 @@ function computeInputData(manager, input) {
 }
 
 function computeDeltaXY(session, input) {
-    var center = input.center;
-    var offset = session.offsetDelta;
-    var prevDelta = session.prevDelta;
-    var prevInput = session.prevInput;
+    const {center} = input;
+    let offset = session.offsetDelta;
+    let prevDelta = session.prevDelta;
+    const prevInput = session.prevInput;
 
     if (!offset || input.eventType === INPUT_START || (prevInput && prevInput.eventType & (INPUT_END | INPUT_CANCEL))) {
         prevDelta = session.prevDelta = {
@@ -302,7 +297,7 @@ function computeDeltaXY(session, input) {
 }
 
 function hasSampleMotion(samples, ref) {
-    for (var i = 0; i < samples.length - 1; i++) {
+    for (let i = 0; i < samples.length - 1; i++) {
         if (samples[i].x !== ref.x || samples[i].y !== ref.y) {
             return true;
         }
@@ -316,39 +311,36 @@ function hasSampleMotion(samples, ref) {
  * @param {Object} input
  */
 function computeIntervalInputData(session, input) {
-    var samples = session.velocitySamples || (session.velocitySamples = []);
-    var eventType = input.eventType;
-    var srcEvent = input.srcEvent;
-    var x = input.deltaX;
-    var y = input.deltaY;
+    const samples = (session.velocitySamples ||= []);
+    const {eventType, srcEvent, deltaX: x, deltaY: y} = input;
 
     if (eventType === INPUT_CANCEL) {
         samples.length = 0;
         input.velocity = 0;
         input.velocityX = 0;
         input.velocityY = 0;
-        input.direction = (session.prevInput && session.prevInput.direction) || DIRECTION_NONE;
+        input.direction = session.prevInput?.direction || DIRECTION_NONE;
         return;
     }
 
-    var timeStamp = (srcEvent && isFiniteNumber(srcEvent.timeStamp) && srcEvent.timeStamp > 0) ?
+    const timeStamp = (srcEvent && Number.isFinite(srcEvent.timeStamp) && srcEvent.timeStamp > 0) ?
         srcEvent.timeStamp : input.timeStamp;
-    var hasFiniteSample = isFiniteNumber(timeStamp) && isFiniteNumber(x) && isFiniteNumber(y);
+    const hasFiniteSample = Number.isFinite(timeStamp) && Number.isFinite(x) && Number.isFinite(y);
 
     if (eventType === INPUT_END) {
         if (samples.length > 0 && hasFiniteSample) {
-            var lastSample = samples[samples.length - 1];
-            var dt = timeStamp - lastSample.t;
+            const lastSample = samples[samples.length - 1];
+            const dt = timeStamp - lastSample.t;
             if (dt > VELOCITY_ASSUME_STOPPED_MS || dt < -VELOCITY_HORIZON_MS) {
                 samples.length = 0;
             } else if (dt >= VELOCITY_MIN_SAMPLE_INTERVAL_MS &&
                 (x !== lastSample.x || y !== lastSample.y) &&
                 (samples.length < 3 || !hasSampleMotion(samples, lastSample))) {
-                samples.push({t: timeStamp, x: x, y: y});
+                samples.push({t: timeStamp, x, y});
             }
         }
     } else {
-        var capturedByCoalesced = eventType === INPUT_MOVE &&
+        const capturedByCoalesced = eventType === INPUT_MOVE &&
             !(session.prevInput && (session.prevInput.eventType & (INPUT_END | INPUT_CANCEL))) &&
             ingestCoalescedSamples(samples, input, srcEvent, timeStamp, x, y);
         if (!capturedByCoalesced && hasFiniteSample) {
@@ -359,8 +351,8 @@ function computeIntervalInputData(session, input) {
     computeWeightedVelocity(samples, input);
 
     if (eventType === INPUT_MOVE && input.direction === DIRECTION_NONE && session.prevInput) {
-        var prev = session.prevInput;
-        var moveDir = getDirection(x - (prev.deltaX || 0), y - (prev.deltaY || 0));
+        const prev = session.prevInput;
+        const moveDir = getDirection(x - (prev.deltaX || 0), y - (prev.deltaY || 0));
         input.direction = (moveDir !== DIRECTION_NONE) ? moveDir : (prev.direction || DIRECTION_NONE);
     }
 }
@@ -376,33 +368,33 @@ function computeIntervalInputData(session, input) {
  * @returns {Boolean} true if the final coalesced sample already captured (x, y) within the active window
  */
 function ingestCoalescedSamples(samples, input, srcEvent, timeStamp, x, y) {
+    // getCoalescedEvents() landed in Safari 18.2 (Baseline Newly available), so keep the runtime guard
     if (!input.pointers || input.pointers.length !== 1 ||
-        !srcEvent || !isFiniteNumber(srcEvent.timeStamp) || !(srcEvent.timeStamp > 0) ||
-        typeof srcEvent.getCoalescedEvents !== TYPE_FUNCTION ||
-        !isFiniteNumber(srcEvent.clientX) || !isFiniteNumber(srcEvent.clientY) ||
-        !isFiniteNumber(x) || !isFiniteNumber(y)) {
+        !srcEvent || !Number.isFinite(srcEvent.timeStamp) || !(srcEvent.timeStamp > 0) ||
+        typeof srcEvent.getCoalescedEvents !== 'function' ||
+        !Number.isFinite(srcEvent.clientX) || !Number.isFinite(srcEvent.clientY) ||
+        !Number.isFinite(x) || !Number.isFinite(y)) {
         return false;
     }
 
-    var coalesced = srcEvent.getCoalescedEvents();
+    const coalesced = srcEvent.getCoalescedEvents();
     if (!coalesced || coalesced.length <= 1) {
         return false;
     }
 
-    var lastRecordedT = -1;
-    var lastRecordedX = 0;
-    var lastRecordedY = 0;
+    let lastRecordedT = -1;
+    let lastRecordedX = 0;
+    let lastRecordedY = 0;
 
-    for (var i = 0; i < coalesced.length; i++) {
-        var c = coalesced[i];
-        var cTime = c.timeStamp;
-        if (isFiniteNumber(cTime) && cTime > 0 &&
+    for (const c of coalesced) {
+        const cTime = c.timeStamp;
+        if (Number.isFinite(cTime) && cTime > 0 &&
             (timeStamp - cTime) >= VELOCITY_MIN_SAMPLE_INTERVAL_MS &&
             (timeStamp - cTime) <= VELOCITY_HORIZON_MS &&
-            isFiniteNumber(c.clientX) && isFiniteNumber(c.clientY) &&
+            Number.isFinite(c.clientX) && Number.isFinite(c.clientY) &&
             (samples.length === 0 || (cTime - samples[samples.length - 1].t) >= VELOCITY_MIN_COALESCED_INTERVAL_MS)) {
-            var cx = x + (c.clientX - srcEvent.clientX);
-            var cy = y + (c.clientY - srcEvent.clientY);
+            const cx = x + (c.clientX - srcEvent.clientX);
+            const cy = y + (c.clientY - srcEvent.clientY);
             recordVelocitySample(samples, cTime, cx, cy);
             lastRecordedT = cTime;
             lastRecordedX = cx;
@@ -423,8 +415,8 @@ function ingestCoalescedSamples(samples, input, srcEvent, timeStamp, x, y) {
  */
 function recordVelocitySample(samples, timeStamp, x, y) {
     if (samples.length > 0) {
-        var lastSample = samples[samples.length - 1];
-        var dt = timeStamp - lastSample.t;
+        const lastSample = samples[samples.length - 1];
+        const dt = timeStamp - lastSample.t;
         if (dt > VELOCITY_ASSUME_STOPPED_MS || dt < -VELOCITY_HORIZON_MS) {
             samples.length = 0;
         } else if (dt < 0) {
@@ -437,13 +429,13 @@ function recordVelocitySample(samples, timeStamp, x, y) {
     }
 
     if (samples.length >= VELOCITY_HISTORY_CAPACITY) {
-        var recycled = samples.shift();
+        const recycled = samples.shift();
         recycled.t = timeStamp;
         recycled.x = x;
         recycled.y = y;
         samples.push(recycled);
     } else {
-        samples.push({t: timeStamp, x: x, y: y});
+        samples.push({t: timeStamp, x, y});
     }
 }
 
@@ -453,39 +445,42 @@ function recordVelocitySample(samples, timeStamp, x, y) {
  * @param {Object} input
  */
 function computeWeightedVelocity(samples, input) {
-    var len = samples.length;
-    var vx = 0;
-    var vy = 0;
+    const len = samples.length;
+    let vx = 0;
+    let vy = 0;
 
     if (len >= 2) {
-        var newest = samples[len - 1];
-        var newestTime = newest.t;
-        var startIdx = len - 1;
+        const newest = samples[len - 1];
+        const newestTime = newest.t;
+        let startIdx = len - 1;
         while (startIdx > 0 && (newestTime - samples[startIdx - 1].t) <= VELOCITY_HORIZON_MS) {
             startIdx--;
         }
 
-        var oldest = samples[startIdx];
-        var span = newestTime - oldest.t;
+        const oldest = samples[startIdx];
+        const span = newestTime - oldest.t;
         if (span > 0) {
-            var invSpan = 1 / span;
+            const invSpan = 1 / span;
             vx = (newest.x - oldest.x) * invSpan;
             vy = (newest.y - oldest.y) * invSpan;
 
             if (len - startIdx > 2) {
-                var sw = 1, st = 0, stt = 0;
-                var sx = 0, stx = 0;
-                var sy = 0, sty = 0;
-                var i, s, tau, u, w, wt, dx, dy;
+                let sw = 1;
+                let st = 0;
+                let stt = 0;
+                let sx = 0;
+                let stx = 0;
+                let sy = 0;
+                let sty = 0;
 
-                for (i = startIdx; i < len - 1; i++) {
-                    s = samples[i];
-                    tau = (s.t - newestTime) * invSpan;
-                    u = 1 + tau;
-                    w = 0.1 + 0.9 * u * u;
-                    wt = w * tau;
-                    dx = s.x - newest.x;
-                    dy = s.y - newest.y;
+                for (let i = startIdx; i < len - 1; i++) {
+                    const s = samples[i];
+                    const tau = (s.t - newestTime) * invSpan;
+                    const u = 1 + tau;
+                    const w = 0.1 + 0.9 * u * u;
+                    const wt = w * tau;
+                    const dx = s.x - newest.x;
+                    const dy = s.y - newest.y;
 
                     sw += w;
                     st += wt;
@@ -496,7 +491,7 @@ function computeWeightedVelocity(samples, input) {
                     sty += wt * dy;
                 }
 
-                var denom = sw * stt - st * st;
+                let denom = sw * stt - st * st;
                 if (denom > 1e-12) {
                     denom = invSpan / denom;
                     vx = (sw * stx - st * sx) * denom;
@@ -518,24 +513,18 @@ function computeWeightedVelocity(samples, input) {
  * @param {Number} [timeStamp]
  * @returns {Object} clonedInputData
  */
-function simpleCloneInputData(input, timeStamp) {
+function simpleCloneInputData(input, timeStamp = now()) {
     // make a simple copy of the pointers because we will get a reference if we don't
     // we only need clientXY and pointer identity for the calculations
-    var pointers = [];
-    var i = 0;
-    while (i < input.pointers.length) {
-        var pointer = input.pointers[i];
-        pointers[i] = {
-            clientX: pointer.clientX,
-            clientY: pointer.clientY,
-            pointerId: pointer.pointerId
-        };
-        i++;
-    }
+    const pointers = input.pointers.map(({clientX, clientY, pointerId}) => ({
+        clientX,
+        clientY,
+        pointerId
+    }));
 
     return {
-        timeStamp: timeStamp !== undefined ? timeStamp : now(),
-        pointers: pointers,
+        timeStamp,
+        pointers,
         center: getCenter(pointers)
     };
 }
@@ -546,16 +535,13 @@ function simpleCloneInputData(input, timeStamp) {
  * @return {Object} center contains `x` and `y` properties
  */
 function getCenter(pointers) {
-    var pointersLength = pointers.length;
+    const pointersLength = pointers.length;
 
     if (!pointersLength) {
-        return {
-            x: 0,
-            y: 0
-        };
+        return {x: 0, y: 0};
     }
 
-    // no need to loop when only one touch
+    // no need to loop when only one pointer
     if (pointersLength === 1) {
         return {
             x: pointers[0].clientX,
@@ -563,11 +549,11 @@ function getCenter(pointers) {
         };
     }
 
-    var x = 0, y = 0, i = 0;
-    while (i < pointersLength) {
-        x += pointers[i].clientX;
-        y += pointers[i].clientY;
-        i++;
+    let x = 0;
+    let y = 0;
+    for (const pointer of pointers) {
+        x += pointer.clientX;
+        y += pointer.clientY;
     }
 
     return {
@@ -576,9 +562,7 @@ function getCenter(pointers) {
     };
 }
 
-function isFiniteNumber(val) {
-    return typeof val === 'number' && isFinite(val);
-}
+const isFiniteNumber = Number.isFinite;
 
 /**
  * get the direction between two points
@@ -587,7 +571,7 @@ function isFiniteNumber(val) {
  * @return {Number} direction
  */
 function getDirection(x, y) {
-    if ((x === 0 && y === 0) || isNaN(x) || isNaN(y)) {
+    if ((x === 0 && y === 0) || Number.isNaN(x) || Number.isNaN(y)) {
         return DIRECTION_NONE;
     }
 
@@ -604,12 +588,9 @@ function getDirection(x, y) {
  * @param {Array} [props] containing x and y keys
  * @return {Number} distance
  */
-function getDistance(p1, p2, props) {
-    if (!props) {
-        props = PROPS_XY;
-    }
-    var x = p2[props[0]] - p1[props[0]],
-        y = p2[props[1]] - p1[props[1]];
+function getDistance(p1, p2, props = PROPS_XY) {
+    const x = p2[props[0]] - p1[props[0]];
+    const y = p2[props[1]] - p1[props[1]];
 
     return Math.sqrt((x * x) + (y * y));
 }
@@ -621,12 +602,9 @@ function getDistance(p1, p2, props) {
  * @param {Array} [props] containing x and y keys
  * @return {Number} angle
  */
-function getAngle(p1, p2, props) {
-    if (!props) {
-        props = PROPS_XY;
-    }
-    var x = p2[props[0]] - p1[props[0]],
-        y = p2[props[1]] - p1[props[1]];
+function getAngle(p1, p2, props = PROPS_XY) {
+    const x = p2[props[0]] - p1[props[0]];
+    const y = p2[props[1]] - p1[props[1]];
     return Math.atan2(y, x) * 180 / Math.PI;
 }
 
@@ -636,10 +614,10 @@ function getAngle(p1, p2, props) {
  * @return {Number}
  */
 function normalizeAngle(angle) {
-    if (!isFiniteNumber(angle)) {
+    if (!Number.isFinite(angle)) {
         return 0;
     }
-    angle = angle % 360;
+    angle %= 360;
     if (angle > 180) {
         angle -= 360;
     } else if (angle < -180) {
@@ -655,9 +633,9 @@ function normalizeAngle(angle) {
  * @return {Number} rotation
  */
 function getRotation(start, end) {
-    var startDist = getDistance(start[0], start[1], PROPS_CLIENT_XY);
-    var endDist = getDistance(end[0], end[1], PROPS_CLIENT_XY);
-    if (!startDist || !endDist || !isFinite(startDist) || !isFinite(endDist)) {
+    const startDist = getDistance(start[0], start[1], PROPS_CLIENT_XY);
+    const endDist = getDistance(end[0], end[1], PROPS_CLIENT_XY);
+    if (!startDist || !endDist || !Number.isFinite(startDist) || !Number.isFinite(endDist)) {
         return 0;
     }
     return normalizeAngle(getAngle(end[1], end[0], PROPS_CLIENT_XY) - getAngle(start[1], start[0], PROPS_CLIENT_XY));
@@ -671,10 +649,10 @@ function getRotation(start, end) {
  * @return {Number} scale
  */
 function getScale(start, end) {
-    var startDist = getDistance(start[0], start[1], PROPS_CLIENT_XY);
-    if (!startDist || !isFinite(startDist)) {
+    const startDist = getDistance(start[0], start[1], PROPS_CLIENT_XY);
+    if (!startDist || !Number.isFinite(startDist)) {
         return 1;
     }
-    var endDist = getDistance(end[0], end[1], PROPS_CLIENT_XY);
-    return isFinite(endDist) ? (endDist / startDist) : 1;
+    const endDist = getDistance(end[0], end[1], PROPS_CLIENT_XY);
+    return Number.isFinite(endDist) ? (endDist / startDist) : 1;
 }

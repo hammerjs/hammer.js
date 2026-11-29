@@ -6,9 +6,11 @@
  * @constructor
  */
 function Hammer(element, options) {
-    options = assign({}, options);
-    options.recognizers = ifUndefined(options.recognizers, Hammer.defaults.preset);
-    return new Manager(element, options);
+    const opts = {...options};
+    if (opts.recognizers === undefined) {
+        opts.recognizers = Hammer.defaults.preset;
+    }
+    return new Manager(element, opts);
 }
 
 /**
