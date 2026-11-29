@@ -14,7 +14,6 @@ var VELOCITY_HORIZON_MS = 100;
 var VELOCITY_ASSUME_STOPPED_MS = 40;
 var VELOCITY_MIN_COALESCED_INTERVAL_MS = 4;
 var VELOCITY_MIN_SAMPLE_INTERVAL_MS = 1;
-var VELOCITY_PAUSE_PEELOFF_DIST_SQ = 100;
 
 function compareTouchIdentifier(a, b) {
     return a.identifier > b.identifier ? 1 : a.identifier < b.identifier ? -1 : 0;
@@ -162,14 +161,15 @@ function getTouchListenerOptions(manager) {
         return false;
     }
     var touchAction = manager.touchAction;
-    var actions = touchAction ? touchAction.actions : normalizeTouchAction(manager.options.touchAction);
-    if (actions === TOUCH_ACTION_AUTO || actions === TOUCH_ACTION_MANIPULATION) {
+    if (!touchAction) {
+        return NON_PASSIVE_LISTENER_OPTIONS;
+    }
+    var actions = touchAction.actions;
+    if (touchAction.appliedNative || !actions ||
+        actions === TOUCH_ACTION_AUTO || actions === TOUCH_ACTION_MANIPULATION) {
         return PASSIVE_LISTENER_OPTIONS;
     }
-    var isPassive = touchAction ?
-        (touchAction.appliedNative || !actions) :
-        canUseNativeTouchAction(manager.element, actions);
-    return isPassive ? PASSIVE_LISTENER_OPTIONS : NON_PASSIVE_LISTENER_OPTIONS;
+    return NON_PASSIVE_LISTENER_OPTIONS;
 }
 
 /**
@@ -354,18 +354,14 @@ function computeInputData(manager, input) {
 
     computeIntervalInputData(session, input);
 
-    // find the correct target (use composedPath when target is retargeted to a ShadowRoot host or slotted into a closed ShadowRoot)
+    // find the correct target (use composedPath when target is retargeted to a ShadowRoot host)
     var target = manager.element;
     var srcEvent = input.srcEvent;
     var srcEventTarget = srcEvent.target;
-    var composedPath = null;
     if ((!srcEventTarget || srcEventTarget.shadowRoot) && srcEvent.composedPath) {
-        composedPath = srcEvent.composedPath();
-        srcEventTarget = composedPath[0] || srcEventTarget;
+        srcEventTarget = srcEvent.composedPath()[0] || srcEventTarget;
     }
-    if (hasParent(srcEventTarget, target) ||
-        (srcEventTarget && srcEvent.composedPath &&
-            isInComposedPath(srcEventTarget, target, composedPath || srcEvent.composedPath()))) {
+    if (hasParent(srcEventTarget, target)) {
         target = srcEventTarget;
     }
     input.target = target;
@@ -393,60 +389,13 @@ function computeDeltaXY(session, input) {
     input.deltaY = prevDelta.y + (center.y - offset.y);
 }
 
-/**
- * resolve a consistent monotonic timestamp for velocity tracking within a session
- * @param {Object} session
- * @param {Object} input
- * @param {Array} samples
- * @returns {Number}
- */
-function resolveVelocityTimeStamp(session, input, samples) {
-    var srcTs = input.srcEvent ? input.srcEvent.timeStamp : undefined;
-    if (isFiniteNumber(srcTs) && srcTs > 0) {
-        if (isFiniteNumber(input.timeStamp)) {
-            session._tsOffset = input.timeStamp - srcTs;
-        }
-        if (session._zeroSrcTs && samples.length === 1 && srcTs <= VELOCITY_ASSUME_STOPPED_MS) {
-            samples[0].t = 0;
-        }
-        session._zeroSrcTs = false;
-        return srcTs;
-    }
-    if (session._tsOffset !== undefined && isFiniteNumber(input.timeStamp)) {
-        return input.timeStamp - session._tsOffset;
-    }
-    if (srcTs === 0 && samples.length === 0) {
-        session._zeroSrcTs = true;
-    }
-    return input.timeStamp;
-}
-
-/**
- * decide whether an INPUT_END liftoff displacement should be appended to velocity samples
- * @param {Object} session
- * @param {Array} samples
- * @param {Number} x
- * @param {Number} y
- * @returns {Boolean}
- */
-function shouldIncludeLiftoffSample(session, samples, x, y) {
-    var lastSample = samples[samples.length - 1];
-    if (session._velocityPaused) {
-        var dx = x - lastSample.x;
-        var dy = y - lastSample.y;
-        if ((dx * dx) + (dy * dy) < VELOCITY_PAUSE_PEELOFF_DIST_SQ) {
-            return false;
-        }
-    }
-    if (samples.length < 3) {
-        return true;
-    }
+function hasSampleMotion(samples, ref) {
     for (var i = 0; i < samples.length - 1; i++) {
-        if (samples[i].x !== lastSample.x || samples[i].y !== lastSample.y) {
-            return false;
+        if (samples[i].x !== ref.x || samples[i].y !== ref.y) {
+            return true;
         }
     }
-    return true;
+    return false;
 }
 
 /**
@@ -457,12 +406,12 @@ function shouldIncludeLiftoffSample(session, samples, x, y) {
 function computeIntervalInputData(session, input) {
     var samples = session.velocitySamples || (session.velocitySamples = []);
     var eventType = input.eventType;
+    var srcEvent = input.srcEvent;
     var x = input.deltaX;
     var y = input.deltaY;
 
     if (eventType === INPUT_CANCEL) {
         samples.length = 0;
-        session._velocityPaused = false;
         input.velocity = 0;
         input.velocityX = 0;
         input.velocityY = 0;
@@ -470,7 +419,8 @@ function computeIntervalInputData(session, input) {
         return;
     }
 
-    var timeStamp = resolveVelocityTimeStamp(session, input, samples);
+    var timeStamp = (srcEvent && isFiniteNumber(srcEvent.timeStamp) && srcEvent.timeStamp > 0) ?
+        srcEvent.timeStamp : input.timeStamp;
     var hasFiniteSample = isFiniteNumber(timeStamp) && isFiniteNumber(x) && isFiniteNumber(y);
 
     if (eventType === INPUT_END) {
@@ -481,16 +431,16 @@ function computeIntervalInputData(session, input) {
                 samples.length = 0;
             } else if (dt >= VELOCITY_MIN_SAMPLE_INTERVAL_MS &&
                 (x !== lastSample.x || y !== lastSample.y) &&
-                shouldIncludeLiftoffSample(session, samples, x, y)) {
+                (samples.length < 3 || !hasSampleMotion(samples, lastSample))) {
                 samples.push({t: timeStamp, x: x, y: y});
             }
         }
     } else {
         var capturedByCoalesced = eventType === INPUT_MOVE &&
             !(session.prevInput && (session.prevInput.eventType & (INPUT_END | INPUT_CANCEL))) &&
-            ingestCoalescedSamples(session, samples, input, input.srcEvent, timeStamp, x, y);
+            ingestCoalescedSamples(samples, input, srcEvent, timeStamp, x, y);
         if (!capturedByCoalesced && hasFiniteSample) {
-            recordVelocitySample(session, samples, timeStamp, x, y);
+            recordVelocitySample(samples, timeStamp, x, y);
         }
     }
 
@@ -505,7 +455,6 @@ function computeIntervalInputData(session, input) {
 
 /**
  * ingest sub-frame coalesced PointerEvent samples for single-pointer moves
- * @param {Object} session
  * @param {Array} samples
  * @param {Object} input
  * @param {Object} srcEvent
@@ -514,7 +463,7 @@ function computeIntervalInputData(session, input) {
  * @param {Number} y
  * @returns {Boolean} true if the final coalesced sample already captured (x, y) within the active window
  */
-function ingestCoalescedSamples(session, samples, input, srcEvent, timeStamp, x, y) {
+function ingestCoalescedSamples(samples, input, srcEvent, timeStamp, x, y) {
     if (!input.pointers || input.pointers.length !== 1 ||
         !srcEvent || !isFiniteNumber(srcEvent.timeStamp) || !(srcEvent.timeStamp > 0) ||
         typeof srcEvent.getCoalescedEvents !== TYPE_FUNCTION ||
@@ -542,7 +491,7 @@ function ingestCoalescedSamples(session, samples, input, srcEvent, timeStamp, x,
             (samples.length === 0 || (cTime - samples[samples.length - 1].t) >= VELOCITY_MIN_COALESCED_INTERVAL_MS)) {
             var cx = x + (c.clientX - srcEvent.clientX);
             var cy = y + (c.clientY - srcEvent.clientY);
-            recordVelocitySample(session, samples, cTime, cx, cy);
+            recordVelocitySample(samples, cTime, cx, cy);
             lastRecordedT = cTime;
             lastRecordedX = cx;
             lastRecordedY = cy;
@@ -555,29 +504,23 @@ function ingestCoalescedSamples(session, samples, input, srcEvent, timeStamp, x,
 
 /**
  * append a velocity sample to the bounded session buffer with pause-reset and sub-ms dedupe
- * @param {Object} session
  * @param {Array} samples
  * @param {Number} timeStamp
  * @param {Number} x
  * @param {Number} y
  */
-function recordVelocitySample(session, samples, timeStamp, x, y) {
+function recordVelocitySample(samples, timeStamp, x, y) {
     if (samples.length > 0) {
         var lastSample = samples[samples.length - 1];
         var dt = timeStamp - lastSample.t;
         if (dt > VELOCITY_ASSUME_STOPPED_MS || dt < -VELOCITY_HORIZON_MS) {
             samples.length = 0;
-            if (dt > VELOCITY_ASSUME_STOPPED_MS) {
-                session._velocityPaused = true;
-            }
         } else if (dt < 0) {
             return;
         } else if (dt < VELOCITY_MIN_SAMPLE_INTERVAL_MS) {
             lastSample.x = x;
             lastSample.y = y;
             return;
-        } else if (x !== lastSample.x || y !== lastSample.y) {
-            session._velocityPaused = false;
         }
     }
 

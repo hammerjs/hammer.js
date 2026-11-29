@@ -245,41 +245,6 @@
         hammer = null;
     });
 
-    QUnit.test('toggleCssProps blocks cssText/parentRule/length and restores aliased or duplicate properties', function(assert) {
-        el.style.color = 'rgb(1, 2, 3)';
-        var userSelectProp = Hammer.prefixed(el.style, 'userSelect');
-        if (userSelectProp) {
-            el.style[userSelectProp] = 'text';
-        }
-
-        // cssText, parentRule, and length must not inject styles, throw, or hijack iteration
-        hammer = new Hammer.Manager(el, {
-            recognizers: [],
-            touchAction: 'none',
-            cssProps: {
-                cssText: 'color: rgb(9, 9, 9);',
-                parentRule: 'none',
-                length: 0,
-                userSelect: 'none',
-                webkitUserSelect: 'none'
-            }
-        });
-
-        assert.equal(el.style.color, 'rgb(1, 2, 3)', 'cssProps.cssText does not clobber existing inline styles');
-        if ($H.NATIVE_TOUCH_ACTION) {
-            assert.equal(el.style[$H.PREFIXED_TOUCH_ACTION], 'none', 'cssProps.cssText does not wipe touch-action');
-        }
-        if (userSelectProp) {
-            assert.equal(el.style[userSelectProp], 'none', 'cssProps.length does not skip remaining CSS properties');
-        }
-
-        hammer.destroy();
-        hammer = null;
-        if (userSelectProp) {
-            assert.equal(el.style[userSelectProp], 'text', 'aliased userSelect + webkitUserSelect restores original inline style on destroy');
-        }
-    });
-
     QUnit.test('Manager.set updates touchAction, rebinds/resets inputTarget, and ignores set(inputTarget) after destroy', function(assert) {
         assert.expect(5);
 

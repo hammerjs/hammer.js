@@ -62,9 +62,7 @@ function getTouches(ev, type) {
     if (rawTouches.length === 1) {
         var singleTouch = rawTouches[0];
         if (type === INPUT_START) {
-            var singleTarget = singleTouch.target || ev.target;
-            if (!hasParent(singleTarget, target) &&
-                !(ev.composedPath && isInComposedPath(singleTarget, target, ev.composedPath()))) {
+            if (!hasParent(singleTouch.target || ev.target, target)) {
                 return;
             }
             targetIds = this.targetIds = createMap();
@@ -83,7 +81,7 @@ function getTouches(ev, type) {
         targetIds = this.targetIds = createMap();
     }
 
-    var i, touch, id, touchTarget, composedPath,
+    var i, touch, id,
         targetTouches = [],
         changedTargetTouches = [],
         seenIds = createMap();
@@ -92,13 +90,7 @@ function getTouches(ev, type) {
     if (type === INPUT_START) {
         for (i = 0; i < rawChangedTouches.length; i++) {
             touch = rawChangedTouches[i];
-            touchTarget = touch.target || ev.target;
-            if (hasParent(touchTarget, target) ||
-                (ev.composedPath && isInComposedPath(
-                    touchTarget,
-                    target,
-                    composedPath !== undefined ? composedPath : (composedPath = ev.composedPath())
-                ))) {
+            if (hasParent(touch.target || ev.target, target)) {
                 targetIds[touch.identifier] = true;
             }
         }

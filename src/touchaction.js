@@ -267,18 +267,6 @@ function normalizeTouchAction(value) {
     return typeof value === 'string' ? value.toLowerCase().trim().replace(/\s+/g, ' ') : '';
 }
 
-/**
- * check whether native CSS touch-action can handle the given element and normalized value
- * @param {EventTarget} element
- * @param {String} normalized
- * @returns {Boolean}
- */
-function canUseNativeTouchAction(element, normalized) {
-    return !!(element && element.style && TOUCH_ACTION_MAP &&
-        TOUCH_ACTION_MAP.none && TOUCH_ACTION_MAP['pan-x'] && TOUCH_ACTION_MAP['pan-y'] &&
-        (!normalized || normalized === TOUCH_ACTION_COMPUTE || supportsTouchAction(normalized)));
-}
-
 function getTouchActionProps() {
     if (!NATIVE_TOUCH_ACTION) {
         return false;
