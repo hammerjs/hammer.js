@@ -1,11 +1,47 @@
 var VENDOR_PREFIXES = ['', 'webkit', 'Moz', 'MS', 'ms', 'o'];
-var TEST_ELEMENT = document && document.createElement ? document.createElement('div') : {style: {}};
-
 var TYPE_FUNCTION = 'function';
+
+var TEST_ELEMENT = (document && typeof document.createElement === TYPE_FUNCTION) ?
+    document.createElement('div') : {style: {}};
+if (!TEST_ELEMENT.style && document && typeof document.createElementNS === TYPE_FUNCTION) {
+    TEST_ELEMENT = document.createElementNS('http://www.w3.org/1999/xhtml', 'div');
+}
+if (!TEST_ELEMENT || !TEST_ELEMENT.style) {
+    TEST_ELEMENT = {style: {}};
+}
 
 var abs = Math.abs;
 var now = Date.now;
 var hasOwn = Object.prototype.hasOwnProperty;
+
+function getProtoGetter(ctor, prop) {
+    if (ctor && ctor.prototype && Object.getOwnPropertyDescriptor) {
+        var desc = Object.getOwnPropertyDescriptor(ctor.prototype, prop);
+        if (desc && typeof desc.get === TYPE_FUNCTION) {
+            return desc.get;
+        }
+    }
+    return null;
+}
+
+var NATIVE_PARENT_NODE_GETTER = getProtoGetter(typeof Node !== 'undefined' && Node, 'parentNode');
+var NATIVE_ASSIGNED_SLOT_GETTER = getProtoGetter(typeof Element !== 'undefined' && Element, 'assignedSlot');
+var NATIVE_OWNER_DOCUMENT_GETTER = getProtoGetter(typeof Node !== 'undefined' && Node, 'ownerDocument');
+
+function callNativeGetter(getter, node) {
+    if (!getter) {
+        return null;
+    }
+    try {
+        return getter.call(node);
+    } catch (e) {
+        return null;
+    }
+}
+
+function isFormElement(node) {
+    return node.nodeType === 1 && (node.nodeName === 'FORM' || node.nodeName === 'form');
+}
 
 var SUPPORT_PASSIVE_EVENTS = (function() {
     var supported = false;
@@ -263,10 +299,18 @@ function hasParent(node, parent) {
         if (node == parent) {
             return true;
         }
-        node = node.assignedSlot ||
-            node.parentNode ||
-            (node.nodeType === 11 /* Node.DOCUMENT_FRAGMENT_NODE */ && node.host) ||
-            (node.nodeType === 9 /* Node.DOCUMENT_NODE */ && (node.defaultView || node.parentWindow));
+        if (node.window === node) {
+            return false;
+        }
+        if (isFormElement(node)) {
+            node = callNativeGetter(NATIVE_ASSIGNED_SLOT_GETTER, node) ||
+                callNativeGetter(NATIVE_PARENT_NODE_GETTER, node);
+        } else {
+            node = node.assignedSlot ||
+                node.parentNode ||
+                (node.nodeType === 11 /* Node.DOCUMENT_FRAGMENT_NODE */ && node.host) ||
+                (node.nodeType === 9 /* Node.DOCUMENT_NODE */ && (node.defaultView || node.parentWindow));
+        }
     }
     return false;
 }
@@ -396,6 +440,8 @@ function getWindowForElement(element) {
     if (element.window === element) {
         return element;
     }
-    var doc = element.ownerDocument || element;
+    var doc = isFormElement(element) ?
+        (callNativeGetter(NATIVE_OWNER_DOCUMENT_GETTER, element) || element) :
+        (element.ownerDocument || element);
     return (doc.defaultView || doc.parentWindow || window);
 }

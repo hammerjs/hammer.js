@@ -403,6 +403,37 @@ QUnit.test('hasParent handles DOM trees, window, detached nodes, Shadow DOM, and
         detachedAnchor.href = 'https://example.com/';
         assert.equal($H.hasParent(detachedAnchor, 'example.com'), false, 'detached anchor .host string does not falsely match');
 
+        // Window named-access DOM clobbering (<div id="parentNode"> / <div id="assignedSlot">) must not loop infinitely
+        var clobberParentDiv = document.createElement('div');
+        clobberParentDiv.id = 'parentNode';
+        var clobberSlotDiv = document.createElement('div');
+        clobberSlotDiv.id = 'assignedSlot';
+        document.body.appendChild(clobberParentDiv);
+        document.body.appendChild(clobberSlotDiv);
+        try {
+            assert.strictEqual($H.hasParent(document.body, root), false, 'hasParent terminates on Window despite #parentNode/#assignedSlot elements');
+            assert.strictEqual($H.hasParent(window, root), false, 'hasParent(window, element) returns false without looping');
+        } finally {
+            document.body.removeChild(clobberParentDiv);
+            document.body.removeChild(clobberSlotDiv);
+        }
+
+        // HTMLFormElement named-input DOM clobbering (<input name="parentNode"> / <input name="assignedSlot">)
+        var form = document.createElement('form');
+        var parentInput = document.createElement('input');
+        parentInput.name = 'parentNode';
+        var slotInput = document.createElement('input');
+        slotInput.name = 'assignedSlot';
+        form.appendChild(parentInput);
+        form.appendChild(slotInput);
+        root.appendChild(form);
+        try {
+            assert.strictEqual($H.hasParent(parentInput, root), true, 'hasParent traverses past <form> with <input name="parentNode">');
+            assert.strictEqual($H.hasParent(form, detached), false, 'hasParent terminates cleanly for clobbered <form> not in target');
+        } finally {
+            root.removeChild(form);
+        }
+
         if (Element.prototype.attachShadow) {
             var outer = document.createElement('div');
             var host = document.createElement('div');
@@ -449,6 +480,26 @@ QUnit.test('getWindowForElement resolves window for elements, document, parentWi
     var fakeIframeWin = {};
     fakeIframeWin.window = fakeIframeWin;
     assert.strictEqual($H.getWindowForElement(fakeIframeWin), fakeIframeWin, 'returns self-referential cross-realm window directly');
+
+    var iframe = document.createElement('iframe');
+    document.body.appendChild(iframe);
+    try {
+        var iframeDoc = iframe.contentDocument;
+        var iframeWin = iframe.contentWindow;
+        var clobberedForm = iframeDoc.createElement('form');
+        var ownerDocInput = iframeDoc.createElement('input');
+        ownerDocInput.name = 'ownerDocument';
+        clobberedForm.appendChild(ownerDocInput);
+        iframeDoc.body.appendChild(clobberedForm);
+
+        assert.strictEqual(
+            $H.getWindowForElement(clobberedForm),
+            iframeWin,
+            'getWindowForElement resolves iframe window even when form has <input name="ownerDocument">'
+        );
+    } finally {
+        document.body.removeChild(iframe);
+    }
 });
 
 QUnit.test('getDirection handles cardinal, diagonal, zero, and NaN inputs', function(assert) {
