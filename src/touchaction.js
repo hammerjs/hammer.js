@@ -9,7 +9,7 @@ var TOUCH_ACTION_NONE = 'none';
 var TOUCH_ACTION_PAN_X = 'pan-x';
 var TOUCH_ACTION_PAN_Y = 'pan-y';
 var TOUCH_ACTION_PINCH_ZOOM = 'pinch-zoom';
-var VALID_TOUCH_ACTION_TOKENS = assign(Object.create(null), {
+var VALID_TOUCH_ACTION_TOKENS = createMap({
     auto: true,
     none: true,
     manipulation: true,
@@ -307,7 +307,7 @@ function getTouchActionProps() {
     if (!NATIVE_TOUCH_ACTION) {
         return false;
     }
-    var touchMap = Object.create(null);
+    var touchMap = createMap();
     var cssSupports = window.CSS && typeof window.CSS.supports === TYPE_FUNCTION;
     ['auto', 'manipulation', 'pan-y', 'pan-x', 'pan-x pan-y', 'none'].forEach(function(val) {
 
