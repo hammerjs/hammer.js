@@ -159,6 +159,6 @@ module.exports = function(grunt) {
     grunt.registerTask('default', ['connect:server:keepalive']);
     grunt.registerTask('dist', ['concat', 'string-replace', 'usebanner', 'uglify:min']);
     grunt.registerTask('lint', ['dist', 'eslint']);
-    grunt.registerTask('test', ['dist', 'eslint', 'test-ssr', 'build-test', 'connect:server', 'qunit']);
+    grunt.registerTask('test', ['dist', 'eslint', 'test-ssr', 'build-test', 'connect:server', 'qunit', 'test-cdp-touch']);
     grunt.registerTask('build', ['test']);
 };
