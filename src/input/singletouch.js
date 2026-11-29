@@ -94,6 +94,8 @@ function normalizeSingleTouches(ev, type) {
 
     if (type & (INPUT_END | INPUT_CANCEL)) {
         all = uniqueArray(all.concat(changed), 'identifier', true);
+    } else if (all.length > 1) {
+        all.sort(compareTouchIdentifier);
     }
 
     return [all, changed];

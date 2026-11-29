@@ -271,4 +271,77 @@
         assert.strictEqual(manager.input.mouse.pressed, false, 'touch event after re-disabling resets active mouse drag via shared wasDisabled');
         assert.strictEqual(manager.session.stopped, $H.FORCED_STOP, 'manager.stop(true) called when re-disabled via touch');
     });
+
+    QUnit.test('deduplicates multi-touch liftoffs after primaryTouch changes and blocks mouse events while touching', function(assert) {
+        var calls = [];
+        manager = new Hammer.Manager(el, {recognizers: []});
+        var input = new $H.TouchMouseInput(manager, function(mgr, type, data) {
+            calls.push({type: type, pointerType: data.pointerType});
+        });
+
+        try {
+            // 1. Multi-touch: finger 1 starts, finger 2 starts (overwriting primaryTouch), finger 1 moves & lifts
+            var f1Start = {identifier: 1, clientX: 50, clientY: 50, target: el};
+            var f2Start = {identifier: 2, clientX: 200, clientY: 200, target: el};
+            var f1Lift = {identifier: 1, clientX: 120, clientY: 50, target: el};
+
+            input.handler(manager, $H.INPUT_START, {
+                pointerType: $H.INPUT_TYPE_TOUCH,
+                pointers: [f1Start],
+                changedPointers: [f1Start],
+                srcEvent: {}
+            });
+            input.handler(manager, $H.INPUT_START, {
+                pointerType: $H.INPUT_TYPE_TOUCH,
+                pointers: [f1Start, f2Start],
+                changedPointers: [f2Start],
+                srcEvent: {}
+            });
+            input.handler(manager, $H.INPUT_END, {
+                pointerType: $H.INPUT_TYPE_TOUCH,
+                pointers: [f1Lift, f2Start],
+                changedPointers: [f1Lift],
+                srcEvent: {}
+            });
+            input.handler(manager, $H.INPUT_END, {
+                pointerType: $H.INPUT_TYPE_TOUCH,
+                pointers: [f2Start],
+                changedPointers: [f2Start],
+                srcEvent: {}
+            });
+
+            var touchCallCount = calls.length;
+            // Synthetic mouse event near finger 1's moved liftoff position (120, 50) must be suppressed
+            input.handler(manager, $H.INPUT_START, {
+                pointerType: $H.INPUT_TYPE_MOUSE,
+                pointers: [{clientX: 120, clientY: 50}],
+                changedPointers: [{clientX: 120, clientY: 50}],
+                srcEvent: {clientX: 120, clientY: 50}
+            });
+            assert.equal(calls.length, touchCallCount, 'synthetic mouse at non-primary finger liftoff coordinate is suppressed');
+
+            // 2. Active mouse drag is reset when an allowed touch begins, and distant mouse events are ignored while touching
+            calls = [];
+            input.mouse.handler({type: 'mousedown', button: 0, buttons: 1, which: 1, clientX: 350, clientY: 350, target: el});
+            assert.strictEqual(input.mouse.pressed, true, 'genuine distant mouse press starts');
+            assert.strictEqual(input._activeMouse, true, '_activeMouse tracks active mouse drag');
+
+            var f3 = {identifier: 3, clientX: 40, clientY: 40, target: el};
+            input.touch.handler({type: 'touchstart', touches: [f3], changedTouches: [f3], target: el});
+            assert.strictEqual(input.mouse.pressed, false, 'active mouse press is reset when touch takes over');
+            assert.strictEqual(input._activeMouse, false, '_activeMouse cleared when touch takes over');
+
+            var countAfterTouchStart = calls.length;
+            input.mouse.handler({type: 'mousedown', button: 0, buttons: 1, which: 1, clientX: 400, clientY: 400, target: el});
+            assert.equal(calls.length, countAfterTouchStart, 'distant mouse events are ignored while a touch is active');
+            assert.strictEqual(input.mouse.pressed, false, 'ignored mouse press during touch resets child MouseInput');
+
+            input.touch.handler({type: 'touchend', touches: [], changedTouches: [f3], target: el});
+            var countAfterTouchEnd = calls.length;
+            input.mouse.handler({type: 'mousedown', button: 0, buttons: 1, which: 1, clientX: 400, clientY: 400, target: el});
+            assert.equal(calls.length, countAfterTouchEnd + 1, 'distant mouse events resume once all touches end');
+        } finally {
+            input.destroy();
+        }
+    });
 })();

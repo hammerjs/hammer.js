@@ -188,4 +188,22 @@
             input.destroy();
         }
     });
+
+    QUnit.test('ends active drag when ev.buttons === 0 even if legacy ev.which === 1', function(assert) {
+        var calls = [];
+        manager = new Hammer.Manager(el, {recognizers: []});
+        var input = new $H.MouseInput(manager, function(mgr, type) {
+            calls.push(type);
+        });
+
+        try {
+            input.handler({type: 'mousedown', button: 0, buttons: 1, which: 1, clientX: 10, clientY: 10});
+            input.handler({type: 'mousemove', button: 0, buttons: 0, which: 1, clientX: 25, clientY: 10});
+
+            assert.deepEqual(calls, [$H.INPUT_START, $H.INPUT_END], 'mousemove with buttons === 0 ends drag despite which === 1');
+            assert.strictEqual(input.pressed, false, 'pressed resets to false');
+        } finally {
+            input.destroy();
+        }
+    });
 })();
