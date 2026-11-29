@@ -319,16 +319,24 @@ function splitStr(str) {
 function inArray(src, find, findByKey) {
     if (src.indexOf && !findByKey) {
         return src.indexOf(find);
-    } else {
-        var i = 0;
+    }
+    var i = 0;
+    if (findByKey) {
         while (i < src.length) {
-            if ((findByKey && src[i][findByKey] == find) || (!findByKey && src[i] === find)) {
+            if (src[i][findByKey] == find) {
                 return i;
             }
             i++;
         }
-        return -1;
+    } else {
+        while (i < src.length) {
+            if (src[i] === find) {
+                return i;
+            }
+            i++;
+        }
     }
+    return -1;
 }
 
 /**

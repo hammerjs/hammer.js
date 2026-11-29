@@ -21,6 +21,7 @@ function Manager(element, options) {
     this.session = {};
     this.recognizers = [];
     this._recognizing = 0;
+    this._batching = 0;
     this.oldCssProps = createMap();
 
     this.element = element;
@@ -30,9 +31,14 @@ function Manager(element, options) {
     toggleCssProps(this, true);
 
     var addedRecognizers = [];
+    this._batching++;
     each(this.options.recognizers, function(item) {
         addedRecognizers.push(this.add(new (item[0])(item[1])));
     }, this);
+    this._batching--;
+    if (addedRecognizers.length) {
+        this.touchAction.update();
+    }
     each(this.options.recognizers, function(item, i) {
         var recognizer = addedRecognizers[i];
         if (recognizer.manager === this) {
@@ -225,7 +231,9 @@ Manager.prototype = {
         this.recognizers.push(recognizer);
         recognizer.manager = this;
 
-        this.touchAction.update();
+        if (!this._batching) {
+            this.touchAction.update();
+        }
         return recognizer;
     },
 
@@ -258,7 +266,9 @@ Manager.prototype = {
                 recognizer.reset();
                 recognizer.state = STATE_POSSIBLE;
                 recognizer.manager = null;
-                this.touchAction.update();
+                if (!this._batching) {
+                    this.touchAction.update();
+                }
             }
         }
 
@@ -345,6 +355,10 @@ Manager.prototype = {
             }
         }
 
+        if (handlers.length === 1) {
+            handlers[0](data);
+            return;
+        }
         handlers = handlers.slice();
         var i = 0;
         while (i < handlers.length && this.element) {
@@ -433,6 +447,12 @@ function toggleCssProps(manager, add) {
     }
 }
 
+var DOM_EVENT_INIT = {
+    bubbles: true,
+    cancelable: true,
+    composed: true
+};
+
 /**
  * trigger dom event
  * @param {String} event
@@ -449,11 +469,7 @@ function triggerDomEvent(event, data, fallbackTarget) {
         (typeof Event === TYPE_FUNCTION ? Event : null);
     var gestureEvent;
     if (EventCtor) {
-        gestureEvent = new EventCtor(event, {
-            bubbles: true,
-            cancelable: true,
-            composed: true
-        });
+        gestureEvent = new EventCtor(event, DOM_EVENT_INIT);
     } else {
         var doc = (target.nodeType === 9) ? target : (target.ownerDocument || document);
         gestureEvent = doc.createEvent('Event');

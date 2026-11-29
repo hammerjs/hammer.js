@@ -67,7 +67,7 @@ inherit(PointerEventInput, Input, {
         }
 
         var eventType = POINTER_INPUT_MAP[ev.type];
-        if (!eventType) {
+        if (!eventType || (!(eventType & INPUT_START) && !store.length)) {
             return;
         }
         var pointerType = normalizePointerType(ev.pointerType);
@@ -76,13 +76,12 @@ inherit(PointerEventInput, Input, {
             return;
         }
 
-        var isTouch = (pointerType == INPUT_TYPE_TOUCH);
-
-        // get index of the event in the store
-        var storeIndex = inArray(store, ev.pointerId, 'pointerId');
-
-        // start and mouse must be down
-        if (eventType & INPUT_START && (ev.button === 0 || isTouch)) {
+        var storeIndex;
+        if (eventType & INPUT_START) {
+            // start and mouse must be down
+            if (ev.button !== 0 && pointerType !== INPUT_TYPE_TOUCH) {
+                return;
+            }
             // Per W3C Pointer Events, a primary pointerdown only occurs when no other
             // pointer of that type is active; purge any leaked pointers of the same type.
             if (ev.isPrimary && store.length) {
@@ -91,27 +90,26 @@ inherit(PointerEventInput, Input, {
                         store.splice(i, 1);
                     }
                 }
-                storeIndex = inArray(store, ev.pointerId, 'pointerId');
             }
+            storeIndex = inArray(store, ev.pointerId, 'pointerId');
             if (storeIndex < 0) {
                 store.push(ev);
                 storeIndex = store.length - 1;
             }
-        } else if (eventType & INPUT_START) {
-            return;
-        } else if (eventType & (INPUT_END | INPUT_CANCEL)) {
-            removePointer = true;
-        } else if (eventType & INPUT_MOVE && typeof ev.buttons === 'number' && (
-            (pointerType === INPUT_TYPE_MOUSE && !(ev.buttons & 1)) ||
-            (pointerType === INPUT_TYPE_PEN && ev.buttons === 0)
-        )) {
-            eventType = INPUT_END;
-            removePointer = true;
-        }
-
-        // it not found, so the pointer hasn't been down (so it's probably a hover)
-        if (storeIndex < 0) {
-            return;
+        } else {
+            storeIndex = inArray(store, ev.pointerId, 'pointerId');
+            if (storeIndex < 0) {
+                return;
+            }
+            if (eventType & (INPUT_END | INPUT_CANCEL)) {
+                removePointer = true;
+            } else if (eventType & INPUT_MOVE && typeof ev.buttons === 'number' && (
+                (pointerType === INPUT_TYPE_MOUSE && !(ev.buttons & 1)) ||
+                (pointerType === INPUT_TYPE_PEN && ev.buttons === 0)
+            )) {
+                eventType = INPUT_END;
+                removePointer = true;
+            }
         }
 
         // update the event in the store
