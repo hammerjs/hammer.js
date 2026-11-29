@@ -73,7 +73,6 @@ TouchAction.prototype = {
             this.appliedNative = false;
         }
         this.actions = value;
-        syncTouchListeners(this.manager);
     },
 
     /**

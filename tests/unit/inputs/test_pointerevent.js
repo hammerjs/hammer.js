@@ -29,7 +29,7 @@
         }
     });
 
-    QUnit.test('handles lifecycle, multi-pointer, cancel, IE10 enums, secondary buttons, and unmapped events', function(assert) {
+    QUnit.test('handles lifecycle, multi-pointer, cancel, secondary buttons, and unmapped events', function(assert) {
         var calls = [];
         manager = new Hammer.Manager(el, {recognizers: []});
         input = new $H.PointerEventInput(manager, function(mgr, type, data) {
@@ -69,28 +69,27 @@
         );
         assert.equal(input.store.length, 0, 'pointer removed from store after pointerup');
 
-        // Multi-touch + IE10 MS-prefixed events and numeric pointerType enums
+        // Multi-pointer touch + pen lifecycle and standard pointercancel
         calls = [];
-        input.handler(pe('MSPointerDown', 10, 10, 10, {pointerType: 2, button: -1}));
-        input.handler(pe('MSPointerDown', 11, 50, 50, {pointerType: 3}));
+        input.handler(pe('pointerdown', 10, 10, 10, {pointerType: 'touch', button: -1}));
+        input.handler(pe('pointerdown', 11, 50, 50, {pointerType: 'pen'}));
         assert.equal(input.store.length, 2, 'both pointers tracked in store');
-        assert.equal(calls[0].pointerType, $H.INPUT_TYPE_TOUCH, 'IE10 enum 2 normalized to touch');
-        assert.equal(calls[1].pointerType, $H.INPUT_TYPE_PEN, 'IE10 enum 3 normalized to pen');
+        assert.equal(calls[0].pointerType, $H.INPUT_TYPE_TOUCH, 'touch pointerType preserved');
+        assert.equal(calls[1].pointerType, $H.INPUT_TYPE_PEN, 'pen pointerType preserved');
 
-        // Cancel first pointer via MSPointerCancel, second via standard pointercancel
-        input.handler(pe('MSPointerCancel', 10, 10, 10, {pointerType: 2}));
-        assert.equal(calls[2].type, $H.INPUT_CANCEL, 'MSPointerCancel maps to INPUT_CANCEL');
+        input.handler(pe('pointercancel', 10, 10, 10, {pointerType: 'touch'}));
+        assert.equal(calls[2].type, $H.INPUT_CANCEL, 'pointercancel maps to INPUT_CANCEL');
         assert.equal(input.store.length, 1, 'cancelled pointer removed from store');
 
-        input.handler(pe('pointercancel', 11, 50, 50, {pointerType: 3}));
-        assert.equal(calls[3].type, $H.INPUT_CANCEL, 'pointercancel maps to INPUT_CANCEL');
+        input.handler(pe('pointercancel', 11, 50, 50, {pointerType: 'pen'}));
+        assert.equal(calls[3].type, $H.INPUT_CANCEL, 'second pointercancel maps to INPUT_CANCEL');
         assert.equal(input.store.length, 0, 'store empty after all pointers removed');
 
-        // Unknown pointerup and prototype property names on normalizePointerType
+        // Unknown pointerup and legacy MS-prefixed events are ignored
         calls = [];
         input.handler(pe('pointerup', 99, 0, 0));
-        assert.equal(calls.length, 0, 'untracked pointerup ignored');
-        assert.strictEqual($H.normalizePointerType('toString'), 'toString', 'normalizePointerType does not match Object.prototype.toString');
+        input.handler(pe('MSPointerDown', 12, 10, 10, {pointerType: 'touch'}));
+        assert.equal(calls.length, 0, 'untracked pointerup and legacy MSPointerDown ignored');
     });
 
     QUnit.test('ends stuck mouse, hovering pen, and chorded mouse on lost primary button, and clears store on destroy', function(assert) {

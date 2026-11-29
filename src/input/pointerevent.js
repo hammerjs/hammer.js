@@ -2,33 +2,11 @@ var POINTER_INPUT_MAP = createMap({
     pointerdown: INPUT_START,
     pointermove: INPUT_MOVE,
     pointerup: INPUT_END,
-    pointercancel: INPUT_CANCEL,
-    MSPointerDown: INPUT_START,
-    MSPointerMove: INPUT_MOVE,
-    MSPointerUp: INPUT_END,
-    MSPointerCancel: INPUT_CANCEL
-});
-
-// in IE10 the pointer types is defined as an enum
-var IE10_POINTER_TYPE_ENUM = createMap({
-    2: INPUT_TYPE_TOUCH,
-    3: INPUT_TYPE_PEN,
-    4: INPUT_TYPE_MOUSE,
-    5: INPUT_TYPE_KINECT // see https://twitter.com/jacobrossi/status/480596438489890816
+    pointercancel: INPUT_CANCEL
 });
 
 var POINTER_ELEMENT_EVENTS = 'pointerdown';
 var POINTER_WINDOW_EVENTS = 'pointermove pointerup pointercancel blur';
-
-// IE10 has prefixed support, and case-sensitive
-if (window.MSPointerEvent && !window.PointerEvent) {
-    POINTER_ELEMENT_EVENTS = 'MSPointerDown';
-    POINTER_WINDOW_EVENTS = 'MSPointerMove MSPointerUp MSPointerCancel blur';
-}
-
-function normalizePointerType(pointerType) {
-    return IE10_POINTER_TYPE_ENUM[pointerType] || pointerType;
-}
 
 /**
  * Pointer events input
@@ -59,7 +37,7 @@ inherit(PointerEventInput, Input, {
                 this.callback(this.manager, INPUT_CANCEL, {
                     pointers: cancelled,
                     changedPointers: cancelled,
-                    pointerType: normalizePointerType(cancelled[0].pointerType),
+                    pointerType: cancelled[0].pointerType,
                     srcEvent: ev
                 });
             }
@@ -70,7 +48,7 @@ inherit(PointerEventInput, Input, {
         if (!eventType || (!(eventType & INPUT_START) && !store.length)) {
             return;
         }
-        var pointerType = normalizePointerType(ev.pointerType);
+        var pointerType = ev.pointerType;
 
         if (!isAllowedPointerType(this.manager, pointerType)) {
             return;
@@ -86,7 +64,7 @@ inherit(PointerEventInput, Input, {
             // pointer of that type is active; purge any leaked pointers of the same type.
             if (ev.isPrimary && store.length) {
                 for (var i = store.length - 1; i >= 0; i--) {
-                    if (normalizePointerType(store[i].pointerType) === pointerType) {
+                    if (store[i].pointerType === pointerType) {
                         store.splice(i, 1);
                     }
                 }

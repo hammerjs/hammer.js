@@ -8,26 +8,6 @@ var abs = Math.abs;
 var now = Date.now;
 var hasOwn = Object.prototype.hasOwnProperty;
 
-var SUPPORT_PASSIVE_EVENTS = (function() {
-    var supported = false;
-    if (typeof window.addEventListener === TYPE_FUNCTION) {
-        try {
-            var opts = Object.defineProperty({}, 'passive', {
-                get: function() {
-                    supported = true;
-                    return false;
-                }
-            });
-            window.addEventListener('testpassive', null, opts);
-            window.removeEventListener('testpassive', null, opts);
-        } catch (e) {}
-    }
-    return supported;
-})();
-
-var PASSIVE_LISTENER_OPTIONS = SUPPORT_PASSIVE_EVENTS ? {passive: true} : false;
-var NON_PASSIVE_LISTENER_OPTIONS = SUPPORT_PASSIVE_EVENTS ? {passive: false} : false;
-
 /**
  * set a timeout with a given scope
  * @param {Function} fn
@@ -337,45 +317,6 @@ function inArray(src, find, findByKey) {
         }
     }
     return -1;
-}
-
-/**
- * convert array-like objects to real arrays
- * @param {Object} obj
- * @returns {Array}
- */
-function toArray(obj) {
-    return Array.prototype.slice.call(obj, 0);
-}
-
-/**
- * unique array with objects based on a key (like 'id') or just by the array's value
- * @param {Array} src [{id:1},{id:2},{id:1}]
- * @param {String} [key]
- * @param {Boolean} [sort=False]
- * @returns {Array} [{id:1},{id:2}]
- */
-function uniqueArray(src, key, sort) {
-    var results = [];
-    var values = [];
-    var i = 0;
-
-    while (i < src.length) {
-        var val = key ? src[i][key] : src[i];
-        if (inArray(values, val) < 0) {
-            results.push(src[i]);
-            values.push(val);
-        }
-        i++;
-    }
-
-    if (sort) {
-        results = key ? results.sort(function(a, b) {
-            return a[key] > b[key] ? 1 : a[key] < b[key] ? -1 : 0;
-        }) : results.sort();
-    }
-
-    return results;
 }
 
 /**

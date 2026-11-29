@@ -91,20 +91,6 @@
         assert.strictEqual(ChildNoProps.prototype.constructor, ChildNoProps, 'sets child constructor properly');
     });
 
-    QUnit.test('toArray converts array-likes/arguments and returns an independent shallow copy', function(assert) {
-        assert.deepEqual($H.toArray({0: 'x', 1: 'y', length: 2}), ['x', 'y'], 'converts array-like object preserving values');
-
-        var argsArr = (function() {
-            return $H.toArray(arguments);
-        })(1, 2, 3);
-        assert.deepEqual(argsArr, [1, 2, 3], 'converts arguments object to real Array');
-
-        var orig = [1, 2];
-        var copy = $H.toArray(orig);
-        copy.push(3);
-        assert.deepEqual(orig, [1, 2], 'returned array is an independent shallow copy');
-    });
-
     QUnit.test('inArray finds items by value, key, and array-like fallback', function(assert) {
         assert.strictEqual($H.inArray([1, 2, 3, 4, 'hammer'], 'hammer'), 4, 'found item and returned the index');
         assert.strictEqual($H.inArray([1, 2, 3, 4, 'hammer'], 'notfound'), -1, 'not found returns -1');
@@ -129,27 +115,6 @@
         assert.deepEqual($H.splitStr('tap'), ['tap'], 'returns single-element array for single token');
         assert.deepEqual($H.splitStr(''), [], 'empty string returns empty array');
         assert.deepEqual($H.splitStr('   '), [], 'whitespace string returns empty array');
-    });
-
-    QUnit.test('uniqueArray deduplicates objects and primitives with optional sorting', function(assert) {
-        assert.deepEqual($H.uniqueArray([
-            {id: 1, tag: 'first'},
-            {id: 2, tag: 'only'},
-            {id: 1, tag: 'second'}
-        ], 'id'), [
-            {id: 1, tag: 'first'},
-            {id: 2, tag: 'only'}
-        ], 'deduplicates by key keeping first-seen element');
-
-        assert.deepEqual($H.uniqueArray([
-            {id: 3}, {id: 1}, {id: 2}, {id: 1}
-        ], 'id', true), [
-            {id: 1}, {id: 2}, {id: 3}
-        ], 'deduplicates and sorts ascending by key');
-
-        assert.deepEqual($H.uniqueArray([3, 1, 2, 1, 3]), [3, 1, 2], 'deduplicates primitives preserving first-seen order');
-        assert.deepEqual($H.uniqueArray(['c', 'a', 'b', 'a'], null, true), ['a', 'b', 'c'], 'deduplicates and sorts primitives without key');
-        assert.deepEqual($H.uniqueArray([]), [], 'empty array returns empty array');
     });
 
     QUnit.test('uniqueId generates monotonically increasing numbers', function(assert) {

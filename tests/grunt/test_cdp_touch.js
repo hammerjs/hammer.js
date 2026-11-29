@@ -47,9 +47,7 @@ async function runMode(browser, hammerMinCode, mode) {
             hasTouch: true
         });
         await page.setUserAgent(
-            mode === 'touchmouse-legacy'
-                ? 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36'
-                : 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Mobile Safari/537.36'
+            'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Mobile Safari/537.36'
         );
 
         var cdp = await page.createCDPSession();
@@ -66,13 +64,6 @@ async function runMode(browser, hammerMinCode, mode) {
         page.on('pageerror', function(err) {
             pageErrors.push(err.message);
         });
-
-        if (mode !== 'pointer-modern') {
-            await page.evaluateOnNewDocument(function() {
-                delete window.PointerEvent;
-            });
-            await page.goto('about:blank');
-        }
 
         await page.setContent(
             '<!doctype html><html><head><style>' +
@@ -146,19 +137,10 @@ async function runMode(browser, hammerMinCode, mode) {
             if (mc.input instanceof window.Hammer.PointerEventInput) {
                 return 'PointerEventInput';
             }
-            if (mc.input instanceof window.Hammer.TouchMouseInput) {
-                return 'TouchMouseInput';
-            }
-            if (mc.input instanceof window.Hammer.TouchInput) {
-                return 'TouchInput';
-            }
             return 'Other';
         });
 
-        var expectedDriver = mode === 'pointer-modern'
-            ? 'PointerEventInput'
-            : (mode === 'touch-legacy' ? 'TouchInput' : 'TouchMouseInput');
-        assert.strictEqual(driverName, expectedDriver, 'Expected ' + expectedDriver + ', got ' + driverName);
+        assert.strictEqual(driverName, 'PointerEventInput', 'Expected PointerEventInput, got ' + driverName);
 
         var clearEvents = function() {
             return page.evaluate(function() {
@@ -363,7 +345,7 @@ module.exports = function(grunt) {
         (async function() {
             var browser = await puppeteer.launch(launchOpts);
             try {
-                var modes = ['pointer-modern', 'touch-legacy', 'touchmouse-legacy'];
+                var modes = ['pointer-modern'];
                 for (var i = 0; i < modes.length; i++) {
                     var driver = await runMode(browser, hammerMinCode, modes[i]);
                     grunt.log.ok('CDP trusted-touch E2E passed [' + driver + '] (9/9 scenarios, 0 warnings, 0 errors)');

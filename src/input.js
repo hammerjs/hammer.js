@@ -1,23 +1,12 @@
-var MOBILE_REGEX = /mobile|tablet|ip(ad|hone|od)|android/i;
-
-var SUPPORT_TOUCH = ('ontouchstart' in window);
-var SUPPORT_POINTER_EVENTS = prefixed(window, 'PointerEvent') !== undefined;
-var SUPPORT_ONLY_TOUCH = SUPPORT_TOUCH && typeof navigator !== 'undefined' && navigator && MOBILE_REGEX.test(navigator.userAgent);
-
 var INPUT_TYPE_TOUCH = 'touch';
 var INPUT_TYPE_PEN = 'pen';
 var INPUT_TYPE_MOUSE = 'mouse';
-var INPUT_TYPE_KINECT = 'kinect';
 
 var VELOCITY_HISTORY_CAPACITY = 32;
 var VELOCITY_HORIZON_MS = 100;
 var VELOCITY_ASSUME_STOPPED_MS = 40;
 var VELOCITY_MIN_COALESCED_INTERVAL_MS = 4;
 var VELOCITY_MIN_SAMPLE_INTERVAL_MS = 1;
-
-function compareTouchIdentifier(a, b) {
-    return a.identifier > b.identifier ? 1 : a.identifier < b.identifier ? -1 : 0;
-}
 
 var INPUT_START = 1;
 var INPUT_MOVE = 2;
@@ -91,12 +80,10 @@ Input.prototype = {
      * bind the events
      */
     init: function() {
-        this._evTargetOptions = (this.evTarget && inStr(this.evTarget, 'touch')) ? getTouchListenerOptions(this.manager) : false;
-        this._evWinOptions = (this.evWin && inStr(this.evWin, 'touch')) ? getTouchListenerOptions(this.manager) : false;
         this._evWinTarget = this.evWin ? getWindowForElement(this.target || this.element) : null;
         this.evEl && addEventListeners(this.element, this.evEl, this.domHandler);
-        this.evTarget && updateInputListeners(this.target, this.evTarget, this.domHandler, this._evTargetOptions, 'addEventListener');
-        this._evWinTarget && updateInputListeners(this._evWinTarget, this.evWin, this.domHandler, this._evWinOptions, 'addEventListener');
+        this.evTarget && addEventListeners(this.target, this.evTarget, this.domHandler);
+        this._evWinTarget && addEventListeners(this._evWinTarget, this.evWin, this.domHandler);
     },
 
     /**
@@ -105,76 +92,14 @@ Input.prototype = {
     destroy: function() {
         this.reset();
         this.evEl && removeEventListeners(this.element, this.evEl, this.domHandler);
-        this.evTarget && updateInputListeners(this.target, this.evTarget, this.domHandler, this._evTargetOptions, 'removeEventListener');
+        this.evTarget && removeEventListeners(this.target, this.evTarget, this.domHandler);
         if (this.evWin) {
             var winTarget = this._evWinTarget || ((this.target || this.element) ? getWindowForElement(this.target || this.element) : null);
-            winTarget && updateInputListeners(winTarget, this.evWin, this.domHandler, this._evWinOptions, 'removeEventListener');
+            winTarget && removeEventListeners(winTarget, this.evWin, this.domHandler);
         }
         this._evWinTarget = null;
     }
 };
-
-/**
- * bind or unbind input DOM listeners, applying passive touch options only to scroll-blocking touchstart/touchmove
- * @param {EventTarget} target
- * @param {String} types
- * @param {Function} handler
- * @param {Boolean|Object} touchOptions
- * @param {String} method 'addEventListener' or 'removeEventListener'
- */
-function updateInputListeners(target, types, handler, touchOptions, method) {
-    each(splitStr(types), function(type) {
-        var opts = (touchOptions && (type === 'touchstart' || type === 'touchmove')) ? touchOptions : false;
-        target[method](type, handler, opts);
-    });
-}
-
-/**
- * rebind touch input listeners when resolved touch-action passive-ness changes
- * @param {Manager} manager
- */
-function syncTouchListeners(manager) {
-    var input = manager.input;
-    if (!input) {
-        return;
-    }
-    var touchInput = input.touch || input;
-    var hasTouchTarget = touchInput.evTarget && inStr(touchInput.evTarget, 'touch');
-    var hasTouchWin = touchInput.evWin && inStr(touchInput.evWin, 'touch');
-    if (!hasTouchTarget && !hasTouchWin) {
-        return;
-    }
-    var curOpts = hasTouchTarget ? touchInput._evTargetOptions : touchInput._evWinOptions;
-    if (Boolean(curOpts && curOpts.passive) !== Boolean(getTouchListenerOptions(manager).passive)) {
-        manager.stop(true);
-        if (input !== touchInput) {
-            input.reset();
-        }
-        touchInput.destroy();
-        touchInput.init();
-    }
-}
-
-/**
- * select passive vs non-passive listener options for scroll-blocking touch events
- * @param {Manager} manager
- * @returns {Boolean|Object}
- */
-function getTouchListenerOptions(manager) {
-    if (!SUPPORT_PASSIVE_EVENTS) {
-        return false;
-    }
-    var touchAction = manager.touchAction;
-    if (!touchAction) {
-        return NON_PASSIVE_LISTENER_OPTIONS;
-    }
-    var actions = touchAction.actions;
-    if (touchAction.appliedNative || !actions ||
-        actions === TOUCH_ACTION_AUTO || actions === TOUCH_ACTION_MANIPULATION) {
-        return PASSIVE_LISTENER_OPTIONS;
-    }
-    return NON_PASSIVE_LISTENER_OPTIONS;
-}
 
 /**
  * create new input type manager
@@ -183,20 +108,7 @@ function getTouchListenerOptions(manager) {
  * @returns {Input}
  */
 function createInputInstance(manager) {
-    var Type;
-    var inputClass = manager.options.inputClass;
-
-    if (inputClass) {
-        Type = inputClass;
-    } else if (SUPPORT_POINTER_EVENTS) {
-        Type = PointerEventInput;
-    } else if (SUPPORT_ONLY_TOUCH) {
-        Type = TouchInput;
-    } else if (!SUPPORT_TOUCH) {
-        Type = MouseInput;
-    } else {
-        Type = TouchMouseInput;
-    }
+    var Type = manager.options.inputClass || PointerEventInput;
     return new (Type)(manager, inputHandler);
 }
 
@@ -266,18 +178,14 @@ function inputHandler(manager, eventType, input) {
     }
 }
 
-function getPointerId(pointer) {
-    return pointer.pointerId !== undefined ? pointer.pointerId : pointer.identifier;
-}
-
 function hasSamePrimaryPointerPair(startPointers, pointers) {
     if (startPointers.length < 2 || pointers.length < 2) {
         return false;
     }
     var s0 = startPointers[0].pointerId;
     var s1 = startPointers[1].pointerId;
-    var p0 = getPointerId(pointers[0]);
-    var p1 = getPointerId(pointers[1]);
+    var p0 = pointers[0].pointerId;
+    var p1 = pointers[1].pointerId;
     if (s0 === undefined && s1 === undefined && p0 === undefined && p1 === undefined) {
         return true;
     }
@@ -620,7 +528,7 @@ function simpleCloneInputData(input, timeStamp) {
         pointers[i] = {
             clientX: pointer.clientX,
             clientY: pointer.clientY,
-            pointerId: getPointerId(pointer)
+            pointerId: pointer.pointerId
         };
         i++;
     }

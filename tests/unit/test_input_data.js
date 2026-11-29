@@ -197,21 +197,21 @@
     QUnit.test('distance and angle remain coherent with rebased deltaX/deltaY after 2->1 liftoff', function(assert) {
         manager = new Hammer.Manager(el, {recognizers: []});
 
-        var f1 = {identifier: 1, clientX: 10, clientY: 50};
-        var f2 = {identifier: 2, clientX: 200, clientY: 50};
+        var f1 = {pointerId: 1, clientX: 10, clientY: 50};
+        var f2 = {pointerId: 2, clientX: 200, clientY: 50};
         feed(manager, $H.INPUT_START, [f1, f2], [f1, f2], 10);
         feed(manager, $H.INPUT_END, [f1, f2], [f1], 20);
 
         // 0.5px twitch on remaining finger 2 after finger 1 lifts
-        var twitch = feed(manager, $H.INPUT_MOVE, [{identifier: 2, clientX: 200.5, clientY: 50}], null, 30);
+        var twitch = feed(manager, $H.INPUT_MOVE, [{pointerId: 2, clientX: 200.5, clientY: 50}], null, 30);
         assert.equal(twitch.deltaX, 0, 'rebase move immediately after liftoff keeps deltaX continuous');
         assert.equal(twitch.distance, 0, 'rebase move does not jump distance to 95.5px');
 
-        var smallMove = feed(manager, $H.INPUT_MOVE, [{identifier: 2, clientX: 201, clientY: 50}], null, 40);
+        var smallMove = feed(manager, $H.INPUT_MOVE, [{pointerId: 2, clientX: 201, clientY: 50}], null, 40);
         assert.ok(Math.abs(smallMove.distance - 0.5) < 1e-6, '0.5px twitch reports distance 0.5 instead of 96px');
 
         // Drag 100px left back toward firstInput.center (105, 50)
-        var backMove = feed(manager, $H.INPUT_MOVE, [{identifier: 2, clientX: 100.5, clientY: 50}], null, 50);
+        var backMove = feed(manager, $H.INPUT_MOVE, [{pointerId: 2, clientX: 100.5, clientY: 50}], null, 50);
         assert.ok(Math.abs(backMove.distance - 100) < 1e-6, 'dragging 100px back toward firstInput.center reports distance 100');
         assert.equal(Math.round(backMove.angle), 180, 'angle matches leftward rebased displacement (180deg)');
     });

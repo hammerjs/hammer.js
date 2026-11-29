@@ -149,14 +149,13 @@
         assert.equal(getterReads, 0, 'inputData was not cloned while enable is false');
     });
 
-    QUnit.test('dynamic enable: () => false and manager.stop(true) cancel Press/Tap timers and prevent TouchInput mid-gesture resume', function(assert) {
+    QUnit.test('dynamic enable: () => false and manager.stop(true) cancel Press and Tap timers', function(assert) {
         var done = assert.async();
-        assert.expect(4);
+        assert.expect(3);
 
         // 1. Dynamic enable flipping false cancels pending Press timer
         var enabled = true;
         var mgr1 = track(new Hammer.Manager(el, {
-            inputClass: Hammer.PointerEventInput,
             enable: function() {
                 return enabled;
             },
@@ -185,29 +184,6 @@
         var stopTapEvents = utils.recordEvents(mgr2Tap, 'tap');
         utils.dispatchTap(elTap, 20, 20);
         mgr2Tap.stop(true);
-
-        // 3. TouchInput must not resume mid-gesture via single-touch fast path after dynamic disable reset
-        var touchEnabled = true;
-        var mgr3 = track(new Hammer.Manager(el, {
-            inputClass: Hammer.TouchInput,
-            enable: function() {
-                return touchEnabled;
-            },
-            recognizers: [[Hammer.Pan, {threshold: 5}]]
-        }));
-        var panEvents = utils.recordEvents(mgr3, 'panstart panmove panend');
-
-        function sendTouch(type, x) {
-            var t = {identifier: 1, clientX: x, clientY: 10, target: el};
-            mgr3.input.domHandler({type: type, touches: [t], changedTouches: [t], target: el, preventDefault: function() {}});
-        }
-        sendTouch('touchstart', 10);
-        touchEnabled = false;
-        sendTouch('touchmove', 12);
-        touchEnabled = true;
-        sendTouch('touchmove', 50);
-
-        assert.deepEqual(panEvents, [], 'TouchInput does not resume mid-gesture after reset by dynamic enable');
 
         setTimeout(function() {
             assert.equal(pressEvents.length, 0, 'dynamic enable: () => false prevents pending Press timer from firing');

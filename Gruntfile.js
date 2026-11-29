@@ -7,7 +7,7 @@ module.exports = function(grunt) {
     var srcCore = [
         'src/utils.js',
         'src/input.js',
-        'src/input/*.js',
+        'src/input/pointerevent.js',
         'src/touchaction.js',
         'src/recognizer.js',
         'src/recognizers/attribute.js',
