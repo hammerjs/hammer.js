@@ -394,12 +394,6 @@ function detachRecognizerLinks(recognizer) {
     recognizer.simultaneous = createMap();
 }
 
-var DISALLOWED_CSS_PROPS = createMap({
-    cssText: true,
-    length: true,
-    parentRule: true
-});
-
 /**
  * add/remove the css properties as defined in manager.options.cssProps
  * @param {Manager} manager
@@ -420,26 +414,20 @@ function toggleCssProps(manager, add) {
             return;
         }
         var keys = Object.keys(cssProps);
-        var toApply = [];
         for (i = 0; i < keys.length; i++) {
             prop = prefixed(style, keys[i]);
-            if (prop && !DISALLOWED_CSS_PROPS[prop] && typeof style[prop] !== TYPE_FUNCTION) {
+            if (prop && typeof style[prop] !== TYPE_FUNCTION) {
                 if (!(prop in oldCssProps)) {
                     oldCssProps[prop] = style[prop];
                 }
-                toApply.push(prop, cssProps[keys[i]]);
+                style[prop] = cssProps[keys[i]];
             }
-        }
-        for (i = 0; i < toApply.length; i += 2) {
-            style[toApply[i]] = toApply[i + 1];
         }
     } else {
         var oldKeys = Object.keys(oldCssProps);
         for (i = 0; i < oldKeys.length; i++) {
             prop = oldKeys[i];
-            if (!DISALLOWED_CSS_PROPS[prop] && typeof style[prop] !== TYPE_FUNCTION) {
-                style[prop] = oldCssProps[prop] || '';
-            }
+            style[prop] = oldCssProps[prop] || '';
         }
         manager.oldCssProps = createMap();
     }

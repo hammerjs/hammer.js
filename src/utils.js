@@ -1,44 +1,12 @@
 var VENDOR_PREFIXES = ['', 'webkit', 'Moz', 'MS', 'ms', 'o'];
 var TYPE_FUNCTION = 'function';
 
-var TEST_ELEMENT = (function() {
-    var el = (document && typeof document.createElement === TYPE_FUNCTION) ?
-        document.createElement('div') : null;
-    if ((!el || !el.style) && document && typeof document.createElementNS === TYPE_FUNCTION) {
-        el = document.createElementNS('http://www.w3.org/1999/xhtml', 'div');
-    }
-    return (el && el.style) ? el : {style: {}};
-})();
+var TEST_ELEMENT = (document && typeof document.createElement === TYPE_FUNCTION) ?
+    (document.createElement('div') || {style: {}}) : {style: {}};
 
 var abs = Math.abs;
 var now = Date.now;
 var hasOwn = Object.prototype.hasOwnProperty;
-
-function getProtoGetter(ctor, prop) {
-    if (ctor && ctor.prototype && Object.getOwnPropertyDescriptor) {
-        var desc = Object.getOwnPropertyDescriptor(ctor.prototype, prop);
-        if (desc && typeof desc.get === TYPE_FUNCTION) {
-            return desc.get;
-        }
-    }
-    return null;
-}
-
-var NATIVE_PARENT_NODE_GETTER = getProtoGetter(typeof Node !== 'undefined' && Node, 'parentNode');
-var NATIVE_ASSIGNED_SLOT_GETTER = getProtoGetter(typeof Element !== 'undefined' && Element, 'assignedSlot');
-var NATIVE_OWNER_DOCUMENT_GETTER = getProtoGetter(typeof Node !== 'undefined' && Node, 'ownerDocument');
-
-function callNativeGetter(getter, node) {
-    try {
-        return getter ? getter.call(node) : null;
-    } catch (e) {
-        return null;
-    }
-}
-
-function isFormElement(node) {
-    return node.nodeType === 1 && (node.nodeName === 'FORM' || node.nodeName === 'form');
-}
 
 var SUPPORT_PASSIVE_EVENTS = (function() {
     var supported = false;
@@ -313,36 +281,12 @@ function hasParent(node, parent) {
         if (node.window === node) {
             return false;
         }
-        if (isFormElement(node)) {
-            node = callNativeGetter(NATIVE_ASSIGNED_SLOT_GETTER, node) ||
-                callNativeGetter(NATIVE_PARENT_NODE_GETTER, node);
-        } else {
-            node = node.assignedSlot ||
-                node.parentNode ||
-                (node.nodeType === 11 /* Node.DOCUMENT_FRAGMENT_NODE */ && node.host) ||
-                (node.nodeType === 9 /* Node.DOCUMENT_NODE */ && (node.defaultView || node.parentWindow));
-        }
+        node = node.assignedSlot ||
+            node.parentNode ||
+            (node.nodeType === 11 /* Node.DOCUMENT_FRAGMENT_NODE */ && node.host) ||
+            (node.nodeType === 9 /* Node.DOCUMENT_NODE */ && (node.defaultView || node.parentWindow));
     }
     return false;
-}
-
-/**
- * check if a node precedes or equals parent in an event's composedPath()
- * @param {EventTarget} node
- * @param {EventTarget} parent
- * @param {Array} path
- * @returns {Boolean}
- */
-function isInComposedPath(node, parent, path) {
-    if (!node || !path) {
-        return false;
-    }
-    var parentIdx = inArray(path, parent);
-    if (parentIdx < 0) {
-        return false;
-    }
-    var nodeIdx = inArray(path, node);
-    return nodeIdx > -1 && nodeIdx <= parentIdx;
 }
 
 /**
@@ -470,8 +414,6 @@ function getWindowForElement(element) {
     if (element.window === element) {
         return element;
     }
-    var doc = isFormElement(element) ?
-        (callNativeGetter(NATIVE_OWNER_DOCUMENT_GETTER, element) || element) :
-        (element.ownerDocument || element);
+    var doc = element.ownerDocument || element;
     return (doc.defaultView || doc.parentWindow || window);
 }
