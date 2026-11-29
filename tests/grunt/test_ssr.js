@@ -48,6 +48,9 @@ module.exports = function(grunt) {
         }
         var minCode = grunt.file.read('hammer.min.js');
         var minHammer = assertCjsExports(minCode, 'SSR CommonJS load of hammer.min.js');
+        if (!minCode.includes("'use strict'") && !minCode.includes('"use strict"')) {
+            grunt.fail.fatal('hammer.min.js must preserve strict mode directive');
+        }
         var strictThrew = false;
         try {
             var UnboundRecognizer = minHammer.Recognizer;
@@ -56,7 +59,7 @@ module.exports = function(grunt) {
             strictThrew = !!(err && err.name === 'TypeError');
         }
         if (!strictThrew) {
-            grunt.fail.fatal('hammer.min.js must execute in strict mode');
+            grunt.fail.fatal('hammer.min.js Recognizer must throw TypeError when invoked without new');
         }
         runInSandbox(minCode);
 
@@ -86,12 +89,12 @@ module.exports = function(grunt) {
             }
         });
 
-        // 6. Package metadata: strict 2.x UMD/CommonJS compatibility (no ESM entry points until 3.0)
+        // 6. Package metadata: UMD/CommonJS distribution
         if (pkg.sideEffects !== true) {
             grunt.fail.fatal('package.json must explicitly set "sideEffects": true');
         }
         if (pkg.module !== undefined || pkg.exports !== undefined) {
-            grunt.fail.fatal('package.json must not set "module" or "exports" in 2.x');
+            grunt.fail.fatal('package.json must not set "module" or "exports" in 3.0 UMD-only build');
         }
 
         grunt.log.ok('SSR/UMD load passed (CommonJS, AMD, CJS+AMD coexistence, minified, bare runtime, frozen window, and Web Worker).');

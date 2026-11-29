@@ -1,4 +1,4 @@
-var POINTER_EVENT_MAP = {
+const POINTER_EVENT_MAP = {
     start: 'pointerdown',
     move: 'pointermove',
     end: 'pointerup',
@@ -7,9 +7,11 @@ var POINTER_EVENT_MAP = {
 
 function copyProps(target, extra) {
     if (extra) {
-        for (var key in extra) {
-            if (Object.prototype.hasOwnProperty.call(extra, key)) {
-                target[key] = extra[key];
+        for (const [key, value] of Object.entries(extra)) {
+            if (key === 'target' && target instanceof Event) {
+                Object.defineProperty(target, key, {value, configurable: true, writable: true});
+            } else {
+                target[key] = value;
             }
         }
     }
@@ -17,44 +19,19 @@ function copyProps(target, extra) {
 }
 
 var utils = {
-    inputMode: 'pointer',
-
     /**
      * trigger simple dom event
      * @param obj
      * @param name
      */
     triggerDomEvent: function(obj, name) {
-        var event = document.createEvent('Event');
-        event.initEvent(name, true, true);
-        obj.dispatchEvent(event);
-    },
-
-    createTouchEvent: function(name, x, y, identifier) {
-        var event = document.createEvent('Event');
-        event.initEvent('touch' + name, true, true);
-
-        event.touches = event.targetTouches = [{
-            clientX: x,
-            clientY: y,
-            identifier: identifier || 0
-        }];
-
-        //https://developer.mozilla.org/en-US/docs/Web/API/TouchEvent.changedTouches
-        event.changedTouches = [{
-            clientX: x,
-            clientY: y,
-            identifier: identifier || 0
-        }];
-
-        return event;
+        obj.dispatchEvent(new Event(name, {bubbles: true, cancelable: true}));
     },
 
     createPointerEvent: function(name, x, y, identifier, extra) {
-        var id = identifier || 0;
-        var type = POINTER_EVENT_MAP[name] || name;
-        var event = document.createEvent('Event');
-        event.initEvent(type, true, true);
+        const id = identifier || 0;
+        const type = POINTER_EVENT_MAP[name] || name;
+        const event = new Event(type, {bubbles: true, cancelable: true});
         event.clientX = x;
         event.clientY = y;
         event.pointerId = id;
@@ -65,68 +42,24 @@ var utils = {
         return copyProps(event, extra);
     },
 
-    createMouseEvent: function(type, x, y, extra) {
-        var event = document.createEvent('Event');
-        event.initEvent(type, true, true);
-        event.clientX = x;
-        event.clientY = y;
-        event.button = 0;
-        event.buttons = type === 'mouseup' ? 0 : 1;
-        event.which = 1;
-        return copyProps(event, extra);
-    },
-
-    dispatchMouseEvent: function(el, type, x, y, extra) {
-        el.dispatchEvent(utils.createMouseEvent(type, x, y, extra));
-    },
-
-    dispatchMouseTap: function(el, x, y) {
-        utils.dispatchMouseEvent(el, 'mousedown', x, y);
-        utils.dispatchMouseEvent(el, 'mouseup', x, y);
-    },
-
-    dispatchRawTouchEvent: function(el, name, x, y, identifier) {
-        var event = utils.createTouchEvent(name, x, y, identifier);
-        el.dispatchEvent(event);
-    },
-
-    dispatchRawTap: function(el, x, y, count) {
-        var taps = count || 1;
-        for (var i = 0; i < taps; i++) {
-            utils.dispatchRawTouchEvent(el, 'start', x, y);
-            utils.dispatchRawTouchEvent(el, 'end', x, y);
-        }
-    },
-
     dispatchTouchEvent: function(el, name, x, y, identifier) {
-        var event = utils.inputMode === 'pointer' ?
-            utils.createPointerEvent(name, x, y, identifier) :
-            utils.createTouchEvent(name, x, y, identifier);
-        el.dispatchEvent(event);
+        el.dispatchEvent(utils.createPointerEvent(name, x, y, identifier));
     },
 
     dispatchMultiTouchEvent: function(el, name, touches, changedTouches) {
-        if (utils.inputMode === 'pointer') {
-            var list = changedTouches || touches;
-            for (var i = 0; i < list.length; i++) {
-                var t = list[i];
-                var id = t.identifier !== undefined ? t.identifier : i;
-                var ev = utils.createPointerEvent(name, t.clientX, t.clientY, id);
-                ev.isPrimary = i === 0 && (touches.length <= 1 || touches[0] === t);
-                (t.target || el).dispatchEvent(ev);
-            }
-            return;
+        const list = changedTouches || touches;
+        for (let i = 0; i < list.length; i++) {
+            const t = list[i];
+            const id = t.identifier !== undefined ? t.identifier : i;
+            const ev = utils.createPointerEvent(name, t.clientX, t.clientY, id);
+            ev.isPrimary = i === 0 && (touches.length <= 1 || touches[0] === t);
+            (t.target || el).dispatchEvent(ev);
         }
-        var event = document.createEvent('Event');
-        event.initEvent('touch' + name, true, true);
-        event.touches = event.targetTouches = touches;
-        event.changedTouches = changedTouches || touches;
-        el.dispatchEvent(event);
     },
 
     dispatchTap: function(el, x, y, count) {
-        var taps = count || 1;
-        for (var i = 0; i < taps; i++) {
+        const taps = count || 1;
+        for (let i = 0; i < taps; i++) {
             utils.dispatchTouchEvent(el, 'start', x, y);
             utils.dispatchTouchEvent(el, 'end', x, y);
         }

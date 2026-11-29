@@ -35,8 +35,7 @@
         // 2. Stopping input event propagation on child prevents parent tap
         childTaps.length = 0;
         parentTaps.length = 0;
-        var stopEvent = utils.inputMode === 'pointer' ? 'pointerdown' : 'touchend';
-        child.addEventListener(stopEvent, function(ev) {
+        child.addEventListener('pointerdown', function(ev) {
             ev.stopPropagation();
         });
 

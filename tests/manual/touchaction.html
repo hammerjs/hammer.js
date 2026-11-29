@@ -35,12 +35,10 @@
 <body>
 
     <div class="container">
-        <p>Hammer provides a <a href="../../src/touchaction.js">kind of polyfill</a>
-            for the browsers that don't support the <a href="http://www.w3.org/TR/pointerevents/#the-touch-action-css-property">touch-action</a> property.</p>
+        <p>Hammer uses the native CSS <a href="https://www.w3.org/TR/pointerevents/#the-touch-action-css-property">touch-action</a> property.</p>
 
-        <div id="native" class="green">Your browser has support for the touch-action property!</div>
-        <div id="no-native" class="red">Your browser doesn't support the touch-action property,
-            so we use the polyfill.</div>
+        <div id="native" class="green">Your browser supports the native CSS touch-action property.</div>
+        <div id="no-native" class="red">Your browser does not support the native CSS touch-action property.</div>
 
         <h2>touch-action: auto</h2>
         <p>Should prevent nothing.</p>
@@ -64,24 +62,24 @@
     </div>
     <script src="../../hammer.js"></script>
     <script>
-        var support = Hammer.prefixed(document.body.style, 'touchAction');
-        document.getElementById(support ? 'native' : 'no-native').className += ' show';
+        const support = 'touchAction' in document.body.style;
+        document.getElementById(support ? 'native' : 'no-native').classList.add('show');
 
-        var touchActions = ['auto', 'pan-y', 'pan-x', 'pan-x pan-y', 'none'];
-        Hammer.each(touchActions, function(touchAction) {
-            var el = document.getElementById(touchAction.replace(" ", "-"));
+        const touchActions = ['auto', 'pan-y', 'pan-x', 'pan-x pan-y', 'none'];
+        for (const touchAction of touchActions) {
+            const el = document.getElementById(touchAction.replace(' ', '-'));
 
-            var mc = Hammer(el, {
+            const mc = Hammer(el, {
                 touchAction: touchAction
             });
             mc.get('pan').set({ direction: Hammer.DIRECTION_ALL });
             mc.get('pinch').set({ enable: true });
             mc.get('rotate').set({ enable: true });
 
-            mc.on("pan swipe rotate pinch tap doubletap press", function(ev) {
-                el.textContent = ev.type +" "+ el.textContent;
+            mc.on('pan swipe rotate pinch tap doubletap press', function(ev) {
+                el.textContent = ev.type + ' ' + el.textContent;
             });
-        });
+        }
     </script>
 
     <div class="scroll-space"></div>

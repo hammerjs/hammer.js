@@ -314,6 +314,28 @@ async function runMode(browser, hammerMinCode, mode) {
         assert.strictEqual(shadowRes.domEvs.length, 1, mode + ': expected composed DOM tap event');
         assert.strictEqual(shadowRes.domEvs[0].composed, true, mode + ': DOM tap event must be composed');
 
+        // 10. Real browser-trusted mouse tap & horizontal drag via PointerEventInput
+        await clearEvents();
+        await page.mouse.click(120, 120);
+        await sleep(350);
+        evs = await getEvents();
+        var mouseTaps = evs.filter(function(e) { return e.type === 'tap'; });
+        assert.strictEqual(mouseTaps.length, 1, mode + ': expected 1 mouse tap, got ' + JSON.stringify(evs));
+        assert.strictEqual(mouseTaps[0].isTrusted, true, mode + ': mouse tap must be browser-trusted');
+        assert.strictEqual(mouseTaps[0].pointerType, 'mouse', mode + ': mouse tap pointerType must be mouse');
+
+        await clearEvents();
+        await page.mouse.move(80, 180);
+        await page.mouse.down();
+        await page.mouse.move(140, 180, {steps: 5});
+        await page.mouse.move(210, 180, {steps: 5});
+        await page.mouse.up();
+        await sleep(40);
+        evs = await getEvents();
+        var mousePanEnd = evs.find(function(e) { return e.type === 'panend'; });
+        assert.ok(mousePanEnd && mousePanEnd.deltaX >= 100 && mousePanEnd.isTrusted && mousePanEnd.pointerType === 'mouse',
+            mode + ': expected trusted mouse panend deltaX >= 100, got ' + JSON.stringify(evs));
+
         assert.strictEqual(pageErrors.length, 0, mode + ': page errors: ' + pageErrors.join('; '));
         assert.strictEqual(consoleWarnings.length, 0, mode + ': console warnings: ' + consoleWarnings.join('; '));
 
@@ -324,7 +346,7 @@ async function runMode(browser, hammerMinCode, mode) {
 }
 
 module.exports = function(grunt) {
-    grunt.registerTask('test-cdp-touch', 'Run real browser-trusted CDP multi-touch E2E tests against hammer.min.js', function() {
+    grunt.registerTask('test-cdp-touch', 'Run real browser-trusted CDP Pointer Events E2E tests against hammer.min.js', function() {
         var done = this.async();
         var hammerMinPath = path.resolve(__dirname, '..', '..', 'hammer.min.js');
         var hammerMinCode = fs.readFileSync(hammerMinPath, 'utf8');
@@ -348,7 +370,7 @@ module.exports = function(grunt) {
                 var modes = ['pointer-modern'];
                 for (var i = 0; i < modes.length; i++) {
                     var driver = await runMode(browser, hammerMinCode, modes[i]);
-                    grunt.log.ok('CDP trusted-touch E2E passed [' + driver + '] (9/9 scenarios, 0 warnings, 0 errors)');
+                    grunt.log.ok('CDP trusted-pointer E2E passed [' + driver + '] (10/10 scenarios, 0 warnings, 0 errors)');
                 }
             } finally {
                 await browser.close();

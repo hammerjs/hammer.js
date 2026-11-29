@@ -105,12 +105,6 @@
     <script src="../../hammer.js"></script>
     <script>
 
-        var reqAnimationFrame = (function() {
-            return window[Hammer.prefixed(window, "requestAnimationFrame")] || function(callback) {
-                setTimeout(callback, 1000 / 60);
-            }
-        })();
-
         function dirProp(direction, hProp, vProp) {
             return (direction & Hammer.DIRECTION_HORIZONTAL) ? hProp : vProp
         }
@@ -126,14 +120,14 @@
             this.container = container;
             this.direction = direction;
 
-            this.panes = Array.prototype.slice.call(this.container.children, 0);
+            this.panes = Array.from(this.container.children);
             this.containerSize = this.container[dirProp(direction, 'offsetWidth', 'offsetHeight')];
 
             this.currentIndex = 0;
 
             this.hammer = new Hammer.Manager(this.container);
             this.hammer.add(new Hammer.Pan({ direction: this.direction, threshold: 10 }));
-            this.hammer.on("panstart panmove panend pancancel", Hammer.bindFn(this.onPan, this));
+            this.hammer.on("panstart panmove panend pancancel", this.onPan.bind(this));
 
             this.show(this.currentIndex);
         }
@@ -150,28 +144,14 @@
                 showIndex = Math.max(0, Math.min(showIndex, this.panes.length - 1));
                 percent = percent || 0;
 
-                var className = this.container.className;
-                if(animate) {
-                    if(className.indexOf('animate') === -1) {
-                        this.container.className += ' animate';
-                    }
-                } else {
-                    if(className.indexOf('animate') !== -1) {
-                        this.container.className = className.replace('animate', '').trim();
-                    }
-                }
+                this.container.classList.toggle('animate', Boolean(animate));
 
-                var paneIndex, pos, translate;
-                for (paneIndex = 0; paneIndex < this.panes.length; paneIndex++) {
-                    pos = (this.containerSize / 100) * (((paneIndex - showIndex) * 100) + percent);
-                    if(this.direction & Hammer.DIRECTION_HORIZONTAL) {
-                        translate = 'translate3d(' + pos + 'px, 0, 0)';
-                    } else {
-                        translate = 'translate3d(0, ' + pos + 'px, 0)'
-                    }
-                     this.panes[paneIndex].style.transform = translate;
-                     this.panes[paneIndex].style.mozTransform = translate;
-                     this.panes[paneIndex].style.webkitTransform = translate;
+                for (let paneIndex = 0; paneIndex < this.panes.length; paneIndex++) {
+                    const pos = (this.containerSize / 100) * (((paneIndex - showIndex) * 100) + percent);
+                    const translate = (this.direction & Hammer.DIRECTION_HORIZONTAL)
+                        ? `translate3d(${pos}px, 0, 0)`
+                        : `translate3d(0, ${pos}px, 0)`;
+                    this.panes[paneIndex].style.transform = translate;
                 }
 
                 this.currentIndex = showIndex;
@@ -202,7 +182,7 @@
         var outer = new HammerCarousel(document.querySelector(".panes.wrapper"), Hammer.DIRECTION_HORIZONTAL);
 
         // each pane should contain a vertical pane scroller
-        Hammer.each(document.querySelectorAll(".pane .panes"), function(container) {
+        document.querySelectorAll(".pane .panes").forEach(function(container) {
             // setup the inner scroller
             var inner = new HammerCarousel(container, Hammer.DIRECTION_VERTICAL);
 
