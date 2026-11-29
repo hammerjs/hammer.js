@@ -208,11 +208,11 @@
             assert.deepEqual(firstTouchMove(elAdded).opts, {passive: true}, 'TouchInput on element with native touch-action uses {passive: true}');
             manager.destroy();
 
-            // 3. TouchInput falls back to {passive: false} when native touch-action is unavailable
+            // 3. TouchInput falls back to {passive: false} when native touch-action is unavailable for computed action
             if (map) {
                 map.none = false;
                 elAdded = [];
-                manager = new Hammer.Manager(el, {inputClass: Hammer.TouchInput, recognizers: []});
+                manager = new Hammer.Manager(el, {inputClass: Hammer.TouchInput, recognizers: [[Hammer.Pan]]});
                 assert.deepEqual(firstTouchMove(elAdded).opts, {passive: false}, 'TouchInput uses {passive: false} when native touch-action is unavailable');
                 manager.destroy();
                 map.none = origNone;
@@ -334,5 +334,73 @@
         manager = null;
         assert.equal(winB.removed.length, winB.added.length, 'new inputTarget window listeners removed on destroy()');
         assert.strictEqual(inputRef._evWinTarget, null, 'destroy() clears _evWinTarget reference');
+    });
+
+    QUnit.test('touchend and touchcancel listeners are never registered passive so ev.preventDefault works on tap/panend', function(assert) {
+        var added = [];
+        var origAdd = el.addEventListener;
+        el.addEventListener = function(type, fn, opts) {
+            added.push({type: type, opts: opts});
+            return origAdd.call(this, type, fn, opts);
+        };
+        try {
+            manager = new Hammer.Manager(el, {
+                inputClass: Hammer.TouchInput,
+                recognizers: [[Hammer.Tap]]
+            });
+            var byType = {};
+            added.forEach(function(item) {
+                byType[item.type] = item.opts;
+            });
+            assert.deepEqual(byType.touchstart, {passive: true}, 'touchstart uses passive when native touch-action applies');
+            assert.deepEqual(byType.touchmove, {passive: true}, 'touchmove uses passive when native touch-action applies');
+            assert.strictEqual(byType.touchend, false, 'touchend is non-passive so tap/panend handlers can preventDefault');
+            assert.strictEqual(byType.touchcancel, false, 'touchcancel is non-passive');
+        } finally {
+            el.addEventListener = origAdd;
+        }
+    });
+
+    QUnit.test('closed Shadow DOM slotted children preserve input.target and TouchInput multi-touch', function(assert) {
+        if (!Element.prototype.attachShadow) {
+            assert.ok(true, 'Shadow DOM not supported in environment');
+            return;
+        }
+        var host = document.createElement('div');
+        var slotted = document.createElement('span');
+        host.appendChild(slotted);
+        el.appendChild(host);
+
+        var shadow = host.attachShadow({mode: 'closed'});
+        var wrapper = document.createElement('div');
+        var slot = document.createElement('slot');
+        wrapper.appendChild(slot);
+        shadow.appendChild(wrapper);
+
+        var calls = [];
+        manager = new Hammer.Manager(wrapper, {
+            inputClass: Hammer.TouchInput,
+            recognizers: [[Hammer.Tap, {pointers: 2}]]
+        });
+        manager.on('hammer.input', function(ev) {
+            calls.push({eventType: ev.eventType, pointers: ev.pointers.length, target: ev.target});
+        });
+
+        var path = [slotted, slot, wrapper, shadow, host, el, document.body, document.documentElement, document, window];
+        var t1 = {identifier: 1, clientX: 20, clientY: 20, target: slotted};
+        var t2 = {identifier: 2, clientX: 60, clientY: 20, target: slotted};
+        var fakeStart = {
+            type: 'touchstart',
+            target: slotted,
+            touches: [t1, t2],
+            changedTouches: [t1, t2],
+            composedPath: function() { return path; },
+            preventDefault: function() {}
+        };
+        manager.input.handler(fakeStart);
+
+        assert.equal(calls.length, 1, 'TouchInput multi-touch on slotted child inside closed ShadowRoot is not dropped');
+        assert.equal(calls[0] && calls[0].pointers, 2, 'both multi-touch pointers are tracked');
+        assert.strictEqual(calls[0] && calls[0].target, slotted, 'input.target preserves slotted child inside closed ShadowRoot');
     });
 })();

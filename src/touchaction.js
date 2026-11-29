@@ -4,7 +4,7 @@ var NATIVE_TOUCH_ACTION = PREFIXED_TOUCH_ACTION !== undefined;
 // magical touchAction value
 var TOUCH_ACTION_COMPUTE = 'compute';
 var TOUCH_ACTION_AUTO = 'auto';
-var TOUCH_ACTION_MANIPULATION = 'manipulation'; // not implemented
+var TOUCH_ACTION_MANIPULATION = 'manipulation';
 var TOUCH_ACTION_NONE = 'none';
 var TOUCH_ACTION_PAN_X = 'pan-x';
 var TOUCH_ACTION_PAN_Y = 'pan-y';
@@ -73,6 +73,7 @@ TouchAction.prototype = {
             this.appliedNative = false;
         }
         this.actions = value;
+        syncTouchListeners(this.manager);
     },
 
     /**
@@ -132,11 +133,35 @@ TouchAction.prototype = {
 
         var direction = input.offsetDirection;
         var hasNone = hasTouchActionToken(actions, TOUCH_ACTION_NONE);
-        var hasPanY = hasTouchActionToken(actions, TOUCH_ACTION_PAN_Y);
         var hasPanX = hasTouchActionToken(actions, TOUCH_ACTION_PAN_X);
+        var hasPanY = hasTouchActionToken(actions, TOUCH_ACTION_PAN_Y);
         var hasPinchZoom = hasTouchActionToken(actions, TOUCH_ACTION_PINCH_ZOOM);
 
-        var blocksSinglePointerPan = hasNone || (hasPinchZoom && !hasPanX && !hasPanY && input.pointers.length === 1);
+        // Per W3C Pointer Events, pan-left/right/up/down refer to scroll direction
+        // (opposite to the user's finger drag direction).
+        var allowedDirs = 0;
+        if (hasPanX) {
+            allowedDirs |= DIRECTION_HORIZONTAL;
+        } else {
+            if (hasTouchActionToken(actions, 'pan-left')) {
+                allowedDirs |= DIRECTION_RIGHT;
+            }
+            if (hasTouchActionToken(actions, 'pan-right')) {
+                allowedDirs |= DIRECTION_LEFT;
+            }
+        }
+        if (hasPanY) {
+            allowedDirs |= DIRECTION_VERTICAL;
+        } else {
+            if (hasTouchActionToken(actions, 'pan-up')) {
+                allowedDirs |= DIRECTION_DOWN;
+            }
+            if (hasTouchActionToken(actions, 'pan-down')) {
+                allowedDirs |= DIRECTION_UP;
+            }
+        }
+
+        var blocksSinglePointerPan = hasNone || (hasPinchZoom && !allowedDirs && input.pointers.length === 1);
         if (blocksSinglePointerPan) {
             // do not prevent defaults if this is a tap gesture
             var isTapPointer = input.pointers.length === 1;
@@ -148,14 +173,14 @@ TouchAction.prototype = {
             }
         }
 
-        if (hasPanX && hasPanY) {
+        if (allowedDirs === DIRECTION_ALL && !hasNone) {
             // `pan-x pan-y` means browser handles all scrolling/panning, do not prevent
             return;
         }
 
         if (blocksSinglePointerPan ||
-            (hasPanY && direction & DIRECTION_HORIZONTAL) ||
-            (hasPanX && direction & DIRECTION_VERTICAL)) {
+            (allowedDirs && (direction & DIRECTION_ALL) && !(direction & allowedDirs) &&
+                !(hasPinchZoom && input.pointers.length > 1))) {
             return this.preventSrc(srcEvent);
         }
     },

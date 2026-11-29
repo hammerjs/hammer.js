@@ -89,8 +89,8 @@ Input.prototype = {
         this._evWinOptions = (this.evWin && inStr(this.evWin, 'touch')) ? getTouchListenerOptions(this.manager) : false;
         this._evWinTarget = this.evWin ? getWindowForElement(this.target || this.element) : null;
         this.evEl && addEventListeners(this.element, this.evEl, this.domHandler);
-        this.evTarget && addEventListeners(this.target, this.evTarget, this.domHandler, this._evTargetOptions);
-        this._evWinTarget && addEventListeners(this._evWinTarget, this.evWin, this.domHandler, this._evWinOptions);
+        this.evTarget && bindInputListeners(this.target, this.evTarget, this.domHandler, this._evTargetOptions, true);
+        this._evWinTarget && bindInputListeners(this._evWinTarget, this.evWin, this.domHandler, this._evWinOptions, true);
     },
 
     /**
@@ -99,23 +99,81 @@ Input.prototype = {
     destroy: function() {
         this.reset();
         this.evEl && removeEventListeners(this.element, this.evEl, this.domHandler);
-        this.evTarget && removeEventListeners(this.target, this.evTarget, this.domHandler, this._evTargetOptions);
+        this.evTarget && bindInputListeners(this.target, this.evTarget, this.domHandler, this._evTargetOptions, false);
         if (this.evWin) {
             var winTarget = this._evWinTarget || ((this.target || this.element) ? getWindowForElement(this.target || this.element) : null);
-            winTarget && removeEventListeners(winTarget, this.evWin, this.domHandler, this._evWinOptions);
+            winTarget && bindInputListeners(winTarget, this.evWin, this.domHandler, this._evWinOptions, false);
         }
         this._evWinTarget = null;
     }
 };
 
 /**
- * select passive vs non-passive listener options for element-scoped touch targets
+ * bind or unbind input DOM listeners, applying passive touch options only to scroll-blocking touchstart/touchmove
+ * @param {EventTarget} target
+ * @param {String} types
+ * @param {Function} handler
+ * @param {Boolean|Object} touchOptions
+ * @param {Boolean} bind
+ */
+function bindInputListeners(target, types, handler, touchOptions, bind) {
+    if (!touchOptions) {
+        if (bind) {
+            addEventListeners(target, types, handler, false);
+        } else {
+            removeEventListeners(target, types, handler, false);
+        }
+        return;
+    }
+    each(splitStr(types), function(type) {
+        var opts = (type === 'touchstart' || type === 'touchmove') ? touchOptions : false;
+        if (bind) {
+            target.addEventListener(type, handler, opts);
+        } else {
+            target.removeEventListener(type, handler, opts);
+        }
+    });
+}
+
+/**
+ * rebind touch input listeners when resolved touch-action passive-ness changes
+ * @param {Manager} manager
+ */
+function syncTouchListeners(manager) {
+    var input = manager.input;
+    if (!input) {
+        return;
+    }
+    var touchInput = input.touch || input;
+    var hasTouchTarget = touchInput.evTarget && inStr(touchInput.evTarget, 'touch');
+    var hasTouchWin = touchInput.evWin && inStr(touchInput.evWin, 'touch');
+    if (!hasTouchTarget && !hasTouchWin) {
+        return;
+    }
+    var curOpts = hasTouchTarget ? touchInput._evTargetOptions : touchInput._evWinOptions;
+    if (Boolean(curOpts && curOpts.passive) !== Boolean(getTouchListenerOptions(manager).passive)) {
+        manager.stop(true);
+        touchInput.destroy();
+        touchInput.init();
+    }
+}
+
+/**
+ * select passive vs non-passive listener options for scroll-blocking touch events
  * @param {Manager} manager
  * @returns {Boolean|Object}
  */
 function getTouchListenerOptions(manager) {
     if (!SUPPORT_PASSIVE_EVENTS) {
         return false;
+    }
+    if (manager.touchAction) {
+        var actions = manager.touchAction.actions;
+        if (manager.touchAction.appliedNative || !actions ||
+            actions === TOUCH_ACTION_AUTO || actions === TOUCH_ACTION_MANIPULATION) {
+            return PASSIVE_LISTENER_OPTIONS;
+        }
+        return NON_PASSIVE_LISTENER_OPTIONS;
     }
     var normalized = normalizeTouchAction(manager.options.touchAction);
     if (normalized === TOUCH_ACTION_AUTO || normalized === TOUCH_ACTION_MANIPULATION) {
@@ -265,15 +323,26 @@ function computeInputData(manager, input) {
 
     computeIntervalInputData(session, input);
 
-    // find the correct target (use composedPath when target is retargeted to a ShadowRoot host)
+    // find the correct target (use composedPath when target is retargeted to a ShadowRoot host or slotted into a closed ShadowRoot)
     var target = manager.element;
     var srcEvent = input.srcEvent;
     var srcEventTarget = srcEvent.target;
+    var composedPath = null;
     if ((!srcEventTarget || srcEventTarget.shadowRoot) && srcEvent.composedPath) {
-        srcEventTarget = srcEvent.composedPath()[0] || srcEventTarget;
+        composedPath = srcEvent.composedPath();
+        srcEventTarget = composedPath[0] || srcEventTarget;
     }
     if (hasParent(srcEventTarget, target)) {
         target = srcEventTarget;
+    } else if (srcEventTarget && srcEvent.composedPath) {
+        composedPath = composedPath || srcEvent.composedPath();
+        var targetPathIdx = inArray(composedPath, target);
+        if (targetPathIdx > -1) {
+            var srcPathIdx = inArray(composedPath, srcEventTarget);
+            if (srcPathIdx > -1 && srcPathIdx <= targetPathIdx) {
+                target = srcEventTarget;
+            }
+        }
     }
     input.target = target;
 }

@@ -80,20 +80,33 @@ function getTouches(ev, type) {
         targetTouches = [],
         changedTargetTouches = [],
         seenIds = Object.create(null),
-        target = this.target;
+        target = this.target,
+        composedPath = null,
+        targetPathIdx = -2;
 
     // get target touches from touches
     for (i = 0; i < rawTouches.length; i++) {
         touch = rawTouches[i];
         id = touch.identifier;
-        if (targetIds[id] || hasParent(touch.target, target)) {
-            if (type === INPUT_START) {
-                targetIds[id] = true;
+        if (!targetIds[id] && !hasParent(touch.target, target)) {
+            if (targetPathIdx === -2) {
+                composedPath = ev.composedPath ? ev.composedPath() : null;
+                targetPathIdx = composedPath ? inArray(composedPath, target) : -1;
             }
-            if (!seenIds[id]) {
-                seenIds[id] = true;
-                targetTouches.push(touch);
+            if (targetPathIdx < 0) {
+                continue;
             }
+            var touchPathIdx = inArray(composedPath, touch.target);
+            if (touchPathIdx < 0 || touchPathIdx > targetPathIdx) {
+                continue;
+            }
+        }
+        if (type === INPUT_START) {
+            targetIds[id] = true;
+        }
+        if (!seenIds[id]) {
+            seenIds[id] = true;
+            targetTouches.push(touch);
         }
     }
 
