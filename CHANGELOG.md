@@ -1,6 +1,6 @@
 # Changelog
 
-### 2.1.0-rc.1, 2026-11-29
+### 2.1.0-rc.2, 2026-11-29
 
 > **Note:** `2.1.0` introduces a recency-weighted LSQ1 velocity tracker, updates `SwipeRecognizer` defaults (`threshold: 30`, `maxVelocity: 80`), and makes `Recognizer.requireFailure()` strictly one-way (directed) rather than bidirectional. Please test gesture feel and recognizer interactions with this release candidate before `2.1.0` final.
 
