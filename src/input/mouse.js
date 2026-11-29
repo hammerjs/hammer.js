@@ -1,4 +1,4 @@
-var MOUSE_INPUT_MAP = createMap({
+var MOUSE_INPUT_MAP = assign(Object.create(null), {
     mousedown: INPUT_START,
     mousemove: INPUT_MOVE,
     mouseup: INPUT_END

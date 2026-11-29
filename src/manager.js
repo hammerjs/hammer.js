@@ -17,11 +17,11 @@ function Manager(element, options) {
 
     this.options.inputTarget = this.options.inputTarget || element;
 
-    this.handlers = createMap();
+    this.handlers = Object.create(null);
     this.session = {};
     this.recognizers = [];
     this._recognizing = 0;
-    this.oldCssProps = createMap();
+    this.oldCssProps = Object.create(null);
 
     this.element = element;
     this.input = null;
@@ -367,7 +367,7 @@ Manager.prototype = {
             recognizer.manager = null;
         });
         this.recognizers.length = 0;
-        this.handlers = createMap();
+        this.handlers = Object.create(null);
         this.session = {};
         this.input && this.input.destroy();
         this.input = null;
@@ -391,10 +391,10 @@ function detachRecognizerLinks(recognizer) {
     for (var i = 0; i < simKeys.length; i++) {
         recognizer.simultaneous[simKeys[i]].dropRecognizeWith(recognizer);
     }
-    recognizer.simultaneous = createMap();
+    recognizer.simultaneous = Object.create(null);
 }
 
-var DISALLOWED_CSS_PROPS = createMap({
+var DISALLOWED_CSS_PROPS = assign(Object.create(null), {
     cssText: true,
     length: true,
     parentRule: true
@@ -441,7 +441,7 @@ function toggleCssProps(manager, add) {
                 style[prop] = oldCssProps[prop] || '';
             }
         }
-        manager.oldCssProps = createMap();
+        manager.oldCssProps = Object.create(null);
     }
 }
 

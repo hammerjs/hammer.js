@@ -1,4 +1,4 @@
-var SINGLE_TOUCH_INPUT_MAP = createMap({
+var SINGLE_TOUCH_INPUT_MAP = assign(Object.create(null), {
     touchstart: INPUT_START,
     touchmove: INPUT_MOVE,
     touchend: INPUT_END,

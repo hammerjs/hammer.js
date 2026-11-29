@@ -1,4 +1,4 @@
-var POINTER_INPUT_MAP = createMap({
+var POINTER_INPUT_MAP = assign(Object.create(null), {
     pointerdown: INPUT_START,
     pointermove: INPUT_MOVE,
     pointerup: INPUT_END,
@@ -10,7 +10,7 @@ var POINTER_INPUT_MAP = createMap({
 });
 
 // in IE10 the pointer types is defined as an enum
-var IE10_POINTER_TYPE_ENUM = createMap({
+var IE10_POINTER_TYPE_ENUM = assign(Object.create(null), {
     2: INPUT_TYPE_TOUCH,
     3: INPUT_TYPE_PEN,
     4: INPUT_TYPE_MOUSE,
