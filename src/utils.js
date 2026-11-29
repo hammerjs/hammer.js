@@ -173,6 +173,16 @@ if (typeof Object.assign !== 'function') {
     assign = Object.assign;
 }
 
+/**
+ * create a prototype-less dictionary map, optionally populated with entries
+ * @param {Object} [entries]
+ * @returns {Object}
+ */
+function createMap(entries) {
+    var map = Object.create(null);
+    return entries ? assign(map, entries) : map;
+}
+
 function extendObj(dest, src, merge) {
     var keys = Object.keys(src);
     var i = 0;

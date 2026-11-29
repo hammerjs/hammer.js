@@ -1,4 +1,4 @@
-var TOUCH_INPUT_MAP = assign(Object.create(null), {
+var TOUCH_INPUT_MAP = createMap({
     touchstart: INPUT_START,
     touchmove: INPUT_MOVE,
     touchend: INPUT_END,
@@ -14,7 +14,7 @@ var TOUCH_TARGET_EVENTS = 'touchstart touchmove touchend touchcancel';
  */
 function TouchInput() {
     this.evTarget = TOUCH_TARGET_EVENTS;
-    this.targetIds = Object.create(null);
+    this.targetIds = createMap();
 
     Input.apply(this, arguments);
 }
@@ -42,7 +42,7 @@ inherit(TouchInput, Input, {
     },
 
     reset: function() {
-        this.targetIds = Object.create(null);
+        this.targetIds = createMap();
     }
 });
 
@@ -82,7 +82,7 @@ function getTouches(ev, type) {
                     return;
                 }
             }
-            targetIds = this.targetIds = Object.create(null);
+            targetIds = this.targetIds = createMap();
             targetIds[singleTouch.identifier] = true;
             var startArr = [singleTouch];
             return [startArr, startArr];
@@ -95,13 +95,13 @@ function getTouches(ev, type) {
 
     // simultaneous fresh multi-touch start: purge leaked targetIds from earlier dropped touches
     if (type === INPUT_START && rawTouches.length === rawChangedTouches.length) {
-        targetIds = this.targetIds = Object.create(null);
+        targetIds = this.targetIds = createMap();
     }
 
     var i, touch, id, touchTarget,
         targetTouches = [],
         changedTargetTouches = [],
-        seenIds = Object.create(null);
+        seenIds = createMap();
 
     // enroll newly started touches on this target only from changedTouches
     if (type === INPUT_START) {
