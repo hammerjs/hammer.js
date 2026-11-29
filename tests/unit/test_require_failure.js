@@ -1,121 +1,86 @@
 (function() {
-    var el,
-        hammer,
-        pressPeriod = 40,
-        pressThreshold = 20,
-        pressCount = 0,
-        otherCount = 0;
+    var pressPeriod = 40;
+    var pressThreshold = 20;
+    var managers;
 
-    function createRequireFailureHooks(createBlocker, blockerEvent) {
+    function track(mgr) {
+        managers.push(mgr);
+        return mgr;
+    }
+
+    function createPressPair(blocker, blockerEvent) {
+        var area = utils.createHitArea();
+        var mgr = track(new Hammer(area, {recognizers: []}));
+        var press = new Hammer.Press({time: pressPeriod, threshold: pressThreshold});
+
+        mgr.add([blocker, press]);
+        blocker.recognizeWith(press);
+        press.requireFailure(blocker);
+
         return {
-            beforeEach: function() {
-                el = utils.createHitArea();
-                hammer = new Hammer(el, {recognizers: []});
-
-                var blocker = createBlocker();
-                var press = new Hammer.Press({time: pressPeriod, threshold: pressThreshold});
-
-                hammer.add([blocker, press]);
-                blocker.recognizeWith(press);
-                press.requireFailure(blocker);
-
-                pressCount = 0;
-                otherCount = 0;
-                hammer.on('press', function() {
-                    pressCount++;
-                });
-                hammer.on(blockerEvent, function() {
-                    otherCount++;
-                });
-            },
-            afterEach: function() {
-                hammer.destroy();
-            }
+            el: area,
+            hammer: mgr,
+            pressEvents: utils.recordEvents(mgr, 'press'),
+            blockerEvents: utils.recordEvents(mgr, blockerEvent)
         };
     }
 
-    QUnit.module('Require Failure ( Swipe & Press )', createRequireFailureHooks(function() {
-        return new Hammer.Swipe({threshold: 1});
-    }, 'swipe'));
+    QUnit.module('Require Failure', {
+        beforeEach: function() {
+            managers = [];
+        },
+        afterEach: function() {
+            while (managers.length) {
+                managers.pop().destroy();
+            }
+        }
+    });
 
-    QUnit.test('When swipe does not recognize the gesture, a press gesture can be fired', function(assert) {
+    QUnit.test('Swipe & Press: press fires when swipe fails, blocked when swipe recognizes', function(assert) {
         var done = assert.async();
-        assert.expect(1);
+        assert.expect(3);
 
-        utils.dispatchTouchEvent(el, 'start', 50, 50);
+        var allowRig = createPressPair(new Hammer.Swipe({threshold: 1}), 'swipe');
+        var blockRig = createPressPair(new Hammer.Swipe({threshold: 1}), 'swipe');
+
+        // Hold without swiping on allowRig -> press should fire
+        utils.dispatchTouchEvent(allowRig.el, 'start', 50, 50, 10);
+
+        // Fast swipe (< pressThreshold) on blockRig -> swipe recognizes and blocks press
+        utils.feedPoint(blockRig.hammer, $H.INPUT_START, 50, 50, {target: blockRig.el, timeStamp: 10});
+        utils.feedPoint(blockRig.hammer, $H.INPUT_MOVE, 58, 50, {target: blockRig.el, timeStamp: 18});
+        utils.feedPoint(blockRig.hammer, $H.INPUT_END, 65, 50, {target: blockRig.el, timeStamp: 25});
 
         setTimeout(function() {
-            assert.equal(pressCount, 1);
+            assert.equal(allowRig.pressEvents.length, 1, 'press fires when swipe does not recognize');
+            assert.ok(blockRig.blockerEvents.length > 0, 'swipe gesture recognized');
+            assert.equal(blockRig.pressEvents.length, 0, 'press blocked while swipe recognizes');
             done();
         }, pressPeriod + 40);
     });
 
-    QUnit.test('When swipe does recognize the gesture, a press gesture cannot be fired', function(assert) {
+    QUnit.test('Pan & Press: press fires when pan fails, blocked when pan recognizes', function(assert) {
         var done = assert.async();
-        assert.expect(2);
+        assert.expect(3);
 
-        Simulator.gestures.swipe(el, {duration: 60}, function() {
-            assert.ok(otherCount > 0, 'swipe gesture should be recognizing');
-            assert.equal(pressCount, 0, 'press gesture should not be recognized because swipe gesture is recognizing');
-            done();
-        });
-    });
+        var allowRig = createPressPair(new Hammer.Pan({threshold: 1}), 'panstart');
+        var blockRig = createPressPair(new Hammer.Pan({threshold: 1}), 'panstart');
 
-    QUnit.module('Require Failure ( Pan & Press )', createRequireFailureHooks(function() {
-        return new Hammer.Pan({threshold: 1});
-    }, 'panstart'));
-
-    QUnit.test('When pan does not recognize the gesture, a press gesture can be fired', function(assert) {
-        var done = assert.async();
-        assert.expect(1);
-
-        utils.dispatchTouchEvent(el, 'start', 50, 50);
+        utils.dispatchTouchEvent(allowRig.el, 'start', 50, 50, 10);
+        utils.dispatchTouchEvent(blockRig.el, 'start', 50, 50, 20);
+        utils.dispatchTouchEvent(blockRig.el, 'move', 50 + pressThreshold / 4, 50, 20);
 
         setTimeout(function() {
-            assert.equal(pressCount, 1);
+            assert.equal(allowRig.pressEvents.length, 1, 'press fires when pan does not recognize');
+            assert.ok(blockRig.blockerEvents.length > 0, 'pan gesture recognized');
+            assert.equal(blockRig.pressEvents.length, 0, 'press blocked while pan recognizes');
             done();
         }, pressPeriod + 40);
     });
 
-    QUnit.test('When pan recognizes the gesture, a press gesture cannot be fired', function(assert) {
-        var done = assert.async();
-        assert.expect(2);
-
-        utils.dispatchTouchEvent(el, 'start', 50, 50);
-        utils.dispatchTouchEvent(el, 'move', 50 + pressThreshold / 4, 50);
-
-        setTimeout(function() {
-            assert.ok(otherCount > 0, 'pan gesture should be recognizing');
-            assert.equal(pressCount, 0, 'press gesture should not be recognized because pan gesture is recognizing');
-            done();
-        }, pressPeriod + 40);
-    });
-
-    QUnit.test('recognizeWith and requireFailure methods ignore unknown recognizer names', function(assert) {
-        assert.expect(5);
-
-        var pan = hammer.get('pan');
-        var initialSimultaneous = Object.keys(pan.simultaneous).length;
-        var initialRequireFail = pan.requireFail.length;
-
-        assert.equal(pan.recognizeWith('nonexistent'), pan, 'recognizeWith returns recognizer for unknown name');
-        assert.equal(pan.dropRecognizeWith('nonexistent'), pan, 'dropRecognizeWith returns recognizer for unknown name');
-        assert.equal(pan.requireFailure('nonexistent'), pan, 'requireFailure returns recognizer for unknown name');
-        assert.equal(pan.dropRequireFailure('nonexistent'), pan, 'dropRequireFailure returns recognizer for unknown name');
-
-        assert.ok(
-            Object.keys(pan.simultaneous).length === initialSimultaneous &&
-            pan.requireFail.length === initialRequireFail &&
-            pan.canEmit(),
-            'simultaneous and requireFail are unchanged and canEmit does not throw'
-        );
-    });
-
-    QUnit.test('Manager.remove resets state and drops both incoming and outgoing requireFail/simultaneous references', function(assert) {
-        assert.expect(9);
-
+    QUnit.test('recognizeWith and requireFailure ignore unknown names and Manager.remove cleans up links', function(assert) {
         var localEl = utils.createHitArea();
-        var mgr = new Hammer.Manager(localEl, {recognizers: []});
+        var mgr = track(new Hammer.Manager(localEl, {recognizers: []}));
         var swipe = mgr.add(new Hammer.Swipe());
         var pan = mgr.add(new Hammer.Pan({threshold: 5}));
         var tap = mgr.add(new Hammer.Tap({event: 'tap'}));
@@ -123,33 +88,35 @@
         pan.requireFailure(swipe);
         tap.recognizeWith(pan);
 
-        var tapCount = 0;
-        mgr.on('tap', function() {
-            tapCount++;
-        });
+        var initialSimultaneous = Object.keys(pan.simultaneous).length;
+        var initialRequireFail = pan.requireFail.length;
+        assert.strictEqual(pan.recognizeWith('nonexistent'), pan, 'recognizeWith returns recognizer for unknown name');
+        assert.strictEqual(pan.dropRecognizeWith('nonexistent'), pan, 'dropRecognizeWith returns recognizer for unknown name');
+        assert.strictEqual(pan.requireFailure('nonexistent'), pan, 'requireFailure returns recognizer for unknown name');
+        assert.strictEqual(pan.dropRequireFailure('nonexistent'), pan, 'dropRequireFailure returns recognizer for unknown name');
+        assert.ok(
+            Object.keys(pan.simultaneous).length === initialSimultaneous &&
+            pan.requireFail.length === initialRequireFail &&
+            pan.canEmit(),
+            'unknown recognizer names leave links unchanged and canEmit safe'
+        );
 
-        try {
-            assert.equal(pan.requireFail.length, 1, 'pan has outgoing requireFail before remove');
-            assert.equal(Object.keys(pan.simultaneous).length, 1, 'pan has outgoing simultaneous before remove');
+        var tapEvents = utils.recordEvents(mgr, 'tap');
 
-            // Put pan into STATE_BEGAN, then remove pan mid-gesture
-            utils.dispatchTouchEvent(localEl, 'start', 10, 10);
-            utils.dispatchTouchEvent(localEl, 'move', 30, 10);
-            mgr.remove('pan');
+        // Put pan into STATE_BEGAN, then remove pan mid-gesture
+        utils.dispatchTouchEvent(localEl, 'start', 10, 10);
+        utils.dispatchTouchEvent(localEl, 'move', 30, 10);
+        mgr.remove('pan');
 
-            assert.equal(pan.state, Hammer.STATE_POSSIBLE, 'removed recognizer state reset to STATE_POSSIBLE');
-            assert.equal(pan.requireFail.length, 0, 'Manager.remove clears outgoing requireFail on removed recognizer');
-            assert.equal(Object.keys(pan.simultaneous).length, 0, 'Manager.remove clears outgoing simultaneous on removed recognizer');
-            assert.equal(tap.requireFail.length, 0, 'dangling requireFailure reference dropped from remaining recognizer');
-            assert.equal(tap.canRecognizeWith(pan), false, 'dangling recognizeWith reference dropped from remaining recognizer');
-            assert.equal(tap.canEmit(), true, 'remaining dependent recognizer is no longer permanently blocked');
+        assert.equal(pan.state, Hammer.STATE_POSSIBLE, 'removed recognizer state reset to STATE_POSSIBLE');
+        assert.equal(pan.requireFail.length, 0, 'Manager.remove clears outgoing requireFail on removed recognizer');
+        assert.equal(Object.keys(pan.simultaneous).length, 0, 'Manager.remove clears outgoing simultaneous on removed recognizer');
+        assert.equal(tap.requireFail.length, 0, 'dangling requireFailure reference dropped from remaining recognizer');
+        assert.equal(tap.canRecognizeWith(pan), false, 'dangling recognizeWith reference dropped from remaining recognizer');
+        assert.equal(tap.canEmit(), true, 'remaining dependent recognizer is no longer permanently blocked');
 
-            // Subsequent tap must succeed
-            utils.dispatchTap(localEl, 20, 20);
-            assert.equal(tapCount, 1, 'dependent tap recognizes after active required recognizer is removed');
-        } finally {
-            mgr.destroy();
-        }
+        utils.dispatchTap(localEl, 20, 20);
+        assert.equal(tapEvents.length, 1, 'dependent tap recognizes after active required recognizer is removed');
     });
 
     QUnit.test('requireFailure is directed (works with default Hammer preset and 3 rapid taps) and ignores self-links', function(assert) {
@@ -157,7 +124,7 @@
         assert.expect(6);
 
         var localEl = utils.createHitArea();
-        var mc = new Hammer(localEl);
+        var mc = track(new Hammer(localEl));
         mc.get('tap').set({interval: 40});
         mc.get('doubletap').set({interval: 40});
         mc.get('tap').requireFailure('doubletap');
@@ -170,37 +137,26 @@
         assert.equal(mc.get('tap').requireFail.indexOf(mc.get('tap')), -1, 'requireFailure(self) is ignored');
         assert.strictEqual(mc.get('tap').canRecognizeWith(mc.get('tap')), false, 'recognizeWith(self) is ignored');
 
-        var taps = 0;
-        var doubleTaps = 0;
-        mc.on('tap', function() {
-            taps++;
-        });
-        mc.on('doubletap', function() {
-            doubleTaps++;
-        });
+        var taps = utils.recordEvents(mc, 'tap');
+        var doubleTaps = utils.recordEvents(mc, 'doubletap');
 
         // 2 rapid taps on default preset (tap listed before doubletap) must fire doubletap and suppress tap
         utils.dispatchTap(localEl, 50, 50, 2);
-        assert.equal(doubleTaps, 1, 'doubletap fires immediately on default Hammer preset even when tap.requireFailure("doubletap") is set');
+        assert.equal(doubleTaps.length, 1, 'doubletap fires immediately on default Hammer preset even when tap.requireFailure("doubletap") is set');
 
         // 3 rapid taps must still emit doubletap on tap 2
         var localEl2 = utils.createHitArea();
-        var mc2 = new Hammer.Manager(localEl2, {recognizers: []});
+        var mc2 = track(new Hammer.Manager(localEl2, {recognizers: []}));
         var dt2 = mc2.add(new Hammer.Tap({event: 'doubletap', taps: 2, interval: 40}));
         var st2 = mc2.add(new Hammer.Tap({event: 'tap', taps: 1, interval: 40}));
         st2.recognizeWith(dt2);
         st2.requireFailure(dt2);
-        var dt2Count = 0;
-        mc2.on('doubletap', function() {
-            dt2Count++;
-        });
+        var dt2Events = utils.recordEvents(mc2, 'doubletap');
         utils.dispatchTap(localEl2, 50, 50, 3);
-        assert.equal(dt2Count, 1, '3 rapid taps emit doubletap on tap 2 without being swallowed');
+        assert.equal(dt2Events.length, 1, '3 rapid taps emit doubletap on tap 2 without being swallowed');
 
         setTimeout(function() {
-            assert.equal(taps, 0, 'single tap remains suppressed after doubletap on default Hammer preset');
-            mc.destroy();
-            mc2.destroy();
+            assert.equal(taps.length, 0, 'single tap remains suppressed after doubletap on default Hammer preset');
             done();
         }, 70);
     });
@@ -210,39 +166,31 @@
         var innerEl = document.createElement('div');
         outerEl.appendChild(innerEl);
 
-        var outerMgr = new Hammer.Manager(outerEl, {
+        var outerMgr = track(new Hammer.Manager(outerEl, {
             recognizers: [[Hammer.Pan, {direction: Hammer.DIRECTION_HORIZONTAL, threshold: 10}]]
-        });
-        var innerMgr = new Hammer.Manager(innerEl, {
+        }));
+        var innerMgr = track(new Hammer.Manager(innerEl, {
             recognizers: [[Hammer.Pan, {direction: Hammer.DIRECTION_VERTICAL, threshold: 10}]]
-        });
+        }));
         outerMgr.get('pan').requireFailure(innerMgr.get('pan'));
 
-        var outerStarts = 0;
-        outerMgr.on('panstart', function() {
-            outerStarts++;
-        });
+        var outerStarts = utils.recordEvents(outerMgr, 'panstart');
 
-        try {
-            // Session 1: vertical pan on inner finishes in STATE_BEGAN | STATE_ENDED
-            utils.feedInput(innerMgr, $H.INPUT_START, [{clientX: 50, clientY: 10}], [{clientX: 50, clientY: 10}], {target: innerEl, timeStamp: 10});
-            utils.feedInput(innerMgr, $H.INPUT_MOVE, [{clientX: 50, clientY: 60}], [{clientX: 50, clientY: 60}], {target: innerEl, timeStamp: 25});
-            utils.feedInput(innerMgr, $H.INPUT_END, [{clientX: 50, clientY: 60}], [{clientX: 50, clientY: 60}], {target: innerEl, timeStamp: 40});
+        // Session 1: vertical pan on inner finishes in STATE_BEGAN | STATE_ENDED
+        utils.feedPoint(innerMgr, $H.INPUT_START, 50, 10, {target: innerEl, timeStamp: 10});
+        utils.feedPoint(innerMgr, $H.INPUT_MOVE, 50, 60, {target: innerEl, timeStamp: 25});
+        utils.feedPoint(innerMgr, $H.INPUT_END, 50, 60, {target: innerEl, timeStamp: 40});
 
-            // Session 2: horizontal pan on outer (outside inner) must NOT be deadlocked by inner's stale terminal state
-            utils.feedInput(outerMgr, $H.INPUT_START, [{clientX: 10, clientY: 50}], [{clientX: 10, clientY: 50}], {target: outerEl, timeStamp: 100});
-            utils.feedInput(outerMgr, $H.INPUT_MOVE, [{clientX: 60, clientY: 50}], [{clientX: 60, clientY: 50}], {target: outerEl, timeStamp: 120});
-            utils.feedInput(outerMgr, $H.INPUT_END, [{clientX: 60, clientY: 50}], [{clientX: 60, clientY: 50}], {target: outerEl, timeStamp: 135});
-            assert.equal(outerStarts, 1, 'outer pan recognizes after inner pan finished in an earlier session');
+        // Session 2: horizontal pan on outer (outside inner) must NOT be deadlocked by inner's stale terminal state
+        utils.feedPoint(outerMgr, $H.INPUT_START, 10, 50, {target: outerEl, timeStamp: 100});
+        utils.feedPoint(outerMgr, $H.INPUT_MOVE, 60, 50, {target: outerEl, timeStamp: 120});
+        utils.feedPoint(outerMgr, $H.INPUT_END, 60, 50, {target: outerEl, timeStamp: 135});
+        assert.equal(outerStarts.length, 1, 'outer pan recognizes after inner pan finished in an earlier session');
 
-            // Destroying innerMgr drops cross-manager requireFail links from outerMgr and innerPan
-            var innerPan = innerMgr.get('pan');
-            innerMgr.destroy();
-            assert.equal(outerMgr.get('pan').requireFail.length, 0, 'destroying inner manager drops dangling cross-manager requireFail from outer manager');
-            assert.equal(innerPan.requireFail.length, 0, 'destroying manager clears recognizer requireFail');
-        } finally {
-            innerMgr.destroy();
-            outerMgr.destroy();
-        }
+        // Destroying innerMgr drops cross-manager requireFail links from outerMgr and innerPan
+        var innerPan = innerMgr.get('pan');
+        innerMgr.destroy();
+        assert.equal(outerMgr.get('pan').requireFail.length, 0, 'destroying inner manager drops dangling cross-manager requireFail from outer manager');
+        assert.equal(innerPan.requireFail.length, 0, 'destroying manager clears recognizer requireFail');
     });
 })();
