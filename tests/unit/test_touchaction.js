@@ -20,6 +20,34 @@
         return ev.prevented;
     }
 
+    function withTouchActionMap(overrides, fn) {
+        var map = $H.TOUCH_ACTION_MAP;
+        var keys = Object.keys(overrides);
+        var saved = {};
+        var i, key;
+        if (map) {
+            for (i = 0; i < keys.length; i++) {
+                key = keys[i];
+                saved[key] = Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
+                map[key] = overrides[key];
+            }
+        }
+        try {
+            return fn(map);
+        } finally {
+            if (map) {
+                for (i = 0; i < keys.length; i++) {
+                    key = keys[i];
+                    if (saved[key] === undefined) {
+                        delete map[key];
+                    } else {
+                        map[key] = saved[key];
+                    }
+                }
+            }
+        }
+    }
+
     QUnit.module('TouchAction', {
         beforeEach: function() {
             el = utils.createHitArea();
@@ -111,22 +139,12 @@
     QUnit.test('TouchAction.preventDefaults enforces polyfill rules when native touch-action is unavailable', function(assert) {
         manager = new Hammer.Manager(el, {recognizers: [], touchAction: 'none'});
 
-        var map = $H.TOUCH_ACTION_MAP;
-        var origMap = map ? {
-            none: map.none,
-            'pan-x': map['pan-x'],
-            'pan-y': map['pan-y'],
-            'pan-x pan-y': map['pan-x pan-y']
-        } : null;
-
-        try {
-            if (map) {
-                map.none = false;
-                map['pan-x'] = false;
-                map['pan-y'] = false;
-                map['pan-x pan-y'] = false;
-            }
-
+        withTouchActionMap({
+            none: false,
+            'pan-x': false,
+            'pan-y': false,
+            'pan-x pan-y': false
+        }, function() {
             // 1. touchAction: none skips tap-like input (1 pointer, distance < 2, deltaTime < 250)
             assert.equal(preventDefaultWith(manager, {offsetDirection: Hammer.DIRECTION_NONE, distance: 1}), false, 'touchAction none allows short tap without preventDefault');
 
@@ -153,18 +171,7 @@
             manager.touchAction.set('pan-x');
             assert.equal(preventDefaultWith(manager, {offsetDirection: Hammer.DIRECTION_RIGHT}), false, 'pan-x allows horizontal scrolling');
             assert.equal(preventDefaultWith(manager, {offsetDirection: Hammer.DIRECTION_UP}), true, 'pan-x prevents vertical movement');
-        } finally {
-            if (map && origMap) {
-                map.none = origMap.none;
-                map['pan-x'] = origMap['pan-x'];
-                map['pan-y'] = origMap['pan-y'];
-                if (origMap['pan-x pan-y'] === undefined) {
-                    delete map['pan-x pan-y'];
-                } else {
-                    map['pan-x pan-y'] = origMap['pan-x pan-y'];
-                }
-            }
-        }
+        });
     });
 
     QUnit.test('TouchAction skips preventDefault on non-cancelable events', function(assert) {
@@ -210,7 +217,18 @@
         assert.equal(preventCalls, 2, 'preventSrc still calls preventDefault when cancelable is undefined');
     });
 
-    QUnit.test('TouchAction.set normalizes whitespace/case, ignores non-strings, and restores style on invalid values', function(assert) {
+    QUnit.test('normalizeTouchAction and TouchAction.set handle whitespace/case, non-strings, and invalid values', function(assert) {
+        assert.strictEqual($H.normalizeTouchAction('  PAN-Y   PINCH-ZOOM '), 'pan-y pinch-zoom', 'normalizeTouchAction trims, lowercases, and collapses whitespace');
+        assert.strictEqual($H.normalizeTouchAction(null), '', 'normalizeTouchAction returns empty string for null');
+        assert.strictEqual($H.normalizeTouchAction(undefined), '', 'normalizeTouchAction returns empty string for undefined');
+
+        // Constructing with non-string touchAction initializes safely
+        manager = new Hammer.Manager(el, {recognizers: [], touchAction: null});
+        assert.strictEqual(manager.touchAction.actions, '', 'non-string initial touchAction initializes actions to empty string');
+        assert.strictEqual(manager.touchAction.appliedNative, false, 'non-string initial touchAction initializes appliedNative to false');
+        assert.equal(preventDefaultWith(manager, {offsetDirection: Hammer.DIRECTION_RIGHT}), false, 'preventDefaults does not prevent when actions is empty');
+        manager.destroy();
+
         manager = new Hammer.Manager(el, {
             recognizers: [[Hammer.Pan, {direction: Hammer.DIRECTION_HORIZONTAL}]],
             touchAction: ' COMPUTE '
@@ -255,45 +273,24 @@
         }
 
         // Fallback to plain pan-y when browser lacks pan-y pinch-zoom support
-        var map = $H.TOUCH_ACTION_MAP;
-        var origVal = map ? map['pan-y pinch-zoom'] : undefined;
-        try {
-            if (map) {
-                map['pan-y pinch-zoom'] = false;
-            }
+        withTouchActionMap({'pan-y pinch-zoom': false}, function() {
             assert.equal($H.cleanTouchActions('pan-y'), 'pan-y', 'cleanTouchActions falls back to pan-y when pan-y pinch-zoom is unsupported');
-        } finally {
-            if (map) {
-                if (origVal === undefined) {
-                    delete map['pan-y pinch-zoom'];
-                } else {
-                    map['pan-y pinch-zoom'] = origVal;
-                }
-            }
-        }
+        });
     });
 
     QUnit.test('TouchAction JS polyfill handles unsupported compound values and pinch-zoom', function(assert) {
-        var map = $H.TOUCH_ACTION_MAP;
-        var origCompound = map ? map['pan-y pinch-zoom'] : undefined;
-        var origPanY = map ? map['pan-y'] : undefined;
-        var origPinch = map ? map['pinch-zoom'] : undefined;
-
-        try {
+        withTouchActionMap({
+            'pan-y': true,
+            'pan-y pinch-zoom': false,
+            'pinch-zoom': false
+        }, function() {
             // 1. Unsupported compound "pan-y pinch-zoom" runs JS polyfill even when plain "pan-y" is supported
-            if (map) {
-                map['pan-y'] = true;
-                map['pan-y pinch-zoom'] = false;
-            }
             manager = new Hammer.Manager(el, {recognizers: [], touchAction: 'pan-y pinch-zoom'});
             assert.equal(preventDefaultWith(manager, {offsetDirection: Hammer.DIRECTION_RIGHT}), true, 'polyfill prevents horizontal scroll for unsupported compound "pan-y pinch-zoom"');
             manager.session = {};
             assert.equal(preventDefaultWith(manager, {offsetDirection: Hammer.DIRECTION_DOWN}), false, 'polyfill still allows vertical scroll for "pan-y pinch-zoom"');
 
             // 2. Unsupported "pinch-zoom" blocks single-pointer panning but allows 2-pointer pinch and short taps
-            if (map) {
-                map['pinch-zoom'] = false;
-            }
             manager.session = {};
             manager.touchAction.set('none');
             manager.touchAction.set('pinch-zoom');
@@ -307,21 +304,7 @@
 
             manager.session = {};
             assert.equal(preventDefaultWith(manager, {offsetDirection: Hammer.DIRECTION_DOWN, pointers: [{}, {}], distance: 25}), false, 'pinch-zoom polyfill allows 2-pointer pinch');
-        } finally {
-            if (map) {
-                map['pan-y'] = origPanY;
-                if (origCompound === undefined) {
-                    delete map['pan-y pinch-zoom'];
-                } else {
-                    map['pan-y pinch-zoom'] = origCompound;
-                }
-                if (origPinch === undefined) {
-                    delete map['pinch-zoom'];
-                } else {
-                    map['pinch-zoom'] = origPinch;
-                }
-            }
-        }
+        });
     });
 
     QUnit.test('supportsTouchAction allowlists cache keys, validates tokens, rejects prototype keys, and guards clobbered CSS.supports', function(assert) {
@@ -408,20 +391,17 @@
         }
     });
 
-    QUnit.test('TouchAction initializes actions and appliedNative safely when constructed with non-string value', function(assert) {
-        manager = new Hammer.Manager(el, {recognizers: [], touchAction: null});
-        assert.strictEqual(manager.touchAction.actions, '', 'non-string initial touchAction initializes actions to empty string');
-        assert.strictEqual(manager.touchAction.appliedNative, false, 'non-string initial touchAction initializes appliedNative to false');
-        assert.equal(preventDefaultWith(manager, {offsetDirection: Hammer.DIRECTION_RIGHT}), false, 'preventDefaults does not prevent when actions is empty');
-    });
+    QUnit.test('Touch listener passiveness stays synced with resolved TouchAction across init, add, set, and TouchMouseInput', function(assert) {
+        function PinchZoomOnlyRecognizer() {
+            Hammer.Recognizer.apply(this, arguments);
+        }
+        Hammer.inherit(PinchZoomOnlyRecognizer, Hammer.Recognizer, {
+            getTouchAction: function() {
+                return ['pinch-zoom'];
+            }
+        });
 
-    QUnit.test('normalizeTouchAction trims, lowercases, and collapses whitespace', function(assert) {
-        assert.strictEqual($H.normalizeTouchAction('  PAN-Y   PINCH-ZOOM '), 'pan-y pinch-zoom', 'normalizeTouchAction trims, lowercases, and collapses whitespace');
-        assert.strictEqual($H.normalizeTouchAction(null), '', 'normalizeTouchAction returns empty string for null');
-        assert.strictEqual($H.normalizeTouchAction(undefined), '', 'normalizeTouchAction returns empty string for undefined');
-    });
-
-    QUnit.test('Manager.set({touchAction: null}) does not downgrade active non-passive polyfill listeners', function(assert) {
+        // 1. Non-string set({touchAction: null}) does not downgrade active non-passive polyfill listeners
         manager = new Hammer.Manager(el, {
             inputClass: Hammer.TouchInput,
             recognizers: [],
@@ -433,26 +413,11 @@
         manager.set({touchAction: null});
         assert.strictEqual(manager.touchAction.actions, 'pan-y bogus', 'non-string set({touchAction: null}) preserves active actions');
         assert.deepEqual(manager.input._evTargetOptions, {passive: false}, 'polyfilled TouchInput stays non-passive after set({touchAction: null})');
-    });
+        manager.destroy();
+        manager = null;
 
-    QUnit.test('Touch listener passiveness stays synced with resolved TouchAction across init, add, touchAction.set, and TouchMouseInput', function(assert) {
-        var map = $H.TOUCH_ACTION_MAP;
-        var origPinchZoom = map ? map['pinch-zoom'] : undefined;
-
-        function PinchZoomOnlyRecognizer() {
-            Hammer.Recognizer.apply(this, arguments);
-        }
-        Hammer.inherit(PinchZoomOnlyRecognizer, Hammer.Recognizer, {
-            getTouchAction: function() {
-                return ['pinch-zoom'];
-            }
-        });
-
-        try {
-            // 1. compute resolving to unsupported pinch-zoom binds non-passive touch listeners
-            if (map) {
-                map['pinch-zoom'] = false;
-            }
+        withTouchActionMap({'pinch-zoom': false}, function() {
+            // 2. compute resolving to unsupported pinch-zoom binds non-passive touch listeners
             manager = new Hammer.Manager(el, {
                 inputClass: Hammer.TouchInput,
                 recognizers: [[PinchZoomOnlyRecognizer]]
@@ -462,7 +427,7 @@
             manager.destroy();
             manager = null;
 
-            // 2. document with Tap under default compute resolves to manipulation -> passive listeners (no root scroll blocking)
+            // 3. document with Tap under default compute resolves to manipulation -> passive listeners
             var docMgr = new Hammer.Manager(document, {
                 inputClass: Hammer.TouchInput,
                 recognizers: [[Hammer.Tap]]
@@ -471,18 +436,16 @@
                 assert.equal(docMgr.touchAction.actions, 'manipulation', 'document Tap computes manipulation');
                 assert.deepEqual(docMgr.input._evTargetOptions, {passive: true}, 'document Tap binds {passive: true}');
 
-                // Adding Pan changes computed touchAction to none -> auto-rebinds to {passive: false}
                 docMgr.add(new Hammer.Pan());
                 assert.deepEqual(docMgr.input._evTargetOptions, {passive: false}, 'adding Pan on document auto-rebinds to {passive: false}');
 
-                // Direct touchAction.set('auto') auto-rebinds back to {passive: true}
                 docMgr.touchAction.set('auto');
                 assert.deepEqual(docMgr.input._evTargetOptions, {passive: true}, 'direct touchAction.set("auto") auto-rebinds to {passive: true}');
             } finally {
                 docMgr.destroy();
             }
 
-            // 3. TouchMouseInput passive rebind preserves lastTouches dedup history
+            // 4. TouchMouseInput passive rebind preserves lastTouches dedup history
             var winTm = new Hammer.Manager(window, {
                 inputClass: Hammer.TouchMouseInput,
                 touchAction: 'auto',
@@ -496,14 +459,6 @@
             } finally {
                 winTm.destroy();
             }
-        } finally {
-            if (map) {
-                if (origPinchZoom === undefined) {
-                    delete map['pinch-zoom'];
-                } else {
-                    map['pinch-zoom'] = origPinchZoom;
-                }
-            }
-        }
+        });
     });
 })();

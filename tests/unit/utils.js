@@ -5,6 +5,17 @@ var POINTER_EVENT_MAP = {
     cancel: 'pointercancel'
 };
 
+function copyProps(target, extra) {
+    if (extra) {
+        for (var key in extra) {
+            if (Object.prototype.hasOwnProperty.call(extra, key)) {
+                target[key] = extra[key];
+            }
+        }
+    }
+    return target;
+}
+
 var utils = {
     inputMode: 'pointer',
 
@@ -39,18 +50,39 @@ var utils = {
         return event;
     },
 
-    createPointerEvent: function(name, x, y, identifier) {
+    createPointerEvent: function(name, x, y, identifier, extra) {
         var id = identifier || 0;
+        var type = POINTER_EVENT_MAP[name] || name;
         var event = document.createEvent('Event');
-        event.initEvent(POINTER_EVENT_MAP[name], true, true);
+        event.initEvent(type, true, true);
         event.clientX = x;
         event.clientY = y;
         event.pointerId = id;
         event.pointerType = 'touch';
         event.isPrimary = id === 0;
         event.button = 0;
-        event.buttons = (name === 'end' || name === 'cancel') ? 0 : 1;
-        return event;
+        event.buttons = (type === 'pointerup' || type === 'pointercancel') ? 0 : 1;
+        return copyProps(event, extra);
+    },
+
+    createMouseEvent: function(type, x, y, extra) {
+        var event = document.createEvent('Event');
+        event.initEvent(type, true, true);
+        event.clientX = x;
+        event.clientY = y;
+        event.button = 0;
+        event.buttons = type === 'mouseup' ? 0 : 1;
+        event.which = 1;
+        return copyProps(event, extra);
+    },
+
+    dispatchMouseEvent: function(el, type, x, y, extra) {
+        el.dispatchEvent(utils.createMouseEvent(type, x, y, extra));
+    },
+
+    dispatchMouseTap: function(el, x, y) {
+        utils.dispatchMouseEvent(el, 'mousedown', x, y);
+        utils.dispatchMouseEvent(el, 'mouseup', x, y);
     },
 
     dispatchRawTouchEvent: function(el, name, x, y, identifier) {
@@ -101,21 +133,34 @@ var utils = {
     },
 
     createSrcEvent: function(extra) {
-        var ev = {
+        return copyProps({
             cancelable: true,
             prevented: false,
             preventDefault: function() {
                 this.prevented = true;
             }
-        };
-        if (extra) {
-            for (var key in extra) {
-                if (Object.prototype.hasOwnProperty.call(extra, key)) {
-                    ev[key] = extra[key];
-                }
-            }
+        }, extra);
+    },
+
+    createInputData: function(overrides) {
+        var pointers = (overrides && overrides.pointers) || [{clientX: 0, clientY: 0}];
+        var data = copyProps({
+            eventType: window.$H.INPUT_MOVE,
+            pointers: pointers,
+            changedPointers: pointers,
+            maxPointers: pointers.length,
+            distance: 0,
+            deltaX: 0,
+            deltaY: 0,
+            deltaTime: 20,
+            direction: window.Hammer.DIRECTION_RIGHT,
+            offsetDirection: window.Hammer.DIRECTION_RIGHT,
+            srcEvent: utils.createSrcEvent()
+        }, overrides);
+        if (overrides && overrides.direction !== undefined && overrides.offsetDirection === undefined) {
+            data.offsetDirection = overrides.direction;
         }
-        return ev;
+        return data;
     },
 
     feedInput: function(manager, eventType, pointers, changedPointers, srcEventExtra) {
@@ -125,6 +170,18 @@ var utils = {
             pointerType: 'touch',
             srcEvent: utils.createSrcEvent(srcEventExtra)
         });
+    },
+
+    feedPoint: function(manager, eventType, x, y, srcEventExtra) {
+        utils.feedInput(manager, eventType, [{clientX: x, clientY: y}], null, srcEventExtra);
+    },
+
+    recordEvents: function(manager, eventNames) {
+        var recorded = [];
+        manager.on(eventNames, function(ev) {
+            recorded.push(ev.type);
+        });
+        return recorded;
     },
 
     createHitArea: function(parent) {

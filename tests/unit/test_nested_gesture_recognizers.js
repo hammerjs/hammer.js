@@ -1,104 +1,92 @@
 (function() {
-    var parent,
-        child,
-        hammerChild,
-        hammerParent;
+    var managers;
 
-    function createNestedHooks(createChildRecognizer) {
-        return {
-            beforeEach: function() {
-                parent = document.createElement('div');
-                child = document.createElement('div');
-
-                document.getElementById('qunit-fixture').appendChild(parent);
-                parent.appendChild(child);
-
-                hammerParent = new Hammer.Manager(parent, {touchAction: 'none'});
-                hammerChild = new Hammer.Manager(child, {touchAction: 'none'});
-
-                hammerChild.add(createChildRecognizer());
-                hammerParent.add(new Hammer.Pan({threshold: 5, pointers: 1}));
-            },
-            afterEach: function() {
-                hammerChild.destroy();
-                hammerParent.destroy();
-            }
-        };
+    function track(mgr) {
+        managers.push(mgr);
+        return mgr;
     }
 
-    QUnit.module('Nested gesture recognizers (Tap Child + Pan Parent)', createNestedHooks(function() {
-        return new Hammer.Tap();
-    }));
+    function createNestedPair(childRec, parentRecs) {
+        var parent = utils.createHitArea();
+        var child = utils.createHitArea(parent);
+        var hammerParent = track(new Hammer.Manager(parent, {touchAction: 'none'}));
+        var hammerChild = track(new Hammer.Manager(child, {touchAction: 'none'}));
 
-    QUnit.test('Tap on the child', function(assert) {
-        assert.expect(1);
+        hammerChild.add(childRec);
+        hammerParent.add(parentRecs);
+        return {parent: parent, child: child, hammerParent: hammerParent, hammerChild: hammerChild};
+    }
 
-        hammerChild.on('tap', function() {
-            assert.ok(true);
-        });
-        hammerParent.on('tap', function() {
-            throw new Error('tap should not fire on parent');
-        });
-
-        utils.dispatchTap(child, 0, 10);
+    QUnit.module('Nested gesture recognizers', {
+        beforeEach: function() {
+            managers = [];
+        },
+        afterEach: function() {
+            while (managers.length) {
+                managers.pop().destroy();
+            }
+        }
     });
 
-    QUnit.test('Panning on the child should fire parent pan and should not fire child tap event', function(assert) {
-        assert.expect(1);
-
-        hammerChild.on('tap', function() {
-            throw new Error('tap should not fire on child');
-        });
-        hammerParent.on('panend', function() {
-            assert.ok(true);
-        });
-
-        utils.dispatchTouchEvent(child, 'start', 10, 0);
-        utils.dispatchTouchEvent(child, 'move', 20, 0);
-        utils.dispatchTouchEvent(child, 'end', 30, 0);
-    });
-
-    var nestedPressPeriod = 40;
-    QUnit.module('Nested gesture recognizers (Press Child + Pan Parent)', createNestedHooks(function() {
-        return new Hammer.Press({time: nestedPressPeriod});
-    }));
-
-    QUnit.test('Press on the child', function(assert) {
+    QUnit.test('Tap Child + Pan/Swipe Parent: tap fires only on child; pan/swipe fires only on parent', function(assert) {
         var done = assert.async();
-        assert.expect(1);
+        assert.expect(4);
 
-        hammerChild.on('press', function() {
-            assert.ok(true);
-        });
-        hammerParent.on('press', function() {
-            throw new Error('press should not fire on parent');
-        });
+        var pan = new Hammer.Pan({direction: Hammer.DIRECTION_HORIZONTAL, threshold: 5, pointers: 1});
+        var swipe = new Hammer.Swipe({direction: Hammer.DIRECTION_HORIZONTAL, threshold: 20, velocity: 0.3});
+        swipe.recognizeWith(pan);
+        var rig = createNestedPair(new Hammer.Tap(), [pan, swipe]);
 
-        utils.dispatchTouchEvent(child, 'start', 0, 10);
+        var childTaps = utils.recordEvents(rig.hammerChild, 'tap');
+        var parentEvents = utils.recordEvents(rig.hammerParent, 'tap panstart panleft panend swipe swipeleft');
+
+        // 1. Tap on child fires only child tap
+        utils.dispatchTap(rig.child, 50, 50);
+        assert.deepEqual(childTaps, ['tap'], 'tap on child fires child tap');
+        assert.deepEqual(parentEvents, [], 'tap on child does not trigger parent tap, pan, or swipe');
+
+        // 2. Fast leftward swipe starting on child fires parent pan + swipe without child tap
+        childTaps.length = 0;
+        Simulator.gestures.swipe(rig.child, {duration: 60, deltaX: -180, deltaY: 0}, function() {
+            assert.deepEqual(childTaps, [], 'swipe/pan starting on child does not fire child tap');
+            assert.ok(
+                parentEvents.indexOf('panstart') !== -1 &&
+                parentEvents.indexOf('panend') !== -1 &&
+                parentEvents.indexOf('swipe') !== -1 &&
+                parentEvents.indexOf('swipeleft') !== -1,
+                'swipe/pan starting on child triggers parent pan and swipeleft'
+            );
+            done();
+        });
+    });
+
+    QUnit.test('Press Child + Pan Parent: press stays on child, and press followed by pan fires both', function(assert) {
+        var done = assert.async();
+        assert.expect(4);
+
+        var period = 40;
+        var pressOnly = createNestedPair(new Hammer.Press({time: period}), [new Hammer.Pan({threshold: 5, pointers: 1})]);
+        var pressAndPan = createNestedPair(new Hammer.Press({time: period}), [new Hammer.Pan({threshold: 5, pointers: 1})]);
+
+        var childPress1 = utils.recordEvents(pressOnly.hammerChild, 'press');
+        var parentPress1 = utils.recordEvents(pressOnly.hammerParent, 'press');
+        var childPress2 = utils.recordEvents(pressAndPan.hammerChild, 'press');
+        var parentPan2 = utils.recordEvents(pressAndPan.hammerParent, 'panend');
+
+        utils.dispatchTouchEvent(pressOnly.child, 'start', 0, 10, 10);
+        utils.dispatchTouchEvent(pressAndPan.child, 'start', 0, 10, 20);
 
         setTimeout(function() {
+            utils.dispatchTouchEvent(pressAndPan.child, 'move', 10, 10, 20);
+            utils.dispatchTouchEvent(pressAndPan.child, 'move', 20, 10, 20);
+            utils.dispatchTouchEvent(pressAndPan.child, 'move', 30, 10, 20);
+            utils.dispatchTouchEvent(pressAndPan.child, 'end', 30, 10, 20);
+
+            assert.deepEqual(childPress1, ['press'], 'press fires on child');
+            assert.deepEqual(parentPress1, [], 'press does not fire on parent');
+            assert.deepEqual(childPress2, ['press'], 'press fires on child before pan');
+            assert.deepEqual(parentPan2, ['panend'], 'pan fires on parent after child press');
             done();
-        }, nestedPressPeriod + 30);
-    });
-
-    QUnit.test('When Press is followed by Pan on the same element, both gestures are recognized', function(assert) {
-        var done = assert.async();
-        assert.expect(2);
-        hammerChild.on('press', function() {
-            assert.ok(true);
-        });
-        hammerParent.on('panend', function() {
-            assert.ok(true);
-        });
-
-        utils.dispatchTouchEvent(child, 'start', 0, 10);
-
-        setTimeout(function() {
-            utils.dispatchTouchEvent(child, 'move', 10, 10);
-            utils.dispatchTouchEvent(child, 'move', 20, 10);
-            utils.dispatchTouchEvent(child, 'move', 30, 10);
-            utils.dispatchTouchEvent(child, 'end', 30, 10);
-            done();
-        }, nestedPressPeriod + 30);
+        }, period + 30);
     });
 })();
