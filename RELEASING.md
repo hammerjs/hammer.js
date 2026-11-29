@@ -15,12 +15,13 @@ Distribution artifacts (`hammer.js`, `hammer.min.js`, `hammer.min.js.map`) are *
   - **Workflow filename:** `release.yml`
   - **Environment name:** *(leave blank)*
 
-## SemVer Policy (`2.x`)
+## SemVer Policy (`3.x`)
 
-`hammerjs` has millions of weekly installs running against the `2.x` API and UMD distribution bundles:
+`hammerjs@3.x` targets **Baseline Widely available** browsers (`Chrome >= 111`, `Edge >= 111`, `Firefox >= 114`, `Safari >= 16.4`, `iOS >= 16.4`) using native Pointer Events and native CSS `touch-action`:
 
-- **Minor & patch releases (`2.x`)** must be strictly backwards-compatible: no breaking API changes, no behavioral regressions in recognizer semantics, no new runtime `dependencies`, and ES5 output in `hammer.js` / `hammer.min.js`.
+- **Minor & patch releases (`3.x`)** must be strictly backwards-compatible: no breaking API changes, no behavioral regressions in recognizer semantics, no new runtime `dependencies`, and **ES2022** UMD output in `hammer.js` / `hammer.min.js`.
 - The published npm tarball ships `hammer.js`, `hammer.min.js`, `hammer.min.js.map`, and `src/` (built automatically via `"prepack": "grunt dist"`).
+- Legacy ES5 / Touch+Mouse fallback maintenance remains on the `2.x` line.
 
 ---
 

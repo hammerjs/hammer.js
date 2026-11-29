@@ -55,9 +55,19 @@ mc.on('tap', (ev) => {
 });
 ```
 
+## Browser Support
+
+Hammer.js `3.x` targets **Baseline Widely available** browsers and ships **ES2022** output (UMD bundle) built exclusively on standard **Pointer Events** and native CSS **`touch-action`** (with no Touch/Mouse fallback drivers or JS `touch-action` polyfill):
+
+- **Chrome / Edge** `>= 111`
+- **Firefox** `>= 114`
+- **Safari / iOS Safari** `>= 16.4`
+
+If you need ES5 output, legacy Touch/Mouse event fallbacks, or the JS `touch-action` polyfill for older browsers, stay on `hammerjs@2` (`npm install hammerjs@^2.1.0`).
+
 ## Building & Testing
 
-Requires **Node.js >= 22**.
+Requires **Node.js >= 20.19** (Node 22+ recommended for running tests).
 
 ```bash
 npm install
