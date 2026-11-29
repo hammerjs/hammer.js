@@ -22,7 +22,7 @@ function Manager(element, options) {
     this.oldCssProps = Object.create(null);
 
     this.element = element;
-    this.input = createInputInstance(this);
+    this.input = null;
     this.touchAction = new TouchAction(this, this.options.touchAction);
 
     toggleCssProps(this, true);
@@ -38,6 +38,8 @@ function Manager(element, options) {
             item[3] && recognizer.requireFailure(item[3]);
         }
     }, this);
+
+    this.input = createInputInstance(this);
 }
 
 Manager.prototype = {
@@ -65,16 +67,6 @@ Manager.prototype = {
                 this.options.touchAction = prevTouchAction;
             }
             this.touchAction.update();
-            if (options.inputTarget === undefined && this.input) {
-                var touchInput = this.input.touch || this.input;
-                if (touchInput.evTarget && inStr(touchInput.evTarget, 'touch') &&
-                    Boolean(touchInput._evTargetOptions && touchInput._evTargetOptions.passive) !==
-                    Boolean(getTouchListenerOptions(this).passive)) {
-                    this.stop(true);
-                    this.input.destroy();
-                    this.input.init();
-                }
-            }
         }
         if (options.inputTarget !== undefined && this.input) {
             this.options.inputTarget = options.inputTarget || this.element;
@@ -332,7 +324,7 @@ Manager.prototype = {
 
         // we also want to trigger dom events
         if (domEvents) {
-            triggerDomEvent(event, data);
+            triggerDomEvent(event, data, this.element);
             handlers = this.handlers[event];
             if (!handlers || !handlers.length) {
                 return;
@@ -369,6 +361,12 @@ Manager.prototype = {
     }
 };
 
+var DISALLOWED_CSS_PROPS = assign(Object.create(null), {
+    cssText: true,
+    length: true,
+    parentRule: true
+});
+
 /**
  * add/remove the css properties as defined in manager.options.cssProps
  * @param {Manager} manager
@@ -379,19 +377,37 @@ function toggleCssProps(manager, add) {
     if (!element || !element.style) {
         return;
     }
-    var prop;
-    each(manager.options.cssProps, function(value, name) {
-        prop = prefixed(element.style, name);
-        if (prop && typeof element.style[prop] !== TYPE_FUNCTION) {
-            if (add) {
-                manager.oldCssProps[prop] = element.style[prop];
-                element.style[prop] = value;
-            } else {
-                element.style[prop] = manager.oldCssProps[prop] || '';
+    var style = element.style;
+    var oldCssProps = manager.oldCssProps;
+    var i, prop;
+
+    if (add) {
+        var cssProps = manager.options.cssProps;
+        if (!cssProps || typeof cssProps !== 'object') {
+            return;
+        }
+        var keys = Object.keys(cssProps);
+        var toApply = [];
+        for (i = 0; i < keys.length; i++) {
+            prop = prefixed(style, keys[i]);
+            if (prop && !DISALLOWED_CSS_PROPS[prop] && typeof style[prop] !== TYPE_FUNCTION) {
+                if (!(prop in oldCssProps)) {
+                    oldCssProps[prop] = style[prop];
+                }
+                toApply.push(prop, cssProps[keys[i]]);
             }
         }
-    });
-    if (!add) {
+        for (i = 0; i < toApply.length; i += 2) {
+            style[toApply[i]] = toApply[i + 1];
+        }
+    } else {
+        var oldKeys = Object.keys(oldCssProps);
+        for (i = 0; i < oldKeys.length; i++) {
+            prop = oldKeys[i];
+            if (!DISALLOWED_CSS_PROPS[prop] && typeof style[prop] !== TYPE_FUNCTION) {
+                style[prop] = oldCssProps[prop] || '';
+            }
+        }
         manager.oldCssProps = Object.create(null);
     }
 }
@@ -400,19 +416,28 @@ function toggleCssProps(manager, add) {
  * trigger dom event
  * @param {String} event
  * @param {Object} data
+ * @param {EventTarget} [fallbackTarget]
  */
-function triggerDomEvent(event, data) {
+function triggerDomEvent(event, data, fallbackTarget) {
+    var target = data.target || fallbackTarget;
+    if (!target || typeof target.dispatchEvent !== TYPE_FUNCTION) {
+        return;
+    }
+    var win = getWindowForElement(target);
+    var EventCtor = (win && typeof win.Event === TYPE_FUNCTION) ? win.Event :
+        (typeof Event === TYPE_FUNCTION ? Event : null);
     var gestureEvent;
-    if (typeof Event === TYPE_FUNCTION) {
-        gestureEvent = new Event(event, {
+    if (EventCtor) {
+        gestureEvent = new EventCtor(event, {
             bubbles: true,
             cancelable: true,
             composed: true
         });
     } else {
-        gestureEvent = document.createEvent('Event');
+        var doc = (target.nodeType === 9) ? target : (target.ownerDocument || document);
+        gestureEvent = doc.createEvent('Event');
         gestureEvent.initEvent(event, true, true);
     }
     gestureEvent.gesture = data;
-    data.target.dispatchEvent(gestureEvent);
+    target.dispatchEvent(gestureEvent);
 }
