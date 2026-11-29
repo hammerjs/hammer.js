@@ -440,4 +440,109 @@
         assert.strictEqual(manager.touchAction.actions, 'pan-y bogus', 'non-string set({touchAction: null}) preserves active actions');
         assert.deepEqual(manager.input._evTargetOptions, {passive: false}, 'polyfilled TouchInput stays non-passive after set({touchAction: null})');
     });
+
+    QUnit.test('TouchAction JS polyfill enforces directional pan-left/pan-right/pan-up/pan-down rules', function(assert) {
+        // Per W3C Pointer Events: pan-down allows finger dragging UP (scrolls down);
+        // pan-up allows finger dragging DOWN; pan-left allows finger RIGHT; pan-right allows finger LEFT.
+        var winMgr = new Hammer.Manager(window, {recognizers: [], touchAction: 'pan-down'});
+        try {
+            assert.equal(preventDefaultWith(winMgr, {offsetDirection: Hammer.DIRECTION_UP}), false, 'pan-down allows finger dragging up');
+            winMgr.session = {};
+            assert.equal(preventDefaultWith(winMgr, {offsetDirection: Hammer.DIRECTION_DOWN}), true, 'pan-down prevents finger dragging down');
+            winMgr.session = {};
+            assert.equal(preventDefaultWith(winMgr, {offsetDirection: Hammer.DIRECTION_RIGHT}), true, 'pan-down prevents horizontal drag');
+
+            winMgr.touchAction.set('pan-down pinch-zoom');
+            winMgr.session = {};
+            assert.equal(preventDefaultWith(winMgr, {offsetDirection: Hammer.DIRECTION_UP}), false, 'pan-down pinch-zoom still allows finger dragging up');
+            winMgr.session = {};
+            assert.equal(preventDefaultWith(winMgr, {offsetDirection: Hammer.DIRECTION_DOWN}), true, 'pan-down pinch-zoom prevents finger dragging down');
+            winMgr.session = {};
+            assert.equal(preventDefaultWith(winMgr, {offsetDirection: Hammer.DIRECTION_DOWN, pointers: [{}, {}]}), false, 'pan-down pinch-zoom allows 2-pointer pinch');
+
+            winMgr.touchAction.set('pan-left pan-up');
+            winMgr.session = {};
+            assert.equal(preventDefaultWith(winMgr, {offsetDirection: Hammer.DIRECTION_RIGHT}), false, 'pan-left pan-up allows finger dragging right');
+            winMgr.session = {};
+            assert.equal(preventDefaultWith(winMgr, {offsetDirection: Hammer.DIRECTION_DOWN}), false, 'pan-left pan-up allows finger dragging down');
+            winMgr.session = {};
+            assert.equal(preventDefaultWith(winMgr, {offsetDirection: Hammer.DIRECTION_LEFT}), true, 'pan-left pan-up prevents finger dragging left');
+            winMgr.session = {};
+            assert.equal(preventDefaultWith(winMgr, {offsetDirection: Hammer.DIRECTION_UP}), true, 'pan-left pan-up prevents finger dragging up');
+        } finally {
+            winMgr.destroy();
+        }
+    });
+
+    QUnit.test('Touch listener passiveness stays synced with resolved TouchAction across init, add, touchAction.set, and TouchMouseInput', function(assert) {
+        var map = $H.TOUCH_ACTION_MAP;
+        var origPinchZoom = map ? map['pinch-zoom'] : undefined;
+
+        function PinchZoomOnlyRecognizer() {
+            Hammer.Recognizer.apply(this, arguments);
+        }
+        Hammer.inherit(PinchZoomOnlyRecognizer, Hammer.Recognizer, {
+            getTouchAction: function() {
+                return ['pinch-zoom'];
+            }
+        });
+
+        try {
+            // 1. compute resolving to unsupported pinch-zoom binds non-passive touch listeners
+            if (map) {
+                map['pinch-zoom'] = false;
+            }
+            manager = new Hammer.Manager(el, {
+                inputClass: Hammer.TouchInput,
+                recognizers: [[PinchZoomOnlyRecognizer]]
+            });
+            assert.strictEqual(manager.touchAction.appliedNative, false, 'unsupported pinch-zoom falls back to JS polyfill');
+            assert.deepEqual(manager.input._evTargetOptions, {passive: false}, 'compute -> unsupported pinch-zoom binds {passive: false}');
+            manager.destroy();
+            manager = null;
+
+            // 2. document with Tap under default compute resolves to manipulation -> passive listeners (no root scroll blocking)
+            var docMgr = new Hammer.Manager(document, {
+                inputClass: Hammer.TouchInput,
+                recognizers: [[Hammer.Tap]]
+            });
+            try {
+                assert.equal(docMgr.touchAction.actions, 'manipulation', 'document Tap computes manipulation');
+                assert.deepEqual(docMgr.input._evTargetOptions, {passive: true}, 'document Tap binds {passive: true}');
+
+                // Adding Pan changes computed touchAction to none -> auto-rebinds to {passive: false}
+                docMgr.add(new Hammer.Pan());
+                assert.deepEqual(docMgr.input._evTargetOptions, {passive: false}, 'adding Pan on document auto-rebinds to {passive: false}');
+
+                // Direct touchAction.set('auto') auto-rebinds back to {passive: true}
+                docMgr.touchAction.set('auto');
+                assert.deepEqual(docMgr.input._evTargetOptions, {passive: true}, 'direct touchAction.set("auto") auto-rebinds to {passive: true}');
+            } finally {
+                docMgr.destroy();
+            }
+
+            // 3. TouchMouseInput passive rebind preserves lastTouches dedup history
+            var winTm = new Hammer.Manager(window, {
+                inputClass: Hammer.TouchMouseInput,
+                touchAction: 'auto',
+                recognizers: [[Hammer.Tap]]
+            });
+            try {
+                winTm.input.lastTouches.push({x: 50, y: 50, t: Date.now()});
+                winTm.set({touchAction: 'none'});
+                assert.deepEqual(winTm.input.touch._evTargetOptions, {passive: false}, 'TouchMouseInput child touch rebound to {passive: false}');
+                assert.equal(winTm.input.lastTouches.length, 1, 'TouchMouseInput passive rebind preserves lastTouches dedup history');
+            } finally {
+                winTm.destroy();
+            }
+        } finally {
+            if (map) {
+                if (origPinchZoom === undefined) {
+                    delete map['pinch-zoom'];
+                } else {
+                    map['pinch-zoom'] = origPinchZoom;
+                }
+            }
+        }
+    });
 })();
