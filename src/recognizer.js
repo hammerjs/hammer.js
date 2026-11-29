@@ -51,7 +51,7 @@ function Recognizer(options) {
 
     this.state = STATE_POSSIBLE;
 
-    this.simultaneous = Object.create(null);
+    this.simultaneous = createMap();
     this.requireFail = [];
     this._requiredBy = [];
 }
