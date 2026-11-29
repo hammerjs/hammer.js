@@ -3,7 +3,7 @@ var FORCED_STOP = 2;
 
 /**
  * Manager
- * @param {HTMLElement} element
+ * @param {EventTarget} element
  * @param {Object} [options]
  * @constructor
  */
@@ -190,7 +190,7 @@ Manager.prototype = {
     /**
      * add a recognizer to the manager
      * existing recognizers with the same event name will be removed
-     * @param {Recognizer} recognizer
+     * @param {Recognizer|Array.<Recognizer>} recognizer
      * @returns {Recognizer|Manager}
      */
     add: function(recognizer) {
@@ -216,7 +216,7 @@ Manager.prototype = {
 
     /**
      * remove a recognizer by name or instance
-     * @param {Recognizer|String} recognizer
+     * @param {Recognizer|String|Array.<Recognizer|String>} recognizer
      * @returns {Manager}
      */
     remove: function(recognizer) {
@@ -259,13 +259,9 @@ Manager.prototype = {
      * bind event
      * @param {String} events
      * @param {Function} handler
-     * @returns {EventEmitter} this
+     * @returns {Manager} this
      */
     on: function(events, handler) {
-        if (events === undefined || handler === undefined) {
-            return this;
-        }
-
         var handlers = this.handlers;
         each(splitStr(events), function(event) {
             handlers[event] = handlers[event] || [];
@@ -277,16 +273,12 @@ Manager.prototype = {
     },
 
     /**
-     * unbind event, leave emit blank to remove all handlers
+     * unbind event, leave handler blank to remove all handlers
      * @param {String} events
      * @param {Function} [handler]
-     * @returns {EventEmitter} this
+     * @returns {Manager} this
      */
     off: function(events, handler) {
-        if (events === undefined) {
-            return this;
-        }
-
         var handlers = this.handlers;
         each(splitStr(events), function(event) {
             if (!handler) {

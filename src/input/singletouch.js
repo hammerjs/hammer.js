@@ -84,10 +84,10 @@ inherit(SingleTouchInput, Input, {
 });
 
 /**
- * @this {TouchInput}
+ * @this {SingleTouchInput}
  * @param {Object} ev
  * @param {Number} type flag
- * @returns {undefined|Array} [all, changed]
+ * @returns {Array} [all, changed]
  */
 function normalizeSingleTouches(ev, type) {
     var all = toArray(ev.touches);

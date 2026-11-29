@@ -27,8 +27,8 @@ function TouchMouseInput() {
 inherit(TouchMouseInput, Input, {
     /**
      * handle mouse and touch events
-     * @param {Hammer} manager
-     * @param {String} inputEvent
+     * @param {Manager} manager
+     * @param {Number} inputEvent
      * @param {Object} inputData
      */
     handler: function TMEhandler(manager, inputEvent, inputData) {

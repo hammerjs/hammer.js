@@ -42,8 +42,8 @@ function PointerEventInput() {
 
 inherit(PointerEventInput, Input, {
     /**
-     * handle mouse events
-     * @param {Object} ev
+     * handle pointer events
+     * @param {Event} ev
      */
     handler: function PEhandler(ev) {
         var store = this.store;
@@ -64,7 +64,7 @@ inherit(PointerEventInput, Input, {
         }
 
         var eventType = POINTER_INPUT_MAP[ev.type] ||
-            (ev.type && POINTER_INPUT_MAP[ev.type.toLowerCase().replace('ms', '')]);
+            POINTER_INPUT_MAP[ev.type.toLowerCase().replace('ms', '')];
         if (!eventType) {
             return;
         }

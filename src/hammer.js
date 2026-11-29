@@ -1,7 +1,8 @@
 /**
  * Simple way to create a manager with a default set of recognizers.
- * @param {HTMLElement} element
+ * @param {EventTarget} element
  * @param {Object} [options]
+ * @returns {Manager}
  * @constructor
  */
 function Hammer(element, options) {

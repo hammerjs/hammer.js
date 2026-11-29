@@ -173,14 +173,20 @@ TouchAction.prototype = {
 };
 
 /**
- * when the touchActions are collected they are not a valid value, so we need to clean things up. *
+ * check if a space-separated touch-action string contains a whole token
  * @param {String} actions
- * @returns {*}
+ * @param {String} token
+ * @returns {Boolean}
  */
 function hasTouchActionToken(actions, token) {
     return inStr(' ' + actions + ' ', ' ' + token + ' ');
 }
 
+/**
+ * when the touchActions are collected they are not a valid value, so we need to clean things up.
+ * @param {String} actions
+ * @returns {String}
+ */
 function cleanTouchActions(actions) {
     var normalized = actions.replace(/\s+/g, ' ');
 
@@ -251,10 +257,21 @@ function supportsTouchAction(value) {
     return TOUCH_ACTION_MAP[value];
 }
 
+/**
+ * normalize a touch-action option string
+ * @param {*} value
+ * @returns {String}
+ */
 function normalizeTouchAction(value) {
     return typeof value === 'string' ? value.toLowerCase().trim().replace(/\s+/g, ' ') : '';
 }
 
+/**
+ * check whether native CSS touch-action can handle the given element and normalized value
+ * @param {EventTarget} element
+ * @param {String} normalized
+ * @returns {Boolean}
+ */
 function canUseNativeTouchAction(element, normalized) {
     return !!(element && element.style && TOUCH_ACTION_MAP &&
         TOUCH_ACTION_MAP.none && TOUCH_ACTION_MAP['pan-x'] && TOUCH_ACTION_MAP['pan-y'] &&
