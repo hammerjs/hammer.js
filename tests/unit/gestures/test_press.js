@@ -254,4 +254,39 @@
         manager.recognize({eventType: $H.INPUT_END, pointers: [{}, {}], distance: 0, deltaTime: 10, srcEvent: srcEv});
         assert.deepEqual(events, ['press', 'pressup'], '2 pointers trigger pointers: 2 press and pressup');
     });
+
+    QUnit.test('PressRecognizer stays active across sub-threshold jitter for requireFailure and updates deltaTime on timer fire', function(assert) {
+        var done = assert.async();
+        assert.expect(3);
+
+        manager = new Hammer.Manager(el, {recognizers: []});
+        var tap = manager.add(new Hammer.Tap({time: 250, interval: 30}));
+        var press = manager.add(new Hammer.Press({time: 25, threshold: 9}));
+        tap.recognizeWith(press);
+        tap.requireFailure(press);
+
+        var events = [];
+        var pressDeltaTime = null;
+        manager.on('press pressup tap', function(ev) {
+            events.push(ev.type);
+            if (ev.type === 'press') {
+                pressDeltaTime = ev.deltaTime;
+            }
+        });
+
+        utils.feedInput(manager, $H.INPUT_START, [{clientX: 50, clientY: 50}], [{clientX: 50, clientY: 50}], {target: el, timeStamp: 10});
+
+        setTimeout(function() {
+            // 1px finger jitter while holding after press recognized
+            utils.feedInput(manager, $H.INPUT_MOVE, [{clientX: 51, clientY: 50}], [{clientX: 51, clientY: 50}], {target: el, timeStamp: 50});
+            utils.feedInput(manager, $H.INPUT_END, [{clientX: 51, clientY: 50}], [{clientX: 51, clientY: 50}], {target: el, timeStamp: 60});
+
+            setTimeout(function() {
+                assert.ok(pressDeltaTime >= 20, 'timed press updates ev.deltaTime to reflect elapsed hold duration');
+                assert.deepEqual(events, ['press', 'pressup'], '1px jitter after press does not let requireFailure(press) tap fire or drop pressup');
+                assert.notEqual(press.state, $H.STATE_FAILED, 'press ended cleanly rather than failing');
+                done();
+            }, 50);
+        }, 45);
+    });
 })();

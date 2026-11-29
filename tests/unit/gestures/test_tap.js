@@ -382,7 +382,7 @@
 
     QUnit.test('delayed TapRecognizer timer aborts when disabled or blocked by exclusive curRecognizer', function(assert) {
         var done = assert.async();
-        assert.expect(3);
+        assert.expect(5);
 
         var localEl = utils.createHitArea();
         var tapEnabled = true;
@@ -424,10 +424,51 @@
         setTimeout(function() {
             assert.equal(fired1, 0, 'delayed tap timer aborts when recognizer enable callback returns false');
             assert.strictEqual(st1._input, null, 'aborted delayed tap timer resets and clears _input');
+            assert.equal(st1.state, $H.STATE_FAILED, 'aborted delayed tap timer transitions state out of STATE_BEGAN');
+            assert.strictEqual(mgr1.session.curRecognizer, null, 'aborted delayed tap timer clears session.curRecognizer');
             assert.equal(fired2, 0, 'delayed tap timer aborts when exclusive curRecognizer is active');
             mgr1.destroy();
             mgr2.destroy();
             done();
         }, 60);
+    });
+
+    QUnit.test('multi-pointer TapRecognizer cancels pending tap and releases Pan when remaining finger drags past threshold', function(assert) {
+        var done = assert.async();
+        assert.expect(3);
+
+        var localEl = utils.createHitArea();
+        var mgr = new Hammer.Manager(localEl, {recognizers: []});
+        var dt = mgr.add(new Hammer.Tap({event: 'twofingerdouble', pointers: 2, taps: 2, interval: 40}));
+        var st = mgr.add(new Hammer.Tap({event: 'twofingertap', pointers: 2, taps: 1, interval: 40}));
+        mgr.add(new Hammer.Pan({pointers: 1, threshold: 10}));
+        st.recognizeWith(dt);
+        st.requireFailure(dt);
+
+        var tapFired = 0;
+        var panStarts = 0;
+        mgr.on('twofingertap', function() {
+            tapFired++;
+        });
+        mgr.on('panstart', function() {
+            panStarts++;
+        });
+
+        var f1 = {clientX: 50, clientY: 50};
+        var f2 = {clientX: 80, clientY: 50};
+        utils.feedInput(mgr, $H.INPUT_START, [f1], [f1], {target: localEl, timeStamp: 10});
+        utils.feedInput(mgr, $H.INPUT_START, [f1, f2], [f2], {target: localEl, timeStamp: 15});
+        utils.feedInput(mgr, $H.INPUT_END, [f1, f2], [f2], {target: localEl, timeStamp: 25});
+        // Remaining finger drags 150px
+        utils.feedInput(mgr, $H.INPUT_MOVE, [{clientX: 100, clientY: 50}], [{clientX: 100, clientY: 50}], {target: localEl, timeStamp: 35});
+        utils.feedInput(mgr, $H.INPUT_MOVE, [{clientX: 200, clientY: 50}], [{clientX: 200, clientY: 50}], {target: localEl, timeStamp: 45});
+
+        setTimeout(function() {
+            assert.equal(tapFired, 0, 'dragging remaining finger cancels pending 2-finger tap');
+            assert.equal(panStarts, 1, '1-finger Pan is allowed to start once trailing finger drags past threshold');
+            assert.equal(dt.count, 0, 'trailing drag resets partial 2-finger doubletap count');
+            mgr.destroy();
+            done();
+        }, 70);
     });
 })();
