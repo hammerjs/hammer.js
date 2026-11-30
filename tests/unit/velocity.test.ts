@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DIRECTION_RIGHT, INPUT_CANCEL, INPUT_END, INPUT_MOVE, INPUT_START } from '../../src/constants.ts';
-import { computeIntervalInputData } from '../../src/input.ts';
+import { computeIntervalInputData } from '../../src/event.ts';
 import type { HammerInput, HammerSession, PointerLike } from '../../src/types.ts';
 import { SampleRingBuffer, VelocityTracker } from '../../src/velocity.ts';
 import { createInputData, createSrcEvent } from '../helpers/dom.ts';

@@ -8,7 +8,7 @@ import {
     STATE_RECOGNIZED,
     TOUCH_ACTION_MANIPULATION,
 } from '../constants.ts';
-import { getDistance } from '../input.ts';
+import { getDistance } from '../event.ts';
 import { isRecognizerActive, Recognizer } from '../recognizer.ts';
 import type { HammerInput, Point, TapOptions } from '../types.ts';
 

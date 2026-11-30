@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { INPUT_CANCEL, INPUT_END, INPUT_MOVE, INPUT_START } from '../../../src/constants.ts';
-import { computeInputData } from '../../../src/input.ts';
+import { computeInputData } from '../../../src/event.ts';
 import { Manager } from '../../../src/manager.ts';
 import { RotateRecognizer } from '../../../src/recognizers/rotate.ts';
 import type { PointerLike } from '../../../src/types.ts';

@@ -1,5 +1,5 @@
 import { DIRECTION_RIGHT, INPUT_MOVE } from '../../src/constants.ts';
-import { inputHandler } from '../../src/input.ts';
+import { inputHandler } from '../../src/manager.ts';
 import type { Manager } from '../../src/manager.ts';
 import type { HammerInput, PointerLike, PointerType } from '../../src/types.ts';
 

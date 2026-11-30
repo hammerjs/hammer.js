@@ -11,7 +11,7 @@ import {
     TOUCH_ACTION_PAN_X,
     TOUCH_ACTION_PAN_Y,
 } from '../constants.ts';
-import { getDirection } from '../input.ts';
+import { getDirection } from '../event.ts';
 import { directionStr, directionToName, resolveDirection } from '../recognizer.ts';
 import type { HammerInput, PanOptions } from '../types.ts';
 import { AttrRecognizer } from './attribute.ts';

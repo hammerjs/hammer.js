@@ -14,15 +14,14 @@ import {
 } from './constants.ts';
 import { InlineStyles } from './css.ts';
 import { HAMMER_DEFAULTS } from './defaults.ts';
-import { getWindowForElement } from './dom.ts';
-import { Input, inputHandler } from './input.ts';
-import { Recognizer, directionToName } from './recognizer.ts';
+import { buildEmittedEvent, computeInputData, triggerDomEvent } from './event.ts';
+import { Input } from './input.ts';
+import { Recognizer } from './recognizer.ts';
 import { TouchAction } from './touchaction.ts';
 import type {
     BuiltinRecognizerMap,
     CssProps,
     EnableOption,
-    GestureDomEvent,
     HammerEvent,
     HammerEventExtra,
     HammerEventFor,
@@ -31,9 +30,9 @@ import type {
     HammerListener,
     HammerListenerOptions,
     HammerSession,
-    InputPhase,
     ManagerOptions,
     PointerType,
+    RawInputData,
     RecognizerRef,
     RecognizerTuple,
 } from './types.ts';
@@ -48,12 +47,6 @@ export interface ResolvedManagerOptions {
     recognizers?: RecognizerTuple[] | false;
     cssProps: CssProps | false;
 }
-
-const DOM_EVENT_INIT: EventInit = {
-    bubbles: true,
-    cancelable: true,
-    composed: true,
-};
 
 function splitStr(str: string): string[] {
     const trimmed = str.trim();
@@ -527,86 +520,54 @@ function detachRecognizerLinks(recognizer: Recognizer): void {
     recognizer.simultaneous = {};
 }
 
-function inputPhaseStr(eventType: number): InputPhase {
-    if (eventType & INPUT_CANCEL) {
-        return 'cancel';
-    }
-    if (eventType & INPUT_END) {
-        return 'end';
-    }
-    if (eventType & INPUT_START) {
-        return 'start';
-    }
-    return 'move';
-}
-
-function buildEmittedEvent(
-    type: string,
-    data: HammerInput | HammerEvent,
-    extra?: HammerEventExtra,
-): HammerEvent {
-    const { srcEvent } = data;
-    let preventDefault = data.preventDefault;
-    if (!preventDefault) {
-        preventDefault = () => {
-            srcEvent?.preventDefault?.();
-        };
-        if ('eventType' in data) {
-            data.preventDefault = preventDefault;
-        }
-    }
-
-    if ('eventType' in data) {
-        const event: Record<string, unknown> = {
-            type,
-            target: data.target,
-            srcEvent,
-            preventDefault,
-            phase: inputPhaseStr(data.eventType),
-            timeStamp: data.timeStamp,
-            deltaTime: data.deltaTime,
-            pointerType: data.pointerType,
-            pointers: data.pointers,
-            center: data.center,
-            deltaX: data.deltaX,
-            deltaY: data.deltaY,
-            distance: data.distance,
-            angle: data.angle,
-            velocityX: data.velocityX,
-            velocityY: data.velocityY,
-            speed: data.speed,
-            direction: directionToName(data.direction),
-            offsetDirection: directionToName(data.offsetDirection),
-        };
-        if (extra) {
-            Object.assign(event, extra);
-            event.type = type;
-        }
-        return event as unknown as HammerEvent;
-    }
-
-    return {
-        ...data,
-        ...extra,
-        type,
-        preventDefault,
-    };
-}
-
 /**
- * Dispatch a composed DOM `Event` with `event.gesture = data`.
+ * Process a normalized raw input frame from `Input`, reset session state on first pointer,
+ * enrich gesture data, emit `hammer.input`, and run manager recognition.
  */
-function triggerDomEvent(event: string, data: HammerEvent, fallbackTarget: EventTarget): void {
-    const target = (data.target || fallbackTarget) as EventTarget | null;
-    if (!target?.dispatchEvent) {
-        return;
+export function inputHandler(manager: Manager, eventType: number, rawInput: RawInputData): void {
+    const input = rawInput as HammerInput;
+    const pointersLen = input.pointers.length;
+    const changedPointersLen = input.changedPointers.length;
+    const isFirst = Boolean(eventType & INPUT_START && (pointersLen - changedPointersLen === 0));
+    const isFinal = Boolean(eventType & (INPUT_END | INPUT_CANCEL) && (pointersLen - changedPointersLen === 0));
+
+    input.isFirst = isFirst;
+    input.isFinal = isFinal;
+
+    if (isFirst) {
+        const stopped = manager.session.stopped;
+        for (const recognizer of manager.recognizers) {
+            if (stopped || (recognizer.state & (STATE_BEGAN | STATE_CHANGED))) {
+                recognizer.reset(!stopped);
+            }
+            recognizer.state = STATE_POSSIBLE;
+            for (const req of recognizer.requireFail) {
+                if (
+                    req.manager && req.manager !== manager &&
+                    !req.manager.session.prevInput &&
+                    (req.state & (STATE_RECOGNIZED | STATE_CANCELLED | STATE_BEGAN | STATE_CHANGED))
+                ) {
+                    req.state = STATE_POSSIBLE;
+                }
+            }
+        }
+        manager.session = {};
     }
-    const win = getWindowForElement(target) as Window & { Event?: typeof Event };
-    const EventCtor = typeof win?.Event === 'function' ? win.Event : (typeof Event === 'function' ? Event : null);
-    if (!EventCtor) {
-        return;
+
+    input.eventType = eventType;
+
+    computeInputData(manager, input);
+
+    try {
+        manager.emit('hammer.input', input, {
+            scale: input.scale,
+            rotation: input.rotation,
+        });
+        manager.recognize(input);
+    } finally {
+        if (manager.element) {
+            manager.session.prevInput =
+                (input.isFinal || manager.session.stopped === FORCED_STOP) ? null : input;
+        }
     }
-    const gestureEvent = new EventCtor(event, DOM_EVENT_INIT) as GestureDomEvent;
-    gestureEvent.gesture = data;
-    target.dispatchEvent(gestureEvent);
 }

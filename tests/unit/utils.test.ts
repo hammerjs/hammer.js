@@ -8,7 +8,7 @@ import {
 } from '../../src/constants.ts';
 import { getWindowForElement, hasParent } from '../../src/dom.ts';
 import { Hammer } from '../../src/hammer.ts';
-import { getCenter, getDirection, simpleCloneInputData } from '../../src/input.ts';
+import { getCenter, getDirection, simpleCloneInputData } from '../../src/event.ts';
 import { Manager } from '../../src/manager.ts';
 import { Recognizer } from '../../src/recognizer.ts';
 import { AttrRecognizer } from '../../src/recognizers/attribute.ts';

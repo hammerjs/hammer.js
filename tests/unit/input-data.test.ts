@@ -4,7 +4,7 @@ import {
     computeDeltaXY,
     computeInputData,
     normalizeAngle,
-} from '../../src/input.ts';
+} from '../../src/event.ts';
 import { Manager } from '../../src/manager.ts';
 import { TapRecognizer } from '../../src/recognizers/tap.ts';
 import type { HammerInput, HammerSession, PointerLike } from '../../src/types.ts';
