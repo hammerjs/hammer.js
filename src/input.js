@@ -371,7 +371,7 @@ function ingestCoalescedSamples(samples, input, srcEvent, timeStamp, x, y) {
     // getCoalescedEvents() landed in Safari 18.2 (Baseline Newly available), so keep the runtime guard
     if (!input.pointers || input.pointers.length !== 1 ||
         !srcEvent || !Number.isFinite(srcEvent.timeStamp) || !(srcEvent.timeStamp > 0) ||
-        typeof srcEvent.getCoalescedEvents !== 'function' ||
+        !srcEvent.getCoalescedEvents ||
         !Number.isFinite(srcEvent.clientX) || !Number.isFinite(srcEvent.clientY) ||
         !Number.isFinite(x) || !Number.isFinite(y)) {
         return false;

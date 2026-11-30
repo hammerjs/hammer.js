@@ -102,7 +102,7 @@ function splitStr(str) {
  * @returns {String|Undefined} prefixed
  */
 function prefixed(obj, property) {
-    if (!obj || (typeof obj !== 'object' && typeof obj !== 'function') || typeof property !== 'string' || !property) {
+    if (!property) {
         return undefined;
     }
     const camelProp = property[0].toUpperCase() + property.slice(1);

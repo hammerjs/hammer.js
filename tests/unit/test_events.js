@@ -75,7 +75,7 @@
         ee.off('testEvent2');
         ee.off('testEvent3', onEvent3);
         ee.off('testEvent3', onEvent1);
-        assert.strictEqual(ee.handlers.testEvent3, undefined, 'removing last handler deletes empty bucket');
+        assert.strictEqual(ee.handlers.has('testEvent3'), false, 'removing last handler deletes empty bucket');
 
         ee.emit('testEvent1', inputData);
         ee.emit('testEvent2', inputData);
@@ -101,7 +101,7 @@
         assert.strictEqual(hm.on(undefined, handler), hm, 'on(undefined, fn) returns manager for chaining');
         assert.strictEqual(hm.on('tap', undefined), hm, 'on(events, undefined) returns manager for chaining');
         assert.strictEqual(hm.off(undefined), hm, 'off(undefined) returns manager for chaining');
-        assert.strictEqual(hm.handlers.tap, undefined, 'on("tap", undefined) does not insert undefined into handler bucket');
+        assert.strictEqual(hm.handlers.has('tap'), false, 'on("tap", undefined) does not insert undefined into handler bucket');
 
         hm.off(undefined).on('tap', undefined).on('tap', handler);
         assert.strictEqual(hm.off('swipeleft', handler), hm, 'off() on unregistered event returns manager without throwing');

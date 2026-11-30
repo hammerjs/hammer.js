@@ -119,8 +119,6 @@
 
     QUnit.test('normalizeTouchAction and TouchAction.set handle whitespace/case, non-strings, and invalid values', function(assert) {
         assert.strictEqual($H.normalizeTouchAction('  PAN-Y   PINCH-ZOOM '), 'pan-y pinch-zoom', 'normalizeTouchAction trims, lowercases, and collapses whitespace');
-        assert.strictEqual($H.normalizeTouchAction(null), '', 'normalizeTouchAction returns empty string for null');
-        assert.strictEqual($H.normalizeTouchAction(undefined), '', 'normalizeTouchAction returns empty string for undefined');
 
         // Constructing with non-string touchAction initializes safely
         manager = new Hammer.Manager(el, {recognizers: [], touchAction: null});
@@ -176,12 +174,10 @@
         });
     });
 
-    QUnit.test('supportsTouchAction allowlists cache keys, validates tokens, rejects prototype keys, and guards clobbered CSS.supports', function(assert) {
+    QUnit.test('supportsTouchAction allowlists cache keys and validates tokens', function(assert) {
         var map = $H.TOUCH_ACTION_MAP;
 
         assert.strictEqual($H.supportsTouchAction(''), false, 'empty string returns false');
-        assert.strictEqual($H.supportsTouchAction(null), false, 'null returns false');
-        assert.strictEqual($H.supportsTouchAction(123), false, 'non-string returns false');
         assert.strictEqual($H.supportsTouchAction('pan-x pan-y pinch-zoom manipulation'), false, 'more than 3 tokens rejected');
         assert.strictEqual($H.supportsTouchAction('constructor'), false, 'supportsTouchAction("constructor") returns false');
         assert.strictEqual($H.supportsTouchAction('toString'), false, 'supportsTouchAction("toString") returns false');
@@ -190,26 +186,11 @@
         assert.strictEqual($H.supportsTouchAction('arbitrary-untrusted-value'), false, 'arbitrary string rejected');
 
         assert.strictEqual($H.isValidTouchActionValue(''), false, 'isValidTouchActionValue rejects empty string');
-        assert.strictEqual($H.isValidTouchActionValue(null), false, 'isValidTouchActionValue rejects non-string');
         assert.strictEqual($H.isValidTouchActionValue('pan-x pan-y pinch-zoom auto'), false, 'isValidTouchActionValue rejects >3 tokens');
         assert.strictEqual($H.isValidTouchActionValue('pan-left pan-up'), true, 'isValidTouchActionValue accepts directional pan tokens');
 
         assert.strictEqual(map.has('arbitrary-untrusted-value'), false, 'arbitrary string is never cached in TOUCH_ACTION_MAP');
         assert.strictEqual(map.has('var(--x)'), false, 'var(--x) is never cached in TOUCH_ACTION_MAP');
-
-        var origCssSupports = window.CSS && window.CSS.supports;
-        try {
-            if (window.CSS) {
-                map.delete('pan-left');
-                window.CSS.supports = 'clobbered';
-                assert.strictEqual($H.supportsTouchAction('pan-left'), false, 'non-function window.CSS.supports handled safely');
-                map.delete('pan-left');
-            }
-        } finally {
-            if (window.CSS) {
-                window.CSS.supports = origCssSupports;
-            }
-        }
     });
 
     QUnit.test('TouchAction safely no-ops style writes on unstyled targets (document/window) and does not call preventDefault', function(assert) {

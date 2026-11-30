@@ -3,7 +3,7 @@
 
     // for the tests, all hammer properties and methods of Hammer are exposed to window.$H
 
-    QUnit.test('prefixed resolves unprefixed/webkit-prefixed properties and guards invalid inputs', function(assert) {
+    QUnit.test('prefixed resolves unprefixed and webkit-prefixed properties', function(assert) {
         assert.strictEqual($H.prefixed(window, 'FakeProperty'), undefined, 'non-existent property returns undefined');
 
         window.webkitFakeProperty = 1337;
@@ -13,16 +13,7 @@
         assert.equal($H.prefixed({foo: 1, webkitFoo: 2}, 'foo'), 'foo', 'prefers unprefixed over webkit-prefixed');
         assert.strictEqual($H.prefixed({MozFoo: 1}, 'foo'), undefined, 'does not resolve legacy Moz-prefixed property');
         assert.strictEqual($H.prefixed({msFoo: 1}, 'foo'), undefined, 'does not resolve legacy ms-prefixed property');
-
-        assert.strictEqual($H.prefixed(null, 'touchAction'), undefined, 'returns undefined for null target');
-        assert.strictEqual($H.prefixed(undefined, 'touchAction'), undefined, 'returns undefined for undefined target');
-        assert.strictEqual($H.prefixed('primitive', 'foo'), undefined, 'returns undefined for string primitive');
-        assert.strictEqual($H.prefixed(123, 'foo'), undefined, 'returns undefined for number primitive');
-        assert.strictEqual($H.prefixed(true, 'foo'), undefined, 'returns undefined for boolean primitive');
-
         assert.strictEqual($H.prefixed(window, ''), undefined, 'returns undefined for empty string property');
-        assert.strictEqual($H.prefixed(window, null), undefined, 'returns undefined for null property');
-        assert.strictEqual($H.prefixed(window, 123), undefined, 'returns undefined for non-string property');
     });
 
     QUnit.test('splitStr splits on whitespace and handles empty or single tokens', function(assert) {

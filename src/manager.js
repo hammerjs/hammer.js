@@ -23,7 +23,7 @@ class Manager {
 
         this.options.inputTarget = this.options.inputTarget || element;
 
-        this.handlers = {};
+        this.handlers = new Map();
         this.session = {};
         this.recognizers = [];
         this._recognizing = 0;
@@ -285,11 +285,13 @@ class Manager {
 
         const {handlers} = this;
         for (const event of splitStr(events)) {
-            if (!Array.isArray(handlers[event])) {
-                handlers[event] = [];
+            let list = handlers.get(event);
+            if (!list) {
+                list = [];
+                handlers.set(event, list);
             }
-            if (!handlers[event].includes(handler)) {
-                handlers[event].push(handler);
+            if (!list.includes(handler)) {
+                list.push(handler);
             }
         }
         return this;
@@ -308,17 +310,17 @@ class Manager {
 
         const {handlers} = this;
         for (const event of splitStr(events)) {
-            if (!Array.isArray(handlers[event])) {
-                continue;
-            }
             if (!handler) {
-                delete handlers[event];
+                handlers.delete(event);
             } else {
-                const index = handlers[event].indexOf(handler);
-                if (index > -1) {
-                    handlers[event].splice(index, 1);
-                    if (!handlers[event].length) {
-                        delete handlers[event];
+                const list = handlers.get(event);
+                if (list) {
+                    const index = list.indexOf(handler);
+                    if (index > -1) {
+                        list.splice(index, 1);
+                        if (!list.length) {
+                            handlers.delete(event);
+                        }
                     }
                 }
             }
@@ -336,7 +338,7 @@ class Manager {
             return;
         }
         const {domEvents} = this.options;
-        let handlers = Array.isArray(this.handlers[event]) ? this.handlers[event] : null;
+        let handlers = this.handlers.get(event);
         if (!domEvents && !handlers?.length) {
             return;
         }
@@ -351,7 +353,7 @@ class Manager {
         // we also want to trigger dom events
         if (domEvents) {
             triggerDomEvent(event, data, this.element);
-            handlers = Array.isArray(this.handlers[event]) ? this.handlers[event] : null;
+            handlers = this.handlers.get(event);
             if (!handlers?.length) {
                 return;
             }
@@ -383,7 +385,7 @@ class Manager {
             recognizer.manager = null;
         }
         this.recognizers.length = 0;
-        this.handlers = {};
+        this.handlers.clear();
         this.session = {};
         this.input?.destroy();
         this.input = null;
@@ -458,15 +460,11 @@ const DOM_EVENT_INIT = {
  */
 function triggerDomEvent(event, data, fallbackTarget) {
     const target = data.target || fallbackTarget;
-    if (typeof target?.dispatchEvent !== 'function') {
+    if (!target?.dispatchEvent) {
         return;
     }
     const win = getWindowForElement(target);
-    const EventCtor = typeof win?.Event === 'function' ? win.Event :
-        (typeof Event === 'function' ? Event : null);
-    if (!EventCtor) {
-        return;
-    }
+    const EventCtor = win?.Event || Event;
     const gestureEvent = new EventCtor(event, DOM_EVENT_INIT);
     gestureEvent.gesture = data;
     target.dispatchEvent(gestureEvent);

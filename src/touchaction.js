@@ -158,23 +158,13 @@ function cleanTouchActions(actions) {
 }
 
 function isValidTouchActionValue(value) {
-    if (typeof value !== 'string' || !value) {
-        return false;
-    }
     const tokens = splitStr(value);
-    if (!tokens.length || tokens.length > 3) {
-        return false;
-    }
-    for (const token of tokens) {
-        if (!VALID_TOUCH_ACTION_TOKENS.has(token)) {
-            return false;
-        }
-    }
-    return true;
+    return tokens.length > 0 && tokens.length <= 3 &&
+        tokens.every((token) => VALID_TOUCH_ACTION_TOKENS.has(token));
 }
 
 function supportsTouchAction(value) {
-    if (typeof value !== 'string' || !value) {
+    if (!value) {
         return false;
     }
     if (TOUCH_ACTION_MAP.has(value)) {
@@ -183,17 +173,16 @@ function supportsTouchAction(value) {
     if (!isValidTouchActionValue(value)) {
         return false;
     }
-    const supported = typeof window.CSS?.supports === 'function' &&
-        window.CSS.supports('touch-action', value);
+    const supported = Boolean(window.CSS?.supports?.('touch-action', value));
     TOUCH_ACTION_MAP.set(value, supported);
     return supported;
 }
 
 /**
  * normalize a touch-action option string
- * @param {*} value
+ * @param {String} value
  * @returns {String}
  */
 function normalizeTouchAction(value) {
-    return typeof value === 'string' ? value.toLowerCase().trim().replace(/\s+/g, ' ') : '';
+    return value.toLowerCase().trim().replace(/\s+/g, ' ');
 }
