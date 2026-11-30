@@ -79,7 +79,7 @@
     "test:e2e": "vitest run --project browser tests/e2e",
     "test:browsers": "VITEST_BROWSERS=chromium,firefox,webkit vitest run --project browser",
     "test:watch": "vitest --project browser tests/unit",
-    "test": "npm run typecheck && npm run lint && npm run dist && publint && vitest run",
+    "test": "npm run lint && npm run dist && npm run typecheck && publint && vitest run",
     "build": "npm test",
     "prepack": "npm run dist"
   }

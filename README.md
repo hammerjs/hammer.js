@@ -111,7 +111,7 @@ npm run test:unit    # Unit tests in real browser (Chromium locally, all 3 engin
 npm run test:e2e     # Real browser-trusted Pointer Events E2E tests (Playwright + Chromium CDP)
 npm run test:node    # Node/SSR, package metadata, global IIFE, and Rolldown tree-shaking tests
 npm run test:browsers # Run unit & E2E suites across Chromium, Firefox, and WebKit locally
-npm test             # typecheck, lint, dist, publint, and Vitest (Chromium locally; Chromium/Firefox/WebKit in CI)
+npm test             # lint, dist, typecheck, publint, and Vitest (Chromium locally; Chromium/Firefox/WebKit in CI)
 npm run build        # alias for npm test
 ```
 
