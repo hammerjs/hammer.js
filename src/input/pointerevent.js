@@ -1,9 +1,9 @@
-const POINTER_INPUT_MAP = createMap({
-    pointerdown: INPUT_START,
-    pointermove: INPUT_MOVE,
-    pointerup: INPUT_END,
-    pointercancel: INPUT_CANCEL
-});
+const POINTER_INPUT_MAP = new Map([
+    ['pointerdown', INPUT_START],
+    ['pointermove', INPUT_MOVE],
+    ['pointerup', INPUT_END],
+    ['pointercancel', INPUT_CANCEL]
+]);
 
 const POINTER_ELEMENT_EVENTS = 'pointerdown';
 const POINTER_WINDOW_EVENTS = 'pointermove pointerup pointercancel blur';
@@ -40,7 +40,7 @@ class PointerEventInput extends Input {
             return;
         }
 
-        let eventType = POINTER_INPUT_MAP[ev.type];
+        let eventType = POINTER_INPUT_MAP.get(ev.type);
         if (!eventType || (!(eventType & INPUT_START) && !store.length)) {
             return;
         }

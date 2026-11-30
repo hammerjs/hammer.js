@@ -6,19 +6,19 @@ const TOUCH_ACTION_NONE = 'none';
 const TOUCH_ACTION_PAN_X = 'pan-x';
 const TOUCH_ACTION_PAN_Y = 'pan-y';
 const TOUCH_ACTION_PINCH_ZOOM = 'pinch-zoom';
-const VALID_TOUCH_ACTION_TOKENS = createMap({
-    auto: true,
-    none: true,
-    manipulation: true,
-    'pan-x': true,
-    'pan-left': true,
-    'pan-right': true,
-    'pan-y': true,
-    'pan-up': true,
-    'pan-down': true,
-    'pinch-zoom': true
-});
-const TOUCH_ACTION_MAP = createMap();
+const VALID_TOUCH_ACTION_TOKENS = new Set([
+    'auto',
+    'none',
+    'manipulation',
+    'pan-x',
+    'pan-left',
+    'pan-right',
+    'pan-y',
+    'pan-up',
+    'pan-down',
+    'pinch-zoom'
+]);
+const TOUCH_ACTION_MAP = new Map();
 
 /**
  * Touch Action
@@ -166,7 +166,7 @@ function isValidTouchActionValue(value) {
         return false;
     }
     for (const token of tokens) {
-        if (!VALID_TOUCH_ACTION_TOKENS[token]) {
+        if (!VALID_TOUCH_ACTION_TOKENS.has(token)) {
             return false;
         }
     }
@@ -177,15 +177,16 @@ function supportsTouchAction(value) {
     if (typeof value !== 'string' || !value) {
         return false;
     }
-    if (Object.hasOwn(TOUCH_ACTION_MAP, value)) {
-        return TOUCH_ACTION_MAP[value];
+    if (TOUCH_ACTION_MAP.has(value)) {
+        return TOUCH_ACTION_MAP.get(value);
     }
     if (!isValidTouchActionValue(value)) {
         return false;
     }
-    TOUCH_ACTION_MAP[value] = typeof window.CSS?.supports === 'function' &&
+    const supported = typeof window.CSS?.supports === 'function' &&
         window.CSS.supports('touch-action', value);
-    return TOUCH_ACTION_MAP[value];
+    TOUCH_ACTION_MAP.set(value, supported);
+    return supported;
 }
 
 /**

@@ -54,26 +54,6 @@
         }), true, 'works cleanly when args are omitted');
     });
 
-    QUnit.test('createMap creates a null-prototype dictionary and optionally populates entries', function(assert) {
-        var empty = $H.createMap();
-        assert.strictEqual(Object.getPrototypeOf(empty), null, 'empty map has null prototype');
-        assert.strictEqual('toString' in empty, false, 'empty map does not inherit Object.prototype properties');
-        assert.strictEqual(empty.constructor, undefined, 'constructor lookup is undefined');
-
-        var source = {a: 1, b: true};
-        var populated = $H.createMap(source);
-        assert.strictEqual(Object.getPrototypeOf(populated), null, 'populated map has null prototype');
-        assert.strictEqual(populated.a, 1, 'copies numeric entry');
-        assert.strictEqual(populated.b, true, 'copies boolean entry');
-        assert.strictEqual('toString' in populated, false, 'populated map does not inherit Object.prototype properties');
-
-        populated.a = 2;
-        assert.strictEqual(source.a, 1, 'mutating returned map does not mutate input entries object');
-
-        var fromNull = $H.createMap(null);
-        assert.strictEqual(Object.getPrototypeOf(fromNull), null, 'null entries returns an empty null-prototype map');
-    });
-
     QUnit.test('addEventListeners/removeEventListeners bind, unbind, default to false, and forward explicit options', function(assert) {
         var count = 0;
         function handleEvent() {

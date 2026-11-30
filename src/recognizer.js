@@ -55,7 +55,7 @@ class Recognizer {
 
         this.state = STATE_POSSIBLE;
 
-        this.simultaneous = createMap();
+        this.simultaneous = {};
         this.requireFail = [];
         this._requiredBy = [];
     }

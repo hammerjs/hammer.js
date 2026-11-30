@@ -45,9 +45,9 @@
 - Switched minifier from `grunt-contrib-uglify` to `terser` (`ecma: 2022`) and bumped ESLint to `ecmaVersion: 2022` with `no-var` and `prefer-const` enforced across `src/` and `hammer.js`
 - Expanded real-browser CDP Pointer Events E2E tests (`test-cdp-touch`) to cover mouse click/drag alongside multi-touch, scroll, and Shadow DOM (10/10 scenarios)
 - Bundle size reduction vs `2.1.0-rc.2`:
-  - `hammer.js`: `113.7 kB` -> `82.1 kB` (`-27.8%`)
-  - `hammer.min.js`: `33.3 kB` -> `24.2 kB` (`-27.1%`)
-  - `hammer.min.js` (gzip): `11.2 kB` -> `8.1 kB` (`-27.8%`)
+  - `hammer.js`: `113.7 kB` -> `82.0 kB` (`-27.9%`)
+  - `hammer.min.js`: `33.3 kB` -> `24.3 kB` (`-26.9%`)
+  - `hammer.min.js` (gzip): `11.2 kB` -> `8.1 kB` (`-27.9%`)
 
 ### 2.1.0-rc.2, 2026-11-29
 

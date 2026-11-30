@@ -10,27 +10,24 @@
 
     function withTouchActionMap(overrides, fn) {
         var map = $H.TOUCH_ACTION_MAP;
-        var keys = Object.keys(overrides);
-        var saved = {};
-        var i, key;
-        if (map) {
-            for (i = 0; i < keys.length; i++) {
-                key = keys[i];
-                saved[key] = Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
-                map[key] = overrides[key];
+        var entries = Object.entries(overrides);
+        var saved = new Map();
+        for (var i = 0; i < entries.length; i++) {
+            var key = entries[i][0];
+            if (map.has(key)) {
+                saved.set(key, map.get(key));
             }
+            map.set(key, entries[i][1]);
         }
         try {
             return fn(map);
         } finally {
-            if (map) {
-                for (i = 0; i < keys.length; i++) {
-                    key = keys[i];
-                    if (saved[key] === undefined) {
-                        delete map[key];
-                    } else {
-                        map[key] = saved[key];
-                    }
+            for (var j = 0; j < entries.length; j++) {
+                var k = entries[j][0];
+                if (saved.has(k)) {
+                    map.set(k, saved.get(k));
+                } else {
+                    map.delete(k);
                 }
             }
         }
@@ -197,16 +194,16 @@
         assert.strictEqual($H.isValidTouchActionValue('pan-x pan-y pinch-zoom auto'), false, 'isValidTouchActionValue rejects >3 tokens');
         assert.strictEqual($H.isValidTouchActionValue('pan-left pan-up'), true, 'isValidTouchActionValue accepts directional pan tokens');
 
-        assert.strictEqual('arbitrary-untrusted-value' in map, false, 'arbitrary string is never cached in TOUCH_ACTION_MAP');
-        assert.strictEqual('var(--x)' in map, false, 'var(--x) is never cached in TOUCH_ACTION_MAP');
+        assert.strictEqual(map.has('arbitrary-untrusted-value'), false, 'arbitrary string is never cached in TOUCH_ACTION_MAP');
+        assert.strictEqual(map.has('var(--x)'), false, 'var(--x) is never cached in TOUCH_ACTION_MAP');
 
         var origCssSupports = window.CSS && window.CSS.supports;
         try {
             if (window.CSS) {
-                delete map['pan-left'];
+                map.delete('pan-left');
                 window.CSS.supports = 'clobbered';
                 assert.strictEqual($H.supportsTouchAction('pan-left'), false, 'non-function window.CSS.supports handled safely');
-                delete map['pan-left'];
+                map.delete('pan-left');
             }
         } finally {
             if (window.CSS) {

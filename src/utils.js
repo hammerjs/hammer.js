@@ -23,16 +23,6 @@ function invokeArrayArg(arg, fn, context) {
 }
 
 /**
- * create a prototype-less dictionary map, optionally populated with entries
- * @param {Object} [entries]
- * @returns {Object}
- */
-function createMap(entries) {
-    const map = Object.create(null);
-    return entries ? Object.assign(map, entries) : map;
-}
-
-/**
  * let a boolean value also be a function that must return a boolean
  * this first item in args will be used as the context
  * @param {Boolean|Function} val

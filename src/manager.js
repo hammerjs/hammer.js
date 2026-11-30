@@ -23,12 +23,12 @@ class Manager {
 
         this.options.inputTarget = this.options.inputTarget || element;
 
-        this.handlers = createMap();
+        this.handlers = {};
         this.session = {};
         this.recognizers = [];
         this._recognizing = 0;
         this._batching = 0;
-        this.oldCssProps = createMap();
+        this.oldCssProps = {};
 
         this.element = element;
         this.input = null;
@@ -285,7 +285,9 @@ class Manager {
 
         const {handlers} = this;
         for (const event of splitStr(events)) {
-            handlers[event] ||= [];
+            if (!Array.isArray(handlers[event])) {
+                handlers[event] = [];
+            }
             if (!handlers[event].includes(handler)) {
                 handlers[event].push(handler);
             }
@@ -306,9 +308,12 @@ class Manager {
 
         const {handlers} = this;
         for (const event of splitStr(events)) {
+            if (!Array.isArray(handlers[event])) {
+                continue;
+            }
             if (!handler) {
                 delete handlers[event];
-            } else if (handlers[event]) {
+            } else {
                 const index = handlers[event].indexOf(handler);
                 if (index > -1) {
                     handlers[event].splice(index, 1);
@@ -331,7 +336,7 @@ class Manager {
             return;
         }
         const {domEvents} = this.options;
-        let handlers = this.handlers[event];
+        let handlers = Array.isArray(this.handlers[event]) ? this.handlers[event] : null;
         if (!domEvents && !handlers?.length) {
             return;
         }
@@ -346,7 +351,7 @@ class Manager {
         // we also want to trigger dom events
         if (domEvents) {
             triggerDomEvent(event, data, this.element);
-            handlers = this.handlers[event];
+            handlers = Array.isArray(this.handlers[event]) ? this.handlers[event] : null;
             if (!handlers?.length) {
                 return;
             }
@@ -378,7 +383,7 @@ class Manager {
             recognizer.manager = null;
         }
         this.recognizers.length = 0;
-        this.handlers = createMap();
+        this.handlers = {};
         this.session = {};
         this.input?.destroy();
         this.input = null;
@@ -401,7 +406,7 @@ function detachRecognizerLinks(recognizer) {
     for (const sim of Object.values(recognizer.simultaneous)) {
         sim.dropRecognizeWith(recognizer);
     }
-    recognizer.simultaneous = createMap();
+    recognizer.simultaneous = {};
 }
 
 /**
@@ -425,7 +430,7 @@ function toggleCssProps(manager, add) {
         for (const [key, value] of Object.entries(cssProps)) {
             const prop = prefixed(style, key);
             if (prop && typeof style[prop] !== 'function') {
-                if (!(prop in oldCssProps)) {
+                if (oldCssProps[prop] === undefined) {
                     oldCssProps[prop] = style[prop];
                 }
                 style[prop] = value;
@@ -435,7 +440,7 @@ function toggleCssProps(manager, add) {
         for (const [prop, value] of Object.entries(oldCssProps)) {
             style[prop] = value || '';
         }
-        manager.oldCssProps = createMap();
+        manager.oldCssProps = {};
     }
 }
 
