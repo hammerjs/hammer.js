@@ -28,21 +28,6 @@ export class VelocityTracker {
     private _head = 0;
     private _size = 0;
 
-    /** Number of recorded samples currently in the rolling window. */
-    get length(): number {
-        return this._size;
-    }
-
-    /** Timestamp of the oldest sample in the rolling window, or `undefined` if empty. */
-    get oldestTime(): number | undefined {
-        return this._size > 0 ? this._t[this._head] : undefined;
-    }
-
-    /** Timestamp of the newest sample in the rolling window, or `undefined` if empty. */
-    get latestTime(): number | undefined {
-        return this._size > 0 ? this._t[(this._head + this._size - 1) & CAPACITY_MASK] : undefined;
-    }
-
     /**
      * Clear all recorded velocity samples.
      */
@@ -113,7 +98,7 @@ export class VelocityTracker {
 
                     for (const c of coalesced) {
                         const cTime = c.timeStamp;
-                        const latestT = this.latestTime;
+                        const latestT = this._size > 0 ? this._t[(this._head + this._size - 1) & CAPACITY_MASK] : undefined;
                         if (
                             cTime > 0 &&
                             (timeStamp - cTime) >= VELOCITY_MIN_SAMPLE_INTERVAL_MS &&

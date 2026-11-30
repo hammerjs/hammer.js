@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { normalizeAngle } from '../../src/geometry.ts';
 import { Manager } from '../../src/manager.ts';
-import type { PointerLike } from '../../src/pointer_tracker.ts';
 import type { GestureFrame } from '../../src/gesture_session.ts';
 import { Tap } from '../../src/recognizers/tap.ts';
 import { GestureSession } from '../../src/gesture_session.ts';
@@ -14,6 +13,7 @@ import {
     feedPoint,
     recordEvents,
 } from '../helpers/dom.ts';
+import type { TestPointer } from '../helpers/dom.ts';
 
 describe('Input Data & Session', () => {
     let el: HTMLDivElement;
@@ -22,15 +22,15 @@ describe('Input Data & Session', () => {
     function feed(
         mgr: { element: EventTarget | null; _session: GestureSession | null },
         phase: 'start' | 'move' | 'end' | 'cancel',
-        pointers: PointerLike[],
-        changed?: PointerLike[] | null,
+        pointers: TestPointer[],
+        changed?: TestPointer[] | null,
         t?: number,
     ): GestureFrame {
         const session = (mgr._session ||= new GestureSession());
         const timeStamp = t ?? performance.now();
         const inp = session.createFrame(phase, {
-            pointers,
-            changedPointers: changed ?? pointers,
+            pointers: pointers as PointerEvent[],
+            changedPointers: (changed ?? pointers) as PointerEvent[],
             timeStamp,
             srcEvent: createSrcEvent({ target: el, timeStamp }),
         }, mgr.element!);
@@ -57,8 +57,8 @@ describe('Input Data & Session', () => {
         parent.appendChild(child);
         let composedCalls = 0;
         const lightInput = new GestureSession().createFrame('move', {
-            pointers: [{ clientX: 10, clientY: 10 }],
-            changedPointers: [{ clientX: 10, clientY: 10 }],
+            pointers: [{ clientX: 10, clientY: 10 }] as PointerEvent[],
+            changedPointers: [{ clientX: 10, clientY: 10 }] as PointerEvent[],
             timeStamp: 100,
             srcEvent: createSrcEvent({
                 target: child,
@@ -82,24 +82,24 @@ describe('Input Data & Session', () => {
 
         const fullPath = [shadowLeaf, shadowContainer, shadow, host, outer];
         const inputInside = new GestureSession().createFrame('move', {
-            pointers: [{ clientX: 10, clientY: 10 }],
-            changedPointers: [{ clientX: 10, clientY: 10 }],
+            pointers: [{ clientX: 10, clientY: 10 }] as PointerEvent[],
+            changedPointers: [{ clientX: 10, clientY: 10 }] as PointerEvent[],
             timeStamp: 100,
             srcEvent: createSrcEvent({ target: host, composedPath: () => fullPath }),
         }, shadowContainer);
         expect(inputInside.target).toBe(shadowLeaf);
 
         const inputHost = new GestureSession().createFrame('move', {
-            pointers: [{ clientX: 10, clientY: 10 }],
-            changedPointers: [{ clientX: 10, clientY: 10 }],
+            pointers: [{ clientX: 10, clientY: 10 }] as PointerEvent[],
+            changedPointers: [{ clientX: 10, clientY: 10 }] as PointerEvent[],
             timeStamp: 100,
             srcEvent: createSrcEvent({ target: host, composedPath: () => fullPath }),
         }, host);
         expect(inputHost.target).toBe(shadowLeaf);
 
         const inputEmptyPath = new GestureSession().createFrame('move', {
-            pointers: [{ clientX: 10, clientY: 10 }],
-            changedPointers: [{ clientX: 10, clientY: 10 }],
+            pointers: [{ clientX: 10, clientY: 10 }] as PointerEvent[],
+            changedPointers: [{ clientX: 10, clientY: 10 }] as PointerEvent[],
             timeStamp: 100,
             srcEvent: createSrcEvent({ target: shadowLeaf, composedPath: () => [] }),
         }, shadowContainer);
@@ -128,7 +128,7 @@ describe('Input Data & Session', () => {
     it('GestureSession rebases deltaXY smoothly after partial INPUT_CANCEL and handles missing offsetDelta', () => {
         const session = new GestureSession();
         const stepDelta = (phase: 'start' | 'move' | 'end' | 'cancel', x: number, y: number) => {
-            const pt = [{ clientX: x, clientY: y }];
+            const pt = [{ clientX: x, clientY: y }] as PointerEvent[];
             const frame = session.createFrame(phase, {
                 pointers: pt,
                 changedPointers: pt,
@@ -147,8 +147,8 @@ describe('Input Data & Session', () => {
         expect(stepDelta('move', 30, 10).deltaX).toBe(25);
 
         const midStream = new GestureSession().createFrame('move', {
-            pointers: [{ clientX: 40, clientY: 15 }],
-            changedPointers: [{ clientX: 40, clientY: 15 }],
+            pointers: [{ clientX: 40, clientY: 15 }] as PointerEvent[],
+            changedPointers: [{ clientX: 40, clientY: 15 }] as PointerEvent[],
             timeStamp: 100,
             srcEvent: createSrcEvent({ timeStamp: 100 }),
         }, el);
@@ -298,9 +298,9 @@ describe('Input Data & Session', () => {
 
         // Overlapping start pointers re-anchor once they separate so subsequent pinch moves scale cleanly
         const session = new GestureSession();
-        const overlap = [{ pointerId: 1, clientX: 50, clientY: 50 }, { pointerId: 2, clientX: 50, clientY: 50 }];
-        const spread1 = [{ pointerId: 1, clientX: 20, clientY: 50 }, { pointerId: 2, clientX: 80, clientY: 50 }];
-        const spread2 = [{ pointerId: 1, clientX: 0, clientY: 50 }, { pointerId: 2, clientX: 120, clientY: 50 }];
+        const overlap = [{ pointerId: 1, clientX: 50, clientY: 50 }, { pointerId: 2, clientX: 50, clientY: 50 }] as PointerEvent[];
+        const spread1 = [{ pointerId: 1, clientX: 20, clientY: 50 }, { pointerId: 2, clientX: 80, clientY: 50 }] as PointerEvent[];
+        const spread2 = [{ pointerId: 1, clientX: 0, clientY: 50 }, { pointerId: 2, clientX: 120, clientY: 50 }] as PointerEvent[];
 
         session.prevFrame = session.createFrame('start', {
             pointers: overlap, changedPointers: overlap, timeStamp: 10, srcEvent: createSrcEvent({ timeStamp: 10 }),

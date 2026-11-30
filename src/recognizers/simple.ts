@@ -17,19 +17,19 @@ export class SimpleRecognizer<TOptions extends SimpleRecognizerOptions = SimpleR
 
     protected _minPointers = 1;
 
-    attrTest(input: GestureFrame): boolean {
+    test(frame: GestureFrame): boolean {
         const optionPointers = this.options.pointers;
         return optionPointers === 0
-            ? input.pointers.length >= this._minPointers
-            : input.pointers.length === optionPointers;
+            ? frame.pointers.length >= this._minPointers
+            : frame.pointers.length === optionPointers;
     }
 
-    override process(input: GestureFrame): RecognizerState {
+    override process(frame: GestureFrame): RecognizerState {
         const { state } = this;
-        const { phase } = input;
+        const { phase } = frame;
 
         const isRecognized = state === 'began' || state === 'changed';
-        const isValid = this.attrTest(input);
+        const isValid = this.test(frame);
 
         if (phase === 'cancel' || !isValid) {
             return isRecognized ? 'cancelled' : 'failed';
@@ -38,7 +38,7 @@ export class SimpleRecognizer<TOptions extends SimpleRecognizerOptions = SimpleR
             if (!isRecognized) {
                 return 'failed';
             }
-            return (this.options.pointers === 0 && (input.pointers.length - input.changedPointers.length) >= this._minPointers)
+            return (this.options.pointers === 0 && (frame.pointers.length - frame.changedPointers.length) >= this._minPointers)
                 ? 'changed'
                 : 'ended';
         }

@@ -1,6 +1,14 @@
 import type { Manager } from '../../src/manager.ts';
-import type { GesturePhase, PointerLike, PointerType } from '../../src/pointer_tracker.ts';
+import type { GesturePhase, PointerType } from '../../src/pointer_tracker.ts';
 import type { GestureFrame } from '../../src/gesture_session.ts';
+
+export interface TestPointer {
+    clientX: number;
+    clientY: number;
+    pointerId?: number;
+    pointerType?: PointerType;
+    target?: EventTarget | null;
+}
 
 const POINTER_EVENT_TYPES: Record<string, string> = {
     start: 'pointerdown',
@@ -46,12 +54,16 @@ export function createSrcEvent(extra?: Record<string, unknown>): PointerEvent & 
     return srcEvent as unknown as PointerEvent & { prevented: boolean };
 }
 
-export function createInputData(overrides?: Partial<GestureFrame>): GestureFrame {
-    const pointers = overrides?.pointers ?? [{ clientX: 0, clientY: 0 }];
+export function createInputData(
+    overrides?: Omit<Partial<GestureFrame>, 'pointers' | 'changedPointers'> & {
+        pointers?: readonly TestPointer[];
+        changedPointers?: readonly TestPointer[];
+    },
+): GestureFrame {
+    const pointers = (overrides?.pointers ?? [{ clientX: 0, clientY: 0 }]) as readonly PointerEvent[];
+    const changedPointers = (overrides?.changedPointers ?? pointers) as readonly PointerEvent[];
     return {
         phase: 'move',
-        pointers,
-        changedPointers: overrides?.changedPointers ?? pointers,
         center: { x: 0, y: 0 },
         timeStamp: Date.now(),
         deltaTime: 10,
@@ -70,6 +82,8 @@ export function createInputData(overrides?: Partial<GestureFrame>): GestureFrame
         target: document.body,
         srcEvent: createSrcEvent(),
         ...overrides,
+        pointers,
+        changedPointers,
     };
 }
 
@@ -84,15 +98,15 @@ export function recordEvents(manager: Manager, eventTypes: string): string[] {
 export function feedInput(
     manager: Manager,
     phase: GesturePhase,
-    pointers: PointerLike[],
-    changedPointers?: PointerLike[],
+    pointers: TestPointer[],
+    changedPointers?: TestPointer[],
     extra?: { pointerType?: PointerType; target?: EventTarget | null; timeStamp?: number; composedPath?: () => EventTarget[] },
 ): void {
     const timeStamp = extra?.timeStamp ?? performance.now();
     const srcEvent = createSrcEvent({ pointerType: 'touch', ...extra, timeStamp });
     manager._handlePointer(phase, {
-        pointers,
-        changedPointers: changedPointers ?? pointers,
+        pointers: pointers as PointerEvent[],
+        changedPointers: (changedPointers ?? pointers) as PointerEvent[],
         timeStamp,
         srcEvent,
     });
@@ -105,7 +119,7 @@ export function feedPoint(
     y: number,
     extra?: { pointerType?: PointerType; target?: EventTarget | null; timeStamp?: number; composedPath?: () => EventTarget[] },
 ): void {
-    const pt: PointerLike = { pointerId: 1, clientX: x, clientY: y };
+    const pt: TestPointer = { pointerId: 1, clientX: x, clientY: y };
     feedInput(manager, phase, [pt], [pt], extra);
 }
 

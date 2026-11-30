@@ -246,6 +246,7 @@ describe('EventEmitter & DOM Events', () => {
             'additionalEvent',
             'velocity',
             'pointerType',
+            'offsetDirection',
         ];
         const baseKeys = [
             'type',
@@ -264,7 +265,6 @@ describe('EventEmitter & DOM Events', () => {
             'velocityY',
             'speed',
             'direction',
-            'offsetDirection',
         ];
         const baseKeySet = new Set(baseKeys);
 
@@ -286,7 +286,6 @@ describe('EventEmitter & DOM Events', () => {
         expect(new Set(panCaptured).size).toBe(panCaptured.length);
         expect(panCaptured[0].phase).toBe('move');
         expect(panCaptured[0].direction).toBe('right');
-        expect(panCaptured[0].offsetDirection).toBe('right');
         expect(panCaptured[0].speed).toBeGreaterThan(0);
         expect(panCaptured[0].speed).toBeCloseTo(Math.hypot(panCaptured[0].velocityX, panCaptured[0].velocityY), 6);
         expect(panCaptured[panCaptured.length - 1].phase).toBe('end');
@@ -314,7 +313,6 @@ describe('EventEmitter & DOM Events', () => {
         expect(tapEv).not.toBeNull();
         expect(tapEv!.phase).toBe('end');
         expect(tapEv!.direction).toBe('none');
-        expect(tapEv!.offsetDirection).toBe('none');
         expect(new Set(Object.keys(tapEv!))).toEqual(new Set([...baseKeys, 'tapCount']));
 
         let reemittedTap: RecognizerEvent | null = null;

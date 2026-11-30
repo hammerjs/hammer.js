@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Manager } from '../../../src/manager.ts';
 import { Rotate } from '../../../src/recognizers/rotate.ts';
 import { GestureSession } from '../../../src/gesture_session.ts';
-import type { PointerLike } from '../../../src/pointer_tracker.ts';
 import {
     cleanupHitAreas,
     createHitArea,
@@ -10,8 +9,9 @@ import {
     createSrcEvent,
     recordEvents,
 } from '../../helpers/dom.ts';
+import type { TestPointer } from '../../helpers/dom.ts';
 
-function pairAtDeg(deg: number): PointerLike[] {
+function pairAtDeg(deg: number): TestPointer[] {
     const rad = (deg * Math.PI) / 180;
     return [
         { pointerId: 1, clientX: 50 + 50 * Math.cos(rad), clientY: 50 + 50 * Math.sin(rad) },
@@ -66,11 +66,12 @@ describe('Rotate Gesture', () => {
     it('GestureSession computes rotation angles, unwraps across +-180deg, and preserves rotation across overlapping pointers', () => {
         let session = new GestureSession();
         let t = 10;
-        const feedPair = (phase: 'start' | 'move' | 'end' | 'cancel', pair: PointerLike[]) => {
+        const feedPair = (phase: 'start' | 'move' | 'end' | 'cancel', pair: TestPointer[]) => {
             t += 10;
+            const pointers = pair as PointerEvent[];
             const inp = session.createFrame(phase, {
-                pointers: pair,
-                changedPointers: pair,
+                pointers,
+                changedPointers: pointers,
                 timeStamp: t,
                 srcEvent: createSrcEvent({ target: el, timeStamp: t }),
             }, el);

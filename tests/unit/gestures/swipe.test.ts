@@ -17,7 +17,7 @@ describe('Swipe Gesture', () => {
     let hammer: Manager;
     let swipeCount: number;
 
-    function recognizeSwipe(overrides?: Partial<GestureFrame>): void {
+    function recognizeSwipe(overrides?: Parameters<typeof createInputData>[0]): void {
         const pointers = overrides?.pointers ?? [{ clientX: 120, clientY: 50 }];
         hammer._recognize(createInputData({
             pointers,

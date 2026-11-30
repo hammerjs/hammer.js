@@ -5,7 +5,6 @@ import type { Recognizer } from '../../../src/recognizer.ts';
 import { Pan } from '../../../src/recognizers/pan.ts';
 import { Swipe } from '../../../src/recognizers/swipe.ts';
 import { Tap } from '../../../src/recognizers/tap.ts';
-import type { PointerLike } from '../../../src/pointer_tracker.ts';
 import {
     cleanupHitAreas,
     createHitArea,
@@ -16,6 +15,7 @@ import {
     feedPoint,
     recordEvents,
 } from '../../helpers/dom.ts';
+import type { TestPointer } from '../../helpers/dom.ts';
 
 describe('Tap Gesture', () => {
     let managers: Manager[];
@@ -183,14 +183,14 @@ describe('Tap Gesture', () => {
         const f1 = { pointerId: 1, clientX: 50, clientY: 50 };
         const f2 = { pointerId: 2, clientX: 80, clientY: 50 };
 
-        const feed = (mgr: Manager, phase: 'start' | 'move' | 'end' | 'cancel', pointers: PointerLike[], changed: PointerLike[], t: number) => {
+        const feed = (mgr: Manager, phase: 'start' | 'move' | 'end' | 'cancel', pointers: TestPointer[], changed: TestPointer[], t: number) => {
             feedInput(mgr, phase, pointers, changed, { target: localEl, timeStamp: t });
         };
 
         const feedTwoFingerTap = (
             mgr: Manager,
             t0: number,
-            firstLift: PointerLike,
+            firstLift: TestPointer,
             trailingMove: boolean,
             trailingCancel: boolean,
         ) => {
@@ -352,8 +352,8 @@ describe('Tap Gesture', () => {
         dt.state = 'began';
         st._recognize({
             phase: 'move',
-            pointers: [f1],
-            changedPointers: [f1],
+            pointers: [f1] as PointerEvent[],
+            changedPointers: [f1] as PointerEvent[],
             center: { x: 51, y: 50 },
             timeStamp: 30,
             deltaTime: 20,

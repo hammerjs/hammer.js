@@ -9,7 +9,7 @@ import { SimpleRecognizer } from '../../src/recognizers/simple.ts';
 import type { SimpleRecognizerOptions } from '../../src/recognizers/simple.ts';
 import { GestureSession } from '../../src/gesture_session.ts';
 import { assignDefined, isEnabled } from '../../src/utils.ts';
-import { cleanupHitAreas, createHitArea, createSrcEvent } from '../helpers/dom.ts';
+import { cleanupHitAreas, createHitArea, createSrcEvent, feedPoint } from '../helpers/dom.ts';
 
 describe('utils', () => {
     afterEach(() => {
@@ -55,8 +55,12 @@ describe('utils', () => {
         class CustomRecognizer extends SimpleRecognizer<CustomOptions> {
             static override defaults: CustomOptions = { event: 'custom', pointers: 1, threshold: 5 };
 
-            override attrTest(input: GestureFrame): boolean {
-                return super.attrTest(input) && input.distance > this.options.threshold!;
+            override test(frame: GestureFrame): boolean {
+                return super.test(frame) && frame.distance > this.options.threshold!;
+            }
+
+            override emit(frame: GestureFrame): void {
+                super.emit(frame, undefined, { customMetric: frame.distance, omitted: undefined });
             }
         }
 
@@ -67,6 +71,17 @@ describe('utils', () => {
             expect(rec).toBeInstanceOf(SimpleRecognizer);
             expect(rec).toBeInstanceOf(Recognizer);
             expect(rec?.options.threshold).toBe(5);
+
+            let receivedMetric: unknown;
+            let hasOmitted = true;
+            mgr.on('customstart', (ev) => {
+                receivedMetric = (ev as unknown as Record<string, unknown>).customMetric;
+                hasOmitted = 'omitted' in ev;
+            });
+            feedPoint(mgr, 'start', 0, 0, { target: hit, timeStamp: 10 });
+            feedPoint(mgr, 'move', 20, 0, { target: hit, timeStamp: 20 });
+            expect(receivedMetric).toBe(20);
+            expect(hasOmitted).toBe(false);
         } finally {
             mgr.destroy();
         }
@@ -217,7 +232,7 @@ describe('utils', () => {
         expect(emptyCenter.y).toBe(0);
 
         const session = new GestureSession();
-        const pt = [{ clientX: 12.4, clientY: 34.6 }];
+        const pt = [{ clientX: 12.4, clientY: 34.6 }] as PointerEvent[];
         const frame = session.createFrame('start', {
             pointers: pt,
             changedPointers: pt,

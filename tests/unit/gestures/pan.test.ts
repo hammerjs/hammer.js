@@ -15,7 +15,7 @@ import {
     recordEvents,
 } from '../../helpers/dom.ts';
 
-function makePanInput(overrides?: Partial<GestureFrame>): GestureFrame {
+function makePanInput(overrides?: Parameters<typeof createInputData>[0]): GestureFrame {
     const deltaX = overrides?.deltaX ?? 0;
     const deltaY = overrides?.deltaY ?? 0;
     return createInputData({
@@ -185,8 +185,8 @@ describe('Pan Gesture', () => {
         expect(directStarts).toHaveLength(1);
     });
 
-    it('Pan handles DIRECTION_NONE, vertical deltaY === 0, threshold: 0, and pointers: 0 (including partial liftoff)', () => {
-        hammer.add(new Pan({ direction: 'none', threshold: 5 }));
+    it('Pan handles empty direction, vertical deltaY === 0, threshold: 0, and pointers: 0 (including partial liftoff)', () => {
+        hammer.add(new Pan({ direction: [], threshold: 5 }));
         const noneEvents = recordEvents(hammer, 'pan panstart panmove panend');
         dispatchPointerEvent(el, 'start', 10, 10);
         dispatchPointerEvent(el, 'move', 40, 10);
@@ -229,7 +229,7 @@ describe('Pan Gesture', () => {
         expect(partialEvents).toEqual(['panstart', 'panmove', 'panend']);
     });
 
-    it('Pan accepts readable string direction options alongside numeric bitmasks', () => {
+    it('Pan accepts readable string direction options alongside array directions', () => {
         const pan = new Pan({ direction: 'horizontal', threshold: 5 });
         hammer.add(pan);
         expect(pan.getTouchAction()).toEqual(['pan-y']);
@@ -247,34 +247,34 @@ describe('Pan Gesture', () => {
         pan.set({ direction: 'vertical' });
         expect(pan.getTouchAction()).toEqual(['pan-x']);
 
-        // 'none' and unknown strings fail closed
-        pan.set({ direction: 'none' });
+        // Empty array and unknown strings fail closed
+        pan.set({ direction: [] });
         expect(pan.getTouchAction()).toEqual([]);
         pan.set({ direction: 'diagonal' as unknown as 'all' });
         expect(pan.getTouchAction()).toEqual([]);
     });
 
-    it('SimpleRecognizer re-evaluates attrTest on active frames (dynamic direction: none and custom subclasses)', () => {
-        // 1. Dynamic pan.set({ direction: 'none' }) mid-pan cancels active gesture
+    it('SimpleRecognizer re-evaluates test() on active frames (dynamic empty direction and custom subclasses)', () => {
+        // 1. Dynamic pan.set({ direction: [] }) mid-pan cancels active gesture
         const pan = new Pan({ direction: 'horizontal', threshold: 5 });
         hammer.add(pan);
         const panEvents = recordEvents(hammer, 'panstart panmove pancancel');
         feedPoint(hammer, 'start', 10, 10, { target: el, timeStamp: 10 });
         feedPoint(hammer, 'move', 30, 10, { target: el, timeStamp: 20 });
-        pan.set({ direction: 'none' });
+        pan.set({ direction: [] });
         feedPoint(hammer, 'move', 50, 10, { target: el, timeStamp: 30 });
         expect(panEvents).toEqual(['panstart', 'pancancel']);
 
-        // 2. Custom SimpleRecognizer subclass overriding attrTest cancels when attrTest turns false mid-gesture
+        // 2. Custom SimpleRecognizer subclass overriding test() cancels when test() turns false mid-gesture
         let allowActive = true;
-        class BoundedAttr extends SimpleRecognizer {
+        class BoundedRecognizer extends SimpleRecognizer {
             static override defaults = { event: 'bounded', pointers: 1 };
-            override attrTest(input: GestureFrame): boolean {
-                return super.attrTest(input) && allowActive && input.distance >= 5;
+            override test(frame: GestureFrame): boolean {
+                return super.test(frame) && allowActive && frame.distance >= 5;
             }
         }
         hammer.remove(pan);
-        hammer.add(new BoundedAttr());
+        hammer.add(new BoundedRecognizer());
         const customEvents = recordEvents(hammer, 'boundedstart boundedmove boundedcancel');
         feedPoint(hammer, 'start', 10, 10, { target: el, timeStamp: 100 });
         feedPoint(hammer, 'move', 25, 10, { target: el, timeStamp: 110 });

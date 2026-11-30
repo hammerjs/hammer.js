@@ -5,22 +5,14 @@ export type GesturePhase = 'start' | 'move' | 'end' | 'cancel';
 
 export type PointerType = 'touch' | 'pen' | 'mouse' | (string & {});
 
-export interface PointerLike {
-    clientX: number;
-    clientY: number;
-    pointerId?: number;
-    pointerType?: PointerType;
-    target?: EventTarget | null;
-}
-
 export interface PointerSnapshot {
-    pointers: PointerLike[];
-    changedPointers: PointerLike[];
+    pointers: PointerEvent[];
+    changedPointers: PointerEvent[];
     timeStamp: number;
     srcEvent: PointerEvent | FocusEvent;
 }
 
-export type PointerTrackerHandler = (phase: GesturePhase, raw: PointerSnapshot) => void;
+export type PointerTrackerHandler = (phase: GesturePhase, snapshot: PointerSnapshot) => void;
 
 function getTimeStamp(ev: Event): number {
     return ev.timeStamp > 0 ? ev.timeStamp : performance.now();

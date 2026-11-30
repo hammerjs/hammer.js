@@ -134,17 +134,17 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
         return this._simultaneous.has(otherRecognizer);
     }
 
-    protected _emitEvent(eventName: string, input: GestureFrame, extra?: RecognizerEventExtra): void {
+    protected _emitEvent(eventName: string, frame: GestureFrame, extra?: RecognizerEventExtra): void {
         const { manager } = this;
         if (manager?._hasListeners(eventName)) {
-            manager.emit(eventName, createRecognizerEvent(eventName, input, extra));
+            manager.emit(eventName, createRecognizerEvent(eventName, frame, extra));
         }
     }
 
     /**
      * Emit gesture events via the attached manager.
      */
-    emit(input: GestureFrame, additionalEvent?: string, extra?: RecognizerEventExtra): void {
+    emit(frame: GestureFrame, additionalEvent?: string, extra?: RecognizerEventExtra): void {
         const { manager } = this;
         const event = this.options.event;
         if (!manager || !event || manager._session?.stopped === 'forced') {
@@ -152,32 +152,32 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
         }
         const { state } = this;
         if (state === 'began' || state === 'changed') {
-            this._emitEvent(state === 'began' ? `${event}start` : `${event}move`, input, extra);
+            this._emitEvent(state === 'began' ? `${event}start` : `${event}move`, frame, extra);
             if (!canContinueEmit(this, manager)) {
                 return;
             }
         }
-        this._emitEvent(event, input, extra);
+        this._emitEvent(event, frame, extra);
         if (additionalEvent) {
             if (!canContinueEmit(this, manager)) {
                 return;
             }
-            this._emitEvent(additionalEvent, input, extra);
+            this._emitEvent(additionalEvent, frame, extra);
         }
         if (state === 'ended' || state === 'cancelled') {
             if (!canContinueEmit(this, manager)) {
                 return;
             }
-            this._emitEvent(state === 'ended' ? `${event}end` : `${event}cancel`, input, extra);
+            this._emitEvent(state === 'ended' ? `${event}end` : `${event}cancel`, frame, extra);
         }
     }
 
     /**
      * Emit if all `requireFailure` recognizers have failed; otherwise reset and fail.
      */
-    _tryEmit(input: GestureFrame): void {
+    _tryEmit(frame: GestureFrame): void {
         if (this._canEmit()) {
-            this.emit(input);
+            this.emit(frame);
             return;
         }
         this.reset();
@@ -197,10 +197,10 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
     }
 
     /**
-     * Evaluate `inputData` and update recognizer state.
+     * Evaluate `frame` and update recognizer state.
      */
-    _recognize(inputData: GestureFrame): void {
-        if (!isEnabled(this.options.enable, this, inputData)) {
+    _recognize(frame: GestureFrame): void {
+        if (!isEnabled(this.options.enable, this, frame)) {
             this.reset();
             this.state = 'failed';
             return;
@@ -210,17 +210,17 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
             this.state = 'possible';
         }
 
-        this.state = this.process(inputData);
+        this.state = this.process(frame);
 
         if (this.state !== 'possible' && this.state !== 'pending' && this.state !== 'failed') {
-            this._tryEmit(inputData);
+            this._tryEmit(frame);
         }
     }
 
     /**
-     * Process an input frame and return the next recognizer state.
+     * Process a gesture frame and return the next recognizer state.
      */
-    abstract process(input: GestureFrame): RecognizerState;
+    abstract process(frame: GestureFrame): RecognizerState;
 
     /**
      * Return preferred CSS `touch-action` tokens for this recognizer.

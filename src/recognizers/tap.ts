@@ -57,20 +57,20 @@ export class Tap extends Recognizer<TapOptions> {
         }
     }
 
-    override process(input: GestureFrame): RecognizerState {
+    override process(frame: GestureFrame): RecognizerState {
         const { options } = this;
         const reqPointers = options.pointers!;
 
         const validPointers = reqPointers === 0
-            ? input.pointers.length === input.changedPointers.length
-            : (input.pointers.length === reqPointers && input.maxPointers === reqPointers);
-        const validMovement = input.distance < options.threshold!;
-        const validTouchTime = input.deltaTime < options.time!;
+            ? frame.pointers.length === frame.changedPointers.length
+            : (frame.pointers.length === reqPointers && frame.maxPointers === reqPointers);
+        const validMovement = frame.distance < options.threshold!;
+        const validTouchTime = frame.deltaTime < options.time!;
 
         // Trailing finger move/liftoff after a multi-pointer tap already matched
         if (
-            reqPointers > 1 && (input.phase === 'move' || input.phase === 'end') &&
-            input.pointers.length < reqPointers && input.maxPointers === reqPointers
+            reqPointers > 1 && (frame.phase === 'move' || frame.phase === 'end') &&
+            frame.pointers.length < reqPointers && frame.maxPointers === reqPointers
         ) {
             if (validTouchTime && validMovement) {
                 return this.state === 'pending' ? 'pending' : 'failed';
@@ -81,17 +81,17 @@ export class Tap extends Recognizer<TapOptions> {
 
         this._clearPending();
 
-        if (input.phase === 'end' && validMovement && validTouchTime && validPointers) {
-            const validInterval = this._pTime !== null ? (input.timeStamp - this._pTime < options.interval!) : true;
+        if (frame.phase === 'end' && validMovement && validTouchTime && validPointers) {
+            const validInterval = this._pTime !== null ? (frame.timeStamp - this._pTime < options.interval!) : true;
             let validMultiTap = true;
             if (this._pCenter) {
-                const dx = input.center.x - this._pCenter.x;
-                const dy = input.center.y - this._pCenter.y;
+                const dx = frame.center.x - this._pCenter.x;
+                const dy = frame.center.y - this._pCenter.y;
                 validMultiTap = Math.sqrt(dx * dx + dy * dy) < options.posThreshold!;
             }
 
-            this._pTime = input.timeStamp;
-            this._pCenter = input.center;
+            this._pTime = frame.timeStamp;
+            this._pCenter = frame.center;
 
             this._count = (validMultiTap && validInterval) ? this._count + 1 : 1;
 
@@ -105,15 +105,15 @@ export class Tap extends Recognizer<TapOptions> {
                 }
                 this._timer = setTimeout(() => {
                     this._timer = null;
-                    this.manager?._completeAsync(this, input);
+                    this.manager?._completeAsync(this, frame);
                 }, options.interval);
                 return 'pending';
             }
         } else if (
             !validMovement ||
-            (reqPointers > 0 && (input.pointers.length > reqPointers || input.maxPointers > reqPointers)) ||
-            (input.phase === 'end' && (reqPointers > 0 || validPointers || !validTouchTime)) ||
-            input.phase === 'cancel'
+            (reqPointers > 0 && (frame.pointers.length > reqPointers || frame.maxPointers > reqPointers)) ||
+            (frame.phase === 'end' && (reqPointers > 0 || validPointers || !validTouchTime)) ||
+            frame.phase === 'cancel'
         ) {
             this.reset();
         }
@@ -127,12 +127,12 @@ export class Tap extends Recognizer<TapOptions> {
         this._pCenter = null;
     }
 
-    override emit(input: GestureFrame): void {
+    override emit(frame: GestureFrame): void {
         if (
             this.state === 'recognized' && this.manager &&
             this.manager._session?.stopped !== 'forced'
         ) {
-            this._emitEvent(this.options.event!, input, { tapCount: this._count });
+            this._emitEvent(this.options.event!, frame, { tapCount: this._count });
         }
     }
 }

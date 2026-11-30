@@ -5,7 +5,6 @@ import { PointerTracker } from '../../../src/pointer_tracker.ts';
 import { Pan } from '../../../src/recognizers/pan.ts';
 import { Press } from '../../../src/recognizers/press.ts';
 import { Tap } from '../../../src/recognizers/tap.ts';
-import type { PointerLike } from '../../../src/pointer_tracker.ts';
 import { cleanupHitAreas, createHitArea, createPointerEvent } from '../../helpers/dom.ts';
 
 function pe(type: string, id: number, x: number, y: number, extra?: Record<string, unknown>): PointerEvent {
@@ -146,7 +145,7 @@ describe('PointerTracker: lifecycle & edge cases', () => {
 
     it('snapshots pointers and cleans store even when a listener throws', () => {
         manager = new Hammer(el);
-        let capturedPointers: readonly PointerLike[] | null = null;
+        let capturedPointers: readonly PointerEvent[] | null = null;
         let shouldThrow = false;
         let tapCount = 0;
 

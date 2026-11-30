@@ -51,8 +51,8 @@ describe('Pinch Gesture', () => {
     });
 
     it('GestureSession guards overlapping start pointers for scale, and Pinch.emit skips pinchin/pinchout on NaN scale', () => {
-        const overlapping = [{ pointerId: 1, clientX: 50, clientY: 50 }, { pointerId: 2, clientX: 50, clientY: 50 }];
-        const spread = [{ pointerId: 1, clientX: 20, clientY: 50 }, { pointerId: 2, clientX: 80, clientY: 50 }];
+        const overlapping = [{ pointerId: 1, clientX: 50, clientY: 50 }, { pointerId: 2, clientX: 50, clientY: 50 }] as PointerEvent[];
+        const spread = [{ pointerId: 1, clientX: 20, clientY: 50 }, { pointerId: 2, clientX: 80, clientY: 50 }] as PointerEvent[];
 
         let session = new GestureSession();
         const startOverlap = session.createFrame('start', {
@@ -73,8 +73,8 @@ describe('Pinch Gesture', () => {
         expect(moveFromOverlap.scale).toBe(1);
 
         session = new GestureSession();
-        const startPair = [{ pointerId: 1, clientX: 0, clientY: 0 }, { pointerId: 2, clientX: 10, clientY: 0 }];
-        const doubledPair = [{ pointerId: 1, clientX: 0, clientY: 0 }, { pointerId: 2, clientX: 20, clientY: 0 }];
+        const startPair = [{ pointerId: 1, clientX: 0, clientY: 0 }, { pointerId: 2, clientX: 10, clientY: 0 }] as PointerEvent[];
+        const doubledPair = [{ pointerId: 1, clientX: 0, clientY: 0 }, { pointerId: 2, clientX: 20, clientY: 0 }] as PointerEvent[];
         const startNormal = session.createFrame('start', {
             pointers: startPair,
             changedPointers: startPair,

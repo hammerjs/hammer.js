@@ -24,7 +24,6 @@ interface CapturedEvent {
     type: string;
     phase: GesturePhase;
     direction: GestureDirection;
-    offsetDirection: GestureDirection;
     isTrusted: boolean;
     pointerType: string;
     deltaX: number;
@@ -43,7 +42,6 @@ function summarize(ev: AnyGestureEvent): CapturedEvent {
         type: ev.type,
         phase: ev.phase,
         direction: ev.direction,
-        offsetDirection: ev.offsetDirection,
         isTrusted: Boolean(ev.srcEvent?.isTrusted),
         pointerType: ev.pointers[0]?.pointerType ?? '',
         deltaX: Math.round(ev.deltaX * 10) / 10,
@@ -114,7 +112,6 @@ describe('Real browser-trusted Pointer Events E2E', () => {
         expect(panEnd?.isTrusted).toBe(true);
         expect(panEnd?.pointerType).toBe('mouse');
         expect(panEnd?.phase).toBe('end');
-        expect(panEnd?.offsetDirection).toBe('right');
         expect(panEnd?.deltaX).toBeGreaterThanOrEqual(100);
         expect(panEnd?.scale).toBeUndefined();
 
@@ -294,7 +291,6 @@ describe('Real browser-trusted Pointer Events E2E', () => {
             expect(panRight?.direction).toBe('right');
             expect(panEnd?.isTrusted).toBe(true);
             expect(panEnd?.phase).toBe('end');
-            expect(panEnd?.offsetDirection).toBe('right');
             expect(panEnd?.direction).toBe('none');
             expect(panEnd?.deltaX).toBeGreaterThanOrEqual(100);
 

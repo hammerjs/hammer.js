@@ -252,7 +252,7 @@ describe('Hammer & Manager', () => {
         expect(taps).toHaveLength(1);
 
         hammer.set({ inputTarget: null });
-        expect(hammer.options.inputTarget).toBe(el);
+        expect(hammer.options.inputTarget).toBeNull();
         expect(hammer._pointers?.target).toBe(el);
 
         hammer.destroy();

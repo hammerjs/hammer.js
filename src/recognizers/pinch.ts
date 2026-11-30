@@ -34,18 +34,18 @@ export class Pinch extends SimpleRecognizer<PinchOptions> {
         return ['none'];
     }
 
-    override attrTest(input: GestureFrame): boolean {
-        return super.attrTest(input) &&
-            (this.state === 'began' || this.state === 'changed' || Math.abs(input.scale - 1) > this.options.threshold!);
+    override test(frame: GestureFrame): boolean {
+        return super.test(frame) &&
+            (this.state === 'began' || this.state === 'changed' || Math.abs(frame.scale - 1) > this.options.threshold!);
     }
 
-    override emit(input: GestureFrame): void {
+    override emit(frame: GestureFrame): void {
         let additionalEvent: string | undefined;
-        if (input.scale < 1) {
+        if (frame.scale < 1) {
             additionalEvent = `${this.options.event!}in`;
-        } else if (input.scale > 1) {
+        } else if (frame.scale > 1) {
             additionalEvent = `${this.options.event!}out`;
         }
-        super.emit(input, additionalEvent, { scale: input.scale });
+        super.emit(frame, additionalEvent, { scale: frame.scale });
     }
 }

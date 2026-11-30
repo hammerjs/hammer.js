@@ -8,7 +8,7 @@ import {
     RAD_TO_DEG,
 } from './geometry.ts';
 import type { GestureDirection, Point } from './geometry.ts';
-import type { GesturePhase, PointerLike, PointerSnapshot } from './pointer_tracker.ts';
+import type { GesturePhase, PointerSnapshot } from './pointer_tracker.ts';
 import type { Recognizer } from './recognizer.ts';
 import { VelocityTracker } from './velocity_tracker.ts';
 
@@ -16,8 +16,8 @@ import { VelocityTracker } from './velocity_tracker.ts';
  * Immutable per-frame pointer geometry and motion snapshot passed to `Recognizer` instances.
  */
 export interface GestureFrame {
-    readonly pointers: readonly PointerLike[];
-    readonly changedPointers: readonly PointerLike[];
+    readonly pointers: readonly PointerEvent[];
+    readonly changedPointers: readonly PointerEvent[];
     readonly srcEvent: PointerEvent | FocusEvent;
     readonly phase: GesturePhase;
     readonly center: Readonly<Point>;
@@ -91,10 +91,10 @@ export class GestureSession {
      */
     createFrame(
         phase: GesturePhase,
-        rawInput: PointerSnapshot,
+        snapshot: PointerSnapshot,
         managerElement: EventTarget,
     ): GestureFrame {
-        const { pointers, changedPointers, timeStamp, srcEvent } = rawInput;
+        const { pointers, changedPointers, timeStamp, srcEvent } = snapshot;
 
         if (this._startTime === null) {
             this._startTime = timeStamp;
@@ -184,8 +184,8 @@ export class GestureSession {
      */
     private _updateScaleAndRotation(
         phase: GesturePhase,
-        pointers: PointerLike[],
-        changedPointers: PointerLike[],
+        pointers: readonly PointerEvent[],
+        changedPointers: readonly PointerEvent[],
     ): void {
         const pointersLength = pointers.length;
 

@@ -3,16 +3,19 @@ export interface Point {
     y: number;
 }
 
+/** Non-empty cardinal gesture direction. */
+export type CardinalDirection = 'left' | 'right' | 'up' | 'down';
+
 /** Cardinal direction reported on emitted gesture events. */
-export type GestureDirection = 'none' | 'left' | 'right' | 'up' | 'down';
+export type GestureDirection = 'none' | CardinalDirection;
 
 /** Direction option accepting a readable string (`'horizontal'`, `'all'`, ...) or array of directions. */
 export type DirectionOption =
-    | GestureDirection
+    | CardinalDirection
     | 'horizontal'
     | 'vertical'
     | 'all'
-    | readonly GestureDirection[];
+    | readonly CardinalDirection[];
 
 const DIR_NONE = 0;
 const DIR_LEFT = 1;

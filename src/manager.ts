@@ -19,6 +19,7 @@ import type { Tap, TapEvent } from './recognizers/tap.ts';
 import { GestureSession } from './gesture_session.ts';
 import type { GestureFrame } from './gesture_session.ts';
 import { computeTouchAction } from './touch_action.ts';
+import type { TouchAction } from './touch_action.ts';
 import { assignDefined, isEnabled } from './utils.ts';
 
 export interface RecognizerEventMap {
@@ -93,7 +94,7 @@ export interface ManagerOptions {
     /** Also dispatch composed DOM `Event`s (`event.gesture = RecognizerEvent`) on the target element. @default false */
     domEvents?: boolean;
     /** CSS `touch-action` value or `'compute'` to derive automatically from enabled recognizers. @default 'compute' */
-    touchAction?: string;
+    touchAction?: TouchAction;
     /** Enable or disable the manager (boolean or dynamic callback). @default true */
     enable?: boolean | ((manager: Manager) => boolean);
     /** Restrict recognition to specific pointer types (e.g. `['touch', 'pen']`), or `null` for all. @default null */
@@ -128,9 +129,14 @@ export class Manager {
     private _recognizersSnapshot: readonly Recognizer[] | null = null;
     private _styles: InlineStyles;
     private _wasDisabled = false;
+    private _touchAction = '';
     element: EventTarget | null;
     _pointers: PointerTracker | null = null;
-    touchAction = '';
+
+    /** Computed CSS `touch-action` value currently applied by this manager. */
+    get touchAction(): string {
+        return this._touchAction;
+    }
 
     constructor(element: EventTarget, options?: ManagerOptions) {
         const opts: Manager['options'] = {
@@ -143,8 +149,6 @@ export class Manager {
         };
         const { recognizers, ...restOptions } = options ?? {};
         assignDefined(opts, restOptions);
-        const inputTarget = opts.inputTarget || element;
-        opts.inputTarget = inputTarget;
         this.options = opts;
 
         this._styles = new InlineStyles(element);
@@ -160,8 +164,8 @@ export class Manager {
             this._updateTouchAction();
         }
         this._pointers = new PointerTracker(
-            inputTarget,
-            (phase, raw) => this._handlePointer(phase, raw),
+            opts.inputTarget || element,
+            (phase, snapshot) => this._handlePointer(phase, snapshot),
             this.options.pointerTypes,
         );
     }
@@ -174,13 +178,13 @@ export class Manager {
             return;
         }
         if (!isEnabled(this.options.enable, this)) {
-            this.touchAction = '';
+            this._touchAction = '';
             this._styles.restore('touch-action');
             return;
         }
         const opt = this.options.touchAction;
         const action = opt === 'compute' ? computeTouchAction(this.recognizers) : opt;
-        this.touchAction = action;
+        this._touchAction = action;
         if (CSS.supports('touch-action', action)) {
             this._styles.set('touch-action', action);
         } else {
@@ -217,9 +221,8 @@ export class Manager {
             this._updateTouchAction();
         }
         if (options.inputTarget !== undefined && this._pointers) {
-            this.options.inputTarget = options.inputTarget || this.element;
             this.stop(true);
-            this._pointers.setTarget(this.options.inputTarget);
+            this._pointers.setTarget(this.options.inputTarget || this.element);
         }
         if (options.pointerTypes !== undefined && this._pointers) {
             this._pointers.pointerTypes = this.options.pointerTypes;
@@ -257,7 +260,7 @@ export class Manager {
      * Process a normalized pointer update from `PointerTracker`, start a new `GestureSession`
      * on the first pointer, build the `GestureFrame`, and run recognition.
      */
-    _handlePointer(phase: GesturePhase, rawInput: PointerSnapshot): void {
+    _handlePointer(phase: GesturePhase, snapshot: PointerSnapshot): void {
         if (!this.element) {
             return;
         }
@@ -270,7 +273,7 @@ export class Manager {
             return;
         }
         this._wasDisabled = false;
-        const isFirst = phase === 'start' && rawInput.pointers.length === rawInput.changedPointers.length;
+        const isFirst = phase === 'start' && snapshot.pointers.length === snapshot.changedPointers.length;
 
         if (isFirst || !this._session) {
             if (isFirst) {
@@ -296,13 +299,13 @@ export class Manager {
         }
 
         if (this._session.stopped) {
-            if ((phase === 'end' || phase === 'cancel') && rawInput.pointers.length === rawInput.changedPointers.length) {
+            if ((phase === 'end' || phase === 'cancel') && snapshot.pointers.length === snapshot.changedPointers.length) {
                 this._session.prevFrame = null;
             }
             return;
         }
 
-        const frame = this._session.createFrame(phase, rawInput, this.element);
+        const frame = this._session.createFrame(phase, snapshot, this.element);
         this._recognize(frame);
     }
 
@@ -326,9 +329,9 @@ export class Manager {
     }
 
     /**
-     * Run the recognizers for the current pointer frame.
+     * Run the recognizers for the current gesture frame.
      */
-    _recognize(inputData: GestureFrame): void {
+    _recognize(frame: GestureFrame): void {
         if (!this.element) {
             return;
         }
@@ -360,7 +363,7 @@ export class Manager {
                 !curRecognizer || recognizer === curRecognizer ||
                 recognizer._canRecognizeWith(curRecognizer)
             ) {
-                recognizer._recognize(inputData);
+                recognizer._recognize(frame);
                 curRecognizer = session.curRecognizer;
                 if (curRecognizer === recognizer && (recognizer.state === 'cancelled' || recognizer.state === 'failed')) {
                     curRecognizer = session.curRecognizer = this._findActiveRecognizer(recognizer);
@@ -481,14 +484,14 @@ export class Manager {
     /**
      * Complete a delayed async recognition (`Tap`, `Press`) if the manager and recognizer are still active.
      */
-    _completeAsync(recognizer: Recognizer, input: GestureFrame): void {
+    _completeAsync(recognizer: Recognizer, frame: GestureFrame): void {
         const session = this._session;
         const cur = session?.curRecognizer ?? null;
         const active = Boolean(
             this.element &&
             !session?.stopped &&
             isEnabled(this.options.enable, this) &&
-            isEnabled(recognizer.options.enable, recognizer, input) &&
+            isEnabled(recognizer.options.enable, recognizer, frame) &&
             (!cur || cur === recognizer || cur.state === 'failed' || cur.state === 'cancelled' || recognizer._canRecognizeWith(cur)),
         );
         if (!active) {
@@ -498,7 +501,7 @@ export class Manager {
             return;
         }
         recognizer.state = 'recognized';
-        recognizer._tryEmit(input);
+        recognizer._tryEmit(frame);
         if (recognizer.manager === this && recognizer.state === 'recognized') {
             this._claimRecognizer(recognizer);
         }
@@ -629,7 +632,7 @@ export class Manager {
      */
     destroy(): void {
         this._styles.destroy();
-        this.touchAction = '';
+        this._touchAction = '';
 
         this.stop(true);
         for (const recognizer of this.recognizers) {

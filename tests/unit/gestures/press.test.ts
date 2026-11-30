@@ -19,7 +19,7 @@ describe('Press Gesture', () => {
     let el: HTMLDivElement;
     let manager: Manager | null = null;
 
-    function makePressInput(overrides?: Partial<GestureFrame>): GestureFrame {
+    function makePressInput(overrides?: Parameters<typeof createInputData>[0]): GestureFrame {
         return createInputData({
             phase: 'start',
             pointers: [{ pointerId: 1, clientX: 0, clientY: 0 }],

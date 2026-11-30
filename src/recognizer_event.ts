@@ -1,15 +1,14 @@
 import { getWindowForElement } from './dom.ts';
 import type { GestureDirection, Point } from './geometry.ts';
-import type { GesturePhase, PointerLike } from './pointer_tracker.ts';
+import type { GesturePhase } from './pointer_tracker.ts';
 import type { GestureFrame } from './gesture_session.ts';
+import { assignDefined } from './utils.ts';
 
 export interface RecognizerEventExtra {
     timeStamp?: number;
     deltaTime?: number;
     direction?: GestureDirection;
-    tapCount?: number;
-    scale?: number;
-    rotation?: number;
+    [key: string]: unknown;
 }
 
 /** Options accepted by `Manager.on()`. */
@@ -47,7 +46,7 @@ export interface RecognizerEvent {
     /** Elapsed time in milliseconds since the first pointer of the gesture went down. */
     readonly deltaTime: number;
     /** Snapshot of all currently active pointers in this frame. */
-    readonly pointers: readonly PointerLike[];
+    readonly pointers: readonly PointerEvent[];
     /** Centroid of active pointers in viewport coordinates (`px`). */
     readonly center: Readonly<Point>;
     /** Cumulative horizontal displacement from gesture start in CSS pixels (`px`). */
@@ -64,10 +63,8 @@ export interface RecognizerEvent {
     readonly velocityY: number;
     /** Unsigned movement speed (`Math.hypot(velocityX, velocityY)`) in `px/ms`. */
     readonly speed: number;
-    /** Instantaneous movement direction (`'none' | 'left' | 'right' | 'up' | 'down'`). */
+    /** Movement direction (`'none' | 'left' | 'right' | 'up' | 'down'`). */
     readonly direction: GestureDirection;
-    /** Overall displacement direction from gesture start (`'none' | 'left' | 'right' | 'up' | 'down'`). */
-    readonly offsetDirection: GestureDirection;
 }
 
 /**
@@ -78,13 +75,13 @@ export function createRecognizerEvent(
     frame: GestureFrame,
     extra?: RecognizerEventExtra,
 ): RecognizerEvent {
-    const event: RecognizerEvent & RecognizerEventExtra = {
+    const event: RecognizerEvent = {
         type,
         target: frame.target,
         srcEvent: frame.srcEvent,
         phase: frame.phase,
-        timeStamp: extra?.timeStamp ?? frame.timeStamp,
-        deltaTime: extra?.deltaTime ?? frame.deltaTime,
+        timeStamp: frame.timeStamp,
+        deltaTime: frame.deltaTime,
         pointers: frame.pointers,
         center: frame.center,
         deltaX: frame.deltaX,
@@ -94,20 +91,11 @@ export function createRecognizerEvent(
         velocityX: frame.velocityX,
         velocityY: frame.velocityY,
         speed: frame.speed,
-        direction: extra?.direction ?? frame.direction,
-        offsetDirection: frame.offsetDirection,
+        direction: frame.direction,
     };
 
     if (extra) {
-        if (extra.tapCount !== undefined) {
-            event.tapCount = extra.tapCount;
-        }
-        if (extra.scale !== undefined) {
-            event.scale = extra.scale;
-        }
-        if (extra.rotation !== undefined) {
-            event.rotation = extra.rotation;
-        }
+        assignDefined(event as unknown as Record<string, unknown>, extra);
     }
     return event;
 }

@@ -2,6 +2,17 @@ import { DIR_HORIZONTAL, DIR_VERTICAL } from './geometry.ts';
 import type { Recognizer } from './recognizer.ts';
 import { isEnabled } from './utils.ts';
 
+/** CSS `touch-action` option value (`'compute'` derives automatically from enabled recognizers). */
+export type TouchAction =
+    | 'compute'
+    | 'auto'
+    | 'none'
+    | 'pan-x'
+    | 'pan-y'
+    | 'manipulation'
+    | 'pinch-zoom'
+    | (string & {});
+
 /**
  * Compute the CSS `touch-action` value from all enabled recognizers.
  */

@@ -7,6 +7,7 @@ export type {
     RecognizerEventListenerOptions,
 } from './recognizer_event.ts';
 export type {
+    CardinalDirection,
     DirectionOption,
     GestureDirection,
     Point,
@@ -19,8 +20,9 @@ export type {
     RecognizerEventFor,
     RecognizerEventMap,
 } from './manager.ts';
-export type { GesturePhase, PointerLike, PointerType } from './pointer_tracker.ts';
+export type { GesturePhase, PointerType } from './pointer_tracker.ts';
 export type { GestureFrame } from './gesture_session.ts';
+export type { TouchAction } from './touch_action.ts';
 export { Recognizer } from './recognizer.ts';
 export type {
     EnableOption,

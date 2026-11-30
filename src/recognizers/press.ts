@@ -25,52 +25,52 @@ export class Press extends Recognizer<PressOptions> {
     };
 
     private _timer: ReturnType<typeof setTimeout> | null = null;
-    private _input: GestureFrame | null = null;
+    private _frame: GestureFrame | null = null;
     private _recognized = false;
     private _startNow = 0;
 
-    override process(input: GestureFrame): RecognizerState {
+    override process(frame: GestureFrame): RecognizerState {
         const { options } = this;
         const validPointers = options.pointers === 0
-            ? input.pointers.length > 0
-            : input.pointers.length === options.pointers;
-        const validMovement = input.distance < options.threshold!;
-        const isPartialEnd = input.phase === 'end' && options.pointers === 0 &&
-            (input.pointers.length - input.changedPointers.length) > 0;
+            ? frame.pointers.length > 0
+            : frame.pointers.length === options.pointers;
+        const validMovement = frame.distance < options.threshold!;
+        const isPartialEnd = frame.phase === 'end' && options.pointers === 0 &&
+            (frame.pointers.length - frame.changedPointers.length) > 0;
 
         if (
-            !validMovement || !validPointers || input.phase === 'cancel' ||
-            (input.phase === 'end' && !isPartialEnd && !this._recognized)
+            !validMovement || !validPointers || frame.phase === 'cancel' ||
+            (frame.phase === 'end' && !isPartialEnd && !this._recognized)
         ) {
             const wasRecognized = this._recognized;
             this.reset();
             return wasRecognized ? 'cancelled' : 'failed';
         }
-        if (input.phase === 'end' && !isPartialEnd) {
+        if (frame.phase === 'end' && !isPartialEnd) {
             this.reset();
             return 'recognized';
         }
         if (this._recognized) {
             return 'pending';
         }
-        if (input.phase === 'start' && this._timer === null) {
+        if (frame.phase === 'start' && this._timer === null) {
             const holdTime = options.time!;
-            this._input = input;
+            this._frame = frame;
             this._startNow = performance.now();
             if (holdTime <= 0) {
                 return 'recognized';
             }
             this._timer = setTimeout(() => {
                 this._timer = null;
-                if (this._input) {
-                    this.manager?._completeAsync(this, this._input);
+                if (this._frame) {
+                    this.manager?._completeAsync(this, this._frame);
                 }
             }, holdTime);
             return 'possible';
         }
         if (this._timer !== null) {
             if (!isPartialEnd) {
-                this._input = input;
+                this._frame = frame;
                 this._startNow = performance.now();
             }
             return 'possible';
@@ -84,11 +84,11 @@ export class Press extends Recognizer<PressOptions> {
             this._timer = null;
         }
         this._recognized = false;
-        this._input = null;
+        this._frame = null;
         this._startNow = 0;
     }
 
-    override emit(input: GestureFrame): void {
+    override emit(frame: GestureFrame): void {
         if (
             this.state !== 'recognized' || !this.manager ||
             this.manager._session?.stopped === 'forced'
@@ -96,19 +96,19 @@ export class Press extends Recognizer<PressOptions> {
             return;
         }
 
-        if (this._input) {
-            const pressInput = this._input;
+        if (this._frame) {
+            const pressFrame = this._frame;
             const elapsed = Math.max(0, performance.now() - this._startNow);
-            this._input = null;
+            this._frame = null;
             this._recognized = true;
             this.state = 'pending';
             this.manager._claimRecognizer(this);
-            this._emitEvent(this.options.event!, pressInput, {
-                timeStamp: pressInput.timeStamp + elapsed,
-                deltaTime: pressInput.deltaTime + elapsed,
+            this._emitEvent(this.options.event!, pressFrame, {
+                timeStamp: pressFrame.timeStamp + elapsed,
+                deltaTime: pressFrame.deltaTime + elapsed,
             });
-        } else if (input.phase === 'end') {
-            this._emitEvent(`${this.options.event!}up`, input);
+        } else if (frame.phase === 'end') {
+            this._emitEvent(`${this.options.event!}up`, frame);
         }
     }
 }

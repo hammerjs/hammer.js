@@ -37,42 +37,42 @@ export class Swipe extends Recognizer<SwipeOptions> {
         return getDirectionTouchAction(resolveDirection(this.options.direction));
     }
 
-    override process(input: GestureFrame): RecognizerState {
-        if (input.phase !== 'end') {
+    override process(frame: GestureFrame): RecognizerState {
+        if (frame.phase !== 'end') {
             return 'failed';
         }
         const { maxVelocity, pointers, threshold, velocity: minVelocity } = this.options;
-        const { offsetDirection } = input;
+        const { offsetDirection } = frame;
         let velocity: number;
 
         if (offsetDirection === 'left') {
-            velocity = -input.velocityX;
+            velocity = -frame.velocityX;
         } else if (offsetDirection === 'right') {
-            velocity = input.velocityX;
+            velocity = frame.velocityX;
         } else if (offsetDirection === 'up') {
-            velocity = -input.velocityY;
+            velocity = -frame.velocityY;
         } else if (offsetDirection === 'down') {
-            velocity = input.velocityY;
+            velocity = frame.velocityY;
         } else {
             velocity = 0;
         }
 
         const validPointers = pointers === 0
-            ? input.pointers.length === input.changedPointers.length
-            : (input.pointers.length === pointers && input.maxPointers === pointers);
+            ? frame.pointers.length === frame.changedPointers.length
+            : (frame.pointers.length === pointers && frame.maxPointers === pointers);
 
         const matched = validPointers &&
             matchesDirection(resolveDirection(this.options.direction), offsetDirection) &&
-            input.distance > threshold! &&
+            frame.distance > threshold! &&
             velocity > minVelocity! &&
             (!maxVelocity || velocity <= maxVelocity);
 
         return matched ? 'recognized' : 'failed';
     }
 
-    override emit(input: GestureFrame): void {
-        const direction = input.offsetDirection;
+    override emit(frame: GestureFrame): void {
+        const direction = frame.offsetDirection;
         const dirEvent = direction !== 'none' ? this.options.event! + direction : undefined;
-        super.emit(input, dirEvent, direction !== input.direction ? { direction } : undefined);
+        super.emit(frame, dirEvent, direction !== frame.direction ? { direction } : undefined);
     }
 }

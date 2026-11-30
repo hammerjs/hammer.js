@@ -26,26 +26,26 @@ function getAxisDirection(value: number, negDir: GestureDirection, posDir: Gestu
     return !value ? 'none' : (value < 0 ? negDir : posDir);
 }
 
-function resolvePanDirection(input: GestureFrame, optDirection: number, useOffset: boolean): GestureDirection {
+function resolvePanDirection(frame: GestureFrame, optDirection: number, useOffset: boolean): GestureDirection {
     const isHorizontal = Boolean(optDirection & DIR_HORIZONTAL);
     const isVertical = Boolean(optDirection & DIR_VERTICAL);
 
     if (isHorizontal && !isVertical) {
-        if (useOffset || input.direction === 'up' || input.direction === 'down') {
-            return getAxisDirection(useOffset ? input.deltaX : (input.velocityX || input.deltaX), 'left', 'right');
+        if (useOffset || frame.direction === 'up' || frame.direction === 'down') {
+            return getAxisDirection(useOffset ? frame.deltaX : (frame.velocityX || frame.deltaX), 'left', 'right');
         }
-        return input.direction;
+        return frame.direction;
     }
     if (isVertical && !isHorizontal) {
-        if (useOffset || input.direction === 'left' || input.direction === 'right') {
-            return getAxisDirection(useOffset ? input.deltaY : (input.velocityY || input.deltaY), 'up', 'down');
+        if (useOffset || frame.direction === 'left' || frame.direction === 'right') {
+            return getAxisDirection(useOffset ? frame.deltaY : (frame.velocityY || frame.deltaY), 'up', 'down');
         }
-        return input.direction;
+        return frame.direction;
     }
-    if (useOffset && (optDirection !== DIR_ALL || !matchesDirection(optDirection, input.direction))) {
-        return input.offsetDirection;
+    if (useOffset && (optDirection !== DIR_ALL || !matchesDirection(optDirection, frame.direction))) {
+        return frame.offsetDirection;
     }
-    return input.direction;
+    return frame.direction;
 }
 
 /**
@@ -63,8 +63,8 @@ export class Pan extends SimpleRecognizer<PanOptions> {
         return getDirectionTouchAction(resolveDirection(this.options.direction));
     }
 
-    override attrTest(input: GestureFrame): boolean {
-        if (!super.attrTest(input)) {
+    override test(frame: GestureFrame): boolean {
+        if (!super.test(frame)) {
             return false;
         }
         const optDirection = resolveDirection(this.options.direction);
@@ -77,18 +77,18 @@ export class Pan extends SimpleRecognizer<PanOptions> {
         const isHorizontal = Boolean(optDirection & DIR_HORIZONTAL);
         const isVertical = Boolean(optDirection & DIR_VERTICAL);
         const distance = (isHorizontal && !isVertical)
-            ? Math.abs(input.deltaX)
-            : (isVertical && !isHorizontal ? Math.abs(input.deltaY) : input.distance);
+            ? Math.abs(frame.deltaX)
+            : (isVertical && !isHorizontal ? Math.abs(frame.deltaY) : frame.distance);
 
         if (distance <= this.options.threshold!) {
             return false;
         }
-        return matchesDirection(optDirection, resolvePanDirection(input, optDirection, true));
+        return matchesDirection(optDirection, resolvePanDirection(frame, optDirection, true));
     }
 
-    override emit(input: GestureFrame): void {
-        const direction = resolvePanDirection(input, resolveDirection(this.options.direction), this.state === 'began');
+    override emit(frame: GestureFrame): void {
+        const direction = resolvePanDirection(frame, resolveDirection(this.options.direction), this.state === 'began');
         const additionalEvent = direction !== 'none' ? this.options.event! + direction : undefined;
-        super.emit(input, additionalEvent, direction !== input.direction ? { direction } : undefined);
+        super.emit(frame, additionalEvent, direction !== frame.direction ? { direction } : undefined);
     }
 }

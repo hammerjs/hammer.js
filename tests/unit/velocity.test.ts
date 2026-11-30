@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { GesturePhase, PointerLike } from '../../src/pointer_tracker.ts';
+import type { GesturePhase } from '../../src/pointer_tracker.ts';
 import type { GestureFrame } from '../../src/gesture_session.ts';
 import { GestureSession } from '../../src/gesture_session.ts';
 import { VelocityTracker } from '../../src/velocity_tracker.ts';
 import { createSrcEvent } from '../helpers/dom.ts';
+import type { TestPointer } from '../helpers/dom.ts';
 
 interface CoalescedSample {
     timeStamp: number;
@@ -18,7 +19,7 @@ function feedInterval(
     deltaX: number,
     deltaY: number,
 ): GestureFrame {
-    const pointers: PointerLike[] = [{ pointerId: 1, clientX: deltaX, clientY: deltaY }];
+    const pointers = [{ pointerId: 1, clientX: deltaX, clientY: deltaY }] as PointerEvent[];
     const ts = timeStamp + 1000;
     const frame = session.createFrame(phase, {
         pointers,
@@ -40,7 +41,7 @@ function feedFrame(
     y: number,
     domTimeStamp?: number,
     coalesced?: CoalescedSample[] | (() => CoalescedSample[]) | null,
-    pointers?: PointerLike[],
+    pointers?: TestPointer[],
 ): GestureFrame {
     const ts = domTimeStamp !== undefined ? domTimeStamp : timeStamp + 1000;
     const srcExtra: Record<string, unknown> = {
@@ -51,7 +52,7 @@ function feedFrame(
     if (coalesced) {
         srcExtra.getCoalescedEvents = typeof coalesced === 'function' ? coalesced : () => coalesced;
     }
-    const activePointers = pointers ?? [{ clientX: x, clientY: y }];
+    const activePointers = (pointers ?? [{ clientX: x, clientY: y }]) as PointerEvent[];
     const frame = session.createFrame(phase, {
         pointers: activePointers,
         changedPointers: activePointers,
@@ -114,7 +115,7 @@ describe('Velocity Tracker', () => {
         feedInterval(s5, 'move', 15, 30, 0);
         out = feedInterval(s5, 'cancel', 25, 30, 0);
         expect(out.speed).toBe(0);
-        expect(s5.velocityTracker!.length).toBe(0);
+        expect(s5.velocityTracker.compute()).toEqual({ velocityX: 0, velocityY: 0, speed: 0 });
 
         // 7. velocitySamples buffer stays bounded at 32 samples
         const s6 = new GestureSession();
@@ -122,7 +123,6 @@ describe('Velocity Tracker', () => {
             const t = k * 3;
             out = feedInterval(s6, k === 0 ? 'start' : 'move', t, t * 1.0, 0);
         }
-        expect(s6.velocityTracker!.length).toBe(32);
         expect(Math.abs(out.velocityX - 1.0)).toBeLessThan(1e-6);
     });
 
@@ -136,7 +136,6 @@ describe('Velocity Tracker', () => {
             { timeStamp: 5064, clientX: 108, clientY: 100 },
             { timeStamp: 5068, clientX: 116, clientY: 100 },
         ]);
-        expect(session.velocityTracker!.length).toBe(3);
         expect(Math.abs(moveInput.velocityX - 2.0)).toBeLessThan(1e-6);
 
         const moveInput2 = feedFrame(session, 'move', 1076, 32, 0, 132, 100, 5076, [
@@ -144,7 +143,6 @@ describe('Velocity Tracker', () => {
             { timeStamp: 5072, clientX: 124, clientY: 100 },
             { timeStamp: 5076, clientX: 132, clientY: 100 },
         ]);
-        expect(session.velocityTracker!.length).toBe(5);
         expect(Math.abs(moveInput2.velocityX - 2.0)).toBeLessThan(1e-6);
 
         const vsyncSession = new GestureSession();
@@ -205,7 +203,6 @@ describe('Velocity Tracker', () => {
             { clientX: 32, clientY: 100 },
         ]);
         expect(f2Frame2.velocityX).toBeGreaterThan(0.5);
-        expect(session.velocityTracker!.length).toBeGreaterThanOrEqual(2);
 
         const skewSession = new GestureSession();
         feedFrame(skewSession, 'start', 1000, 0, 0, 0, 0, 5000.0, null, [
@@ -259,9 +256,6 @@ describe('Velocity Tracker', () => {
             );
         }
 
-        const tracker = session.velocityTracker!;
-        const span = tracker.latestTime! - tracker.oldestTime!;
-        expect(span).toBeGreaterThanOrEqual(70);
         expect(Math.abs(out.velocityX - 1.5)).toBeLessThan(1e-6);
         expect(Math.abs(out.velocityY - -0.5)).toBeLessThan(1e-6);
 
@@ -314,7 +308,6 @@ describe('Velocity Tracker', () => {
             { timeStamp: 4980, clientX: 130, clientY: 0 },
             { timeStamp: 5020, clientX: 170, clientY: 0 },
         ]);
-        expect(staleSession.velocityTracker!.oldestTime).toBe(4940);
         expect(Math.abs(staleMove.velocityX - 1.0)).toBeLessThan(1e-6);
 
         const jumpSession = new GestureSession();
@@ -322,7 +315,6 @@ describe('Velocity Tracker', () => {
         feedFrame(jumpSession, 'move', 5010, 10, 0, 10, 0, 5010);
         feedFrame(jumpSession, 'move', 4700, 20, 0, 20, 0, 4700);
         const afterJump = feedFrame(jumpSession, 'move', 4710, 40, 0, 40, 0, 4710);
-        expect(jumpSession.velocityTracker!.length).toBe(2);
         expect(Math.abs(afterJump.velocityX - 2.0)).toBeLessThan(1e-6);
 
         const rebaseSession = new GestureSession();
@@ -385,30 +377,27 @@ describe('Velocity Tracker', () => {
         expect(Math.abs(est.speed - Math.hypot(1.0, -2.0))).toBeLessThan(1e-6);
 
         tracker.reset();
-        expect(tracker.length).toBe(0);
         expect(tracker.compute()).toEqual({ velocityX: 0, velocityY: 0, speed: 0 });
     });
 
-    it('VelocityTracker ring buffer wraps cleanly at 32 samples while preserving chronological order', () => {
+    it('VelocityTracker ring buffer wraps cleanly at 32 samples while evicting oldest entries', () => {
         const tracker = new VelocityTracker();
-        expect(tracker.length).toBe(0);
-        expect(tracker.oldestTime).toBeUndefined();
-        expect(tracker.latestTime).toBeUndefined();
+        expect(tracker.compute()).toEqual({ velocityX: 0, velocityY: 0, speed: 0 });
 
-        for (let i = 0; i < 40; i++) {
+        // First 8 samples have opposite slope; next 32 samples have constant (2, -1) px/ms.
+        // Wrapping at capacity 32 evicts all 8 initial samples cleanly.
+        for (let i = 0; i < 8; i++) {
+            tracker.addSample(i * 2, -i * 20, i * 20);
+        }
+        for (let i = 8; i < 40; i++) {
             tracker.addSample(i * 2, i * 4, -i * 2);
         }
-        expect(tracker.length).toBe(32);
-        expect(tracker.oldestTime).toBe(16);
-        expect(tracker.latestTime).toBe(78);
 
         const est = tracker.compute();
         expect(Math.abs(est.velocityX - 2.0)).toBeLessThan(1e-6);
         expect(Math.abs(est.velocityY - -1.0)).toBeLessThan(1e-6);
 
         tracker.reset();
-        expect(tracker.length).toBe(0);
-        expect(tracker.oldestTime).toBeUndefined();
-        expect(tracker.latestTime).toBeUndefined();
+        expect(tracker.compute()).toEqual({ velocityX: 0, velocityY: 0, speed: 0 });
     });
 });

@@ -34,12 +34,12 @@ export class Rotate extends SimpleRecognizer<RotateOptions> {
         return ['none'];
     }
 
-    override attrTest(input: GestureFrame): boolean {
-        return super.attrTest(input) &&
-            (this.state === 'began' || this.state === 'changed' || Math.abs(input.rotation) > this.options.threshold!);
+    override test(frame: GestureFrame): boolean {
+        return super.test(frame) &&
+            (this.state === 'began' || this.state === 'changed' || Math.abs(frame.rotation) > this.options.threshold!);
     }
 
-    override emit(input: GestureFrame): void {
-        super.emit(input, undefined, { rotation: input.rotation });
+    override emit(frame: GestureFrame): void {
+        super.emit(frame, undefined, { rotation: frame.rotation });
     }
 }
