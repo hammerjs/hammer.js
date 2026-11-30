@@ -57,7 +57,7 @@ class Recognizer {
 
         this.simultaneous = {};
         this.requireFail = [];
-        this._requiredBy = [];
+        this._requiredBy = new Set();
     }
 
     /**
@@ -131,9 +131,7 @@ class Recognizer {
         otherRecognizer = getRecognizerByNameIfManager(otherRecognizer, this);
         if (otherRecognizer && otherRecognizer !== this && !requireFail.includes(otherRecognizer)) {
             requireFail.push(otherRecognizer);
-            if (!otherRecognizer._requiredBy.includes(this)) {
-                otherRecognizer._requiredBy.push(this);
-            }
+            otherRecognizer._requiredBy.add(this);
         }
         return this;
     }
@@ -154,10 +152,7 @@ class Recognizer {
             if (index > -1) {
                 this.requireFail.splice(index, 1);
             }
-            const depIndex = otherRecognizer._requiredBy.indexOf(this);
-            if (depIndex > -1) {
-                otherRecognizer._requiredBy.splice(depIndex, 1);
-            }
+            otherRecognizer._requiredBy.delete(this);
         }
         return this;
     }

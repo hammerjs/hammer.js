@@ -8,4 +8,4 @@ if (typeof module !== 'undefined' && module.exports) {
 } else if (typeof define === 'function' && define.amd) {
     define(() => Hammer);
 }
-})((typeof window !== 'undefined' && window) ? window : ((typeof self !== 'undefined' && self) ? self : {}), (typeof document !== 'undefined' && document) ? document : {}, 'Hammer');
+})((typeof window !== 'undefined' && window) ? window : ((typeof self !== 'undefined' && self) ? self : {}), 'Hammer');

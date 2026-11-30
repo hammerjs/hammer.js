@@ -45,58 +45,7 @@
         }), true, 'works cleanly when args are omitted');
     });
 
-    QUnit.test('addEventListeners/removeEventListeners bind, unbind, default to false, and forward explicit options', function(assert) {
-        var count = 0;
-        function handleEvent() {
-            count++;
-        }
-
-        $H.addEventListeners(window, 'testEvent1  testEvent2  ', handleEvent);
-        utils.triggerDomEvent(window, 'testEvent1');
-        utils.triggerDomEvent(window, 'testEvent2');
-        $H.removeEventListeners(window, ' testEvent1 testEvent2 ', handleEvent);
-        utils.triggerDomEvent(window, 'testEvent1');
-        utils.triggerDomEvent(window, 'testEvent2');
-        assert.equal(count, 2, 'binds and unbinds multiple space-delimited events');
-
-        var added = [];
-        var removed = [];
-        var fakeTarget = {
-            addEventListener: function(type, handler, opts) {
-                added.push({type: type, opts: opts});
-            },
-            removeEventListener: function(type, handler, opts) {
-                removed.push({type: type, opts: opts});
-            }
-        };
-        var noop = function() {};
-
-        $H.addEventListeners(fakeTarget, 'pointerdown pointermove pointerup pointercancel', noop);
-        $H.removeEventListeners(fakeTarget, 'pointerdown pointermove pointerup pointercancel', noop);
-        assert.deepEqual(added.map(function(e) { return e.opts; }), [false, false, false, false], 'addEventListeners defaults to false');
-        assert.deepEqual(removed.map(function(e) { return e.opts; }), [false, false, false, false], 'removeEventListeners defaults to false');
-
-        added = [];
-        removed = [];
-        $H.addEventListeners(fakeTarget, 'pointerdown pointermove', noop, {passive: false});
-        $H.removeEventListeners(fakeTarget, 'pointerdown pointermove', noop, {passive: false});
-        assert.deepEqual(added[0].opts, {passive: false}, 'explicit {passive: false} forwarded on addEventListeners');
-        assert.deepEqual(removed[0].opts, {passive: false}, 'explicit {passive: false} forwarded on removeEventListeners');
-
-        var onWindowCustom = function(ev) {
-            ev.preventDefault();
-        };
-        $H.addEventListeners(window, 'customNonPassive', onWindowCustom, {passive: false});
-        try {
-            var ev = new Event('customNonPassive', {bubbles: true, cancelable: true});
-            window.dispatchEvent(ev);
-            assert.strictEqual(ev.defaultPrevented, true, 'explicit non-passive window listener can call preventDefault()');
-        } finally {
-            $H.removeEventListeners(window, 'customNonPassive', onWindowCustom, {passive: false});
-        }
-    });
-
-    QUnit.test('ES2022 class subclassing works cleanly for Hammer.Recognizer and Hammer.Input', function(assert) {
+    QUnit.test('ES2022 class subclassing works cleanly for Hammer.Recognizer', function(assert) {
         class CustomRecognizer extends Hammer.AttrRecognizer {
             attrTest(input) {
                 return super.attrTest(input) && input.distance > this.options.threshold;
@@ -104,26 +53,14 @@
         }
         CustomRecognizer.prototype.defaults = {event: 'custom', pointers: 1, threshold: 5};
 
-        class CustomInput extends Hammer.Input {
-            handler(ev) {
-                this.seen = ev.type;
-            }
-        }
-        CustomInput.prototype.evTarget = 'customdown';
-
         var hit = utils.createHitArea();
         var mgr = new Hammer.Manager(hit, {
-            inputClass: CustomInput,
             recognizers: [[CustomRecognizer]]
         });
         try {
             var rec = mgr.get('custom');
             assert.ok(rec instanceof Hammer.AttrRecognizer && rec instanceof Hammer.Recognizer, 'custom ES class recognizer inherits prototype chain');
             assert.strictEqual(rec.options.threshold, 5, 'custom recognizer defaults merged');
-            assert.ok(mgr.input instanceof CustomInput && mgr.input instanceof Hammer.Input, 'custom ES class input inherits prototype chain');
-
-            hit.dispatchEvent(new Event('customdown'));
-            assert.strictEqual(mgr.input.seen, 'customdown', 'custom Input subclass binds evTarget from prototype during super()');
         } finally {
             mgr.destroy();
         }
@@ -240,13 +177,13 @@
 
     QUnit.test('public Hammer namespace omits removed legacy input drivers and internal utilities', function(assert) {
         var removedExports = [
-            'TouchInput', 'MouseInput', 'TouchMouseInput', 'SingleTouchInput',
+            'PointerEventInput', 'TouchInput', 'MouseInput', 'TouchMouseInput', 'SingleTouchInput',
             'on', 'off', 'each', 'merge', 'extend', 'assign', 'inherit', 'bindFn', 'prefixed'
         ];
         removedExports.forEach(function(name) {
             assert.strictEqual(Hammer[name], undefined, 'Hammer.' + name + ' is removed in 3.0');
         });
-        assert.strictEqual(typeof Hammer.PointerEventInput, 'function', 'Hammer.PointerEventInput remains exported');
+        assert.strictEqual(typeof Hammer.Input, 'function', 'Hammer.Input remains exported');
     });
 
     QUnit.test('getDirection handles cardinal, diagonal, zero, and NaN inputs', function(assert) {

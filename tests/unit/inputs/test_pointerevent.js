@@ -2,18 +2,22 @@
     var el, manager, input;
 
     function pe(type, id, x, y, extra) {
-        var ev = {type: type, pointerId: id, pointerType: 'touch', button: 0, clientX: x, clientY: y};
+        var ev = {
+            type: type,
+            pointerId: id,
+            pointerType: 'touch',
+            button: 0,
+            buttons: (type === 'pointerup' || type === 'pointercancel') ? 0 : 1,
+            clientX: x,
+            clientY: y
+        };
         if (extra) {
-            for (var key in extra) {
-                if (Object.prototype.hasOwnProperty.call(extra, key)) {
-                    ev[key] = extra[key];
-                }
-            }
+            Object.assign(ev, extra);
         }
         return ev;
     }
 
-    QUnit.module('Input: PointerEventInput', {
+    QUnit.module('Input: Pointer Events', {
         beforeEach: function() {
             el = utils.createHitArea();
         },
@@ -32,7 +36,7 @@
     QUnit.test('handles lifecycle, multi-pointer, cancel, secondary buttons, and unmapped events', function(assert) {
         var calls = [];
         manager = new Hammer.Manager(el, {recognizers: []});
-        input = new $H.PointerEventInput(manager, function(mgr, type, data) {
+        input = new Hammer.Input(manager, function(mgr, type, data) {
             calls.push({
                 type: type,
                 pointerType: data.pointerType,
@@ -42,8 +46,8 @@
         });
 
         // Hover pointermove and right-button mouse pointerdown are ignored
-        input.handler(pe('pointermove', 1, 10, 10, {pointerType: 'mouse'}));
-        input.handler(pe('pointerdown', 1, 10, 10, {pointerType: 'mouse', button: 2}));
+        input.handler(pe('pointermove', 1, 10, 10, {pointerType: 'mouse', buttons: 0}));
+        input.handler(pe('pointerdown', 1, 10, 10, {pointerType: 'mouse', button: 2, buttons: 2}));
         assert.equal(calls.length, 0, 'hover pointermove and non-left mouse pointerdown ignored');
 
         // Mouse left-button lifecycle + secondary button & unmapped event types on active pointerId ignored
@@ -55,7 +59,7 @@
         input.handler(pe('pointerdownms', 1, 95, 95, {pointerType: 'mouse'}));
         input.handler(pe('toString', 1, 88, 88, {pointerType: 'mouse'}));
         input.handler(pe('', 1, 77, 77, {pointerType: 'mouse'}));
-        input.handler({pointerId: 1, pointerType: 'mouse', button: 0, clientX: 66, clientY: 66});
+        input.handler({pointerId: 1, pointerType: 'mouse', button: 0, buttons: 1, clientX: 66, clientY: 66});
         assert.equal(calls.length, 1, 'unmapped and missing event types do not invoke callback while pointer is active');
         assert.equal(input.store.length, 1, 'active pointer remains in store');
         assert.equal(input.store[0].clientX, 10, 'stored pointer event is not overwritten by unmapped event');
@@ -95,7 +99,7 @@
     QUnit.test('ends stuck mouse, hovering pen, and chorded mouse on lost primary button, and clears store on destroy', function(assert) {
         var calls = [];
         manager = new Hammer.Manager(el, {recognizers: []});
-        input = new $H.PointerEventInput(manager, function(mgr, type) {
+        input = new Hammer.Input(manager, function(mgr, type) {
             calls.push(type);
         });
 
@@ -133,7 +137,7 @@
     QUnit.test('snapshots pointers and cleans store even when a listener throws', function(assert) {
         assert.expect(4);
 
-        manager = new Hammer(el, {inputClass: Hammer.PointerEventInput});
+        manager = new Hammer(el);
         var capturedPointers = null;
         var shouldThrow = false;
         var tapCount = 0;
@@ -177,7 +181,7 @@
             recognizers: [],
             pointerTypes: ['touch', 'pen']
         });
-        input = new $H.PointerEventInput(manager, function(mgr, type, data) {
+        input = new Hammer.Input(manager, function(mgr, type, data) {
             calls.push({
                 type: type,
                 pointerType: data.pointerType,
@@ -225,7 +229,6 @@
         var events = [];
         var pressCount = 0;
         manager = new Hammer.Manager(el, {
-            inputClass: Hammer.PointerEventInput,
             recognizers: [
                 [Hammer.Pan, {threshold: 5}],
                 [Hammer.Press, {time: 30}],

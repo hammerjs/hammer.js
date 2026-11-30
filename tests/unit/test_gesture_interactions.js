@@ -199,11 +199,10 @@
         assert.deepEqual(unique(outerEvents), ['panstart', 'pandown', 'panend'], 'vertical drag triggers outer vertical pan');
     });
 
-    QUnit.test('PointerEventInput end-to-end handles mouse tap and mouse pan', function(assert) {
+    QUnit.test('Pointer Events input end-to-end handles mouse tap and mouse pan', function(assert) {
         assert.expect(2);
 
         var hammer = track(new Hammer.Manager(el, {
-            inputClass: Hammer.PointerEventInput,
             recognizers: [
                 [Hammer.Pan, {threshold: 5}],
                 [Hammer.Tap]

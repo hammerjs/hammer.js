@@ -133,10 +133,10 @@
         manager = new Hammer.Manager(el, {recognizers: []});
 
         // 1. Lift-and-retouch without 1-finger move clears stale firstMultiple
-        var f1 = {clientX: 0, clientY: 0};
-        var f2Start = {clientX: 100, clientY: 0};
-        var f2Moved = {clientX: 0, clientY: 200};
-        var f3 = {clientX: 0, clientY: 200};
+        var f1 = {pointerId: 1, clientX: 0, clientY: 0};
+        var f2Start = {pointerId: 2, clientX: 100, clientY: 0};
+        var f2Moved = {pointerId: 2, clientX: 0, clientY: 200};
+        var f3 = {pointerId: 3, clientX: 0, clientY: 200};
         feed(manager, $H.INPUT_START, [f1], [f1], 10);
         feed(manager, $H.INPUT_START, [f1, f2Start], [f2Start], 20);
         feed(manager, $H.INPUT_MOVE, [f1, f2Moved], [f2Moved], 30);

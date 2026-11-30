@@ -35,7 +35,7 @@
     QUnit.test('getScale guards overlapping and Infinity coordinates, and PinchRecognizer.emit skips pinchin/pinchout on NaN scale', function(assert) {
         var overlapping = [{clientX: 50, clientY: 50}, {clientX: 50, clientY: 50}];
         var spread = [{clientX: 20, clientY: 50}, {clientX: 80, clientY: 50}];
-        var infPair = [{clientX: 0, clientY: 0}, {clientX: 1e308, clientY: 1e308}];
+        var infPair = [{clientX: -1e308, clientY: 0}, {clientX: 1e308, clientY: 0}];
 
         assert.strictEqual($H.getScale(overlapping, overlapping), 1, 'identical overlapping pointers return scale 1 (not NaN)');
         assert.strictEqual($H.getScale(overlapping, spread), 1, 'moving apart from zero initial distance returns scale 1 (not Infinity)');
@@ -61,10 +61,10 @@
         hammer.add(new Hammer.Pinch({enable: true, threshold: 0.1}));
         var events = utils.recordEvents(hammer, 'panstart pancancel pinchstart pinchout pinchend');
 
-        var p1Start = {clientX: 10, clientY: 10};
-        var p1Moved = {clientX: 30, clientY: 10};
-        var p2Start = {clientX: 50, clientY: 10};
-        var p2Spread = {clientX: 90, clientY: 10};
+        var p1Start = {pointerId: 1, clientX: 10, clientY: 10};
+        var p1Moved = {pointerId: 1, clientX: 30, clientY: 10};
+        var p2Start = {pointerId: 2, clientX: 50, clientY: 10};
+        var p2Spread = {pointerId: 2, clientX: 90, clientY: 10};
 
         utils.feedInput(hammer, $H.INPUT_START, [p1Start], null, {target: el, timeStamp: 10});
         utils.feedInput(hammer, $H.INPUT_MOVE, [p1Moved], null, {target: el, timeStamp: 20});

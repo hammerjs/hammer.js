@@ -53,20 +53,12 @@ Hammer.defaults = {
     pointerTypes: null,
 
     /**
-     * EXPERIMENTAL FEATURE -- can be removed/changed
      * Change the parent input target element.
-     * If Null, then it is being set the to main element.
+     * If null, defaults to the main element.
      * @type {Null|EventTarget}
      * @default null
      */
     inputTarget: null,
-
-    /**
-     * force an input class
-     * @type {Null|Function}
-     * @default null
-     */
-    inputClass: null,
 
     /**
      * Default recognizer setup when calling `Hammer()`
@@ -105,13 +97,6 @@ Hammer.defaults = {
          * @default 'none'
          */
         touchCallout: 'none',
-
-        /**
-         * Specifies that an entire element should be draggable instead of its contents. Mainly for desktop browsers.
-         * @type {String}
-         * @default 'none'
-         */
-        userDrag: 'none',
 
         /**
          * Overrides the highlight color shown when the user taps a link or a JavaScript

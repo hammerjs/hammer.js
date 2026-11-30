@@ -199,7 +199,6 @@
         var enabled = false;
         var resetCalls = 0;
         var mgr = track(new Hammer.Manager(el, {
-            inputClass: Hammer.PointerEventInput,
             enable: function() {
                 return enabled;
             },

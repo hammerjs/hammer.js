@@ -5,15 +5,7 @@
  */
 class PanRecognizer extends AttrRecognizer {
     getTouchAction() {
-        const {direction} = this.options;
-        const actions = [];
-        if (direction & DIRECTION_HORIZONTAL) {
-            actions.push(TOUCH_ACTION_PAN_Y);
-        }
-        if (direction & DIRECTION_VERTICAL) {
-            actions.push(TOUCH_ACTION_PAN_X);
-        }
-        return actions;
+        return getDirectionTouchAction(this.options.direction);
     }
 
     directionTest(input) {
@@ -30,10 +22,10 @@ class PanRecognizer extends AttrRecognizer {
 
         // lock to axis?
         if (isHorizontal && !isVertical) {
-            distance = abs(x);
+            distance = Math.abs(x);
             direction = getAxisDirection(x, DIRECTION_LEFT, DIRECTION_RIGHT);
         } else if (isVertical && !isHorizontal) {
-            distance = abs(y);
+            distance = Math.abs(y);
             direction = getAxisDirection(y, DIRECTION_UP, DIRECTION_DOWN);
         } else if (optDirection !== DIRECTION_ALL || !(direction & optDirection)) {
             direction = getDirection(x, y);
@@ -80,4 +72,15 @@ PanRecognizer.prototype.defaults = {
 
 function getAxisDirection(value, negDir, posDir) {
     return !value ? DIRECTION_NONE : (value < 0 ? negDir : posDir);
+}
+
+function getDirectionTouchAction(direction) {
+    const actions = [];
+    if (direction & DIRECTION_HORIZONTAL) {
+        actions.push(TOUCH_ACTION_PAN_Y);
+    }
+    if (direction & DIRECTION_VERTICAL) {
+        actions.push(TOUCH_ACTION_PAN_X);
+    }
+    return actions;
 }

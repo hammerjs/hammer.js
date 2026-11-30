@@ -13,8 +13,8 @@ class TapRecognizer extends Recognizer {
 
         // previous time and center,
         // used for tap counting
-        this.pTime = false;
-        this.pCenter = false;
+        this.pTime = 0;
+        this.pCenter = null;
 
         this._timer = null;
         this._input = null;
@@ -29,7 +29,7 @@ class TapRecognizer extends Recognizer {
         const {options} = this;
 
         const validPointers = input.pointers.length === options.pointers &&
-            (input.maxPointers == null || input.maxPointers === options.pointers);
+            input.maxPointers === options.pointers;
         const validMovement = input.distance < options.threshold;
         const validTouchTime = input.deltaTime < options.time;
 
@@ -38,7 +38,7 @@ class TapRecognizer extends Recognizer {
             input.pointers.length < options.pointers && input.maxPointers === options.pointers) {
             const dx = input.deltaX || 0;
             const dy = input.deltaY || 0;
-            const validTrailingMove = validTouchTime && Math.sqrt((dx * dx) + (dy * dy)) < options.threshold;
+            const validTrailingMove = validTouchTime && Math.hypot(dx, dy) < options.threshold;
             if (validTrailingMove) {
                 return this.state === STATE_BEGAN ? STATE_BEGAN : STATE_FAILED;
             }
@@ -84,7 +84,7 @@ class TapRecognizer extends Recognizer {
                 return STATE_BEGAN;
             }
         } else if (!validMovement || input.pointers.length > options.pointers ||
-            (input.maxPointers != null && input.maxPointers > options.pointers) ||
+            input.maxPointers > options.pointers ||
             (input.eventType & (INPUT_END | INPUT_CANCEL))) {
             this.reset();
         }
@@ -96,8 +96,8 @@ class TapRecognizer extends Recognizer {
         this._input = null;
         if (!keepCount) {
             this.count = 0;
-            this.pTime = false;
-            this.pCenter = false;
+            this.pTime = 0;
+            this.pCenter = null;
         }
     }
 

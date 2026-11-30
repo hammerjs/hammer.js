@@ -1,13 +1,11 @@
 'use strict';
 
-var terser = require('terser');
+const terser = require('terser');
 
-module.exports = function(grunt) {
-
-    var srcCore = [
+module.exports = (grunt) => {
+    const srcCore = [
         'src/utils.js',
         'src/input.js',
-        'src/input/pointerevent.js',
         'src/touchaction.js',
         'src/recognizer.js',
         'src/recognizers/attribute.js',
@@ -40,7 +38,7 @@ module.exports = function(grunt) {
 
         concat: {
             build: {
-                src: ['src/hammer.prefix.js'].concat(srcCore, ['src/hammer.suffix.js']),
+                src: ['src/hammer.prefix.js', ...srcCore, 'src/hammer.suffix.js'],
                 dest: 'hammer.js'
             }
         },
@@ -87,19 +85,17 @@ module.exports = function(grunt) {
         }
     });
 
-    grunt.registerTask('string-replace', 'Replace {{PKG_VERSION}} in built bundle', function() {
-        var pkg = grunt.config('pkg');
+    grunt.registerTask('string-replace', 'Replace {{PKG_VERSION}} in built bundle', () => {
+        const pkg = grunt.config('pkg');
         if (grunt.file.exists('hammer.js')) {
-            var content = grunt.file.read('hammer.js');
-            grunt.file.write('hammer.js', content.replace(/\{\{PKG_VERSION\}\}/g, function() {
-                return pkg.version;
-            }));
+            const content = grunt.file.read('hammer.js');
+            grunt.file.write('hammer.js', content.replace(/\{\{PKG_VERSION\}\}/g, () => pkg.version));
         }
     });
 
     grunt.registerTask('minify', 'Minify hammer.js with Terser targeting ES2022', function() {
-        var done = this.async();
-        var code = grunt.file.read('hammer.js');
+        const done = this.async();
+        const code = grunt.file.read('hammer.js');
         terser.minify({'hammer.js': code}, {
             ecma: 2022,
             compress: {
@@ -112,51 +108,50 @@ module.exports = function(grunt) {
                 filename: 'hammer.min.js',
                 url: 'hammer.min.js.map'
             }
-        }).then(function(result) {
+        }).then((result) => {
             grunt.file.write('hammer.min.js', result.code);
             grunt.file.write('hammer.min.js.map', result.map);
-            var rawKb = (Buffer.byteLength(code) / 1024).toFixed(1);
-            var minKb = (Buffer.byteLength(result.code) / 1024).toFixed(1);
+            const rawKb = (Buffer.byteLength(code) / 1024).toFixed(1);
+            const minKb = (Buffer.byteLength(result.code) / 1024).toFixed(1);
             grunt.log.ok('1 sourcemap created.');
-            grunt.log.ok('1 file created ' + rawKb + ' kB -> ' + minKb + ' kB');
+            grunt.log.ok(`1 file created ${rawKb} kB -> ${minKb} kB`);
             done();
-        }, function(err) {
+        }, (err) => {
             grunt.fail.fatal(err);
             done(false);
         });
     });
 
-    grunt.registerTask('build-test', 'Build tests/build.js exposing internal symbols on window.$H', function() {
-        var files = grunt.file.expand(srcCore);
-        var body = files.map(function(filepath) {
-            return grunt.file.read(filepath);
-        }).join('\n');
+    grunt.registerTask('build-test', 'Build tests/build.js exposing internal symbols on window.$H', () => {
+        const files = grunt.file.expand(srcCore);
+        const body = files.map((filepath) => grunt.file.read(filepath)).join('\n');
 
-        var names = {};
-        var re = /^(?:var|let|const|function|class)\s+([A-Za-z_$][A-Za-z0-9_$]*)/gm;
-        var match;
+        const names = new Set();
+        const re = /^(?:var|let|const|function|class)\s+([A-Za-z_$][A-Za-z0-9_$]*)/gm;
+        let match;
         while ((match = re.exec(body)) !== null) {
-            names[match[1]] = true;
+            names.add(match[1]);
         }
 
-        var exportsCode = Object.keys(names).map(function(name) {
-            return 'if (typeof ' + name + ' !== \'undefined\') { $H.' + name + ' = ' + name + '; }';
-        }).join('\n');
+        const exportsCode = [...names]
+            .map((name) => `if (typeof ${name} !== 'undefined') { $H.${name} = ${name}; }`)
+            .join('\n');
 
-        var wrapped =
-            '(function(window, document, exportName, undefined) {\n' +
-            '\'use strict\';\n' +
-            'var $H = window.$H = {};\n' +
-            body + '\n' +
-            'window[exportName] = Hammer;\n' +
-            exportsCode + '\n' +
-            '})(window, document, \'Hammer\');\n';
+        const wrapped = [
+            '(function(window, exportName) {',
+            '\'use strict\';',
+            'const $H = window.$H = {};',
+            body,
+            'window[exportName] = Hammer;',
+            exportsCode,
+            '})(window, \'Hammer\');',
+            ''
+        ].join('\n');
 
         grunt.file.write('tests/build.js', wrapped);
     });
 
-    // Load Node/SSR load tests (slightly odd place to run tests via Grunt,
-    // but for now the easiest way to test importing Hammer in a Node environment)
+    // Load Node/SSR and CDP E2E test tasks
     grunt.loadTasks('tests/grunt');
 
     grunt.loadNpmTasks('grunt-contrib-concat');

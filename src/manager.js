@@ -55,7 +55,7 @@ class Manager {
             }
         }
 
-        this.input = createInputInstance(this);
+        this.input = new Input(this, inputHandler);
     }
 
     /**
@@ -120,7 +120,7 @@ class Manager {
 
     /**
      * run the recognizers!
-     * called by the inputHandler function on every movement of the pointers (touches)
+     * called by the inputHandler function on every movement of the pointers
      * it walks through all the recognizers and tries to detect the gesture that is being made
      * @param {Object} inputData
      */
@@ -190,7 +190,7 @@ class Manager {
         }
 
         for (const item of this.recognizers) {
-            if (item.options.event == recognizer) {
+            if (item.options.event === recognizer) {
                 return item;
             }
         }
@@ -399,7 +399,7 @@ class Manager {
  * @param {Recognizer} recognizer
  */
 function detachRecognizerLinks(recognizer) {
-    for (const dependent of recognizer._requiredBy.slice()) {
+    for (const dependent of recognizer._requiredBy) {
         dependent.dropRequireFailure(recognizer);
     }
     for (const required of recognizer.requireFail.slice()) {

@@ -1,8 +1,5 @@
 const VENDOR_PREFIXES = ['', 'webkit'];
 
-const abs = Math.abs;
-const now = Date.now;
-
 /**
  * if the argument is an array, we want to execute the fn on each entry
  * if it aint an array we don't want to do a thing.
@@ -24,42 +21,16 @@ function invokeArrayArg(arg, fn, context) {
 
 /**
  * let a boolean value also be a function that must return a boolean
- * this first item in args will be used as the context
+ * the first item in args will be used as the context
  * @param {Boolean|Function} val
  * @param {Array} [args]
  * @returns {Boolean}
  */
 function boolOrFn(val, args) {
     if (typeof val === 'function') {
-        return val.apply(args ? args[0] || undefined : undefined, args);
+        return val.apply(args?.[0], args);
     }
     return val;
-}
-
-/**
- * addEventListener with multiple events at once
- * @param {EventTarget} target
- * @param {String} types
- * @param {Function} handler
- * @param {Boolean|Object} [options=false]
- */
-function addEventListeners(target, types, handler, options = false) {
-    for (const type of splitStr(types)) {
-        target.addEventListener(type, handler, options);
-    }
-}
-
-/**
- * removeEventListener with multiple events at once
- * @param {EventTarget} target
- * @param {String} types
- * @param {Function} handler
- * @param {Boolean|Object} [options=false]
- */
-function removeEventListeners(target, types, handler, options = false) {
-    for (const type of splitStr(types)) {
-        target.removeEventListener(type, handler, options);
-    }
 }
 
 /**
@@ -71,7 +42,7 @@ function removeEventListeners(target, types, handler, options = false) {
  */
 function hasParent(node, parent) {
     while (node) {
-        if (node == parent) {
+        if (node === parent) {
             return true;
         }
         if (node.window === node) {
@@ -92,7 +63,7 @@ function hasParent(node, parent) {
  */
 function splitStr(str) {
     const trimmed = str.trim();
-    return trimmed ? trimmed.split(/\s+/g) : [];
+    return trimmed ? trimmed.split(/\s+/) : [];
 }
 
 /**

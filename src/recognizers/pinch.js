@@ -10,7 +10,7 @@ class PinchRecognizer extends AttrRecognizer {
 
     attrTest(input) {
         return super.attrTest(input) &&
-            (abs(input.scale - 1) > this.options.threshold || this.state & STATE_BEGAN);
+            (Math.abs(input.scale - 1) > this.options.threshold || this.state & STATE_BEGAN);
     }
 
     emit(input) {

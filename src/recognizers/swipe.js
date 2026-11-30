@@ -5,7 +5,7 @@
  */
 class SwipeRecognizer extends AttrRecognizer {
     getTouchAction() {
-        return PanRecognizer.prototype.getTouchAction.call(this);
+        return getDirectionTouchAction(this.options.direction);
     }
 
     attrTest(input) {

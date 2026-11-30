@@ -26,8 +26,17 @@ const DIRECTION_ALL = DIRECTION_HORIZONTAL | DIRECTION_VERTICAL;
 const PROPS_XY = ['x', 'y'];
 const PROPS_CLIENT_XY = ['clientX', 'clientY'];
 
+const POINTER_INPUT_MAP = new Map([
+    ['pointerdown', INPUT_START],
+    ['pointermove', INPUT_MOVE],
+    ['pointerup', INPUT_END],
+    ['pointercancel', INPUT_CANCEL]
+]);
+
+const POINTER_WINDOW_EVENTS = ['pointermove', 'pointerup', 'pointercancel', 'blur'];
+
 /**
- * create new input type manager
+ * Pointer Events input manager
  */
 class Input {
     /**
@@ -39,6 +48,7 @@ class Input {
         this.callback = callback;
         this.element = manager.element;
         this.target = manager.options.inputTarget;
+        this.store = [];
 
         // smaller wrapper around the handler, for the scope and the enabled state of the manager,
         // so when disabled the input events are completely bypassed.
@@ -53,7 +63,7 @@ class Input {
             } else if (!manager._wasDisabled) {
                 manager._wasDisabled = true;
                 manager.stop(true);
-                (manager.input || this).reset();
+                this.reset();
             }
         };
 
@@ -61,25 +71,14 @@ class Input {
     }
 
     /**
-     * should handle the inputEvent data and trigger the callback
-     * @virtual
-     */
-    handler() {}
-
-    /**
-     * clear any tracked active pointer state
-     * @virtual
-     */
-    reset() {}
-
-    /**
      * bind the events
      */
     init() {
-        this._evWinTarget = this.evWin ? getWindowForElement(this.target || this.element) : null;
-        this.evEl && addEventListeners(this.element, this.evEl, this.domHandler);
-        this.evTarget && addEventListeners(this.target, this.evTarget, this.domHandler);
-        this._evWinTarget && addEventListeners(this._evWinTarget, this.evWin, this.domHandler);
+        this._evWinTarget = getWindowForElement(this.target || this.element);
+        this.target.addEventListener('pointerdown', this.domHandler);
+        for (const type of POINTER_WINDOW_EVENTS) {
+            this._evWinTarget.addEventListener(type, this.domHandler);
+        }
     }
 
     /**
@@ -87,25 +86,106 @@ class Input {
      */
     destroy() {
         this.reset();
-        this.evEl && removeEventListeners(this.element, this.evEl, this.domHandler);
-        this.evTarget && removeEventListeners(this.target, this.evTarget, this.domHandler);
-        if (this.evWin) {
-            const winTarget = this._evWinTarget || ((this.target || this.element) ? getWindowForElement(this.target || this.element) : null);
-            winTarget && removeEventListeners(winTarget, this.evWin, this.domHandler);
+        this.target.removeEventListener('pointerdown', this.domHandler);
+        if (this._evWinTarget) {
+            for (const type of POINTER_WINDOW_EVENTS) {
+                this._evWinTarget.removeEventListener(type, this.domHandler);
+            }
+            this._evWinTarget = null;
         }
-        this._evWinTarget = null;
     }
-}
 
-/**
- * create new input type manager
- * called by the Manager constructor
- * @param {Manager} manager
- * @returns {Input}
- */
-function createInputInstance(manager) {
-    const Type = manager.options.inputClass || PointerEventInput;
-    return new Type(manager, inputHandler);
+    /**
+     * handle pointer events
+     * @param {PointerEvent|FocusEvent} ev
+     */
+    handler(ev) {
+        const {store} = this;
+        let removePointer = false;
+
+        if (ev.type === 'blur') {
+            if (store.length) {
+                const cancelled = store.slice();
+                store.length = 0;
+                this.callback(this.manager, INPUT_CANCEL, {
+                    pointers: cancelled,
+                    changedPointers: cancelled,
+                    pointerType: cancelled[0].pointerType,
+                    srcEvent: ev
+                });
+            }
+            return;
+        }
+
+        let eventType = POINTER_INPUT_MAP.get(ev.type);
+        if (!eventType || (!(eventType & INPUT_START) && !store.length)) {
+            return;
+        }
+        const {pointerType} = ev;
+
+        if (!isAllowedPointerType(this.manager, pointerType)) {
+            return;
+        }
+
+        let storeIndex;
+        if (eventType & INPUT_START) {
+            // start and mouse must be down
+            if (ev.button !== 0 && pointerType !== INPUT_TYPE_TOUCH) {
+                return;
+            }
+            // Per W3C Pointer Events, a primary pointerdown only occurs when no other
+            // pointer of that type is active; purge any leaked pointers of the same type.
+            if (ev.isPrimary && store.length) {
+                for (let i = store.length - 1; i >= 0; i--) {
+                    if (store[i].pointerType === pointerType) {
+                        store.splice(i, 1);
+                    }
+                }
+            }
+            storeIndex = store.findIndex((p) => p.pointerId === ev.pointerId);
+            if (storeIndex < 0) {
+                store.push(ev);
+                storeIndex = store.length - 1;
+            }
+        } else {
+            storeIndex = store.findIndex((p) => p.pointerId === ev.pointerId);
+            if (storeIndex < 0) {
+                return;
+            }
+            if (eventType & (INPUT_END | INPUT_CANCEL)) {
+                removePointer = true;
+            } else if (eventType & INPUT_MOVE && (
+                (pointerType === INPUT_TYPE_MOUSE && !(ev.buttons & 1)) ||
+                (pointerType === INPUT_TYPE_PEN && ev.buttons === 0)
+            )) {
+                eventType = INPUT_END;
+                removePointer = true;
+            }
+        }
+
+        // update the event in the store
+        store[storeIndex] = ev;
+        const pointers = store.slice();
+
+        if (removePointer) {
+            // remove from the store
+            store.splice(storeIndex, 1);
+        }
+
+        this.callback(this.manager, eventType, {
+            pointers,
+            changedPointers: [ev],
+            pointerType,
+            srcEvent: ev
+        });
+    }
+
+    /**
+     * clear any tracked active pointer state
+     */
+    reset() {
+        this.store.length = 0;
+    }
 }
 
 /**
@@ -126,9 +206,6 @@ function isAllowedPointerType(manager, pointerType) {
  * @param {Object} input
  */
 function inputHandler(manager, eventType, input) {
-    if (!isAllowedPointerType(manager, input.pointerType)) {
-        return;
-    }
     const pointersLen = input.pointers.length;
     const changedPointersLen = input.changedPointers.length;
     const isFirst = Boolean(eventType & INPUT_START && (pointersLen - changedPointersLen === 0));
@@ -175,17 +252,9 @@ function inputHandler(manager, eventType, input) {
 }
 
 function hasSamePrimaryPointerPair(startPointers, pointers) {
-    if (startPointers.length < 2 || pointers.length < 2) {
-        return false;
-    }
-    const s0 = startPointers[0].pointerId;
-    const s1 = startPointers[1].pointerId;
-    const p0 = pointers[0].pointerId;
-    const p1 = pointers[1].pointerId;
-    if (s0 === undefined && s1 === undefined && p0 === undefined && p1 === undefined) {
-        return true;
-    }
-    return s0 === p0 && s1 === p1;
+    return startPointers.length >= 2 && pointers.length >= 2 &&
+        startPointers[0].pointerId === pointers[0].pointerId &&
+        startPointers[1].pointerId === pointers[1].pointerId;
 }
 
 /**
@@ -197,14 +266,14 @@ function computeInputData(manager, input) {
     const {session} = manager;
     const {pointers} = input;
     const pointersLength = pointers.length;
-    const timeStamp = now();
+    const timeStamp = Date.now();
 
     // store the first input to calculate the distance and direction
     if (!session.firstInput) {
         session.firstInput = simpleCloneInputData(input, timeStamp);
     }
 
-    // to compute scale and rotation we need to store the multiple touches
+    // to compute scale and rotation we need to store the multiple pointers
     let isNewMultiple = false;
     if (pointersLength > 1) {
         if (!session.firstMultiple || !hasSamePrimaryPointerPair(session.firstMultiple.pointers, pointers)) {
@@ -215,7 +284,7 @@ function computeInputData(manager, input) {
             isNewMultiple = true;
         }
     } else {
-        session.firstMultiple = false;
+        session.firstMultiple = null;
     }
 
     const {firstInput, firstMultiple} = session;
@@ -231,14 +300,14 @@ function computeInputData(manager, input) {
         input.distance = getDistance(firstMultiple.center, input.center);
     } else {
         input.angle = Math.atan2(input.deltaY || 0, input.deltaX || 0) * 180 / Math.PI;
-        input.distance = Math.sqrt((input.deltaX * input.deltaX) + (input.deltaY * input.deltaY));
+        input.distance = Math.hypot(input.deltaX, input.deltaY);
     }
 
     const overallVelocityX = input.deltaTime ? (input.deltaX / input.deltaTime) : 0;
     const overallVelocityY = input.deltaTime ? (input.deltaY / input.deltaTime) : 0;
     input.overallVelocityX = overallVelocityX;
     input.overallVelocityY = overallVelocityY;
-    input.overallVelocity = (abs(overallVelocityX) > abs(overallVelocityY)) ? overallVelocityX : overallVelocityY;
+    input.overallVelocity = (Math.abs(overallVelocityX) > Math.abs(overallVelocityY)) ? overallVelocityX : overallVelocityY;
 
     input.scale = firstMultiple ? (firstMultiple.baseScale * getScale(firstMultiple.pointers, pointers)) : 1;
     const hasPrevMultiple = !isNewMultiple && session.prevInput && session.prevInput.pointers.length > 1;
@@ -254,7 +323,7 @@ function computeInputData(manager, input) {
     }
     if ((input.eventType & (INPUT_END | INPUT_CANCEL)) &&
         (pointersLength - input.changedPointers.length) < 2) {
-        session.firstMultiple = false;
+        session.firstMultiple = null;
     }
 
     input.maxPointers = session.prevInput ? Math.max(pointersLength, session.prevInput.maxPointers) : pointersLength;
@@ -265,7 +334,7 @@ function computeInputData(manager, input) {
     let target = manager.element;
     const {srcEvent} = input;
     let srcEventTarget = srcEvent.target;
-    if ((!srcEventTarget || srcEventTarget.shadowRoot) && srcEvent.composedPath) {
+    if (!srcEventTarget || srcEventTarget.shadowRoot) {
         srcEventTarget = srcEvent.composedPath()[0] || srcEventTarget;
     }
     if (srcEventTarget !== target && hasParent(srcEventTarget, target)) {
@@ -323,7 +392,7 @@ function computeIntervalInputData(session, input) {
         return;
     }
 
-    const timeStamp = (srcEvent && Number.isFinite(srcEvent.timeStamp) && srcEvent.timeStamp > 0) ?
+    const timeStamp = (Number.isFinite(srcEvent.timeStamp) && srcEvent.timeStamp > 0) ?
         srcEvent.timeStamp : input.timeStamp;
     const hasFiniteSample = Number.isFinite(timeStamp) && Number.isFinite(x) && Number.isFinite(y);
 
@@ -369,8 +438,8 @@ function computeIntervalInputData(session, input) {
  */
 function ingestCoalescedSamples(samples, input, srcEvent, timeStamp, x, y) {
     // getCoalescedEvents() landed in Safari 18.2 (Baseline Newly available), so keep the runtime guard
-    if (!input.pointers || input.pointers.length !== 1 ||
-        !srcEvent || !Number.isFinite(srcEvent.timeStamp) || !(srcEvent.timeStamp > 0) ||
+    if (input.pointers.length !== 1 ||
+        !Number.isFinite(srcEvent.timeStamp) || !(srcEvent.timeStamp > 0) ||
         !srcEvent.getCoalescedEvents ||
         !Number.isFinite(srcEvent.clientX) || !Number.isFinite(srcEvent.clientY) ||
         !Number.isFinite(x) || !Number.isFinite(y)) {
@@ -503,7 +572,7 @@ function computeWeightedVelocity(samples, input) {
 
     input.velocityX = vx;
     input.velocityY = vy;
-    input.velocity = (abs(vx) > abs(vy)) ? vx : vy;
+    input.velocity = (Math.abs(vx) > Math.abs(vy)) ? vx : vy;
     input.direction = getDirection(vx, vy);
 }
 
@@ -513,7 +582,7 @@ function computeWeightedVelocity(samples, input) {
  * @param {Number} [timeStamp]
  * @returns {Object} clonedInputData
  */
-function simpleCloneInputData(input, timeStamp = now()) {
+function simpleCloneInputData(input, timeStamp = Date.now()) {
     // make a simple copy of the pointers because we will get a reference if we don't
     // we only need clientXY and pointer identity for the calculations
     const pointers = input.pointers.map(({clientX, clientY, pointerId}) => ({
@@ -573,7 +642,7 @@ function getDirection(x, y) {
         return DIRECTION_NONE;
     }
 
-    if (abs(x) >= abs(y)) {
+    if (Math.abs(x) >= Math.abs(y)) {
         return x < 0 ? DIRECTION_LEFT : DIRECTION_RIGHT;
     }
     return y < 0 ? DIRECTION_UP : DIRECTION_DOWN;
@@ -590,7 +659,7 @@ function getDistance(p1, p2, props = PROPS_XY) {
     const x = p2[props[0]] - p1[props[0]];
     const y = p2[props[1]] - p1[props[1]];
 
-    return Math.sqrt((x * x) + (y * y));
+    return Math.hypot(x, y);
 }
 
 /**

@@ -4,8 +4,9 @@
     function makePressInput(overrides) {
         return Object.assign({
             eventType: $H.INPUT_START,
-            pointers: [{}],
+            pointers: [{pointerId: 1}],
             distance: 0,
+            timeStamp: Date.now(),
             deltaTime: 0,
             srcEvent: utils.createSrcEvent({target: el})
         }, overrides);

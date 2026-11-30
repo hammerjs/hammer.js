@@ -31,15 +31,29 @@ var utils = {
     createPointerEvent: function(name, x, y, identifier, extra) {
         const id = identifier || 0;
         const type = POINTER_EVENT_MAP[name] || name;
-        const event = new Event(type, {bubbles: true, cancelable: true});
-        event.clientX = x;
-        event.clientY = y;
-        event.pointerId = id;
-        event.pointerType = 'touch';
-        event.isPrimary = id === 0;
-        event.button = 0;
-        event.buttons = (type === 'pointerup' || type === 'pointercancel') ? 0 : 1;
-        return copyProps(event, extra);
+        const init = {
+            bubbles: true,
+            cancelable: true,
+            clientX: x,
+            clientY: y,
+            pointerId: id,
+            pointerType: 'touch',
+            isPrimary: id === 0,
+            button: 0,
+            buttons: (type === 'pointerup' || type === 'pointercancel') ? 0 : 1
+        };
+        const nonInit = {};
+        if (extra) {
+            for (const [key, value] of Object.entries(extra)) {
+                if (key in init) {
+                    init[key] = value;
+                } else {
+                    nonInit[key] = value;
+                }
+            }
+        }
+        const event = new PointerEvent(type, init);
+        return copyProps(event, nonInit);
     },
 
     dispatchTouchEvent: function(el, name, x, y, identifier) {
@@ -51,8 +65,9 @@ var utils = {
         for (let i = 0; i < list.length; i++) {
             const t = list[i];
             const id = t.identifier !== undefined ? t.identifier : i;
-            const ev = utils.createPointerEvent(name, t.clientX, t.clientY, id);
-            ev.isPrimary = i === 0 && (touches.length <= 1 || touches[0] === t);
+            const ev = utils.createPointerEvent(name, t.clientX, t.clientY, id, {
+                isPrimary: i === 0 && (touches.length <= 1 || touches[0] === t)
+            });
             (t.target || el).dispatchEvent(ev);
         }
     },
@@ -71,12 +86,15 @@ var utils = {
             prevented: false,
             preventDefault: function() {
                 this.prevented = true;
+            },
+            composedPath: function() {
+                return this.target ? [this.target] : [];
             }
         }, extra);
     },
 
     createInputData: function(overrides) {
-        var pointers = (overrides && overrides.pointers) || [{clientX: 0, clientY: 0}];
+        var pointers = (overrides && overrides.pointers) || [{pointerId: 1, clientX: 0, clientY: 0}];
         var data = copyProps({
             eventType: window.$H.INPUT_MOVE,
             pointers: pointers,
@@ -106,7 +124,7 @@ var utils = {
     },
 
     feedPoint: function(manager, eventType, x, y, srcEventExtra) {
-        utils.feedInput(manager, eventType, [{clientX: x, clientY: y}], null, srcEventExtra);
+        utils.feedInput(manager, eventType, [{pointerId: 1, clientX: x, clientY: y}], null, srcEventExtra);
     },
 
     recordEvents: function(manager, eventNames) {

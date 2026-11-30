@@ -25,8 +25,6 @@ Object.assign(Hammer, {
     Input,
     TouchAction,
 
-    PointerEventInput,
-
     Recognizer,
     AttrRecognizer,
     Tap: TapRecognizer,

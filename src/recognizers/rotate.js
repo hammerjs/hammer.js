@@ -10,7 +10,7 @@ class RotateRecognizer extends AttrRecognizer {
 
     attrTest(input) {
         return super.attrTest(input) &&
-            (abs(input.rotation) > this.options.threshold || this.state & STATE_BEGAN);
+            (Math.abs(input.rotation) > this.options.threshold || this.state & STATE_BEGAN);
     }
 }
 

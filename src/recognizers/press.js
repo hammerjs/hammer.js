@@ -73,10 +73,8 @@ class PressRecognizer extends Recognizer {
                 this.manager.session.curRecognizer = this;
             }
             const prevTimeStamp = pressInput.timeStamp;
-            pressInput.timeStamp = now();
-            if (typeof prevTimeStamp === 'number' && typeof pressInput.deltaTime === 'number') {
-                pressInput.deltaTime += pressInput.timeStamp - prevTimeStamp;
-            }
+            pressInput.timeStamp = Date.now();
+            pressInput.deltaTime += pressInput.timeStamp - prevTimeStamp;
             this.manager.emit(this.options.event, pressInput);
         }
     }

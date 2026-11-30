@@ -93,7 +93,7 @@
         }
 
         // 1. 2-finger tap lifting sequentially must not fire a 1-finger tap
-        var f1 = {clientX: 50, clientY: 50}, f2 = {clientX: 80, clientY: 50};
+        var f1 = {pointerId: 1, clientX: 50, clientY: 50}, f2 = {pointerId: 2, clientX: 80, clientY: 50};
         var mgr0 = track(new Hammer.Manager(localEl, {recognizers: [[Hammer.Tap, {pointers: 1}]]}));
         var taps0 = utils.recordEvents(mgr0, 'tap');
         utils.feedInput(mgr0, $H.INPUT_START, [f1], null, {target: localEl, timeStamp: 10});
@@ -161,8 +161,8 @@
         assert.expect(12);
 
         var localEl = utils.createHitArea();
-        var f1 = {clientX: 50, clientY: 50};
-        var f2 = {clientX: 80, clientY: 50};
+        var f1 = {pointerId: 1, clientX: 50, clientY: 50};
+        var f2 = {pointerId: 2, clientX: 80, clientY: 50};
 
         function feed(mgr, type, pointers, changed, t) {
             utils.feedInput(mgr, type, pointers, changed, {target: localEl, timeStamp: t});

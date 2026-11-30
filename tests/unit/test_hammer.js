@@ -140,10 +140,12 @@
     });
 
     QUnit.test('Manager cssProps applies, clones, updates, restores on destroy/disable, and guards unsupported/method/null targets', function(assert) {
+        assert.strictEqual(Hammer.defaults.cssProps.userDrag, undefined, 'non-standard userDrag removed from Hammer.defaults.cssProps');
+        assert.strictEqual(Hammer.defaults.inputClass, undefined, 'custom inputClass option removed from Hammer.defaults');
+
         var beforeCssProps = {
             userSelect: 'text',
             touchCallout: 'default',
-            userDrag: 'element',
             tapHighlightColor: 'rgba(0, 1, 0, 0)'
         };
         var prop;
@@ -621,9 +623,9 @@
             ]
         });
         var pressEvents = utils.recordEvents(hammer, 'press');
-        var f1a = {clientX: 10, clientY: 50};
-        var f1b = {clientX: 30, clientY: 50};
-        var f2 = {clientX: 80, clientY: 50};
+        var f1a = {pointerId: 1, clientX: 10, clientY: 50};
+        var f1b = {pointerId: 1, clientX: 30, clientY: 50};
+        var f2 = {pointerId: 2, clientX: 80, clientY: 50};
         utils.feedInput(hammer, $H.INPUT_START, [f1a], [f1a], {target: el, timeStamp: 10});
         utils.feedInput(hammer, $H.INPUT_MOVE, [f1b], [f1b], {target: el, timeStamp: 20});
         utils.feedInput(hammer, $H.INPUT_START, [f1b, f2], [f2], {target: el, timeStamp: 30});
@@ -640,7 +642,7 @@
         });
         var panStarts = utils.recordEvents(hammer, 'panstart');
         utils.feedInput(hammer, $H.INPUT_START, [f1a, f2], [f1a, f2], {target: el, timeStamp: 10});
-        utils.feedInput(hammer, $H.INPUT_MOVE, [{clientX: 10, clientY: 40}, {clientX: 110, clientY: 60}], [{clientX: 110, clientY: 60}], {target: el, timeStamp: 20});
+        utils.feedInput(hammer, $H.INPUT_MOVE, [{pointerId: 1, clientX: 10, clientY: 40}, {pointerId: 2, clientX: 110, clientY: 60}], [{pointerId: 2, clientX: 110, clientY: 60}], {target: el, timeStamp: 20});
         hammer.get('rotate').set({enable: false});
         utils.feedPoint(hammer, $H.INPUT_MOVE, 40, 40, {target: el, timeStamp: 30});
         assert.equal(panStarts.length, 1, 'cancelled Pinch is not promoted to curRecognizer and does not block 1-finger Pan');

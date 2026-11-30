@@ -4,7 +4,9 @@
             eventType: eventType,
             timeStamp: timeStamp,
             deltaX: deltaX,
-            deltaY: deltaY
+            deltaY: deltaY,
+            pointers: [{pointerId: 1, clientX: deltaX, clientY: deltaY}],
+            srcEvent: {timeStamp: timeStamp, clientX: deltaX, clientY: deltaY}
         }, extra);
         $H.computeIntervalInputData(session, inp);
         session.prevInput = inp;
