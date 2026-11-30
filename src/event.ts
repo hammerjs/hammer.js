@@ -2,8 +2,6 @@ import { getWindowForElement } from './dom.ts';
 import type { GestureDirection, Point } from './geometry.ts';
 import type { GesturePhase, PointerFrame, PointerLike, PointerType } from './pointer.ts';
 
-export type RecognizerEventInit = Omit<PointerFrame, 'changedPointers' | 'maxPointers' | 'scale' | 'rotation'>;
-
 export interface RecognizerEventExtra {
     timeStamp?: number;
     deltaTime?: number;
@@ -34,7 +32,7 @@ const DOM_EVENT_INIT: EventInit = {
 /**
  * Clean, immutable-per-emit gesture event delivered to listeners and composed DOM events.
  */
-export class RecognizerEvent {
+export interface RecognizerEvent {
     /** Emitted gesture event name (e.g. `'tap'`, `'panmove'`, `'swiperight'`). */
     readonly type: string;
     /** Deepest DOM target inside the manager element (Shadow DOM aware via `composedPath()`). */
@@ -71,56 +69,51 @@ export class RecognizerEvent {
     readonly direction: GestureDirection;
     /** Overall displacement direction from gesture start (`'none' | 'left' | 'right' | 'up' | 'down'`). */
     readonly offsetDirection: GestureDirection;
+}
 
-    constructor(type: string, data: RecognizerEventInit, extra?: RecognizerEventExtra) {
-        this.type = type;
-        this.target = data.target;
-        this.srcEvent = data.srcEvent;
-        this.phase = data.phase;
-        this.timeStamp = extra?.timeStamp ?? data.timeStamp;
-        this.deltaTime = extra?.deltaTime ?? data.deltaTime;
-        this.pointerType = data.pointerType;
-        this.pointers = data.pointers;
-        this.center = data.center;
-        this.deltaX = data.deltaX;
-        this.deltaY = data.deltaY;
-        this.distance = data.distance;
-        this.angle = data.angle;
-        this.velocityX = data.velocityX;
-        this.velocityY = data.velocityY;
-        this.speed = data.speed;
-        this.direction = extra?.direction ?? data.direction;
-        this.offsetDirection = data.offsetDirection;
+/**
+ * Build a clean plain-object `RecognizerEvent` snapshot from a `PointerFrame` or existing `RecognizerEvent`.
+ */
+export function createRecognizerEvent(
+    type: string,
+    data: PointerFrame | RecognizerEvent,
+    extra?: RecognizerEventExtra,
+): RecognizerEvent {
+    const event: RecognizerEvent & RecognizerEventExtra = {
+        type,
+        target: data.target,
+        srcEvent: data.srcEvent,
+        phase: data.phase,
+        timeStamp: extra?.timeStamp ?? data.timeStamp,
+        deltaTime: extra?.deltaTime ?? data.deltaTime,
+        pointerType: data.pointerType,
+        pointers: data.pointers,
+        center: data.center,
+        deltaX: data.deltaX,
+        deltaY: data.deltaY,
+        distance: data.distance,
+        angle: data.angle,
+        velocityX: data.velocityX,
+        velocityY: data.velocityY,
+        speed: data.speed,
+        direction: extra?.direction ?? data.direction,
+        offsetDirection: data.offsetDirection,
+    };
 
-        if (extra) {
-            if (extra.tapCount !== undefined) {
-                (this as { tapCount?: number }).tapCount = extra.tapCount;
-            }
-            if (extra.scale !== undefined) {
-                (this as { scale?: number }).scale = extra.scale;
-            }
-            if (extra.rotation !== undefined) {
-                (this as { rotation?: number }).rotation = extra.rotation;
-            }
-        }
+    const src = 'type' in data ? data as RecognizerEvent & RecognizerEventExtra : undefined;
+    const tapCount = extra?.tapCount ?? src?.tapCount;
+    if (tapCount !== undefined) {
+        event.tapCount = tapCount;
     }
-
-    /** Create a `RecognizerEvent` snapshot from a `PointerFrame`. */
-    static fromFrame(type: string, frame: PointerFrame, extra?: RecognizerEventExtra): RecognizerEvent {
-        return new RecognizerEvent(type, frame, extra);
+    const scale = extra?.scale ?? src?.scale;
+    if (scale !== undefined) {
+        event.scale = scale;
     }
-
-    /** Clone an existing `RecognizerEvent` under a new `type`, preserving gesture-specific fields unless overridden. */
-    static fromEvent(type: string, event: RecognizerEvent, extra?: RecognizerEventExtra): RecognizerEvent {
-        const src = event as RecognizerEvent & RecognizerEventExtra;
-        const tapCount = extra?.tapCount ?? src.tapCount;
-        const scale = extra?.scale ?? src.scale;
-        const rotation = extra?.rotation ?? src.rotation;
-        const merged = (extra || tapCount !== undefined || scale !== undefined || rotation !== undefined)
-            ? { ...extra, tapCount, scale, rotation }
-            : undefined;
-        return new RecognizerEvent(type, event, merged);
+    const rotation = extra?.rotation ?? src?.rotation;
+    if (rotation !== undefined) {
+        event.rotation = rotation;
     }
+    return event;
 }
 
 /**

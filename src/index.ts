@@ -1,9 +1,8 @@
 export type { CssProps } from './css.ts';
-export { RecognizerEvent } from './event.ts';
 export type {
     GestureDomEvent,
+    RecognizerEvent,
     RecognizerEventExtra,
-    RecognizerEventInit,
     RecognizerEventListener,
     RecognizerEventListenerOptions,
 } from './event.ts';

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { RecognizerEvent } from '../../src/event.ts';
-import type { GestureDomEvent } from '../../src/event.ts';
+import { createRecognizerEvent } from '../../src/event.ts';
+import type { GestureDomEvent, RecognizerEvent } from '../../src/event.ts';
 import { Hammer } from '../../src/hammer.ts';
 import { Manager } from '../../src/manager.ts';
 import type { PointerFrame } from '../../src/pointer.ts';
@@ -61,7 +61,7 @@ describe('EventEmitter & DOM Events', () => {
         const onEvent2 = (ev: RecognizerEvent) => {
             calls.push('event2');
             seenEvents.push(ev);
-            expect(ev).toBeInstanceOf(RecognizerEvent);
+            expect(Object.getPrototypeOf(ev)).toBe(Object.prototype);
             expect(ev.target).toBe(document.body);
         };
         const onEvent3 = () => {
@@ -141,7 +141,7 @@ describe('EventEmitter & DOM Events', () => {
         const onDomTap = (ev: Event) => {
             const g = (ev as GestureDomEvent).gesture;
             seenTypes.push(g.type);
-            expect(g).toBeInstanceOf(RecognizerEvent);
+            expect(Object.getPrototypeOf(g)).toBe(Object.prototype);
             expect(g.target).toBe(el);
             g.srcEvent.preventDefault();
         };
@@ -293,7 +293,7 @@ describe('EventEmitter & DOM Events', () => {
         expect(panCaptured[panCaptured.length - 1].phase).toBe('end');
 
         for (const ev of panCaptured) {
-            expect(ev).toBeInstanceOf(RecognizerEvent);
+            expect(Object.getPrototypeOf(ev)).toBe(Object.prototype);
             expect(new Set(Object.keys(ev))).toEqual(baseKeySet);
             for (const key of removedKeys) {
                 expect(key in ev).toBe(false);
@@ -318,14 +318,14 @@ describe('EventEmitter & DOM Events', () => {
         expect(tapEv!.offsetDirection).toBe('none');
         expect(new Set(Object.keys(tapEv!))).toEqual(new Set([...baseKeys, 'tapCount']));
 
-        const clonedTap = RecognizerEvent.fromEvent('customtap', tapEv!);
-        expect(clonedTap).toBeInstanceOf(RecognizerEvent);
+        const clonedTap = createRecognizerEvent('customtap', tapEv!);
+        expect(Object.getPrototypeOf(clonedTap)).toBe(Object.prototype);
         expect(clonedTap).not.toBe(tapEv);
         expect(clonedTap.type).toBe('customtap');
         expect((clonedTap as RecognizerEvent & { tapCount?: number }).tapCount).toBe(1);
         expect(new Set(Object.keys(clonedTap))).toEqual(new Set([...baseKeys, 'tapCount']));
 
-        const overriddenTap = RecognizerEvent.fromEvent('doubletap', tapEv!, { tapCount: 2 });
+        const overriddenTap = createRecognizerEvent('doubletap', tapEv!, { tapCount: 2 });
         expect((overriddenTap as RecognizerEvent & { tapCount?: number }).tapCount).toBe(2);
         expect(new Set(Object.keys(overriddenTap))).toEqual(new Set([...baseKeys, 'tapCount']));
 

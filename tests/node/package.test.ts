@@ -95,7 +95,6 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
             'Hammer',
             'VERSION',
             'Manager',
-            'RecognizerEvent',
             'Recognizer',
             'AttrRecognizer',
             'Tap',
@@ -142,7 +141,6 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
             expect(winHammer.VERSION).toBe(pkg.version);
             for (const key of [
                 'Manager',
-                'RecognizerEvent',
                 'Recognizer',
                 'AttrRecognizer',
                 'Pan',
@@ -229,7 +227,7 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
             writeFileSync(
                 path.join(tmpDir, 'esm.ts'),
                 [
-                    "import Hammer, { AttrRecognizer, Manager, Pan, Pinch, Press, RecognizerEvent, Rotate, Swipe, Tap, VERSION, type AttrRecognizerOptions, type DirectionOption, type GestureDirection, type GesturePhase, type PanOptions, type PinchEvent, type PointerFrame, type RecognizerEventListener, type RecognizerEventListenerOptions, type RecognizerState, type RotateEvent, type TapEvent } from 'hammerjs';",
+                    "import Hammer, { AttrRecognizer, Manager, Pan, Pinch, Press, Rotate, Swipe, Tap, VERSION, type AttrRecognizerOptions, type DirectionOption, type GestureDirection, type GesturePhase, type PanOptions, type PinchEvent, type PointerFrame, type RecognizerEvent, type RecognizerEventListener, type RecognizerEventListenerOptions, type RecognizerState, type RotateEvent, type TapEvent } from 'hammerjs';",
                     '',
                     'interface CustomOptions extends AttrRecognizerOptions {',
                     '    threshold?: number;',
@@ -264,13 +262,11 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
                     '    void chained;',
                     '    const onceOpts: RecognizerEventListenerOptions = { once: true };',
                     '    const onPan: RecognizerEventListener = (ev: RecognizerEvent) => {',
-                    '        const isInstance: boolean = ev instanceof RecognizerEvent;',
                     '        const phase: GesturePhase = ev.phase;',
                     '        const dir: GestureDirection = ev.direction;',
                     '        const spd: number = ev.speed;',
                     '        // @ts-expect-error scale is only present on PinchEvent',
                     '        void ev.scale;',
-                    '        void isInstance;',
                     '        void phase;',
                     '        void dir;',
                     '        void spd;',
@@ -324,7 +320,7 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
                     '    const mc = new window.Hammer(el);',
                     '    const custom = new Hammer.Manager(el, { recognizers: [new Hammer.Pan({ direction: "horizontal" })] });',
                     '    custom.destroy();',
-                    '    mc.on("tap", (ev) => void [ev instanceof Hammer.RecognizerEvent, ev.tapCount]);',
+                    '    mc.on("tap", (ev) => void [ev.type, ev.tapCount]);',
                     '    mc.on("pan", (ev) => void [ev.phase, ev.direction, ev.speed]);',
                     '    return Hammer.VERSION;',
                     '}',

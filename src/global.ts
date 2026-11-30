@@ -1,4 +1,3 @@
-import { RecognizerEvent } from './event.ts';
 import { Hammer } from './hammer.ts';
 import { Manager } from './manager.ts';
 import { Recognizer } from './recognizer.ts';
@@ -13,7 +12,6 @@ import { Tap } from './recognizers/tap.ts';
 class HammerGlobal extends Hammer {
     static VERSION = __PKG_VERSION__;
     static Manager = Manager;
-    static RecognizerEvent = RecognizerEvent;
     static Recognizer = Recognizer;
     static AttrRecognizer = AttrRecognizer;
     static Pan = Pan;

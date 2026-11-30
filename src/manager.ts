@@ -1,7 +1,8 @@
 import { InlineStyles } from './css.ts';
 import type { CssProps } from './css.ts';
-import { RecognizerEvent, triggerDomEvent } from './event.ts';
+import { createRecognizerEvent, triggerDomEvent } from './event.ts';
 import type {
+    RecognizerEvent,
     RecognizerEventExtra,
     RecognizerEventListener,
     RecognizerEventListenerOptions,
@@ -578,9 +579,7 @@ export class Manager {
             return;
         }
 
-        const emitted = data instanceof RecognizerEvent
-            ? RecognizerEvent.fromEvent(event, data, extra)
-            : RecognizerEvent.fromFrame(event, data, extra);
+        const emitted = createRecognizerEvent(event, data, extra);
 
         // Optionally dispatch a composed DOM Event
         if (domEvents) {
