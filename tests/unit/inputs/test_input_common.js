@@ -66,7 +66,7 @@
 
         var t1 = {identifier: 1, clientX: 10, clientY: 10, target: el};
         manager = new Hammer.Manager(el, {inputClass: Hammer.SingleTouchInput, recognizers: []});
-        manager.input.handler({type: 'touchstart', touches: [t1], changedTouches: [t1]});
+        manager.input.handler({type: 'touchstart', currentTarget: el, touches: [t1], changedTouches: [t1]});
         assert.equal(manager.input.started, true, 'SingleTouchInput started before inputTarget change');
         manager.set({inputTarget: newTarget});
         assert.equal(manager.input.started, false, 'SingleTouchInput.started reset when inputTarget is updated');

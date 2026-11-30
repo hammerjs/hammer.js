@@ -157,7 +157,9 @@ Manager.prototype = {
                 recognizer.reset();
                 recognizer.state = STATE_POSSIBLE;
             }
-            i++;
+            if (recognizers[i] === recognizer) {
+                i++;
+            }
         }
     },
 

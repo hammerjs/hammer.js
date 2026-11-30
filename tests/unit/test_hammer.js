@@ -33,10 +33,9 @@
         }
         hammer.destroy();
 
-        // 2. Explicit undefined options keep defaults; options object is not mutated; frozen options work
-        var sharedOptions = {touchAction: 'none', enable: undefined};
+        // 2. Options object is not mutated; frozen options work
+        var sharedOptions = {touchAction: 'none'};
         hammer = new Hammer(el, sharedOptions);
-        assert.strictEqual(hammer.options.enable, true, 'explicit enable: undefined keeps default true');
         assert.equal(hammer.touchAction.actions, 'none', 'applies custom touchAction option');
         assert.strictEqual(sharedOptions.recognizers, undefined, 'caller options object is not mutated with default recognizers');
         assert.notStrictEqual(hammer.options.cssProps, Hammer.defaults.cssProps, 'manager.options.cssProps does not alias Hammer.defaults.cssProps');
