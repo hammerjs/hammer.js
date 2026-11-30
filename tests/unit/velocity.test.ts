@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { DIRECTION_RIGHT, INPUT_CANCEL, INPUT_END, INPUT_MOVE, INPUT_START } from '../../src/constants.ts';
 import type { PointerFrame, PointerLike } from '../../src/pointer.ts';
-import { GestureSession, computeVelocityAndDirection } from '../../src/session.ts';
+import { GestureSession } from '../../src/session.ts';
 import { SampleRingBuffer, VelocityTracker } from '../../src/velocity.ts';
-import { createInputData, createSrcEvent } from '../helpers/dom.ts';
+import { createSrcEvent } from '../helpers/dom.ts';
 
 interface CoalescedSample {
     timeStamp: number;
@@ -17,28 +17,24 @@ function feedInterval(
     timeStamp: number,
     deltaX: number,
     deltaY: number,
-    extra?: Partial<PointerFrame>,
 ): PointerFrame {
-    const inp = createInputData({
-        eventType,
-        timeStamp,
-        deltaX,
-        deltaY,
-        pointers: [{ pointerId: 1, clientX: deltaX, clientY: deltaY }],
-        srcEvent: createSrcEvent({ timeStamp, clientX: deltaX, clientY: deltaY }),
-        ...extra,
-    });
-    Object.assign(inp, computeVelocityAndDirection(session, inp));
-    session.prevFrame = inp;
-    return inp;
+    const pointers: PointerLike[] = [{ pointerId: 1, clientX: deltaX, clientY: deltaY }];
+    const frame = session.createFrame(eventType, {
+        pointers,
+        changedPointers: pointers,
+        pointerType: 'touch',
+        srcEvent: createSrcEvent({ timeStamp: timeStamp + 1000, clientX: deltaX, clientY: deltaY }),
+    }, document.body);
+    session.prevFrame = frame;
+    return frame;
 }
 
 function feedFrame(
     session: GestureSession,
     eventType: number,
     timeStamp: number,
-    deltaX: number,
-    deltaY: number,
+    _deltaX: number,
+    _deltaY: number,
     x: number,
     y: number,
     domTimeStamp?: number,
@@ -46,24 +42,22 @@ function feedFrame(
     pointers?: PointerLike[],
 ): PointerFrame {
     const srcExtra: Record<string, unknown> = {
-        timeStamp: domTimeStamp !== undefined ? domTimeStamp : timeStamp,
+        timeStamp: domTimeStamp !== undefined ? domTimeStamp : timeStamp + 1000,
         clientX: x,
         clientY: y,
     };
     if (coalesced) {
         srcExtra.getCoalescedEvents = typeof coalesced === 'function' ? coalesced : () => coalesced;
     }
-    const inp = createInputData({
-        eventType,
-        timeStamp,
-        deltaX,
-        deltaY,
-        pointers: pointers ?? [{ clientX: x, clientY: y }],
+    const activePointers = pointers ?? [{ clientX: x, clientY: y }];
+    const frame = session.createFrame(eventType, {
+        pointers: activePointers,
+        changedPointers: activePointers,
+        pointerType: 'touch',
         srcEvent: createSrcEvent(srcExtra),
-    });
-    Object.assign(inp, computeVelocityAndDirection(session, inp));
-    session.prevFrame = inp;
-    return inp;
+    }, document.body);
+    session.prevFrame = frame;
+    return frame;
 }
 
 describe('Velocity Tracker', () => {

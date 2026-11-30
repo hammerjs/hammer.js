@@ -5,6 +5,7 @@ import {
     DIRECTION_NONE,
     DIRECTION_RIGHT,
     DIRECTION_UP,
+    INPUT_START,
 } from '../../src/constants.ts';
 import { getWindowForElement, hasParent } from '../../src/dom.ts';
 import { getCenter, getDirection } from '../../src/geometry.ts';
@@ -14,9 +15,9 @@ import type { PointerFrame } from '../../src/pointer.ts';
 import { Recognizer } from '../../src/recognizer.ts';
 import { AttrRecognizer } from '../../src/recognizers/attribute.ts';
 import type { AttrRecognizerOptions } from '../../src/recognizers/attribute.ts';
-import { createSessionAnchor } from '../../src/session.ts';
+import { GestureSession } from '../../src/session.ts';
 import { boolOrFn, filterUndefined, now } from '../../src/utils.ts';
-import { cleanupHitAreas, createHitArea } from '../helpers/dom.ts';
+import { cleanupHitAreas, createHitArea, createSrcEvent } from '../helpers/dom.ts';
 
 describe('utils', () => {
     afterEach(() => {
@@ -242,7 +243,7 @@ describe('utils', () => {
         expect(getDirection(10, -50)).toBe(DIRECTION_UP);
     });
 
-    it('getCenter and createSessionAnchor preserve sub-pixel precision and handle empty pointers', () => {
+    it('getCenter and GestureSession.startAnchor preserve sub-pixel precision and handle empty pointers', () => {
         const singleCenter = getCenter([{ clientX: 10.25, clientY: 20.75 }]);
         expect(singleCenter.x).toBe(10.25);
         expect(singleCenter.y).toBe(20.75);
@@ -258,11 +259,18 @@ describe('utils', () => {
         expect(emptyCenter.x).toBe(0);
         expect(emptyCenter.y).toBe(0);
 
-        const cloned = createSessionAnchor({ pointers: [{ clientX: 12.4, clientY: 34.6 }] });
-        expect(cloned.pointers[0].clientX).toBe(12.4);
-        expect(cloned.pointers[0].clientY).toBe(34.6);
-        expect(cloned.center.x).toBe(12.4);
-        expect(cloned.center.y).toBe(34.6);
+        const session = new GestureSession();
+        const pt = [{ clientX: 12.4, clientY: 34.6 }];
+        session.createFrame(INPUT_START, {
+            pointers: pt,
+            changedPointers: pt,
+            pointerType: 'touch',
+            srcEvent: createSrcEvent({ timeStamp: 100 }),
+        }, document.body, true, false);
+        expect(session.startAnchor!.pointers[0].clientX).toBe(12.4);
+        expect(session.startAnchor!.pointers[0].clientY).toBe(34.6);
+        expect(session.startAnchor!.center.x).toBe(12.4);
+        expect(session.startAnchor!.center.y).toBe(34.6);
     });
 
     it('base prototypes preserve their own constructor property', () => {

@@ -4,11 +4,10 @@ import { normalizeAngle } from '../../src/geometry.ts';
 import { Manager } from '../../src/manager.ts';
 import type { PointerFrame, PointerLike } from '../../src/pointer.ts';
 import { TapRecognizer } from '../../src/recognizers/tap.ts';
-import { GestureSession, computeDeltaXY } from '../../src/session.ts';
+import { GestureSession } from '../../src/session.ts';
 import {
     cleanupHitAreas,
     createHitArea,
-    createInputData,
     createSrcEvent,
     dispatchPointerEvent,
     feedInput,
@@ -124,13 +123,18 @@ describe('Input Data & Session', () => {
         expect(backwardMove.deltaTime).toBe(0);
     });
 
-    it('computeDeltaXY rebases smoothly after partial INPUT_CANCEL and handles missing offsetDelta', () => {
+    it('GestureSession rebases deltaXY smoothly after partial INPUT_CANCEL and handles missing offsetDelta', () => {
         const session = new GestureSession();
         const stepDelta = (type: number, x: number, y: number) => {
-            const delta = computeDeltaXY(session, type, { x, y });
-            const inp = createInputData({ eventType: type, center: { x, y }, deltaX: delta.x, deltaY: delta.y });
-            session.prevFrame = inp;
-            return inp;
+            const pt = [{ clientX: x, clientY: y }];
+            const frame = session.createFrame(type, {
+                pointers: pt,
+                changedPointers: pt,
+                pointerType: 'touch',
+                srcEvent: createSrcEvent({ timeStamp: 100 }),
+            }, el);
+            session.prevFrame = frame;
+            return frame;
         };
 
         stepDelta(INPUT_START, 50, 10);
@@ -140,9 +144,14 @@ describe('Input Data & Session', () => {
         expect(stepDelta(INPUT_MOVE, 25, 10).deltaX).toBe(20);
         expect(stepDelta(INPUT_MOVE, 30, 10).deltaX).toBe(25);
 
-        const midStream = computeDeltaXY(new GestureSession(), INPUT_MOVE, { x: 40, y: 15 });
-        expect(midStream.x).toBe(0);
-        expect(midStream.y).toBe(0);
+        const midStream = new GestureSession().createFrame(INPUT_MOVE, {
+            pointers: [{ clientX: 40, clientY: 15 }],
+            changedPointers: [{ clientX: 40, clientY: 15 }],
+            pointerType: 'touch',
+            srcEvent: createSrcEvent({ timeStamp: 100 }),
+        }, el);
+        expect(midStream.deltaX).toBe(0);
+        expect(midStream.deltaY).toBe(0);
     });
 
     it('session.firstMultiple clears on lift-and-retouch, rebases on 3->2 liftoff and lower-ID insertion, and guards empty pointers/normalizeAngle(-0)', () => {
