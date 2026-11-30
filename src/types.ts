@@ -9,6 +9,7 @@ import type { RotateRecognizer } from './recognizers/rotate.ts';
 import type { SwipeRecognizer } from './recognizers/swipe.ts';
 import type { TapRecognizer } from './recognizers/tap.ts';
 import type { TouchAction } from './touchaction.ts';
+import type { VelocityTracker } from './velocity.ts';
 
 export type PointerType = 'touch' | 'pen' | 'mouse' | (string & {});
 
@@ -187,6 +188,12 @@ export interface VelocitySample {
     y: number;
 }
 
+export interface VelocityEstimate {
+    velocityX: number;
+    velocityY: number;
+    velocity: number;
+}
+
 export interface ClonedInputData {
     timeStamp: number;
     pointers: Array<{ clientX: number; clientY: number; pointerId?: number }>;
@@ -203,7 +210,7 @@ export interface HammerSession {
     prevInput?: HammerInput | null;
     offsetDelta?: Point;
     prevDelta?: Point;
-    velocitySamples?: VelocitySample[];
+    velocityTracker?: VelocityTracker;
 }
 
 export type InputCallback = (manager: Manager, eventType: number, input: RawInputData) => void;
@@ -240,6 +247,7 @@ export interface HammerStatic {
     Manager: typeof Manager;
     Input: typeof Input;
     TouchAction: typeof TouchAction;
+    VelocityTracker: typeof VelocityTracker;
 
     Recognizer: typeof Recognizer;
     AttrRecognizer: typeof AttrRecognizer;

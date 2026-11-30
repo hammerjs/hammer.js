@@ -32,6 +32,7 @@ export { RotateRecognizer as Rotate } from './recognizers/rotate.ts';
 export { SwipeRecognizer as Swipe } from './recognizers/swipe.ts';
 export { TapRecognizer as Tap } from './recognizers/tap.ts';
 export { TouchAction } from './touchaction.ts';
+export { VelocityTracker } from './velocity.ts';
 export type {
     AttrRecognizerOptions,
     ClonedInputData,
@@ -60,6 +61,7 @@ export type {
     RotateOptions,
     SwipeOptions,
     TapOptions,
+    VelocityEstimate,
     VelocitySample,
 } from './types.ts';
 

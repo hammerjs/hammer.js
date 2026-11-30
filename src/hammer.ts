@@ -32,6 +32,7 @@ import { SwipeRecognizer } from './recognizers/swipe.ts';
 import { TapRecognizer } from './recognizers/tap.ts';
 import { TouchAction } from './touchaction.ts';
 import type { HammerOptions, HammerStatic, RecognizerTuple } from './types.ts';
+import { VelocityTracker } from './velocity.ts';
 
 function createHammer(): HammerStatic {
     const preset: RecognizerTuple[] = [
@@ -84,6 +85,7 @@ function createHammer(): HammerStatic {
         Manager,
         Input,
         TouchAction,
+        VelocityTracker,
 
         Recognizer,
         AttrRecognizer,

@@ -29,15 +29,9 @@ import type {
     PointerLike,
     PointerType,
     RawInputData,
-    VelocitySample,
 } from './types.ts';
 import { getWindowForElement, hasParent } from './utils.ts';
-
-const VELOCITY_HISTORY_CAPACITY = 32;
-const VELOCITY_HORIZON_MS = 100;
-const VELOCITY_ASSUME_STOPPED_MS = 40;
-const VELOCITY_MIN_COALESCED_INTERVAL_MS = 4;
-const VELOCITY_MIN_SAMPLE_INTERVAL_MS = 1;
+import { VelocityTracker } from './velocity.ts';
 
 const PROPS_XY = ['x', 'y'] as const;
 const PROPS_CLIENT_XY = ['clientX', 'clientY'] as const;
@@ -382,25 +376,15 @@ export function computeDeltaXY(session: HammerSession, input: HammerInput): void
     input.deltaY = prevDelta!.y + (center.y - offset.y);
 }
 
-function hasSampleMotion(samples: VelocitySample[], ref: VelocitySample): boolean {
-    for (let i = 0; i < samples.length - 1; i++) {
-        if (samples[i].x !== ref.x || samples[i].y !== ref.y) {
-            return true;
-        }
-    }
-    return false;
-}
-
 /**
  * Track recent samples on the session and compute recency-weighted linear velocity (px/ms).
  */
 export function computeIntervalInputData(session: HammerSession, input: HammerInput): void {
-    const samples = (session.velocitySamples ||= []);
+    const tracker = (session.velocityTracker ||= new VelocityTracker());
     const { eventType, deltaX: x, deltaY: y } = input;
-    const srcEvent = input.srcEvent as HammerSrcEvent;
 
     if (eventType === INPUT_CANCEL) {
-        samples.length = 0;
+        tracker.reset();
         input.velocity = 0;
         input.velocityX = 0;
         input.velocityY = 0;
@@ -408,180 +392,18 @@ export function computeIntervalInputData(session: HammerSession, input: HammerIn
         return;
     }
 
-    const timeStamp = (Number.isFinite(srcEvent.timeStamp) && (srcEvent.timeStamp as number) > 0)
-        ? (srcEvent.timeStamp as number)
-        : input.timeStamp;
-    const hasFiniteSample = Number.isFinite(timeStamp) && Number.isFinite(x) && Number.isFinite(y);
-
-    if (eventType === INPUT_END) {
-        if (samples.length > 0 && hasFiniteSample) {
-            const lastSample = samples[samples.length - 1];
-            const dt = timeStamp - lastSample.t;
-            if (dt > VELOCITY_ASSUME_STOPPED_MS || dt < -VELOCITY_HORIZON_MS) {
-                samples.length = 0;
-            } else if (
-                dt >= VELOCITY_MIN_SAMPLE_INTERVAL_MS &&
-                (x !== lastSample.x || y !== lastSample.y) &&
-                (samples.length < 3 || !hasSampleMotion(samples, lastSample))
-            ) {
-                samples.push({ t: timeStamp, x, y });
-            }
-        }
-    } else {
-        const capturedByCoalesced = eventType === INPUT_MOVE &&
-            !(session.prevInput && (session.prevInput.eventType & (INPUT_END | INPUT_CANCEL))) &&
-            ingestCoalescedSamples(samples, input, srcEvent, timeStamp, x, y);
-        if (!capturedByCoalesced && hasFiniteSample) {
-            recordVelocitySample(samples, timeStamp, x, y);
-        }
-    }
-
-    computeWeightedVelocity(samples, input);
+    tracker.addInput(input, session.prevInput);
+    const { velocityX, velocityY, velocity } = tracker.compute();
+    input.velocityX = velocityX;
+    input.velocityY = velocityY;
+    input.velocity = velocity;
+    input.direction = getDirection(velocityX, velocityY);
 
     if (eventType === INPUT_MOVE && input.direction === DIRECTION_NONE && session.prevInput) {
         const prev = session.prevInput;
         const moveDir = getDirection(x - (prev.deltaX || 0), y - (prev.deltaY || 0));
         input.direction = (moveDir !== DIRECTION_NONE) ? moveDir : (prev.direction || DIRECTION_NONE);
     }
-}
-
-function ingestCoalescedSamples(
-    samples: VelocitySample[],
-    input: HammerInput,
-    srcEvent: HammerSrcEvent,
-    timeStamp: number,
-    x: number,
-    y: number,
-): boolean {
-    // getCoalescedEvents() landed in Safari 18.2 (Baseline Newly available), so keep the runtime guard
-    if (
-        input.pointers.length !== 1 ||
-        !Number.isFinite(srcEvent.timeStamp) || !((srcEvent.timeStamp as number) > 0) ||
-        !srcEvent.getCoalescedEvents ||
-        !Number.isFinite(srcEvent.clientX) || !Number.isFinite(srcEvent.clientY) ||
-        !Number.isFinite(x) || !Number.isFinite(y)
-    ) {
-        return false;
-    }
-
-    const coalesced = srcEvent.getCoalescedEvents();
-    if (!coalesced || coalesced.length <= 1) {
-        return false;
-    }
-
-    let lastRecordedT = -1;
-    let lastRecordedX = 0;
-    let lastRecordedY = 0;
-
-    for (const c of coalesced) {
-        const cTime = c.timeStamp;
-        if (
-            Number.isFinite(cTime) && cTime > 0 &&
-            (timeStamp - cTime) >= VELOCITY_MIN_SAMPLE_INTERVAL_MS &&
-            (timeStamp - cTime) <= VELOCITY_HORIZON_MS &&
-            Number.isFinite(c.clientX) && Number.isFinite(c.clientY) &&
-            (samples.length === 0 || (cTime - samples[samples.length - 1].t) >= VELOCITY_MIN_COALESCED_INTERVAL_MS)
-        ) {
-            const cx = x + (c.clientX - (srcEvent.clientX as number));
-            const cy = y + (c.clientY - (srcEvent.clientY as number));
-            recordVelocitySample(samples, cTime, cx, cy);
-            lastRecordedT = cTime;
-            lastRecordedX = cx;
-            lastRecordedY = cy;
-        }
-    }
-
-    return lastRecordedT !== -1 && lastRecordedX === x && lastRecordedY === y &&
-        (timeStamp - lastRecordedT) <= VELOCITY_ASSUME_STOPPED_MS;
-}
-
-function recordVelocitySample(samples: VelocitySample[], timeStamp: number, x: number, y: number): void {
-    if (samples.length > 0) {
-        const lastSample = samples[samples.length - 1];
-        const dt = timeStamp - lastSample.t;
-        if (dt > VELOCITY_ASSUME_STOPPED_MS || dt < -VELOCITY_HORIZON_MS) {
-            samples.length = 0;
-        } else if (dt < 0) {
-            return;
-        } else if (dt < VELOCITY_MIN_SAMPLE_INTERVAL_MS) {
-            lastSample.x = x;
-            lastSample.y = y;
-            return;
-        }
-    }
-
-    if (samples.length >= VELOCITY_HISTORY_CAPACITY) {
-        const recycled = samples.shift()!;
-        recycled.t = timeStamp;
-        recycled.x = x;
-        recycled.y = y;
-        samples.push(recycled);
-    } else {
-        samples.push({ t: timeStamp, x, y });
-    }
-}
-
-function computeWeightedVelocity(samples: VelocitySample[], input: HammerInput): void {
-    const len = samples.length;
-    let vx = 0;
-    let vy = 0;
-
-    if (len >= 2) {
-        const newest = samples[len - 1];
-        const newestTime = newest.t;
-        let startIdx = len - 1;
-        while (startIdx > 0 && (newestTime - samples[startIdx - 1].t) <= VELOCITY_HORIZON_MS) {
-            startIdx--;
-        }
-
-        const oldest = samples[startIdx];
-        const span = newestTime - oldest.t;
-        if (span > 0) {
-            const invSpan = 1 / span;
-            vx = (newest.x - oldest.x) * invSpan;
-            vy = (newest.y - oldest.y) * invSpan;
-
-            if (len - startIdx > 2) {
-                let sw = 1;
-                let st = 0;
-                let stt = 0;
-                let sx = 0;
-                let stx = 0;
-                let sy = 0;
-                let sty = 0;
-
-                for (let i = startIdx; i < len - 1; i++) {
-                    const s = samples[i];
-                    const tau = (s.t - newestTime) * invSpan;
-                    const u = 1 + tau;
-                    const w = 0.1 + 0.9 * u * u;
-                    const wt = w * tau;
-                    const dx = s.x - newest.x;
-                    const dy = s.y - newest.y;
-
-                    sw += w;
-                    st += wt;
-                    stt += wt * tau;
-                    sx += w * dx;
-                    stx += wt * dx;
-                    sy += w * dy;
-                    sty += wt * dy;
-                }
-
-                let denom = sw * stt - st * st;
-                if (denom > 1e-12) {
-                    denom = invSpan / denom;
-                    vx = (sw * stx - st * sx) * denom;
-                    vy = (sw * sty - st * sy) * denom;
-                }
-            }
-        }
-    }
-
-    input.velocityX = vx;
-    input.velocityY = vy;
-    input.velocity = (Math.abs(vx) > Math.abs(vy)) ? vx : vy;
-    input.direction = getDirection(vx, vy);
 }
 
 export function simpleCloneInputData(
