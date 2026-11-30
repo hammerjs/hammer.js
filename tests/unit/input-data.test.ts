@@ -1,14 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { INPUT_CANCEL, INPUT_END, INPUT_MOVE, INPUT_START } from '../../src/constants.ts';
-import {
-    PointerFrame,
-    computeDeltaXY,
-    normalizeAngle,
-} from '../../src/event.ts';
+import { normalizeAngle } from '../../src/event.ts';
+import type { PointerFrame } from '../../src/event.ts';
 import { Manager } from '../../src/manager.ts';
-import type { HammerSession } from '../../src/manager.ts';
 import type { PointerLike } from '../../src/pointer.ts';
 import { TapRecognizer } from '../../src/recognizers/tap.ts';
+import { GestureSession, computeDeltaXY } from '../../src/session.ts';
 import {
     cleanupHitAreas,
     createHitArea,
@@ -25,18 +22,18 @@ describe('Input Data & Session', () => {
     let manager: Manager | null = null;
 
     function feed(
-        mgr: { element: EventTarget | null; session: HammerSession },
+        mgr: { element: EventTarget | null; session: GestureSession },
         type: number,
         pointers: PointerLike[],
         changed?: PointerLike[] | null,
         t?: number,
     ): PointerFrame {
-        const inp = new PointerFrame(mgr as Manager, type, {
+        const inp = mgr.session.createFrame(type, {
             pointers,
             changedPointers: changed ?? pointers,
             pointerType: 'touch',
             srcEvent: createSrcEvent({ target: el, timeStamp: t }),
-        });
+        }, mgr.element!);
         mgr.session.prevInput = inp;
         return inp;
     }
@@ -54,12 +51,12 @@ describe('Input Data & Session', () => {
         cleanupHitAreas();
     });
 
-    it('PointerFrame resolves Shadow DOM targets via composedPath and skips it for Light DOM', () => {
+    it('GestureSession resolves Shadow DOM targets via composedPath and skips it for Light DOM', () => {
         const parent = document.createElement('div');
         const child = document.createElement('span');
         parent.appendChild(child);
         let composedCalls = 0;
-        const lightInput = new PointerFrame({ element: parent, session: {} } as unknown as Manager, INPUT_MOVE, {
+        const lightInput = new GestureSession().createFrame(INPUT_MOVE, {
             pointers: [{ clientX: 10, clientY: 10 }],
             changedPointers: [{ clientX: 10, clientY: 10 }],
             pointerType: 'touch',
@@ -70,8 +67,7 @@ describe('Input Data & Session', () => {
                     return [child, parent];
                 },
             }),
-        });
-        expect(lightInput).toBeInstanceOf(PointerFrame);
+        }, parent);
         expect(composedCalls).toBe(0);
         expect(lightInput.target).toBe(child);
 
@@ -85,33 +81,33 @@ describe('Input Data & Session', () => {
         shadow.appendChild(shadowContainer);
 
         const fullPath = [shadowLeaf, shadowContainer, shadow, host, outer];
-        const inputInside = new PointerFrame({ element: shadowContainer, session: {} } as unknown as Manager, INPUT_MOVE, {
+        const inputInside = new GestureSession().createFrame(INPUT_MOVE, {
             pointers: [{ clientX: 10, clientY: 10 }],
             changedPointers: [{ clientX: 10, clientY: 10 }],
             pointerType: 'touch',
             srcEvent: createSrcEvent({ target: host, composedPath: () => fullPath }),
-        });
+        }, shadowContainer);
         expect(inputInside.target).toBe(shadowLeaf);
 
-        const inputHost = new PointerFrame({ element: host, session: {} } as unknown as Manager, INPUT_MOVE, {
+        const inputHost = new GestureSession().createFrame(INPUT_MOVE, {
             pointers: [{ clientX: 10, clientY: 10 }],
             changedPointers: [{ clientX: 10, clientY: 10 }],
             pointerType: 'touch',
             srcEvent: createSrcEvent({ target: host, composedPath: () => fullPath }),
-        });
+        }, host);
         expect(inputHost.target).toBe(shadowLeaf);
 
-        const inputEmptyPath = new PointerFrame({ element: shadowContainer, session: {} } as unknown as Manager, INPUT_MOVE, {
+        const inputEmptyPath = new GestureSession().createFrame(INPUT_MOVE, {
             pointers: [{ clientX: 10, clientY: 10 }],
             changedPointers: [{ clientX: 10, clientY: 10 }],
             pointerType: 'touch',
             srcEvent: createSrcEvent({ target: shadowLeaf, composedPath: () => [] }),
-        });
+        }, shadowContainer);
         expect(inputEmptyPath.target).toBe(shadowLeaf);
     });
 
-    it('PointerFrame uses monotonic srcEvent.timeStamp and guards zero or backward deltaTime', () => {
-        const mgr = { element: el, session: {} as HammerSession };
+    it('GestureSession uses monotonic srcEvent.timeStamp and guards zero or backward deltaTime', () => {
+        const mgr = { element: el, session: new GestureSession() };
         const startInput = feed(mgr, INPUT_START, [{ clientX: 10, clientY: 50 }], null, 1000);
         const moveInput = feed(mgr, INPUT_MOVE, [{ clientX: 60, clientY: 20 }], null, 1000);
 
@@ -130,7 +126,7 @@ describe('Input Data & Session', () => {
     });
 
     it('computeDeltaXY rebases smoothly after partial INPUT_CANCEL and handles missing offsetDelta', () => {
-        const session: HammerSession = {};
+        const session = new GestureSession();
         const stepDelta = (type: number, x: number, y: number) => {
             const delta = computeDeltaXY(session, type, { x, y });
             const inp = createInputData({ eventType: type, center: { x, y }, deltaX: delta.x, deltaY: delta.y });
@@ -145,7 +141,7 @@ describe('Input Data & Session', () => {
         expect(stepDelta(INPUT_MOVE, 25, 10).deltaX).toBe(20);
         expect(stepDelta(INPUT_MOVE, 30, 10).deltaX).toBe(25);
 
-        const midStream = computeDeltaXY({}, INPUT_MOVE, { x: 40, y: 15 });
+        const midStream = computeDeltaXY(new GestureSession(), INPUT_MOVE, { x: 40, y: 15 });
         expect(midStream.x).toBe(0);
         expect(midStream.y).toBe(0);
     });
@@ -171,7 +167,7 @@ describe('Input Data & Session', () => {
         expect(retouchOut.rotation).toBe(0);
 
         // 2. 3 fingers down, lift pointer 0 with 0px movement -> scale stays 1 and rotation stays 0
-        manager.session = {};
+        manager.session.reset();
         const p1 = { pointerId: 1, clientX: 0, clientY: 0 };
         const p2 = { pointerId: 2, clientX: 100, clientY: 0 };
         const p3 = { pointerId: 3, clientX: 0, clientY: 200 };
@@ -182,7 +178,7 @@ describe('Input Data & Session', () => {
         expect(Math.abs(afterLift.rotation)).toBeLessThan(1e-6);
 
         // 3. Lower-ID insertion while zoomed to scale=2 keeps scale smooth without jumping
-        manager.session = {};
+        manager.session.reset();
         const a = { pointerId: 2, clientX: 0, clientY: 0 };
         const b1 = { pointerId: 3, clientX: 50, clientY: 0 };
         const b2 = { pointerId: 3, clientX: 100, clientY: 0 };

@@ -8,12 +8,13 @@ import {
 } from '../../src/constants.ts';
 import { getWindowForElement, hasParent } from '../../src/dom.ts';
 import { Hammer } from '../../src/hammer.ts';
-import { getCenter, getDirection, simpleCloneInputData } from '../../src/event.ts';
+import { getCenter, getDirection } from '../../src/event.ts';
 import { Manager } from '../../src/manager.ts';
 import { Recognizer } from '../../src/recognizer.ts';
 import { AttrRecognizer } from '../../src/recognizers/attribute.ts';
 import type { PointerFrame } from '../../src/event.ts';
 import type { AttrRecognizerOptions } from '../../src/recognizers/attribute.ts';
+import { simpleCloneInputData } from '../../src/session.ts';
 import { boolOrFn, filterUndefined, now } from '../../src/utils.ts';
 import { cleanupHitAreas, createHitArea } from '../helpers/dom.ts';
 

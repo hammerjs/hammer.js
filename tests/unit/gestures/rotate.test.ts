@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { INPUT_CANCEL, INPUT_END, INPUT_MOVE, INPUT_START } from '../../../src/constants.ts';
-import { PointerFrame } from '../../../src/event.ts';
 import { Manager } from '../../../src/manager.ts';
 import { RotateRecognizer } from '../../../src/recognizers/rotate.ts';
 import type { PointerLike } from '../../../src/pointer.ts';
@@ -63,17 +62,17 @@ describe('Rotate Gesture', () => {
         expect(events).toEqual(['rotatestart', 'rotatecancel']);
     });
 
-    it('PointerFrame computes rotation angles, unwraps across +-180deg, and preserves rotation across overlapping pointers', () => {
+    it('GestureSession computes rotation angles, unwraps across +-180deg, and preserves rotation across overlapping pointers', () => {
         manager = new Manager(el, { recognizers: [] });
         let t = 10;
         const feedPair = (type: number, pair: PointerLike[]) => {
             t += 10;
-            const inp = new PointerFrame(manager!, type, {
+            const inp = manager!.session.createFrame(type, {
                 pointers: pair,
                 changedPointers: pair,
                 pointerType: 'touch',
                 srcEvent: createSrcEvent({ target: el, timeStamp: t }),
-            });
+            }, el);
             manager!.session.prevInput = inp;
             return Math.round(inp.rotation);
         };
@@ -86,16 +85,16 @@ describe('Rotate Gesture', () => {
 
         expect(feedPair(INPUT_START, startVert)).toBe(0);
         expect(feedPair(INPUT_MOVE, endCW)).toBe(45);
-        manager.session = {};
+        manager.session.reset();
         expect(feedPair(INPUT_START, startVert)).toBe(0);
         expect(feedPair(INPUT_MOVE, endCCW)).toBe(-45);
-        manager.session = {};
+        manager.session.reset();
         expect(feedPair(INPUT_START, overlapping)).toBe(0);
         expect(feedPair(INPUT_MOVE, vertical)).toBe(0);
-        manager.session = {};
+        manager.session.reset();
         expect(feedPair(INPUT_START, vertical)).toBe(0);
         expect(feedPair(INPUT_MOVE, overlapping)).toBe(0);
-        manager.session = {};
+        manager.session.reset();
 
         expect(feedPair(INPUT_START, pairAtDeg(0))).toBe(0);
         feedPair(INPUT_MOVE, pairAtDeg(90));
@@ -104,7 +103,7 @@ describe('Rotate Gesture', () => {
         feedPair(INPUT_MOVE, pairAtDeg(280));
         expect(feedPair(INPUT_MOVE, pairAtDeg(370))).toBe(370);
 
-        manager.session = {};
+        manager.session.reset();
         expect(feedPair(INPUT_START, pairAtDeg(0))).toBe(0);
         feedPair(INPUT_MOVE, pairAtDeg(-90));
         feedPair(INPUT_MOVE, pairAtDeg(-170));
@@ -112,7 +111,7 @@ describe('Rotate Gesture', () => {
         feedPair(INPUT_MOVE, pairAtDeg(-280));
         expect(feedPair(INPUT_MOVE, pairAtDeg(-370))).toBe(-370);
 
-        manager.session = {};
+        manager.session.reset();
         feedPair(INPUT_START, pairAtDeg(0));
         expect(feedPair(INPUT_MOVE, pairAtDeg(140))).toBe(140);
         expect(feedPair(INPUT_MOVE, [{ pointerId: 1, clientX: 50, clientY: 50 }, { pointerId: 2, clientX: 50, clientY: 50 }])).toBe(140);

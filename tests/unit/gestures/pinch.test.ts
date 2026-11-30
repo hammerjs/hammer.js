@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { INPUT_CANCEL, INPUT_END, INPUT_MOVE, INPUT_START } from '../../../src/constants.ts';
-import { PointerFrame } from '../../../src/event.ts';
 import { Hammer } from '../../../src/hammer.ts';
 import type { Manager } from '../../../src/manager.ts';
 import { PanRecognizer } from '../../../src/recognizers/pan.ts';
@@ -50,44 +49,44 @@ describe('Pinch Gesture', () => {
         expect(events).toEqual(['pinchstart', 'pinchout', 'pinchout', 'pinchcancel']);
     });
 
-    it('PointerFrame guards overlapping start pointers for scale, and PinchRecognizer.emit skips pinchin/pinchout on NaN scale', () => {
+    it('GestureSession guards overlapping start pointers for scale, and PinchRecognizer.emit skips pinchin/pinchout on NaN scale', () => {
         const overlapping = [{ pointerId: 1, clientX: 50, clientY: 50 }, { pointerId: 2, clientX: 50, clientY: 50 }];
         const spread = [{ pointerId: 1, clientX: 20, clientY: 50 }, { pointerId: 2, clientX: 80, clientY: 50 }];
 
-        const startOverlap = new PointerFrame(hammer, INPUT_START, {
+        const startOverlap = hammer.session.createFrame(INPUT_START, {
             pointers: overlapping,
             changedPointers: overlapping,
             pointerType: 'touch',
             srcEvent: createSrcEvent({ target: el, timeStamp: 10 }),
-        });
+        }, el);
         hammer.session.prevInput = startOverlap;
         expect(startOverlap.scale).toBe(1);
 
-        const moveFromOverlap = new PointerFrame(hammer, INPUT_MOVE, {
+        const moveFromOverlap = hammer.session.createFrame(INPUT_MOVE, {
             pointers: spread,
             changedPointers: spread,
             pointerType: 'touch',
             srcEvent: createSrcEvent({ target: el, timeStamp: 20 }),
-        });
+        }, el);
         expect(moveFromOverlap.scale).toBe(1);
 
-        hammer.session = {};
+        hammer.session.reset();
         const startPair = [{ pointerId: 1, clientX: 0, clientY: 0 }, { pointerId: 2, clientX: 10, clientY: 0 }];
         const doubledPair = [{ pointerId: 1, clientX: 0, clientY: 0 }, { pointerId: 2, clientX: 20, clientY: 0 }];
-        const startNormal = new PointerFrame(hammer, INPUT_START, {
+        const startNormal = hammer.session.createFrame(INPUT_START, {
             pointers: startPair,
             changedPointers: startPair,
             pointerType: 'touch',
             srcEvent: createSrcEvent({ target: el, timeStamp: 30 }),
-        });
+        }, el);
         hammer.session.prevInput = startNormal;
 
-        const moveDoubled = new PointerFrame(hammer, INPUT_MOVE, {
+        const moveDoubled = hammer.session.createFrame(INPUT_MOVE, {
             pointers: doubledPair,
             changedPointers: doubledPair,
             pointerType: 'touch',
             srcEvent: createSrcEvent({ target: el, timeStamp: 40 }),
-        });
+        }, el);
         expect(moveDoubled.scale).toBe(2);
 
         const pinch = hammer.add(new PinchRecognizer({ enable: true, threshold: 0.1 }));

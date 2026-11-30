@@ -21,12 +21,13 @@ export {
 } from './constants.ts';
 export type { CssProps } from './css.ts';
 export type { HammerDefaults } from './defaults.ts';
-export { PointerFrame, RecognizerEvent } from './event.ts';
+export { RecognizerEvent } from './event.ts';
 export type {
     GestureDirection,
     GestureDomEvent,
     GesturePhase,
     Point,
+    PointerFrame,
     RecognizerEventExtra,
 } from './event.ts';
 export { Hammer, Hammer as default } from './hammer.ts';
@@ -36,7 +37,6 @@ export type {
     BuiltinRecognizerMap,
     HammerListener,
     HammerListenerOptions,
-    HammerSession,
     ManagerOptions,
     RecognizerEventFor,
     RecognizerEventMap,
@@ -68,6 +68,7 @@ export { SwipeRecognizer as Swipe } from './recognizers/swipe.ts';
 export type { SwipeOptions } from './recognizers/swipe.ts';
 export { TapRecognizer as Tap } from './recognizers/tap.ts';
 export type { TapEvent, TapOptions } from './recognizers/tap.ts';
+export { GestureSession } from './session.ts';
 export { TouchAction } from './touchaction.ts';
 export { VelocityTracker } from './velocity.ts';
 export type { VelocityEstimate } from './velocity.ts';

@@ -289,7 +289,7 @@ describe('Hammer & Manager', () => {
         expect(hammer.element).toBeNull();
         expect(hammer.pointers).toBeNull();
         expect(hammer.options.inputTarget).toBeNull();
-        expect(hammer.session.prevInput).toBeUndefined();
+        expect(hammer.session.prevInput).toBeNull();
 
         expect(() => hammer!.destroy()).not.toThrow();
     });
@@ -500,7 +500,7 @@ describe('Hammer & Manager', () => {
         hammer.recognize(baseInput);
         expect(events).toEqual(['pan1start']);
 
-        hammer.session = {};
+        hammer.session.reset();
         hammer.stop();
         expect(hammer.session.stopped).toBe(STOP);
         hammer.destroy();

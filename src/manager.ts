@@ -15,8 +15,8 @@ import {
 import { InlineStyles } from './css.ts';
 import type { CssProps } from './css.ts';
 import { HAMMER_DEFAULTS } from './defaults.ts';
-import { PointerFrame, RecognizerEvent, triggerDomEvent } from './event.ts';
-import type { Point, RecognizerEventExtra, SessionAnchor } from './event.ts';
+import { RecognizerEvent, triggerDomEvent } from './event.ts';
+import type { PointerFrame, RecognizerEventExtra } from './event.ts';
 import { PointerTracker } from './pointer.ts';
 import type { PointerType, RawPointerData } from './pointer.ts';
 import { Recognizer } from './recognizer.ts';
@@ -27,9 +27,9 @@ import type { PressRecognizer } from './recognizers/press.ts';
 import type { RotateEvent, RotateRecognizer } from './recognizers/rotate.ts';
 import type { SwipeRecognizer } from './recognizers/swipe.ts';
 import type { TapEvent, TapRecognizer } from './recognizers/tap.ts';
+import { GestureSession } from './session.ts';
 import { TouchAction } from './touchaction.ts';
 import { boolOrFn, filterUndefined } from './utils.ts';
-import type { VelocityTracker } from './velocity.ts';
 
 export interface RecognizerEventMap {
     tap: TapEvent;
@@ -107,17 +107,6 @@ export interface HammerListenerOptions {
 
 export type HammerListener<TEvent extends RecognizerEvent = RecognizerEvent> = (event: TEvent) => void;
 
-export interface HammerSession {
-    stopped?: number;
-    curRecognizer?: Recognizer | null;
-    firstInput?: SessionAnchor;
-    firstMultiple?: SessionAnchor | null;
-    prevInput?: PointerFrame | null;
-    offsetDelta?: Point;
-    prevDelta?: Point;
-    velocityTracker?: VelocityTracker;
-}
-
 export interface ManagerOptions {
     /** Also dispatch composed DOM `Event`s (`event.gesture = RecognizerEvent`) on the target element. @default false */
     domEvents?: boolean;
@@ -156,7 +145,7 @@ function splitStr(str: string): string[] {
 export class Manager {
     options: ResolvedManagerOptions;
     handlers: Map<string, HammerListener[]>;
-    session: HammerSession;
+    session: GestureSession;
     recognizers: Recognizer[];
     /** @internal */
     private _onceHandlers: Map<string, Set<HammerListener>>;
@@ -185,7 +174,7 @@ export class Manager {
         this.options = opts;
 
         this.handlers = new Map();
-        this.session = {};
+        this.session = new GestureSession();
         this.recognizers = [];
         this._onceHandlers = new Map();
         this._cssProps = new InlineStyles(element);
@@ -575,7 +564,7 @@ export class Manager {
         this.recognizers.length = 0;
         this._onceHandlers.clear();
         this.handlers.clear();
-        this.session = {};
+        this.session.reset();
         this.pointers?.destroy();
         this.pointers = null;
         this.element = null;
@@ -619,13 +608,12 @@ function detachRecognizerLinks(recognizer: Recognizer): void {
 
 /**
  * Process a normalized raw pointer batch from `PointerTracker`, reset session state on first pointer,
- * compute the `PointerFrame`, and run manager recognition.
+ * build the `PointerFrame` via `GestureSession`, and run manager recognition.
  */
 export function inputHandler(manager: Manager, eventType: number, rawInput: RawPointerData): void {
-    const pointersLen = rawInput.pointers.length;
-    const changedPointersLen = rawInput.changedPointers.length;
-    const isFirst = Boolean(eventType & INPUT_START && (pointersLen - changedPointersLen === 0));
-    const isFinal = Boolean(eventType & (INPUT_END | INPUT_CANCEL) && (pointersLen - changedPointersLen === 0));
+    const allChanged = rawInput.pointers.length === rawInput.changedPointers.length;
+    const isFirst = Boolean(eventType & INPUT_START && allChanged);
+    const isFinal = Boolean(eventType & (INPUT_END | INPUT_CANCEL) && allChanged);
 
     if (isFirst) {
         const stopped = manager.session.stopped;
@@ -644,10 +632,10 @@ export function inputHandler(manager: Manager, eventType: number, rawInput: RawP
                 }
             }
         }
-        manager.session = {};
+        manager.session.reset();
     }
 
-    const frame = new PointerFrame(manager, eventType, rawInput, isFirst, isFinal);
+    const frame = manager.session.createFrame(eventType, rawInput, manager.element!, isFirst, isFinal);
 
     try {
         manager.recognize(frame);

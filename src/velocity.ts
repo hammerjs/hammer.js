@@ -1,6 +1,11 @@
 import { INPUT_CANCEL, INPUT_END, INPUT_MOVE } from './constants.ts';
 import type { PointerFrame } from './event.ts';
 
+export type VelocityInput = Pick<
+    PointerFrame,
+    'eventType' | 'deltaX' | 'deltaY' | 'timeStamp' | 'pointers' | 'srcEvent'
+>;
+
 export interface VelocityEstimate {
     /** Horizontal velocity in `px/ms` (signed). */
     velocityX: number;
@@ -136,7 +141,7 @@ export class VelocityTracker {
      * Ingest a normalized `PointerFrame` frame, including coalesced sub-frame
      * `PointerEvent`s and `INPUT_END` liftoff peel-off protection.
      */
-    addInput(input: PointerFrame, prevInput?: PointerFrame | null): void {
+    addInput(input: VelocityInput, prevInput?: PointerFrame | null): void {
         const { eventType, deltaX: x, deltaY: y } = input;
         if (eventType === INPUT_CANCEL) {
             this.reset();
@@ -243,7 +248,7 @@ export class VelocityTracker {
 
     /** @internal */
     private ingestCoalescedSamples(
-        input: PointerFrame,
+        input: VelocityInput,
         srcEvent: PointerEvent | FocusEvent,
         timeStamp: number,
         x: number,

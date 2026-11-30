@@ -21,7 +21,7 @@ import {
 } from './constants.ts';
 import { HAMMER_DEFAULTS } from './defaults.ts';
 import type { HammerDefaults } from './defaults.ts';
-import { PointerFrame, RecognizerEvent } from './event.ts';
+import { RecognizerEvent } from './event.ts';
 import { Manager } from './manager.ts';
 import type { ManagerOptions } from './manager.ts';
 import { PointerTracker } from './pointer.ts';
@@ -34,6 +34,7 @@ import { PressRecognizer } from './recognizers/press.ts';
 import { RotateRecognizer } from './recognizers/rotate.ts';
 import { SwipeRecognizer } from './recognizers/swipe.ts';
 import { TapRecognizer } from './recognizers/tap.ts';
+import { GestureSession } from './session.ts';
 import { TouchAction } from './touchaction.ts';
 import { VelocityTracker } from './velocity.ts';
 
@@ -69,8 +70,8 @@ export interface HammerStatic {
     DIRECTION_ALL: number;
 
     Manager: typeof Manager;
+    GestureSession: typeof GestureSession;
     RecognizerEvent: typeof RecognizerEvent;
-    PointerFrame: typeof PointerFrame;
     PointerTracker: typeof PointerTracker;
     TouchAction: typeof TouchAction;
     VelocityTracker: typeof VelocityTracker;
@@ -134,8 +135,8 @@ function createHammer(): HammerStatic {
         DIRECTION_ALL,
 
         Manager,
+        GestureSession,
         RecognizerEvent,
-        PointerFrame,
         PointerTracker,
         TouchAction,
         VelocityTracker,
