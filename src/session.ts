@@ -62,7 +62,7 @@ function resolveEventTarget(srcEvent: PointerEvent | FocusEvent, managerElement:
     return managerElement;
 }
 
-export function simpleCloneInputData(
+export function createSessionAnchor(
     input: { pointers: PointerLike[] },
     timeStamp: number = now(),
 ): SessionAnchor {
@@ -122,7 +122,7 @@ function computeScaleAndRotation(
     if (pointersLength > 1) {
         if (!session.firstMultiple || !hasSamePrimaryPointerPair(session.firstMultiple.pointers, pointers)) {
             const prevForRebase = session.firstMultiple && session.prevInput;
-            const fm = session.firstMultiple = simpleCloneInputData({ pointers }, timeStamp);
+            const fm = session.firstMultiple = createSessionAnchor({ pointers }, timeStamp);
             fm.baseScale = prevForRebase ? prevForRebase.scale : 1;
             fm.baseRotation = prevForRebase ? prevForRebase.rotation : 0;
             fm.startDist = getDistance(fm.pointers[0], fm.pointers[1], PROPS_CLIENT_XY);
@@ -170,7 +170,7 @@ function computeScaleAndRotation(
 /**
  * Track recent samples on the session and compute recency-weighted linear velocity (px/ms).
  */
-export function computeIntervalInputData(
+export function computeVelocityAndDirection(
     session: GestureSession,
     input: VelocityInput,
 ): VelocityEstimate & { direction: number } {
@@ -256,7 +256,7 @@ export class GestureSession {
         const { pointers, changedPointers, pointerType, srcEvent } = rawInput;
         const timeStamp = srcEvent.timeStamp > 0 ? srcEvent.timeStamp : now();
 
-        this.firstInput ||= simpleCloneInputData(rawInput, timeStamp);
+        this.firstInput ||= createSessionAnchor(rawInput, timeStamp);
 
         const center = getCenter(pointers);
         const deltaTime = Math.max(0, timeStamp - this.firstInput.timeStamp);
@@ -265,7 +265,7 @@ export class GestureSession {
 
         this.maxPointers = Math.max(this.maxPointers, pointers.length);
 
-        const interval = computeIntervalInputData(this, {
+        const interval = computeVelocityAndDirection(this, {
             eventType,
             deltaX: delta.x,
             deltaY: delta.y,

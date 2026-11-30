@@ -14,7 +14,7 @@ import { Recognizer } from '../../src/recognizer.ts';
 import { AttrRecognizer } from '../../src/recognizers/attribute.ts';
 import type { PointerFrame } from '../../src/event.ts';
 import type { AttrRecognizerOptions } from '../../src/recognizers/attribute.ts';
-import { simpleCloneInputData } from '../../src/session.ts';
+import { createSessionAnchor } from '../../src/session.ts';
 import { boolOrFn, filterUndefined, now } from '../../src/utils.ts';
 import { cleanupHitAreas, createHitArea } from '../helpers/dom.ts';
 
@@ -242,7 +242,7 @@ describe('utils', () => {
         expect(getDirection(10, -50)).toBe(DIRECTION_UP);
     });
 
-    it('getCenter and simpleCloneInputData preserve sub-pixel precision and handle empty pointers', () => {
+    it('getCenter and createSessionAnchor preserve sub-pixel precision and handle empty pointers', () => {
         const singleCenter = getCenter([{ clientX: 10.25, clientY: 20.75 }]);
         expect(singleCenter.x).toBe(10.25);
         expect(singleCenter.y).toBe(20.75);
@@ -258,7 +258,7 @@ describe('utils', () => {
         expect(emptyCenter.x).toBe(0);
         expect(emptyCenter.y).toBe(0);
 
-        const cloned = simpleCloneInputData({ pointers: [{ clientX: 12.4, clientY: 34.6 }] });
+        const cloned = createSessionAnchor({ pointers: [{ clientX: 12.4, clientY: 34.6 }] });
         expect(cloned.pointers[0].clientX).toBe(12.4);
         expect(cloned.pointers[0].clientY).toBe(34.6);
         expect(cloned.center.x).toBe(12.4);
