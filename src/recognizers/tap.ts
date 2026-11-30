@@ -64,9 +64,7 @@ export class TapRecognizer extends Recognizer<TapOptions> {
             options.pointers! > 1 && (input.eventType & (INPUT_MOVE | INPUT_END)) &&
             input.pointers.length < options.pointers! && input.maxPointers === options.pointers
         ) {
-            const dx = input.deltaX || 0;
-            const dy = input.deltaY || 0;
-            const validTrailingMove = validTouchTime && Math.hypot(dx, dy) < options.threshold!;
+            const validTrailingMove = validTouchTime && Math.hypot(input.deltaX, input.deltaY) < options.threshold!;
             if (validTrailingMove) {
                 return this.state === STATE_BEGAN ? STATE_BEGAN : STATE_FAILED;
             }

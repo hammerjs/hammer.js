@@ -30,24 +30,17 @@ export class AttrRecognizer<TOptions extends AttrRecognizerOptions = AttrRecogni
         const isRecognized = Boolean(state & (STATE_BEGAN | STATE_CHANGED));
         const isValid = this.attrTest(input);
 
-        if (isRecognized && ((eventType & INPUT_CANCEL) || !isValid)) {
-            return state | STATE_CANCELLED;
-        } else if (eventType & INPUT_CANCEL) {
-            return STATE_FAILED;
-        } else if (isRecognized || isValid) {
-            if (eventType & INPUT_END) {
-                if (!isRecognized) {
-                    return STATE_FAILED;
-                }
-                if (this.options.pointers === 0 && input.isFinal === false) {
-                    return state | STATE_CHANGED;
-                }
-                return state | STATE_ENDED;
-            } else if (!(state & STATE_BEGAN)) {
-                return STATE_BEGAN;
-            }
-            return state | STATE_CHANGED;
+        if ((eventType & INPUT_CANCEL) || !isValid) {
+            return isRecognized ? (state | STATE_CANCELLED) : STATE_FAILED;
         }
-        return STATE_FAILED;
+        if (eventType & INPUT_END) {
+            if (!isRecognized) {
+                return STATE_FAILED;
+            }
+            return (this.options.pointers === 0 && !input.isFinal)
+                ? (state | STATE_CHANGED)
+                : (state | STATE_ENDED);
+        }
+        return (state & STATE_BEGAN) ? (state | STATE_CHANGED) : STATE_BEGAN;
     }
 }

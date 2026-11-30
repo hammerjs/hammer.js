@@ -68,8 +68,12 @@ export class SampleRingBuffer {
 }
 
 function hasSampleMotion(buffer: SampleRingBuffer, ref: VelocitySample): boolean {
-    for (let i = 0; i < buffer.length - 1; i++) {
+    const cutoff = ref.t - VELOCITY_HORIZON_MS;
+    for (let i = buffer.length - 2; i >= 0; i--) {
         const sample = buffer.at(i);
+        if (sample.t < cutoff) {
+            break;
+        }
         if (sample.x !== ref.x || sample.y !== ref.y) {
             return true;
         }
@@ -131,15 +135,12 @@ export class VelocityTracker {
         }
 
         const { srcEvent } = input;
-        const timeStamp = (Number.isFinite(srcEvent.timeStamp) && srcEvent.timeStamp > 0)
-            ? srcEvent.timeStamp
-            : input.timeStamp;
-        const hasFiniteSample = Number.isFinite(timeStamp) && Number.isFinite(x) && Number.isFinite(y);
+        const timeStamp = srcEvent.timeStamp > 0 ? srcEvent.timeStamp : input.timeStamp;
 
         if (eventType === INPUT_END) {
             const buffer = this._buffer;
             const lastSample = buffer.latest;
-            if (lastSample && hasFiniteSample) {
+            if (lastSample) {
                 const dt = timeStamp - lastSample.t;
                 if (dt > VELOCITY_ASSUME_STOPPED_MS || dt < -VELOCITY_HORIZON_MS) {
                     buffer.clear();
@@ -157,7 +158,7 @@ export class VelocityTracker {
         const capturedByCoalesced = eventType === INPUT_MOVE &&
             !(prevInput && (prevInput.eventType & (INPUT_END | INPUT_CANCEL))) &&
             this.ingestCoalescedSamples(input, srcEvent, timeStamp, x, y);
-        if (!capturedByCoalesced && hasFiniteSample) {
+        if (!capturedByCoalesced) {
             this.addSample(timeStamp, x, y);
         }
     }
@@ -242,10 +243,8 @@ export class VelocityTracker {
         // getCoalescedEvents() landed in Safari 18.2 (Baseline Newly available), so keep the runtime guard
         if (
             input.pointers.length !== 1 ||
-            !Number.isFinite(srcEvent.timeStamp) || !(srcEvent.timeStamp > 0) ||
-            !('getCoalescedEvents' in srcEvent) || typeof srcEvent.getCoalescedEvents !== 'function' ||
-            !Number.isFinite(srcEvent.clientX) || !Number.isFinite(srcEvent.clientY) ||
-            !Number.isFinite(x) || !Number.isFinite(y)
+            !(srcEvent.timeStamp > 0) ||
+            !('getCoalescedEvents' in srcEvent) || typeof srcEvent.getCoalescedEvents !== 'function'
         ) {
             return false;
         }
@@ -264,10 +263,9 @@ export class VelocityTracker {
             const cTime = c.timeStamp;
             const latest = buffer.latest;
             if (
-                Number.isFinite(cTime) && cTime > 0 &&
+                cTime > 0 &&
                 (timeStamp - cTime) >= VELOCITY_MIN_SAMPLE_INTERVAL_MS &&
                 (timeStamp - cTime) <= VELOCITY_HORIZON_MS &&
-                Number.isFinite(c.clientX) && Number.isFinite(c.clientY) &&
                 (!latest || (cTime - latest.t) >= VELOCITY_MIN_COALESCED_INTERVAL_MS)
             ) {
                 const cx = x + (c.clientX - srcEvent.clientX);

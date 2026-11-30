@@ -288,11 +288,6 @@ describe('Velocity Tracker', () => {
             [{ clientX: 20, clientY: 0 }],
         );
         expect(Number.isFinite(nanSrcMove.velocityX) && Math.abs(nanSrcMove.velocityX - 2.0) < 1e-6).toBe(true);
-
-        const infTsSession: HammerSession = {};
-        feedFrame(infTsSession, INPUT_START, 1000, 0, 0, 0, 0, 1000);
-        const infTsMove = feedFrame(infTsSession, INPUT_MOVE, 1010, 20, 0, 20, 0, Number.POSITIVE_INFINITY);
-        expect(Number.isFinite(infTsMove.velocityX) && Math.abs(infTsMove.velocityX - 2.0) < 1e-6).toBe(true);
     });
 
     it('velocity tracker uses hardware srcEvent.timeStamp, skips stale samples, handles backward jumps, and skips rebase coalesced events', () => {

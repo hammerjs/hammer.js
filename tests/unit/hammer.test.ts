@@ -1,9 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-    DIRECTION_NONE,
     DIRECTION_UP,
     FORCED_STOP,
-    INPUT_END,
     INPUT_MOVE,
     INPUT_START,
     STATE_FAILED,
@@ -362,19 +360,7 @@ describe('Hammer & Manager', () => {
         expect(hammer.session.curRecognizer?.options.event).toBe('pan2');
     });
 
-    it('Manager.recognize avoids per-frame slices, handles mid-cycle add/replace/remove, re-entrancy, and throw recovery', () => {
-        hammer = new Manager(el, { recognizers: [[TapRecognizer]] });
-        let tapCount = 0;
-        hammer.on('tap', () => {
-            tapCount++;
-            if (tapCount < 5) {
-                hammer!.add(new TapRecognizer());
-            }
-        });
-        dispatchTap(el, 20, 20);
-        expect(tapCount).toBe(1);
-        hammer.destroy();
-
+    it('Manager.recognize avoids per-frame slices and preserves index on mid-cycle remove', () => {
         hammer = new Manager(el, {
             recognizers: [
                 [TapRecognizer, { event: 'tap1' }],
@@ -387,6 +373,21 @@ describe('Hammer & Manager', () => {
         });
         dispatchTap(el, 20, 20);
         expect(removedTap2).toHaveLength(0);
+        hammer.destroy();
+
+        // Removing the current recognizer mid-cycle must not skip the next recognizer
+        hammer = new Manager(el, {
+            recognizers: [
+                [TapRecognizer, { event: 'tap1' }],
+                [TapRecognizer, { event: 'tap2' }, ['tap1']],
+            ],
+        });
+        const keptTap2 = recordEvents(hammer, 'tap2');
+        hammer.on('tap1', () => {
+            hammer!.remove('tap1');
+        });
+        dispatchTap(el, 20, 20);
+        expect(keptTap2).toHaveLength(1);
         hammer.destroy();
 
         let sliceCalls = 0;
@@ -407,60 +408,9 @@ describe('Hammer & Manager', () => {
         dispatchTap(el, 20, 20);
         expect(tap1Events).toHaveLength(1);
         expect(sliceCalls).toBe(0);
-
-        const tap3Events = recordEvents(hammer, 'tap3');
-        let addNewOnTap1 = true;
-        hammer.on('tap1', () => {
-            if (addNewOnTap1) {
-                addNewOnTap1 = false;
-                hammer!.add(new TapRecognizer({ event: 'tap3' })).recognizeWith('tap1');
-            }
-        });
-        dispatchTap(el, 20, 20);
-        expect(tap3Events).toHaveLength(0);
-
-        hammer.remove('tap3');
-        let nestedRuns = 0;
-        let triggerNested = true;
-        const tap4Events = recordEvents(hammer, 'tap4');
-        hammer.on('tap1', () => {
-            if (triggerNested) {
-                triggerNested = false;
-                nestedRuns++;
-                hammer!.recognize(createInputData({
-                    pointers: [{ clientX: 20, clientY: 20 }],
-                    deltaTime: 5,
-                    direction: DIRECTION_NONE,
-                }));
-                hammer!.add(new TapRecognizer({ event: 'tap4' })).recognizeWith('tap1');
-            }
-        });
-        feedPoint(hammer, INPUT_START, 20, 20, { target: el, timeStamp: 10 });
-        feedPoint(hammer, INPUT_END, 20, 20, { target: el, timeStamp: 20 });
-        expect(nestedRuns).toBe(1);
-        expect(tap4Events).toHaveLength(0);
-
-        let shouldThrow = true;
-        const tap2Events = recordEvents(hammer, 'tap2');
-        hammer.on('tap1', () => {
-            if (shouldThrow) {
-                throw new Error('listener boom');
-            }
-        });
-
-        expect(() => {
-            feedPoint(hammer!, INPUT_START, 20, 20, { target: el, timeStamp: 30 });
-            feedPoint(hammer!, INPUT_END, 20, 20, { target: el, timeStamp: 40 });
-        }).toThrow('listener boom');
-
-        shouldThrow = false;
-        const origList = hammer.recognizers;
-        hammer.add(new PressRecognizer());
-        expect(hammer.recognizers).toBe(origList);
-        expect(tap2Events).toHaveLength(0);
     });
 
-    it('Manager.emit and Recognizer.emit halt remaining emits after destroy(), remove(), or disabling recognizer', () => {
+    it('Manager.emit and Recognizer.emit halt remaining emits after destroy()', () => {
         const domEventsSeen: string[] = [];
         hammer = new Manager(el, {
             domEvents: true,
@@ -485,31 +435,6 @@ describe('Hammer & Manager', () => {
                 el.removeEventListener(name, onDomEvent, false);
             }
         }
-
-        let emitted: string[] = [];
-        hammer = new Manager(el, { recognizers: [[PanRecognizer, { threshold: 5 }]] });
-        hammer.on('panstart pan panright', (ev) => {
-            emitted.push(ev.type);
-            if (ev.type === 'panstart') {
-                hammer!.remove('pan');
-            }
-        });
-        dispatchPointerEvent(el, 'start', 10, 10);
-        dispatchPointerEvent(el, 'move', 30, 10);
-        expect(emitted).toEqual(['panstart']);
-
-        hammer.destroy();
-        hammer = new Manager(el, { recognizers: [[PanRecognizer, { threshold: 5 }]] });
-        emitted = [];
-        hammer.on('panstart pan panright', (ev) => {
-            emitted.push(ev.type);
-            if (ev.type === 'panstart') {
-                hammer!.get('pan')?.set({ enable: false });
-            }
-        });
-        feedPoint(hammer, INPUT_START, 0, 0, { target: el, timeStamp: 10 });
-        feedPoint(hammer, INPUT_MOVE, 20, 0, { target: el, timeStamp: 20 });
-        expect(emitted).toEqual(['panstart']);
     });
 
     it('Manager.stop and forced stop halt recognition and do not downgrade FORCED_STOP', () => {
@@ -633,24 +558,6 @@ describe('Hammer & Manager', () => {
         hammer.get('rotate')?.set({ enable: false });
         feedPoint(hammer, INPUT_MOVE, 40, 40, { target: el, timeStamp: 30 });
         expect(panStarts).toHaveLength(1);
-        hammer.destroy();
-
-        hammer = new Manager(el, {
-            recognizers: [
-                [PanRecognizer, { event: 'panA', threshold: 20 }],
-                [PanRecognizer, { event: 'panB', threshold: 5 }],
-            ],
-        });
-        const panAStarts = recordEvents(hammer, 'panAstart');
-        hammer.on('panBstart', () => {
-            throw new Error('panB boom');
-        });
-        feedPoint(hammer, INPUT_START, 0, 0, { target: el, timeStamp: 10 });
-        expect(() => feedPoint(hammer!, INPUT_MOVE, 10, 0, { target: el, timeStamp: 20 })).toThrow('panB boom');
-        expect(hammer.session.curRecognizer).toBe(hammer.get('panB'));
-        expect(hammer.session.prevInput).not.toBeNull();
-        feedPoint(hammer, INPUT_MOVE, 30, 0, { target: el, timeStamp: 30 });
-        expect(panAStarts).toHaveLength(0);
     });
 
     it('toggleCssProps blocks __proto__/read-only/indexed keys and string cssProps; Manager.set and post-destroy methods guard safely', () => {
@@ -707,44 +614,8 @@ describe('Hammer & Manager', () => {
         expect(hammer.handlers.size).toBe(0);
     });
 
-    it('Manager supports AbortSignal (active, pre-aborted, and set()) and Symbol.dispose cleanup', () => {
-        // 1. Pre-aborted signal creates an inert manager without touching element styles
-        const preAborted = new AbortController();
-        preAborted.abort();
-        el.style.touchAction = 'auto';
-        const inert = new Hammer(el, { signal: preAborted.signal });
-        expect(inert.element).toBeNull();
-        expect(inert.input).toBeNull();
-        expect(inert.recognizers).toHaveLength(0);
-        expect(el.style.touchAction).toBe('auto');
-
-        // 2. Aborting signal destroys the manager and stops gesture delivery
-        const controller = new AbortController();
-        hammer = new Manager(el, {
-            recognizers: [[TapRecognizer]],
-            signal: controller.signal,
-        });
-        const taps = recordEvents(hammer, 'tap');
-        dispatchTap(el, 20, 20);
-        expect(taps).toHaveLength(1);
-
-        controller.abort();
-        expect(hammer.element).toBeNull();
-        expect(hammer.input).toBeNull();
-        dispatchTap(el, 20, 20);
-        expect(taps).toHaveLength(1);
-
-        // 3. set({ signal }) replaces the previous signal cleanly
-        const c1 = new AbortController();
-        const c2 = new AbortController();
-        hammer = new Manager(el, { recognizers: [[TapRecognizer]], signal: c1.signal });
-        hammer.set({ signal: c2.signal });
-        c1.abort();
-        expect(hammer.element).toBe(el);
-        c2.abort();
-        expect(hammer.element).toBeNull();
-
-        // 4. Symbol.dispose destroys the manager and never pollutes Manager.prototype["undefined"]
+    it('Manager supports Symbol.dispose, clears curRecognizer on stop(true), resets blocked recognizer state, and destroys in LIFO order', () => {
+        // 1. Symbol.dispose destroys the manager and never pollutes Manager.prototype["undefined"]
         expect('undefined' in Manager.prototype).toBe(false);
         if (typeof Symbol.dispose === 'symbol') {
             hammer = new Hammer(el);
@@ -752,5 +623,40 @@ describe('Hammer & Manager', () => {
             expect(hammer.element).toBeNull();
             expect(hammer.input).toBeNull();
         }
+
+        // 2. stop(true) clears session.curRecognizer
+        hammer = new Manager(el, { recognizers: [[TapRecognizer]] });
+        const tapRec = hammer.get('tap')!;
+        hammer.session.curRecognizer = tapRec;
+        hammer.stop(true);
+        expect(hammer.session.curRecognizer).toBeNull();
+        hammer.destroy();
+
+        // 3. Blocked recognizer resets state to STATE_POSSIBLE when curRecognizer blocks it
+        hammer = new Manager(el, {
+            recognizers: [
+                [PanRecognizer, { event: 'pan1', threshold: 5 }],
+                [PanRecognizer, { event: 'pan2', threshold: 5 }],
+            ],
+        });
+        const pan2 = hammer.get('pan2')!;
+        pan2.state = STATE_FAILED;
+        feedPoint(hammer, INPUT_START, 0, 0, { target: el, timeStamp: 10 });
+        feedPoint(hammer, INPUT_MOVE, 20, 0, { target: el, timeStamp: 20 });
+        expect(hammer.session.curRecognizer?.options.event).toBe('pan1');
+        expect(pan2.state).toBe(STATE_POSSIBLE);
+        hammer.destroy();
+
+        // 4. LIFO destroy() restores touchAction before cssProps
+        el.style.touchAction = 'auto';
+        hammer = new Manager(el, {
+            recognizers: [],
+            touchAction: 'none',
+            cssProps: { touchAction: 'pan-x', userSelect: 'none' },
+        });
+        expect(el.style.touchAction).toBe('none');
+        hammer.destroy();
+        hammer = null;
+        expect(el.style.touchAction).toBe('auto');
     });
 });

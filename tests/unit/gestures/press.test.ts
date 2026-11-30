@@ -275,16 +275,10 @@ describe('Press Gesture', () => {
         expect(events).toEqual(['press', 'pressup']);
     });
 
-    it('PressRecognizer guards non-finite time, nulls _timer on reset(), and does not retain _input after invalidation', () => {
-        manager = new Manager(el, { recognizers: [[PressRecognizer, { time: Number.NaN, threshold: 9 }]] });
+    it('PressRecognizer nulls _timer on reset() and does not retain _input after invalidation', () => {
+        manager = new Manager(el, { recognizers: [[PressRecognizer, { time: 200, threshold: 9 }]] });
         const press = manager.get('press') as PressRecognizer;
-        const events = recordEvents(manager, 'press pressup');
 
-        press.recognize(makePressInput());
-        expect(events).toEqual([]);
-        expect(press._timer).toBeNull();
-
-        press.set({ time: 200 });
         press.recognize(makePressInput());
         expect(press._timer).not.toBeNull();
         press.reset();

@@ -135,9 +135,6 @@ describe('Input: Common (pointerTypes, lifecycle & inputTarget)', () => {
             expect(calls[0].pointerType).toBe(INPUT_TYPE_PEN);
 
             expect(isAllowedPointerType(manager, '')).toBe(false);
-            manager.set({ pointerTypes: 'touch' as unknown as PointerType[] });
-            expect(isAllowedPointerType(manager, 'touch')).toBe(false);
-            expect(isAllowedPointerType(manager, 't')).toBe(false);
             manager.set({ pointerTypes: ['touch'] });
             expect(isAllowedPointerType(manager, 'touch')).toBe(true);
 

@@ -207,7 +207,8 @@ export class Input {
         }
 
         store[storeIndex] = pe;
-        const pointers = store.slice();
+        const changed = [pe];
+        const pointers = store.length === 1 ? changed : store.slice();
 
         if (removePointer) {
             store.splice(storeIndex, 1);
@@ -221,7 +222,7 @@ export class Input {
 
         this.callback(this.manager, eventType, {
             pointers,
-            changedPointers: [pe],
+            changedPointers: changed,
             pointerType,
             srcEvent: pe,
         });
@@ -241,7 +242,7 @@ export class Input {
  */
 export function isAllowedPointerType(manager: Manager, pointerType: PointerType): boolean {
     const allowed = manager.options.pointerTypes;
-    return !allowed || (Array.isArray(allowed) && allowed.includes(pointerType));
+    return !allowed || allowed.includes(pointerType);
 }
 
 /**
@@ -312,9 +313,7 @@ export function computeInputData(manager: Manager, input: HammerInput): void {
     const { pointers } = input;
     const pointersLength = pointers.length;
     const { srcEvent } = input;
-    const timeStamp = (Number.isFinite(srcEvent.timeStamp) && srcEvent.timeStamp > 0)
-        ? srcEvent.timeStamp
-        : now();
+    const timeStamp = srcEvent.timeStamp > 0 ? srcEvent.timeStamp : now();
 
     if (!session.firstInput) {
         session.firstInput = simpleCloneInputData(input, timeStamp);
@@ -325,9 +324,11 @@ export function computeInputData(manager: Manager, input: HammerInput): void {
     if (pointersLength > 1) {
         if (!session.firstMultiple || !hasSamePrimaryPointerPair(session.firstMultiple.pointers, pointers)) {
             const prevForRebase = session.firstMultiple && session.prevInput;
-            session.firstMultiple = simpleCloneInputData(input, timeStamp);
-            session.firstMultiple.baseScale = (prevForRebase && Number.isFinite(prevForRebase.scale)) ? prevForRebase.scale : 1;
-            session.firstMultiple.baseRotation = (prevForRebase && Number.isFinite(prevForRebase.rotation)) ? prevForRebase.rotation : 0;
+            const fm = session.firstMultiple = simpleCloneInputData(input, timeStamp);
+            fm.baseScale = prevForRebase ? prevForRebase.scale : 1;
+            fm.baseRotation = prevForRebase ? prevForRebase.rotation : 0;
+            fm.startDist = getDistance(fm.pointers[0], fm.pointers[1], PROPS_CLIENT_XY);
+            fm.startAngle = fm.startDist ? getAngle(fm.pointers[1], fm.pointers[0], PROPS_CLIENT_XY) : 0;
             isNewMultiple = true;
         }
     } else {
@@ -342,19 +343,26 @@ export function computeInputData(manager: Manager, input: HammerInput): void {
 
     computeDeltaXY(session, input);
     input.offsetDirection = getDirection(input.deltaX, input.deltaY);
-    input.angle = Math.atan2(input.deltaY || 0, input.deltaX || 0) * 180 / Math.PI;
+    input.angle = Math.atan2(input.deltaY, input.deltaX) * 180 / Math.PI;
     input.distance = Math.hypot(input.deltaX, input.deltaY);
 
-    input.scale = firstMultiple ? (firstMultiple.baseScale! * getScale(firstMultiple.pointers, pointers)) : 1;
-    const hasPrevMultiple = Boolean(!isNewMultiple && session.prevInput && session.prevInput.pointers.length > 1);
     if (!firstMultiple) {
+        input.scale = 1;
         input.rotation = 0;
+    } else if (isNewMultiple) {
+        input.scale = firstMultiple.baseScale!;
+        input.rotation = firstMultiple.baseRotation!;
     } else {
-        const curDist = getDistance(pointers[0], pointers[1], PROPS_CLIENT_XY);
-        if (!curDist || !Number.isFinite(curDist)) {
+        const hasPrevMultiple = Boolean(session.prevInput && session.prevInput.pointers.length > 1);
+        const endDist = getDistance(pointers[0], pointers[1], PROPS_CLIENT_XY);
+        input.scale = firstMultiple.baseScale! * (firstMultiple.startDist ? (endDist / firstMultiple.startDist) : 1);
+        if (!endDist) {
             input.rotation = hasPrevMultiple ? session.prevInput!.rotation : firstMultiple.baseRotation!;
         } else {
-            input.rotation = firstMultiple.baseRotation! + getRotation(firstMultiple.pointers, pointers);
+            const rawRot = firstMultiple.startDist
+                ? normalizeAngle(getAngle(pointers[1], pointers[0], PROPS_CLIENT_XY) - firstMultiple.startAngle!)
+                : 0;
+            input.rotation = firstMultiple.baseRotation! + rawRot;
             if (hasPrevMultiple) {
                 input.rotation = session.prevInput!.rotation + normalizeAngle(input.rotation - session.prevInput!.rotation);
             }
@@ -392,19 +400,13 @@ export function computeDeltaXY(session: HammerSession, input: HammerInput): void
     const { center } = input;
     const prevInput = session.prevInput;
 
-    if (!Number.isFinite(center.x) || !Number.isFinite(center.y)) {
-        input.deltaX = prevInput && Number.isFinite(prevInput.deltaX) ? prevInput.deltaX : 0;
-        input.deltaY = prevInput && Number.isFinite(prevInput.deltaY) ? prevInput.deltaY : 0;
-        return;
-    }
-
     let offset = session.offsetDelta;
     let prevDelta = session.prevDelta;
 
     if (!offset || input.eventType === INPUT_START || (prevInput && (prevInput.eventType & (INPUT_END | INPUT_CANCEL)))) {
         prevDelta = session.prevDelta = {
-            x: prevInput && Number.isFinite(prevInput.deltaX) ? prevInput.deltaX : 0,
-            y: prevInput && Number.isFinite(prevInput.deltaY) ? prevInput.deltaY : 0,
+            x: prevInput ? prevInput.deltaX : 0,
+            y: prevInput ? prevInput.deltaY : 0,
         };
 
         offset = session.offsetDelta = {
@@ -442,7 +444,7 @@ export function computeIntervalInputData(session: HammerSession, input: HammerIn
 
     if (eventType === INPUT_MOVE && input.direction === DIRECTION_NONE && session.prevInput) {
         const prev = session.prevInput;
-        const moveDir = getDirection(x - (prev.deltaX || 0), y - (prev.deltaY || 0));
+        const moveDir = getDirection(x - prev.deltaX, y - prev.deltaY);
         input.direction = (moveDir !== DIRECTION_NONE) ? moveDir : (prev.direction || DIRECTION_NONE);
     }
 }
@@ -492,7 +494,7 @@ export function getCenter(pointers: PointerLike[]): Point {
 }
 
 export function getDirection(x: number, y: number): number {
-    if ((x === 0 && y === 0) || Number.isNaN(x) || Number.isNaN(y)) {
+    if (x === 0 && y === 0) {
         return DIRECTION_NONE;
     }
 
@@ -524,9 +526,6 @@ export function getAngle(
 }
 
 export function normalizeAngle(angle: number): number {
-    if (!Number.isFinite(angle)) {
-        return 0;
-    }
     angle %= 360;
     if (angle > 180) {
         angle -= 360;
@@ -534,22 +533,4 @@ export function normalizeAngle(angle: number): number {
         angle += 360;
     }
     return angle || 0;
-}
-
-export function getRotation(start: PointerLike[], end: PointerLike[]): number {
-    const startDist = getDistance(start[0], start[1], PROPS_CLIENT_XY);
-    const endDist = getDistance(end[0], end[1], PROPS_CLIENT_XY);
-    if (!startDist || !endDist || !Number.isFinite(startDist) || !Number.isFinite(endDist)) {
-        return 0;
-    }
-    return normalizeAngle(getAngle(end[1], end[0], PROPS_CLIENT_XY) - getAngle(start[1], start[0], PROPS_CLIENT_XY));
-}
-
-export function getScale(start: PointerLike[], end: PointerLike[]): number {
-    const startDist = getDistance(start[0], start[1], PROPS_CLIENT_XY);
-    if (!startDist || !Number.isFinite(startDist)) {
-        return 1;
-    }
-    const endDist = getDistance(end[0], end[1], PROPS_CLIENT_XY);
-    return Number.isFinite(endDist) ? (endDist / startDist) : 1;
 }

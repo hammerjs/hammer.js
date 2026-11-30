@@ -405,7 +405,7 @@ describe('EventEmitter & DOM Events', () => {
         expect(new Set(Object.keys(pressEv!))).toEqual(baseKeySet);
     });
 
-    it('Manager.on supports { once: true } and { signal: AbortSignal } with clean off() and destroy() teardown', () => {
+    it('Manager.on supports { once: true } with clean off() and destroy() teardown', () => {
         const mgr = track(new Manager(el, { recognizers: [] }));
         const data = makeEventData(el);
 
@@ -431,34 +431,5 @@ describe('EventEmitter & DOM Events', () => {
         mgr.off('tap', cancelFn);
         mgr.emit('tap', data);
         expect(cancelledOnce).toBe(0);
-
-        // 3. signal removes listener on abort, and pre-aborted signal never registers
-        const preAborted = new AbortController();
-        preAborted.abort();
-        let preCount = 0;
-        mgr.on('tap', () => {
-            preCount++;
-        }, { signal: preAborted.signal });
-        mgr.emit('tap', data);
-        expect(preCount).toBe(0);
-        expect(mgr.handlers.has('tap')).toBe(false);
-
-        const controller = new AbortController();
-        let activeCount = 0;
-        mgr.on('tap', () => {
-            activeCount++;
-        }, { signal: controller.signal });
-        mgr.emit('tap', data);
-        expect(activeCount).toBe(1);
-        controller.abort();
-        mgr.emit('tap', data);
-        expect(activeCount).toBe(1);
-        expect(mgr.handlers.has('tap')).toBe(false);
-
-        // 4. destroy() cleans up signal listeners cleanly
-        const destroyController = new AbortController();
-        mgr.on('tap', () => {}, { signal: destroyController.signal });
-        mgr.destroy();
-        expect(() => destroyController.abort()).not.toThrow();
     });
 });

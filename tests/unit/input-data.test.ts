@@ -268,29 +268,7 @@ describe('Input Data & Session', () => {
         expect(Math.abs(replaced.scale - 2)).toBeLessThan(1e-6);
         expect(Math.abs(replaced.rotation)).toBeLessThan(1e-6);
 
-        // 3. computeDeltaXY guards non-finite coordinates without poisoning offsetDelta
-        const nanSession: HammerSession = {};
-        const badStart = createInputData({
-            eventType: INPUT_START,
-            center: { x: Number.NaN, y: Number.POSITIVE_INFINITY },
-        });
-        computeDeltaXY(nanSession, badStart);
-        nanSession.prevInput = badStart;
-        expect(badStart.deltaX).toBe(0);
-        expect(badStart.deltaY).toBe(0);
-        const nextOk = createInputData({ eventType: INPUT_MOVE, center: { x: 15, y: 20 } });
-        computeDeltaXY(nanSession, nextOk);
-        expect(Number.isFinite(nextOk.deltaX) && Number.isFinite(nextOk.deltaY)).toBe(true);
-
-        // 4. Overflowing pointer distance keeps rotation finite
-        manager.session = {};
-        const hugeA = { pointerId: 1, clientX: -1e308, clientY: 0 };
-        const hugeB = { pointerId: 2, clientX: 1e308, clientY: 0 };
-        feed(manager, INPUT_START, [hugeA, hugeB], [hugeA, hugeB], 10);
-        const hugeMove = feed(manager, INPUT_MOVE, [hugeA, { pointerId: 2, clientX: 1e308, clientY: 10 }], null, 20);
-        expect(Number.isFinite(hugeMove.rotation)).toBe(true);
-
-        // 5. Throwing hammer.input listener still clears session.prevInput on end phase
+        // 3. Throwing hammer.input listener still clears session.prevInput on end phase
         manager.session = {};
         manager.on('hammer.input', (ev) => {
             if (ev.phase === 'end' || ev.phase === 'cancel') {

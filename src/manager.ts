@@ -52,12 +52,6 @@ export interface ResolvedManagerOptions {
     inputTarget: EventTarget | null;
     recognizers?: RecognizerTuple[] | false;
     cssProps: CssProps | false;
-    signal?: AbortSignal;
-}
-
-interface ListenerMeta {
-    once?: boolean;
-    cleanup?: () => void;
 }
 
 const DOM_EVENT_INIT: EventInit = {
@@ -79,20 +73,12 @@ export class Manager {
     session: HammerSession;
     recognizers: Recognizer[];
     /** @internal */
-    private _recognizing: number;
-    /** @internal */
-    private _batching: number;
-    /** @internal */
-    private _signal: AbortSignal | null;
-    /** @internal */
-    private _onAbort: () => void;
-    /** @internal */
-    private _listenerMeta: Map<string, Map<HammerListener, ListenerMeta>>;
+    private _onceHandlers: Map<string, Set<HammerListener>>;
     /** @internal */
     oldCssProps: CssProps;
     element: EventTarget | null;
     input: Input | null;
-    touchAction: TouchAction;
+    touchAction!: TouchAction;
 
     constructor(element: EventTarget, options?: ManagerOptions) {
         const opts: ResolvedManagerOptions = {
@@ -115,38 +101,20 @@ export class Manager {
         this.handlers = new Map();
         this.session = {};
         this.recognizers = [];
-        this._recognizing = 0;
-        this._batching = 0;
-        this._signal = null;
-        this._onAbort = () => {
-            this.destroy();
-        };
-        this._listenerMeta = new Map();
-        this.oldCssProps = Object.create(null) as CssProps;
-
-        if (opts.signal?.aborted) {
-            this.element = null;
-            this.input = null;
-            this.options.inputTarget = null;
-            this.touchAction = new TouchAction(this, this.options.touchAction);
-            return;
-        }
+        this._onceHandlers = new Map();
+        this.oldCssProps = {};
 
         this.element = element;
         this.input = null;
-        this.touchAction = new TouchAction(this, this.options.touchAction);
 
         toggleCssProps(this, true);
 
         const recognizers = this.options.recognizers;
         if (Array.isArray(recognizers) && recognizers.length) {
             const addedRecognizers: Recognizer[] = [];
-            this._batching++;
             for (const item of recognizers) {
                 addedRecognizers.push(this.add(new item[0](item[1])));
             }
-            this._batching--;
-            this.touchAction.update();
             for (let i = 0; i < recognizers.length; i++) {
                 const item = recognizers[i];
                 const recognizer = addedRecognizers[i];
@@ -161,49 +129,8 @@ export class Manager {
             }
         }
 
+        this.touchAction = new TouchAction(this, this.options.touchAction);
         this.input = new Input(this, inputHandler);
-
-        if (opts.signal) {
-            this._attachSignal(opts.signal);
-        }
-    }
-
-    /** @internal */
-    private _attachSignal(signal: AbortSignal): void {
-        this._detachSignal();
-        this._signal = signal;
-        signal.addEventListener('abort', this._onAbort, { once: true });
-    }
-
-    /** @internal */
-    private _detachSignal(): void {
-        if (this._signal) {
-            this._signal.removeEventListener('abort', this._onAbort);
-            this._signal = null;
-        }
-    }
-
-    /** @internal */
-    private _clearListenerMeta(event: string, handler?: HammerListener): void {
-        const bucket = this._listenerMeta.get(event);
-        if (!bucket) {
-            return;
-        }
-        if (handler) {
-            const meta = bucket.get(handler);
-            if (meta) {
-                bucket.delete(handler);
-                meta.cleanup?.();
-                if (!bucket.size) {
-                    this._listenerMeta.delete(event);
-                }
-            }
-            return;
-        }
-        this._listenerMeta.delete(event);
-        for (const meta of bucket.values()) {
-            meta.cleanup?.();
-        }
     }
 
     /**
@@ -213,7 +140,6 @@ export class Manager {
         if (!this.element || !options || typeof options !== 'object') {
             return this;
         }
-        const prevTouchAction = this.options.touchAction;
         if (options.cssProps !== undefined) {
             toggleCssProps(this, false);
         }
@@ -225,9 +151,6 @@ export class Manager {
             toggleCssProps(this, true);
         }
         if (options.touchAction !== undefined) {
-            if (typeof options.touchAction !== 'string') {
-                this.options.touchAction = prevTouchAction;
-            }
             this.touchAction.update();
         }
         if (options.inputTarget !== undefined && this.input) {
@@ -245,14 +168,6 @@ export class Manager {
             this.stop(true);
             this.input?.reset();
         }
-        if (options.signal !== undefined) {
-            this._detachSignal();
-            if (options.signal.aborted) {
-                this.destroy();
-                return this;
-            }
-            this._attachSignal(options.signal);
-        }
         return this;
     }
 
@@ -266,6 +181,7 @@ export class Manager {
             this.session.stopped = force ? FORCED_STOP : STOP;
         }
         if (force) {
+            this.session.curRecognizer = null;
             this.session.prevInput = null;
             for (const recognizer of this.recognizers) {
                 recognizer.reset();
@@ -293,42 +209,37 @@ export class Manager {
             curRecognizer = session.curRecognizer = null;
         }
 
-        this._recognizing++;
-        try {
-            for (const recognizer of recognizers) {
-                if (recognizer.manager === this) {
-                    // Allow recognition if:
-                    // 1. Session is NOT force-stopped
-                    // 2. No active recognizer yet, or this is the active recognizer
-                    // 3. This recognizer is allowed to run simultaneously with curRecognizer
-                    if (
-                        session.stopped !== FORCED_STOP && (
-                            !curRecognizer || recognizer === curRecognizer ||
-                            recognizer.canRecognizeWith(curRecognizer)
-                        )
-                    ) {
-                        try {
-                            recognizer.recognize(inputData);
-                        } finally {
-                            // Keep curRecognizer consistent even if a gesture listener throws
-                            curRecognizer = session.curRecognizer ?? null;
-                            if (curRecognizer === recognizer && (recognizer.state & (STATE_CANCELLED | STATE_FAILED))) {
-                                curRecognizer = session.curRecognizer = null;
-                            } else if (
-                                !curRecognizer && recognizer.manager === this &&
-                                (recognizer.state & (STATE_BEGAN | STATE_CHANGED | STATE_ENDED)) &&
-                                !(recognizer.state & STATE_CANCELLED)
-                            ) {
-                                curRecognizer = session.curRecognizer = recognizer;
-                            }
-                        }
-                    } else {
-                        recognizer.reset();
-                    }
-                }
+        let i = 0;
+        while (i < recognizers.length) {
+            if (session.stopped === FORCED_STOP) {
+                break;
             }
-        } finally {
-            this._recognizing--;
+            const recognizer = recognizers[i];
+            // Allow recognition if:
+            // 1. No active recognizer yet, or this is the active recognizer
+            // 2. This recognizer is allowed to run simultaneously with curRecognizer
+            if (
+                !curRecognizer || recognizer === curRecognizer ||
+                recognizer.canRecognizeWith(curRecognizer)
+            ) {
+                recognizer.recognize(inputData);
+                curRecognizer = session.curRecognizer ?? null;
+                if (curRecognizer === recognizer && (recognizer.state & (STATE_CANCELLED | STATE_FAILED))) {
+                    curRecognizer = session.curRecognizer = null;
+                } else if (
+                    !curRecognizer && recognizer.manager === this &&
+                    (recognizer.state & (STATE_BEGAN | STATE_CHANGED | STATE_ENDED)) &&
+                    !(recognizer.state & STATE_CANCELLED)
+                ) {
+                    curRecognizer = session.curRecognizer = recognizer;
+                }
+            } else {
+                recognizer.reset();
+                recognizer.state = STATE_POSSIBLE;
+            }
+            if (recognizers[i] === recognizer) {
+                i++;
+            }
         }
     }
 
@@ -380,13 +291,10 @@ export class Manager {
             single.manager.remove(single);
         }
 
-        if (this._recognizing) {
-            this.recognizers = this.recognizers.slice();
-        }
         this.recognizers.push(single);
         single.manager = this;
 
-        if (!this._batching) {
+        if (this.touchAction) {
             this.touchAction.update();
         }
         return single;
@@ -403,13 +311,10 @@ export class Manager {
         const target = this.get(recognizer as RecognizerRef);
 
         if (target) {
-            let { recognizers } = this;
+            const { recognizers } = this;
             const index = recognizers.indexOf(target);
 
             if (index !== -1) {
-                if (this._recognizing) {
-                    recognizers = this.recognizers = recognizers.slice();
-                }
                 recognizers.splice(index, 1);
                 if (this.session.curRecognizer === target) {
                     this.session.curRecognizer = null;
@@ -418,7 +323,7 @@ export class Manager {
                 target.reset();
                 target.state = STATE_POSSIBLE;
                 target.manager = null;
-                if (!this._batching) {
+                if (this.touchAction) {
                     this.touchAction.update();
                 }
             }
@@ -429,7 +334,7 @@ export class Manager {
 
     /**
      * Bind one or more space-separated gesture events.
-     * Supports `{ once: true }` and `{ signal: AbortSignal }` for automatic cleanup.
+     * Supports `{ once: true }` to automatically unbind after the first firing.
      */
     on<K extends keyof HammerEventMap>(
         events: K,
@@ -447,15 +352,11 @@ export class Manager {
         options?: HammerListenerOptions,
     ): this;
     on(events: string, handler: HammerListener<any>, options?: HammerListenerOptions): this {
-        if (
-            !this.element || typeof events !== 'string' || typeof handler !== 'function' ||
-            options?.signal?.aborted
-        ) {
+        if (!this.element || typeof events !== 'string' || typeof handler !== 'function') {
             return this;
         }
 
         const once = Boolean(options?.once);
-        const signal = options?.signal;
         const { handlers } = this;
 
         for (const event of splitStr(events)) {
@@ -466,26 +367,13 @@ export class Manager {
             }
             if (!list.includes(handler)) {
                 list.push(handler);
-                if (once || signal) {
-                    let bucket = this._listenerMeta.get(event);
-                    if (!bucket) {
-                        bucket = new Map();
-                        this._listenerMeta.set(event, bucket);
+                if (once) {
+                    let onceSet = this._onceHandlers.get(event);
+                    if (!onceSet) {
+                        onceSet = new Set();
+                        this._onceHandlers.set(event, onceSet);
                     }
-                    const meta: ListenerMeta = {};
-                    if (once) {
-                        meta.once = true;
-                    }
-                    if (signal) {
-                        const onAbort = () => {
-                            this.off(event, handler);
-                        };
-                        signal.addEventListener('abort', onAbort, { once: true });
-                        meta.cleanup = () => {
-                            signal.removeEventListener('abort', onAbort);
-                        };
-                    }
-                    bucket.set(handler, meta);
+                    onceSet.add(handler);
                 }
             }
         }
@@ -508,7 +396,7 @@ export class Manager {
         for (const event of splitStr(events)) {
             if (!handler) {
                 handlers.delete(event);
-                this._clearListenerMeta(event);
+                this._onceHandlers.delete(event);
             } else {
                 const list = handlers.get(event);
                 if (list) {
@@ -518,7 +406,13 @@ export class Manager {
                         if (!list.length) {
                             handlers.delete(event);
                         }
-                        this._clearListenerMeta(event, handler);
+                        const onceSet = this._onceHandlers.get(event);
+                        if (onceSet) {
+                            onceSet.delete(handler);
+                            if (!onceSet.size) {
+                                this._onceHandlers.delete(event);
+                            }
+                        }
                     }
                 }
             }
@@ -557,10 +451,10 @@ export class Manager {
         if (!handlers?.length) {
             return;
         }
-        const metaBucket = this._listenerMeta.size ? this._listenerMeta.get(event) : undefined;
+        const onceSet = this._onceHandlers.size ? this._onceHandlers.get(event) : undefined;
         if (handlers.length === 1) {
             const handler = handlers[0];
-            if (metaBucket?.get(handler)?.once) {
+            if (onceSet?.has(handler)) {
                 this.off(event, handler);
             }
             handler(emitted);
@@ -570,7 +464,7 @@ export class Manager {
             if (!this.element) {
                 break;
             }
-            if (metaBucket?.get(handler)?.once) {
+            if (onceSet?.has(handler)) {
                 this.off(event, handler);
             }
             handler(emitted);
@@ -581,9 +475,8 @@ export class Manager {
      * Destroy the manager, restore element styles, and unbind input listeners.
      */
     destroy(): void {
-        this._detachSignal();
-        toggleCssProps(this, false);
         this.touchAction?.destroy();
+        toggleCssProps(this, false);
 
         this.stop(true);
         for (const recognizer of this.recognizers) {
@@ -591,9 +484,7 @@ export class Manager {
             recognizer.manager = null;
         }
         this.recognizers.length = 0;
-        for (const event of Array.from(this._listenerMeta.keys())) {
-            this._clearListenerMeta(event);
-        }
+        this._onceHandlers.clear();
         this.handlers.clear();
         this.session = {};
         this.input?.destroy();
@@ -671,7 +562,7 @@ function toggleCssProps(manager: Manager, add: boolean): void {
                 style[prop] = value || '';
             }
         }
-        manager.oldCssProps = Object.create(null) as CssProps;
+        manager.oldCssProps = {};
     }
 }
 

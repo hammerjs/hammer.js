@@ -8,20 +8,7 @@ import {
     TOUCH_ACTION_PINCH_ZOOM,
 } from './constants.ts';
 import type { Manager } from './manager.ts';
-import { boolOrFn, splitStr } from './utils.ts';
-
-const VALID_TOUCH_ACTION_TOKENS: Set<string> = new Set([
-    'auto',
-    'none',
-    'manipulation',
-    'pan-x',
-    'pan-left',
-    'pan-right',
-    'pan-y',
-    'pan-up',
-    'pan-down',
-    'pinch-zoom',
-]);
+import { boolOrFn } from './utils.ts';
 
 export const TOUCH_ACTION_MAP: Map<string, boolean> = new Map();
 
@@ -48,9 +35,6 @@ export class TouchAction {
      * Set the CSS `touch-action` value on the element.
      */
     set(value: string): void {
-        if (typeof value !== 'string') {
-            return;
-        }
         value = normalizeTouchAction(value);
 
         if (value === TOUCH_ACTION_COMPUTE) {
@@ -150,21 +134,12 @@ export function cleanTouchActions(actions: string): string {
     return TOUCH_ACTION_AUTO;
 }
 
-export function isValidTouchActionValue(value: string): boolean {
-    const tokens = splitStr(value);
-    return tokens.length > 0 && tokens.length <= 3 &&
-        tokens.every((token) => VALID_TOUCH_ACTION_TOKENS.has(token));
-}
-
 export function supportsTouchAction(value: string): boolean {
     if (!value) {
         return false;
     }
     if (TOUCH_ACTION_MAP.has(value)) {
         return TOUCH_ACTION_MAP.get(value)!;
-    }
-    if (!isValidTouchActionValue(value)) {
-        return false;
     }
     const css = globalThis.CSS;
     if (typeof css?.supports !== 'function') {

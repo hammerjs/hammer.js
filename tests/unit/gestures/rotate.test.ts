@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { INPUT_CANCEL, INPUT_END, INPUT_MOVE, INPUT_START } from '../../../src/constants.ts';
-import { computeInputData, getRotation } from '../../../src/input.ts';
+import { computeInputData } from '../../../src/input.ts';
 import { Manager } from '../../../src/manager.ts';
 import { RotateRecognizer } from '../../../src/recognizers/rotate.ts';
 import type { PointerLike } from '../../../src/types.ts';
@@ -63,32 +63,7 @@ describe('Rotate Gesture', () => {
         expect(events).toEqual(['rotatestart', 'rotatecancel']);
     });
 
-    it('getRotation computes angles, unwraps across +-180deg, and preserves rotation across overlapping pointers', () => {
-        const startDiag = [{ clientX: 0, clientY: 0 }, { clientX: 100, clientY: 100 }];
-        const startVert = [{ clientX: 0, clientY: 0 }, { clientX: 0, clientY: -100 }];
-        const endCW = [{ clientX: 0, clientY: 0 }, { clientX: 100, clientY: -100 }];
-        const endCCW = [{ clientX: 0, clientY: 0 }, { clientX: -100, clientY: -100 }];
-        const overlapping = [{ clientX: 50, clientY: 50 }, { clientX: 50, clientY: 50 }];
-        const vertical = [{ clientX: 50, clientY: 0 }, { clientX: 50, clientY: 100 }];
-
-        expect(getRotation(startDiag, startDiag)).toBe(0);
-        expect(Math.round(getRotation(startVert, endCW))).toBe(45);
-        expect(Math.round(getRotation(startVert, endCCW))).toBe(-45);
-        expect(getRotation(overlapping, vertical)).toBe(0);
-        expect(getRotation(vertical, overlapping)).toBe(0);
-
-        const startHoriz = [{ clientX: 0, clientY: 0 }, { clientX: 100, clientY: 0 }];
-        const cwSmall = [
-            { clientX: 100 - 100 * Math.cos((10 * Math.PI) / 180), clientY: -100 * Math.sin((10 * Math.PI) / 180) },
-            { clientX: 100, clientY: 0 },
-        ];
-        const ccwSmall = [
-            { clientX: 100 - 100 * Math.cos((10 * Math.PI) / 180), clientY: 100 * Math.sin((10 * Math.PI) / 180) },
-            { clientX: 100, clientY: 0 },
-        ];
-        expect(Math.round(getRotation(startHoriz, cwSmall))).toBe(10);
-        expect(Math.round(getRotation(startHoriz, ccwSmall))).toBe(-10);
-
+    it('computeInputData computes rotation angles, unwraps across +-180deg, and preserves rotation across overlapping pointers', () => {
         manager = new Manager(el, { recognizers: [] });
         let t = 10;
         const feedPair = (type: number, pair: PointerLike[]) => {
@@ -104,6 +79,25 @@ describe('Rotate Gesture', () => {
             manager!.session.prevInput = inp;
             return Math.round(inp.rotation);
         };
+
+        const startVert = [{ pointerId: 1, clientX: 0, clientY: 0 }, { pointerId: 2, clientX: 0, clientY: -100 }];
+        const endCW = [{ pointerId: 1, clientX: 0, clientY: 0 }, { pointerId: 2, clientX: 100, clientY: -100 }];
+        const endCCW = [{ pointerId: 1, clientX: 0, clientY: 0 }, { pointerId: 2, clientX: -100, clientY: -100 }];
+        const overlapping = [{ pointerId: 1, clientX: 50, clientY: 50 }, { pointerId: 2, clientX: 50, clientY: 50 }];
+        const vertical = [{ pointerId: 1, clientX: 50, clientY: 0 }, { pointerId: 2, clientX: 50, clientY: 100 }];
+
+        expect(feedPair(INPUT_START, startVert)).toBe(0);
+        expect(feedPair(INPUT_MOVE, endCW)).toBe(45);
+        manager.session = {};
+        expect(feedPair(INPUT_START, startVert)).toBe(0);
+        expect(feedPair(INPUT_MOVE, endCCW)).toBe(-45);
+        manager.session = {};
+        expect(feedPair(INPUT_START, overlapping)).toBe(0);
+        expect(feedPair(INPUT_MOVE, vertical)).toBe(0);
+        manager.session = {};
+        expect(feedPair(INPUT_START, vertical)).toBe(0);
+        expect(feedPair(INPUT_MOVE, overlapping)).toBe(0);
+        manager.session = {};
 
         expect(feedPair(INPUT_START, pairAtDeg(0))).toBe(0);
         feedPair(INPUT_MOVE, pairAtDeg(90));

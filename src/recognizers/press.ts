@@ -59,9 +59,6 @@ export class PressRecognizer extends Recognizer<PressOptions> {
         } else if (input.eventType & INPUT_START) {
             this.reset();
             const holdTime = options.time!;
-            if (!Number.isFinite(holdTime)) {
-                return STATE_FAILED;
-            }
             this._input = input;
             this._startNow = now();
             if (holdTime <= 0) {

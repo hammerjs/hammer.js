@@ -41,8 +41,7 @@ For tree-shaking and full control over recognizers and how they interact (such a
 ```ts
 import { Manager, Pan, Tap } from 'hammerjs';
 
-const controller = new AbortController();
-const mc = new Manager(element, { signal: controller.signal });
+const mc = new Manager(element);
 
 mc.add(new Pan({ direction: 'all', threshold: 0 }));
 mc.add(new Tap({ event: 'doubletap', taps: 2 }));
@@ -59,7 +58,7 @@ mc.on('pan', (ev) => {
     console.log(ev.direction, ev.deltaX, ev.deltaY, ev.speed);
 });
 
-// Later: controller.abort() cleans up all listeners and styles
+// Later: mc.destroy() cleans up all listeners and styles
 ```
 
 ### Opt-in Browser Global (`window.Hammer`)

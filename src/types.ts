@@ -227,8 +227,6 @@ export interface BuiltinRecognizerMap {
 export interface HammerListenerOptions {
     /** Automatically remove the listener after it fires once for each bound event name. @default false */
     once?: boolean;
-    /** Automatically remove the listener when the given `AbortSignal` aborts. */
-    signal?: AbortSignal;
 }
 
 export interface GestureDomEvent<TEvent extends HammerEvent = HammerEvent> extends Event {
@@ -356,8 +354,6 @@ export interface ManagerOptions {
     recognizers?: RecognizerTuple[] | false;
     /** Inline CSS properties applied while active and restored on `destroy()`, or `false` to disable. */
     cssProps?: CssProps | false;
-    /** Automatically call `destroy()` when this `AbortSignal` aborts (no-op manager if already aborted). */
-    signal?: AbortSignal;
 }
 
 export type HammerOptions = ManagerOptions;
@@ -387,6 +383,8 @@ export interface ClonedInputData {
     center: Point;
     baseScale?: number;
     baseRotation?: number;
+    startDist?: number;
+    startAngle?: number;
 }
 
 export interface HammerSession {

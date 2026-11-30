@@ -260,7 +260,7 @@ describe('utils', () => {
         expect(typeof Hammer.Input).toBe('function');
     });
 
-    it('getDirection handles cardinal, diagonal, zero, and NaN inputs', () => {
+    it('getDirection handles cardinal, diagonal, and zero inputs', () => {
         expect(getDirection(0, 0)).toBe(DIRECTION_NONE);
         expect(getDirection(50, 50)).toBe(DIRECTION_RIGHT);
         expect(getDirection(-50, -50)).toBe(DIRECTION_LEFT);
@@ -268,9 +268,6 @@ describe('utils', () => {
         expect(getDirection(-50, 50)).toBe(DIRECTION_LEFT);
         expect(getDirection(10, 50)).toBe(DIRECTION_DOWN);
         expect(getDirection(10, -50)).toBe(DIRECTION_UP);
-        expect(getDirection(Number.NaN, 0)).toBe(DIRECTION_NONE);
-        expect(getDirection(0, Number.NaN)).toBe(DIRECTION_NONE);
-        expect(getDirection(Number.NaN, Number.NaN)).toBe(DIRECTION_NONE);
     });
 
     it('getCenter and simpleCloneInputData preserve sub-pixel precision and handle empty pointers', () => {
