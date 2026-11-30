@@ -12,6 +12,7 @@ import {
     STATE_RECOGNIZED,
     STOP,
 } from './constants.ts';
+import { InlineStyles } from './css.ts';
 import { HAMMER_DEFAULTS } from './defaults.ts';
 import { getWindowForElement } from './dom.ts';
 import { Input, inputHandler } from './input.ts';
@@ -38,8 +39,6 @@ import type {
 } from './types.ts';
 import { boolOrFn, filterUndefined } from './utils.ts';
 
-const VENDOR_PREFIXES = ['', 'webkit'] as const;
-
 export interface ResolvedManagerOptions {
     domEvents: boolean;
     touchAction: string;
@@ -56,27 +55,9 @@ const DOM_EVENT_INIT: EventInit = {
     composed: true,
 };
 
-function isCssPropsObject(value: unknown): value is CssProps {
-    return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
 function splitStr(str: string): string[] {
     const trimmed = str.trim();
     return trimmed ? trimmed.split(/\s+/) : [];
-}
-
-function prefixed(obj: object, property: string): string | undefined {
-    if (!property) {
-        return undefined;
-    }
-    const camelProp = property[0].toUpperCase() + property.slice(1);
-    for (const prefix of VENDOR_PREFIXES) {
-        const prop = prefix ? prefix + camelProp : property;
-        if (prop in obj) {
-            return prop;
-        }
-    }
-    return undefined;
 }
 
 /**
@@ -90,7 +71,7 @@ export class Manager {
     /** @internal */
     private _onceHandlers: Map<string, Set<HammerListener>>;
     /** @internal */
-    oldCssProps: CssProps;
+    private _cssProps: InlineStyles;
     element: EventTarget | null;
     input: Input | null;
     touchAction!: TouchAction;
@@ -104,10 +85,10 @@ export class Manager {
             inputTarget: HAMMER_DEFAULTS.inputTarget,
             cssProps: HAMMER_DEFAULTS.cssProps,
         };
-        if (options && typeof options === 'object') {
+        if (options) {
             Object.assign(opts, filterUndefined(options));
         }
-        if (isCssPropsObject(opts.cssProps)) {
+        if (opts.cssProps) {
             opts.cssProps = { ...opts.cssProps };
         }
         opts.inputTarget = opts.inputTarget || element;
@@ -117,15 +98,17 @@ export class Manager {
         this.session = {};
         this.recognizers = [];
         this._onceHandlers = new Map();
-        this.oldCssProps = {};
+        this._cssProps = new InlineStyles(element);
 
         this.element = element;
         this.input = null;
 
-        toggleCssProps(this, true);
+        if (this.options.cssProps) {
+            this._cssProps.apply(this.options.cssProps);
+        }
 
         const recognizers = this.options.recognizers;
-        if (Array.isArray(recognizers) && recognizers.length) {
+        if (recognizers && recognizers.length) {
             const addedRecognizers: Recognizer[] = [];
             for (const item of recognizers) {
                 addedRecognizers.push(this.add(new item[0](item[1])));
@@ -152,18 +135,18 @@ export class Manager {
      * Set manager options.
      */
     set(options?: ManagerOptions): this {
-        if (!this.element || !options || typeof options !== 'object') {
+        if (!this.element || !options) {
             return this;
         }
         if (options.cssProps !== undefined) {
-            toggleCssProps(this, false);
+            this._cssProps.restore();
         }
         Object.assign(this.options, filterUndefined(options));
 
         // Options that need a little more setup
-        if (options.cssProps !== undefined && isCssPropsObject(this.options.cssProps)) {
+        if (options.cssProps !== undefined && this.options.cssProps) {
             this.options.cssProps = { ...this.options.cssProps };
-            toggleCssProps(this, true);
+            this._cssProps.apply(this.options.cssProps);
         }
         if (options.touchAction !== undefined) {
             this.touchAction.update();
@@ -368,7 +351,7 @@ export class Manager {
         options?: HammerListenerOptions,
     ): this;
     on(events: string, handler: HammerListener<any>, options?: HammerListenerOptions): this {
-        if (!this.element || typeof events !== 'string' || typeof handler !== 'function') {
+        if (!this.element || !events || !handler) {
             return this;
         }
 
@@ -404,7 +387,7 @@ export class Manager {
     off<S extends string>(events: S, handler?: HammerListener<HammerEventFor<S>>): this;
     off<TEvent extends HammerEvent = HammerEvent>(events: string, handler?: HammerListener<TEvent>): this;
     off(events: string, handler?: HammerListener<any>): this {
-        if (typeof events !== 'string') {
+        if (!events) {
             return this;
         }
 
@@ -492,7 +475,7 @@ export class Manager {
      */
     destroy(): void {
         this.touchAction?.destroy();
-        toggleCssProps(this, false);
+        this._cssProps.restore();
 
         this.stop(true);
         for (const recognizer of this.recognizers) {
@@ -542,44 +525,6 @@ function detachRecognizerLinks(recognizer: Recognizer): void {
         sim.dropRecognizeWith(recognizer);
     }
     recognizer.simultaneous = {};
-}
-
-/**
- * Add or restore CSS properties defined in `manager.options.cssProps`.
- */
-function toggleCssProps(manager: Manager, add: boolean): void {
-    const element = manager.element as (EventTarget & { style?: CSSStyleDeclaration }) | null;
-    if (!element?.style) {
-        return;
-    }
-    const style = element.style as unknown as Record<string, unknown>;
-    const { oldCssProps } = manager;
-
-    if (add) {
-        const { cssProps } = manager.options;
-        if (!isCssPropsObject(cssProps)) {
-            return;
-        }
-        for (const [key, value] of Object.entries(cssProps)) {
-            if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
-                continue;
-            }
-            const prop = prefixed(style, key);
-            if (prop && !/^\d+$/.test(prop) && typeof style[prop] === 'string') {
-                if (!Object.hasOwn(oldCssProps, prop)) {
-                    oldCssProps[prop] = style[prop] as string;
-                }
-                style[prop] = value;
-            }
-        }
-    } else {
-        for (const [prop, value] of Object.entries(oldCssProps)) {
-            if (!/^\d+$/.test(prop) && typeof style[prop] === 'string') {
-                style[prop] = value || '';
-            }
-        }
-        manager.oldCssProps = {};
-    }
 }
 
 function inputPhaseStr(eventType: number): InputPhase {

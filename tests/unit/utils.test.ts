@@ -123,10 +123,10 @@ describe('utils', () => {
             expect(hasParent(window, window)).toBe(true);
             expect(hasParent(detached, window)).toBe(false);
 
-            // Detached <a> has a string .host property and must never falsely match
+            // Detached <a> has a string .host property and must never throw or match an ancestor
             const detachedAnchor = document.createElement('a');
             detachedAnchor.href = 'https://example.com/';
-            expect(hasParent(detachedAnchor, 'example.com')).toBe(false);
+            expect(hasParent(detachedAnchor, root)).toBe(false);
 
             // Window named-access DOM clobbering (#parentNode / #assignedSlot)
             const clobberParentDiv = document.createElement('div');

@@ -2,18 +2,18 @@ const nodeContains = typeof Node !== 'undefined' ? Node.prototype.contains : nul
 const nodeGetRootNode = typeof Node !== 'undefined' ? Node.prototype.getRootNode : null;
 
 function isWindow(value: unknown): value is Window {
-    return value != null && typeof value === 'object' && (value as Window).window === value;
+    return value != null && (value as Window).window === value;
 }
 
 /**
  * Get the Window associated with a DOM node or Window (works across iframes and resists DOM clobbering).
  */
-export function getWindowForElement(element: unknown): Window {
+export function getWindowForElement(element: EventTarget | null): Window {
     if (isWindow(element)) {
         return element;
     }
     const fallback = (typeof window !== 'undefined' ? window : globalThis) as unknown as Window;
-    if (!element || typeof element !== 'object' || !nodeGetRootNode) {
+    if (!element || !nodeGetRootNode) {
         return fallback;
     }
     try {
@@ -32,22 +32,19 @@ export function getWindowForElement(element: unknown): Window {
  * Check whether `node` is equal to or contained within `parent`
  * (supports HTML, SVG, Shadow DOM hosts, Document, Window, and iframes).
  */
-export function hasParent(node: unknown, parent: unknown): boolean {
+export function hasParent(node: EventTarget | null, parent: EventTarget | null): boolean {
     if (!node || !parent) {
         return false;
     }
     if (node === parent) {
         return true;
     }
-    if (!nodeContains || !nodeGetRootNode || typeof node !== 'object') {
+    if (!nodeContains || !nodeGetRootNode) {
         return false;
     }
     try {
         if (isWindow(parent)) {
             return nodeGetRootNode.call(node as Node, { composed: true }) === parent.document;
-        }
-        if (typeof parent !== 'object') {
-            return false;
         }
         let cur: Node | null = node as Node;
         while (cur) {

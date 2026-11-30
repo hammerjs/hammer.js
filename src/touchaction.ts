@@ -7,14 +7,11 @@ import {
     TOUCH_ACTION_PAN_Y,
     TOUCH_ACTION_PINCH_ZOOM,
 } from './constants.ts';
+import { InlineStyles } from './css.ts';
 import type { Manager } from './manager.ts';
 import { boolOrFn } from './utils.ts';
 
 export const TOUCH_ACTION_MAP: Map<string, boolean> = new Map();
-
-interface StyledTarget {
-    style?: CSSStyleDeclaration;
-}
 
 /**
  * Manages the native CSS `touch-action` property on the manager's element.
@@ -22,12 +19,13 @@ interface StyledTarget {
 export class TouchAction {
     manager: Manager;
     actions: string;
-    oldTouchAction: string | undefined;
+    /** @internal */
+    private _styles: InlineStyles;
 
     constructor(manager: Manager, value: string) {
         this.manager = manager;
         this.actions = '';
-        this.oldTouchAction = undefined;
+        this._styles = new InlineStyles(manager.element);
         this.set(value);
     }
 
@@ -41,19 +39,10 @@ export class TouchAction {
             value = this.compute();
         }
 
-        const element = this.manager.element as StyledTarget | null;
-        if (element?.style) {
-            if (supportsTouchAction(value)) {
-                if (this.oldTouchAction === undefined) {
-                    this.oldTouchAction = element.style.touchAction;
-                }
-                if (element.style.touchAction !== value) {
-                    element.style.touchAction = value;
-                }
-            } else if (this.oldTouchAction !== undefined) {
-                element.style.touchAction = this.oldTouchAction;
-                this.oldTouchAction = undefined;
-            }
+        if (supportsTouchAction(value)) {
+            this._styles.apply({ touchAction: value });
+        } else {
+            this._styles.restore();
         }
         this.actions = value;
     }
@@ -69,11 +58,7 @@ export class TouchAction {
      * Restore the original inline `touch-action` style on the element.
      */
     destroy(): void {
-        const element = this.manager.element as StyledTarget | null;
-        if (this.oldTouchAction !== undefined && element?.style) {
-            element.style.touchAction = this.oldTouchAction;
-            this.oldTouchAction = undefined;
-        }
+        this._styles.restore();
     }
 
     /**

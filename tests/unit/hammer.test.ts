@@ -201,7 +201,6 @@ describe('Hammer & Manager', () => {
 
         hammer = Hammer(el, { cssProps: { unsupportedFakeCssProp: 'none' } });
         expect('undefined' in el.style).toBe(false);
-        expect('undefined' in hammer.oldCssProps).toBe(false);
         hammer.destroy();
         expect('undefined' in el.style).toBe(false);
 
@@ -605,10 +604,6 @@ describe('Hammer & Manager', () => {
         if (userSelectProp) {
             expect((el.style as unknown as Record<string, string>)[userSelectProp]).toBe('all');
         }
-        hammer.destroy();
-
-        hammer = new Manager(el, { recognizers: [], cssProps: 'none' as unknown as CssProps });
-        expect(hammer.options.cssProps).toBe('none');
         hammer.destroy();
 
         hammer = new Manager(el, { recognizers: [], domEvents: true, touchAction: 'pan-y' });
