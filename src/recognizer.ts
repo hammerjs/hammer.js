@@ -45,8 +45,7 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
     simultaneous = new Set<Recognizer>();
     /** @internal */
     requireFail = new Set<Recognizer>();
-    /** @internal */
-    _requiredBy = new Set<Recognizer>();
+    #requiredBy = new Set<Recognizer>();
 
     constructor(options?: TOptions) {
         const ctor = this.constructor as { defaults?: TOptions };
@@ -69,22 +68,18 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
         return this;
     }
 
-    /** @internal */
-    private _updateLinks(
-        refs: readonly RecognizerRef[],
-        ownKey: 'simultaneous' | 'requireFail',
-        otherKey: 'simultaneous' | '_requiredBy',
-        add: boolean,
-    ): this {
+    #updateLinks(refs: readonly RecognizerRef[], isSimultaneous: boolean, add: boolean): this {
         for (const other of refs) {
             const resolved = resolveRecognizerRef(other, this);
             if (resolved && (!add || resolved !== this)) {
+                const ownSet = isSimultaneous ? this.simultaneous : this.requireFail;
+                const otherSet = isSimultaneous ? resolved.simultaneous : resolved.#requiredBy;
                 if (add) {
-                    this[ownKey].add(resolved);
-                    resolved[otherKey].add(this);
+                    ownSet.add(resolved);
+                    otherSet.add(this);
                 } else {
-                    this[ownKey].delete(resolved);
-                    resolved[otherKey].delete(this);
+                    ownSet.delete(resolved);
+                    otherSet.delete(this);
                 }
             }
         }
@@ -95,28 +90,28 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
      * Allow simultaneous recognition with one or more other recognizers (bidirectional).
      */
     recognizeWith(...otherRecognizers: RecognizerRef[]): this {
-        return this._updateLinks(otherRecognizers, 'simultaneous', 'simultaneous', true);
+        return this.#updateLinks(otherRecognizers, true, true);
     }
 
     /**
      * Drop the simultaneous recognition link symmetrically on both recognizers.
      */
     dropRecognizeWith(...otherRecognizers: RecognizerRef[]): this {
-        return this._updateLinks(otherRecognizers, 'simultaneous', 'simultaneous', false);
+        return this.#updateLinks(otherRecognizers, true, false);
     }
 
     /**
      * Require one or more other recognizers to fail before this recognizer can emit (one-way).
      */
     requireFailure(...otherRecognizers: RecognizerRef[]): this {
-        return this._updateLinks(otherRecognizers, 'requireFail', '_requiredBy', true);
+        return this.#updateLinks(otherRecognizers, false, true);
     }
 
     /**
      * Drop one or more `requireFailure` links.
      */
     dropRequireFailure(...otherRecognizers: RecognizerRef[]): this {
-        return this._updateLinks(otherRecognizers, 'requireFail', '_requiredBy', false);
+        return this.#updateLinks(otherRecognizers, false, false);
     }
 
     /**
@@ -124,12 +119,12 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
      * @internal
      */
     detachLinks(): void {
-        for (const dependent of this._requiredBy) {
+        for (const dependent of this.#requiredBy) {
             dependent.requireFail.delete(this);
         }
-        this._requiredBy.clear();
+        this.#requiredBy.clear();
         for (const required of this.requireFail) {
-            required._requiredBy.delete(this);
+            required.#requiredBy.delete(this);
         }
         this.requireFail.clear();
         for (const sim of this.simultaneous) {

@@ -75,15 +75,18 @@ describe('Tap Gesture', () => {
     });
 
     it('Tap does not arm timer on start/move, resets timer on blocked tryEmit, and guards detached emit', () => {
+        vi.useFakeTimers();
+
         const rig = createTripleTapRig();
         const tap = rig.hammer.get('tap') as Tap;
 
-        expect(tap._timer).toBeNull();
+        expect(vi.getTimerCount()).toBe(0);
         dispatchPointerEvent(rig.el, 'start', 50, 50);
-        expect(tap._timer).toBeNull();
+        expect(vi.getTimerCount()).toBe(0);
         dispatchPointerEvent(rig.el, 'move', 52, 50);
-        expect(tap._timer).toBeNull();
+        expect(vi.getTimerCount()).toBe(0);
         dispatchPointerEvent(rig.el, 'end', 52, 50);
+        expect(vi.getTimerCount()).toBe(1);
 
         let resetCalls = 0;
         const origReset = tap.reset;
@@ -93,7 +96,8 @@ describe('Tap Gesture', () => {
         };
         dispatchTap(rig.el, 50, 50);
         expect(tap.state).toBe('failed');
-        expect(tap._timer).toBeNull();
+        // Only doubleTap's pending timer remains; tap's timer was cleared on blocked tryEmit
+        expect(vi.getTimerCount()).toBe(1);
         expect(resetCalls).toBe(1);
 
         const detachedTap = new Tap();
@@ -256,7 +260,10 @@ describe('Tap Gesture', () => {
         expect(tapsC).toHaveLength(0);
         expect(tapsD).toHaveLength(0);
         expect(pansD).toHaveLength(1);
-        expect(pairD.dt.count).toBe(0);
+        // Confirm pairD's doubletap counter was reset by the intervening pan (a single 2-finger tap must not complete doubletap)
+        const doublesD = recordEvents(pairD.mgr, 'doubletap');
+        feedTwoFingerTap(pairD.mgr, 60, f2, false, false);
+        expect(doublesD).toHaveLength(0);
     });
 
     it('Tap resets multi-tap count when exceeding posThreshold or interval', () => {
@@ -274,13 +281,12 @@ describe('Tap Gesture', () => {
         tapAt(50, 50, 100);
         tapAt(100, 50, 130);
         expect(doubles).toHaveLength(0);
-        const dt = mgr.get('doubletap') as Tap;
-        expect(dt.count).toBe(1);
 
-        dt.pTime = (dt.pTime ?? Date.now()) - 200;
+        // Exceed interval (400 - 140 > 100ms): resets count to 1 instead of firing doubletap
         tapAt(100, 50, 400);
         expect(doubles).toHaveLength(0);
 
+        // Within posThreshold (5px < 10px) and interval (440 - 410 < 100ms): completes doubletap
         tapAt(105, 50, 440);
         expect(doubles).toHaveLength(1);
     });
@@ -340,7 +346,7 @@ describe('Tap Gesture', () => {
         feedInput(mgr, 'start', [f1, f2], [f2], { target: localEl, timeStamp: 15 });
         feedInput(mgr, 'end', [f1, f2], [f2], { target: localEl, timeStamp: 25 });
         expect(st.state).toBe('pending');
-        expect(st._timer).not.toBeNull();
+        expect(vi.getTimerCount()).toBe(1);
 
         // Simulate required recognizer temporarily non-failed during a valid trailing move
         dt.state = 'began';
@@ -368,7 +374,7 @@ describe('Tap Gesture', () => {
             srcEvent: new PointerEvent('pointermove'),
         });
         expect(st.state).toBe('pending');
-        expect(st._timer).not.toBeNull();
+        expect(vi.getTimerCount()).toBe(1);
 
         dt.state = 'failed';
         feedInput(mgr, 'end', [f1], [f1], { target: localEl, timeStamp: 35 });

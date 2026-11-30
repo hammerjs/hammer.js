@@ -206,9 +206,9 @@ describe('Press Gesture', () => {
         const press2 = new Press({ event: 'press2', time: 20 });
         manager.add(press2);
         press2.recognize(makePressInput());
-        expect(press2._input).not.toBeNull();
+        expect(vi.getTimerCount()).toBe(2);
         press2.set({ enable: false });
-        expect(press2._input).toBeNull();
+        expect(vi.getTimerCount()).toBe(1);
         expect(press2.state).toBe('failed');
 
         press2.set({ enable: true });
@@ -219,12 +219,13 @@ describe('Press Gesture', () => {
 
         vi.advanceTimersByTime(50);
         expect(events).toEqual([]);
-        expect(press._input).toBeNull();
+        expect(vi.getTimerCount()).toBe(0);
 
         manager.session.curRecognizer = null;
         press2.set({ time: 0 });
         press2.recognize(makePressInput());
-        expect(press2._input).toBeNull();
+        expect(events).toEqual(['press2']);
+        expect(vi.getTimerCount()).toBe(0);
 
         manager.remove(press2);
         press2.state = 'recognized';
@@ -273,18 +274,22 @@ describe('Press Gesture', () => {
         expect(events).toEqual(['press', 'pressup']);
     });
 
-    it('Press nulls _timer on reset() and does not retain _input after invalidation', () => {
+    it('Press clears its hold timer on reset() and ignores subsequent moves after invalidation', () => {
+        vi.useFakeTimers();
+
         manager = new Manager(el, { recognizers: [new Press({ time: 200, threshold: 9 })] });
         const press = manager.get('press') as Press;
+        const events = recordEvents(manager, 'press pressup');
 
         press.recognize(makePressInput());
-        expect(press._timer).not.toBeNull();
+        expect(vi.getTimerCount()).toBe(1);
         press.reset();
-        expect(press._timer).toBeNull();
-        expect(press._input).toBeNull();
+        expect(vi.getTimerCount()).toBe(0);
 
         press.recognize(makePressInput({ phase: 'move', distance: 2 }));
-        expect(press._input).toBeNull();
+        vi.advanceTimersByTime(300);
+        expect(events).toEqual([]);
+        expect(vi.getTimerCount()).toBe(0);
     });
 
     it('Press preserves pressup across held pointermove with requireFailure and sets failed/clears curRecognizer on inactive timer', () => {

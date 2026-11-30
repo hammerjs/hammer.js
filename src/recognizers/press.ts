@@ -24,14 +24,10 @@ export class Press extends Recognizer<PressOptions> {
         threshold: 9,
     };
 
-    /** @internal */
-    _timer: ReturnType<typeof setTimeout> | null = null;
-    /** @internal */
-    _input: PointerFrame | null = null;
-    /** @internal */
-    private _recognized = false;
-    /** @internal */
-    private _startNow = 0;
+    #timer: ReturnType<typeof setTimeout> | null = null;
+    #input: PointerFrame | null = null;
+    #recognized = false;
+    #startNow = 0;
 
     override process(input: PointerFrame): RecognizerState {
         const { options } = this;
@@ -44,9 +40,9 @@ export class Press extends Recognizer<PressOptions> {
 
         if (
             !validMovement || !validPointers || input.phase === 'cancel' ||
-            (input.phase === 'end' && !isPartialEnd && !this._recognized)
+            (input.phase === 'end' && !isPartialEnd && !this.#recognized)
         ) {
-            const wasRecognized = this._recognized;
+            const wasRecognized = this.#recognized;
             this.reset();
             return wasRecognized ? 'cancelled' : 'failed';
         }
@@ -54,28 +50,28 @@ export class Press extends Recognizer<PressOptions> {
             this.reset();
             return 'recognized';
         }
-        if (this._recognized) {
+        if (this.#recognized) {
             return 'pending';
         }
-        if (input.phase === 'start' && this._timer === null) {
+        if (input.phase === 'start' && this.#timer === null) {
             const holdTime = options.time!;
-            this._input = input;
-            this._startNow = performance.now();
+            this.#input = input;
+            this.#startNow = performance.now();
             if (holdTime <= 0) {
                 return 'recognized';
             }
-            this._timer = setTimeout(() => {
-                this._timer = null;
-                if (this._input) {
-                    this.manager?.completeAsync(this, this._input);
+            this.#timer = setTimeout(() => {
+                this.#timer = null;
+                if (this.#input) {
+                    this.manager?.completeAsync(this, this.#input);
                 }
             }, holdTime);
             return 'possible';
         }
-        if (this._timer !== null) {
+        if (this.#timer !== null) {
             if (!isPartialEnd) {
-                this._input = input;
-                this._startNow = performance.now();
+                this.#input = input;
+                this.#startNow = performance.now();
             }
             return 'possible';
         }
@@ -83,13 +79,13 @@ export class Press extends Recognizer<PressOptions> {
     }
 
     override reset(): void {
-        if (this._timer !== null) {
-            clearTimeout(this._timer);
-            this._timer = null;
+        if (this.#timer !== null) {
+            clearTimeout(this.#timer);
+            this.#timer = null;
         }
-        this._recognized = false;
-        this._input = null;
-        this._startNow = 0;
+        this.#recognized = false;
+        this.#input = null;
+        this.#startNow = 0;
     }
 
     override emit(input: PointerFrame): void {
@@ -100,11 +96,11 @@ export class Press extends Recognizer<PressOptions> {
             return;
         }
 
-        if (this._input) {
-            const pressInput = this._input;
-            const elapsed = Math.max(0, performance.now() - this._startNow);
-            this._input = null;
-            this._recognized = true;
+        if (this.#input) {
+            const pressInput = this.#input;
+            const elapsed = Math.max(0, performance.now() - this.#startNow);
+            this.#input = null;
+            this.#recognized = true;
             this.state = 'pending';
             this.manager.claimRecognizer(this);
             this.manager.emit(this.options.event!, pressInput, {

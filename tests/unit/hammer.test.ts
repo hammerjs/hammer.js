@@ -755,7 +755,7 @@ describe('Hammer & Manager', () => {
         feedPoint(hammer, 'end', 20, 20, { target: el, timeStamp: 20 });
         feedPoint(hammer, 'start', 20, 20, { target: el, timeStamp: 40 });
         feedPoint(hammer, 'end', 20, 20, { target: el, timeStamp: 50 });
-        expect((hammer.get('tap') as Tap)._timer).toBeNull();
+        expect(vi.getTimerCount()).toBe(0);
         vi.advanceTimersByTime(400);
         expect(presetTaps).toEqual(['doubletap']);
         hammer.destroy();

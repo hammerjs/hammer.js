@@ -41,24 +41,19 @@ export class Tap extends Recognizer<TapOptions> {
         posThreshold: 10,
     };
 
-    /** @internal */
-    pTime: number | null = null;
-    /** @internal */
-    pCenter: Point | null = null;
-    /** @internal */
-    _timer: ReturnType<typeof setTimeout> | null = null;
-    /** @internal */
-    count = 0;
+    #pTime: number | null = null;
+    #pCenter: Point | null = null;
+    #timer: ReturnType<typeof setTimeout> | null = null;
+    #count = 0;
 
     override getTouchAction(): string[] {
         return ['manipulation'];
     }
 
-    /** @internal */
-    private _clearPending(): void {
-        if (this._timer !== null) {
-            clearTimeout(this._timer);
-            this._timer = null;
+    #clearPending(): void {
+        if (this.#timer !== null) {
+            clearTimeout(this.#timer);
+            this.#timer = null;
         }
     }
 
@@ -84,23 +79,23 @@ export class Tap extends Recognizer<TapOptions> {
             return 'failed';
         }
 
-        this._clearPending();
+        this.#clearPending();
 
         if (input.phase === 'end' && validMovement && validTouchTime && validPointers) {
-            const validInterval = this.pTime !== null ? (input.timeStamp - this.pTime < options.interval!) : true;
+            const validInterval = this.#pTime !== null ? (input.timeStamp - this.#pTime < options.interval!) : true;
             let validMultiTap = true;
-            if (this.pCenter) {
-                const dx = input.center.x - this.pCenter.x;
-                const dy = input.center.y - this.pCenter.y;
+            if (this.#pCenter) {
+                const dx = input.center.x - this.#pCenter.x;
+                const dy = input.center.y - this.#pCenter.y;
                 validMultiTap = Math.sqrt(dx * dx + dy * dy) < options.posThreshold!;
             }
 
-            this.pTime = input.timeStamp;
-            this.pCenter = input.center;
+            this.#pTime = input.timeStamp;
+            this.#pCenter = input.center;
 
-            this.count = (validMultiTap && validInterval) ? this.count + 1 : 1;
+            this.#count = (validMultiTap && validInterval) ? this.#count + 1 : 1;
 
-            if ((this.count % options.taps!) === 0) {
+            if ((this.#count % options.taps!) === 0) {
                 if (!this.requireFail.size) {
                     return 'recognized';
                 }
@@ -108,8 +103,8 @@ export class Tap extends Recognizer<TapOptions> {
                     this.reset();
                     return 'failed';
                 }
-                this._timer = setTimeout(() => {
-                    this._timer = null;
+                this.#timer = setTimeout(() => {
+                    this.#timer = null;
                     this.manager?.completeAsync(this, input);
                 }, options.interval);
                 return 'pending';
@@ -126,10 +121,10 @@ export class Tap extends Recognizer<TapOptions> {
     }
 
     override reset(): void {
-        this._clearPending();
-        this.count = 0;
-        this.pTime = null;
-        this.pCenter = null;
+        this.#clearPending();
+        this.#count = 0;
+        this.#pTime = null;
+        this.#pCenter = null;
     }
 
     override emit(input: PointerFrame): void {
@@ -137,7 +132,7 @@ export class Tap extends Recognizer<TapOptions> {
             this.state === 'recognized' && this.manager &&
             this.manager.session?.stopped !== 'forced'
         ) {
-            this.manager.emit(this.options.event!, input, { tapCount: this.count });
+            this.manager.emit(this.options.event!, input, { tapCount: this.#count });
         }
     }
 }
