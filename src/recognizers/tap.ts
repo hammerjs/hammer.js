@@ -88,8 +88,12 @@ export class Tap extends Recognizer<TapOptions> {
 
         if (input.phase === 'end' && validMovement && validTouchTime && validPointers) {
             const validInterval = this.pTime !== null ? (input.timeStamp - this.pTime < options.interval!) : true;
-            const validMultiTap = !this.pCenter ||
-                Math.hypot(input.center.x - this.pCenter.x, input.center.y - this.pCenter.y) < options.posThreshold!;
+            let validMultiTap = true;
+            if (this.pCenter) {
+                const dx = input.center.x - this.pCenter.x;
+                const dy = input.center.y - this.pCenter.y;
+                validMultiTap = Math.sqrt(dx * dx + dy * dy) < options.posThreshold!;
+            }
 
             this.pTime = input.timeStamp;
             this.pCenter = input.center;
@@ -113,7 +117,8 @@ export class Tap extends Recognizer<TapOptions> {
         } else if (
             !validMovement ||
             (reqPointers > 0 && (input.pointers.length > reqPointers || input.maxPointers > reqPointers)) ||
-            input.phase === 'end' || input.phase === 'cancel'
+            (input.phase === 'end' && (reqPointers > 0 || validPointers || !validTouchTime)) ||
+            input.phase === 'cancel'
         ) {
             this.reset();
         }

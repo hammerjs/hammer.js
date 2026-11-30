@@ -3,6 +3,7 @@ import { getDirection } from '../../../src/geometry.ts';
 import { Hammer } from '../../../src/hammer.ts';
 import type { Manager } from '../../../src/manager.ts';
 import type { PointerFrame } from '../../../src/pointer.ts';
+import { AttrRecognizer } from '../../../src/recognizers/attribute.ts';
 import { Pan } from '../../../src/recognizers/pan.ts';
 import {
     cleanupHitAreas,
@@ -251,5 +252,35 @@ describe('Pan Gesture', () => {
         expect(pan.getTouchAction()).toEqual([]);
         pan.set({ direction: 'diagonal' as unknown as 'all' });
         expect(pan.getTouchAction()).toEqual([]);
+    });
+
+    it('AttrRecognizer re-evaluates attrTest on active frames (dynamic direction: none and custom subclasses)', () => {
+        // 1. Dynamic pan.set({ direction: 'none' }) mid-pan cancels active gesture
+        const pan = new Pan({ direction: 'horizontal', threshold: 5 });
+        hammer.add(pan);
+        const panEvents = recordEvents(hammer, 'panstart panmove pancancel');
+        feedPoint(hammer, 'start', 10, 10, { target: el, timeStamp: 10 });
+        feedPoint(hammer, 'move', 30, 10, { target: el, timeStamp: 20 });
+        pan.set({ direction: 'none' });
+        feedPoint(hammer, 'move', 50, 10, { target: el, timeStamp: 30 });
+        expect(panEvents).toEqual(['panstart', 'pancancel']);
+
+        // 2. Custom AttrRecognizer subclass overriding attrTest cancels when attrTest turns false mid-gesture
+        let allowActive = true;
+        class BoundedAttr extends AttrRecognizer {
+            static override defaults = { event: 'bounded', pointers: 1 };
+            override attrTest(input: PointerFrame): boolean {
+                return super.attrTest(input) && allowActive && input.distance >= 5;
+            }
+        }
+        hammer.remove(pan);
+        hammer.add(new BoundedAttr());
+        const customEvents = recordEvents(hammer, 'boundedstart boundedmove boundedcancel');
+        feedPoint(hammer, 'start', 10, 10, { target: el, timeStamp: 100 });
+        feedPoint(hammer, 'move', 25, 10, { target: el, timeStamp: 110 });
+        feedPoint(hammer, 'move', 40, 10, { target: el, timeStamp: 120 });
+        allowActive = false;
+        feedPoint(hammer, 'move', 55, 10, { target: el, timeStamp: 130 });
+        expect(customEvents).toEqual(['boundedstart', 'boundedmove', 'boundedcancel']);
     });
 });

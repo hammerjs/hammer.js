@@ -375,4 +375,39 @@ describe('Tap Gesture', () => {
         vi.advanceTimersByTime(60);
         expect(taps).toEqual(['tap']);
     });
+
+    it('Tap with pointers: 0 preserves multi-tap state across staggered liftoff and claims curRecognizer on async emit', () => {
+        vi.useFakeTimers();
+
+        const localEl = createHitArea();
+        const f1 = { pointerId: 1, clientX: 50, clientY: 50 };
+        const f2 = { pointerId: 2, clientX: 60, clientY: 50 };
+
+        // 1. pointers: 0 double-tap with staggered 2-finger liftoff on both taps
+        const mgr1 = track(new Manager(localEl, {
+            recognizers: [new Tap({ event: 'doubletap', pointers: 0, taps: 2, interval: 200, posThreshold: 20 })],
+        }));
+        const doubles = recordEvents(mgr1, 'doubletap');
+        const feedTwoFinger = (t0: number) => {
+            feedInput(mgr1, 'start', [f1], [f1], { target: localEl, timeStamp: t0 });
+            feedInput(mgr1, 'start', [f1, f2], [f2], { target: localEl, timeStamp: t0 + 5 });
+            feedInput(mgr1, 'end', [f1, f2], [f2], { target: localEl, timeStamp: t0 + 15 });
+            feedInput(mgr1, 'end', [f1], [f1], { target: localEl, timeStamp: t0 + 25 });
+        };
+        feedTwoFinger(10);
+        feedTwoFinger(80);
+        expect(doubles).toEqual(['doubletap']);
+
+        // 2. Two non-simultaneous pending async Taps: first to emit claims curRecognizer and blocks second
+        const blocker = new Pan({ threshold: 20 });
+        const tapA = new Tap({ event: 'tapa', interval: 20 }).requireFailure(blocker);
+        const tapB = new Tap({ event: 'tapb', interval: 40 }).requireFailure(blocker);
+        const mgr2 = track(new Manager(localEl, { recognizers: [blocker, tapA, tapB] }));
+        const fired = recordEvents(mgr2, 'tapa tapb');
+
+        feedPoint(mgr2, 'start', 50, 50, { target: localEl, timeStamp: 10 });
+        feedPoint(mgr2, 'end', 50, 50, { target: localEl, timeStamp: 20 });
+        vi.advanceTimersByTime(60);
+        expect(fired).toEqual(['tapa']);
+    });
 });

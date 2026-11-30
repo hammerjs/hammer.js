@@ -10,6 +10,7 @@ import {
     createHitArea,
     createInputData,
     createSrcEvent,
+    feedInput,
     feedPoint,
     recordEvents,
 } from '../../helpers/dom.ts';
@@ -347,5 +348,37 @@ describe('Press Gesture', () => {
         feedPoint(manager, 'move', 80, 50, { target: el, timeStamp: 60 });
         expect(press.state).toBe('cancelled');
         expect(events).toEqual(['press']);
+    });
+
+    it('Press with pointers: 0 supports multi-pointer hold, staggered liftoff, and ignores post-recognition pointerdown', () => {
+        vi.useFakeTimers();
+
+        const f1 = { pointerId: 1, clientX: 50, clientY: 50 };
+        const f2 = { pointerId: 2, clientX: 54, clientY: 50 };
+
+        // 1. 2nd finger down while waiting does not restart timer; staggered liftoff before timer keeps hold alive
+        manager = new Manager(el, { recognizers: [new Press({ pointers: 0, time: 40, threshold: 9 })] });
+        let events = recordEvents(manager, 'press pressup');
+        feedInput(manager, 'start', [f1], [f1], { target: el, timeStamp: 10 });
+        vi.advanceTimersByTime(20);
+        feedInput(manager, 'start', [f1, f2], [f2], { target: el, timeStamp: 30 });
+        vi.advanceTimersByTime(10);
+        feedInput(manager, 'end', [f1, f2], [f2], { target: el, timeStamp: 40 });
+        vi.advanceTimersByTime(15);
+        expect(events).toEqual(['press']);
+        feedInput(manager, 'end', [f1], [f1], { target: el, timeStamp: 60 });
+        expect(events).toEqual(['press', 'pressup']);
+        manager.destroy();
+
+        // 2. Post-recognition 2nd pointerdown does not emit duplicate press, and staggered liftoff waits for last pointer
+        manager = new Manager(el, { recognizers: [new Press({ pointers: 0, time: 0, threshold: 9 })] });
+        events = recordEvents(manager, 'press pressup');
+        feedInput(manager, 'start', [f1], [f1], { target: el, timeStamp: 10 });
+        feedInput(manager, 'start', [f1, f2], [f2], { target: el, timeStamp: 20 });
+        expect(events).toEqual(['press']);
+        feedInput(manager, 'end', [f1, f2], [f2], { target: el, timeStamp: 30 });
+        expect(events).toEqual(['press']);
+        feedInput(manager, 'end', [f1], [f1], { target: el, timeStamp: 40 });
+        expect(events).toEqual(['press', 'pressup']);
     });
 });

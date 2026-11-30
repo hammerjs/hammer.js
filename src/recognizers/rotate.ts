@@ -36,7 +36,8 @@ export class Rotate extends AttrRecognizer<RotateOptions> {
     }
 
     override attrTest(input: PointerFrame): boolean {
-        return super.attrTest(input) && Math.abs(input.rotation) > this.options.threshold!;
+        return super.attrTest(input) &&
+            (this.state === 'began' || this.state === 'changed' || Math.abs(input.rotation) > this.options.threshold!);
     }
 
     override emit(input: PointerFrame): void {

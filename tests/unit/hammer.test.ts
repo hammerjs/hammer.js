@@ -758,5 +758,17 @@ describe('Hammer & Manager', () => {
         expect((hammer.get('tap') as Tap)._timer).toBeNull();
         vi.advanceTimersByTime(400);
         expect(presetTaps).toEqual(['doubletap']);
+        hammer.destroy();
+
+        // 7. handlePointer on a stopped session skips frame creation and keeps prevFrame null after stop(true)
+        hammer = new Manager(el, { recognizers: [new Pan({ threshold: 5 })] });
+        feedPoint(hammer, 'start', 10, 10, { target: el, timeStamp: 10 });
+        feedPoint(hammer, 'move', 30, 10, { target: el, timeStamp: 20 });
+        hammer.stop(true);
+        expect(hammer.session?.prevFrame).toBeNull();
+        feedPoint(hammer, 'move', 60, 10, { target: el, timeStamp: 30 });
+        expect(hammer.session?.prevFrame).toBeNull();
+        feedPoint(hammer, 'end', 60, 10, { target: el, timeStamp: 40 });
+        expect(hammer.session?.prevFrame).toBeNull();
     });
 });

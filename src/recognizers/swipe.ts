@@ -73,6 +73,6 @@ export class Swipe extends Recognizer<SwipeOptions> {
     override emit(input: PointerFrame): void {
         const direction = input.offsetDirection;
         const dirEvent = direction !== 'none' ? this.options.event! + direction : undefined;
-        super.emit(input, dirEvent, { direction });
+        super.emit(input, dirEvent, direction !== input.direction ? { direction } : undefined);
     }
 }

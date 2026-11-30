@@ -183,6 +183,7 @@ export class PointerTracker {
                     }
                 }
                 if (purged.length) {
+                    const target = this.target;
                     if (!store.length) {
                         this._unbindWindowEvents();
                     }
@@ -192,14 +193,24 @@ export class PointerTracker {
                         pointerType,
                         srcEvent: pe,
                     });
-                    if (this._destroyed) {
+                    if (
+                        this._destroyed ||
+                        this.target !== target ||
+                        (this.pointerTypes && !this.pointerTypes.includes(pointerType))
+                    ) {
                         return;
                     }
                 }
             }
         }
 
-        let storeIndex = store.findIndex((p) => p.pointerId === pe.pointerId);
+        let storeIndex = -1;
+        for (let i = 0; i < store.length; i++) {
+            if (store[i].pointerId === pe.pointerId) {
+                storeIndex = i;
+                break;
+            }
+        }
         if (phase === 'start') {
             if (storeIndex < 0) {
                 store.push(pe);

@@ -44,24 +44,34 @@ export class InlineStyles {
     }
 
     /**
+     * Set a single already-resolved CSS property, saving its original inline value and priority on first write.
+     */
+    set(prop: string, value: string): void {
+        const style = this._style;
+        if (!style) {
+            return;
+        }
+        const current = style.getPropertyValue(prop);
+        const priority = style.getPropertyPriority(prop);
+        if (!this._saved.has(prop)) {
+            this._saved.set(prop, [current, priority]);
+        }
+        if (current !== value || priority) {
+            style.setProperty(prop, value);
+        }
+    }
+
+    /**
      * Apply inline CSS properties, saving each property's original inline value and priority on first write.
      */
     apply(props: CssProps): void {
-        const style = this._style;
-        if (!style) {
+        if (!this._style) {
             return;
         }
         for (const [key, value] of Object.entries(props)) {
             const prop = resolveCssProp(key, value);
             if (prop) {
-                const current = style.getPropertyValue(prop);
-                const priority = style.getPropertyPriority(prop);
-                if (!this._saved.has(prop)) {
-                    this._saved.set(prop, [current, priority]);
-                }
-                if (current !== value || priority) {
-                    style.setProperty(prop, value);
-                }
+                this.set(prop, value);
             }
         }
     }

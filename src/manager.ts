@@ -127,6 +127,8 @@ export class Manager {
     session: GestureSession | null = null;
     recognizers: Recognizer[] = [];
     /** @internal */
+    private _recognizersSnapshot: readonly Recognizer[] | null = null;
+    /** @internal */
     private _styles: InlineStyles;
     /** @internal */
     private _wasDisabled = false;
@@ -186,7 +188,7 @@ export class Manager {
         const action = opt === 'compute' ? computeTouchAction(this.recognizers) : opt;
         this.touchAction = action;
         if (CSS.supports('touch-action', action)) {
-            this._styles.apply({ 'touch-action': action });
+            this._styles.set('touch-action', action);
         } else {
             this._styles.restore('touch-action');
         }
@@ -235,7 +237,7 @@ export class Manager {
 
     /**
      * Stop recognizing for this session.
-     * This session will be discarded when a new `[input]start` event is fired.
+     * This session will be discarded when a new gesture starts.
      * When forced, the recognizer cycle is stopped immediately.
      */
     stop(force?: boolean): this {
@@ -300,6 +302,13 @@ export class Manager {
             this.session = new GestureSession();
         }
 
+        if (this.session.stopped) {
+            if ((phase === 'end' || phase === 'cancel') && rawInput.pointers.length === rawInput.changedPointers.length) {
+                this.session.prevFrame = null;
+            }
+            return;
+        }
+
         const frame = this.session.createFrame(phase, rawInput, this.element);
         this.recognize(frame);
     }
@@ -317,6 +326,7 @@ export class Manager {
     /** @internal */
     private _detachRecognizer(target: Recognizer): void {
         this.recognizers.splice(this.recognizers.indexOf(target), 1);
+        this._recognizersSnapshot = null;
         this.releaseRecognizer(target);
         target.detachLinks();
         target.reset();
@@ -345,7 +355,8 @@ export class Manager {
             curRecognizer = session.curRecognizer = this._findActiveRecognizer(curRecognizer);
         }
 
-        for (const recognizer of this.recognizers.slice()) {
+        const recognizers = this._recognizersSnapshot ?? (this._recognizersSnapshot = this.recognizers.slice());
+        for (const recognizer of recognizers) {
             if (session.stopped === 'forced') {
                 break;
             }
@@ -430,6 +441,7 @@ export class Manager {
         }
 
         if (changed) {
+            this._recognizersSnapshot = null;
             this.updateTouchAction();
         }
         return this;
@@ -500,34 +512,8 @@ export class Manager {
         }
         recognizer.state = 'recognized';
         recognizer.tryEmit(input);
-    }
-
-    /**
-     * Emit a sequence of related events for a recognizer, halting if a listener stops, detaches, or fails it.
-     * @internal
-     */
-    emitSequence(
-        recognizer: Recognizer,
-        events: readonly (string | undefined)[],
-        input: PointerFrame,
-        extra?: RecognizerEventExtra,
-    ): void {
-        let emittedAny = false;
-        for (const event of events) {
-            if (!event) {
-                continue;
-            }
-            if (
-                this.session?.stopped === 'forced' ||
-                (emittedAny && (
-                    recognizer.manager !== this ||
-                    recognizer.state === 'failed' || recognizer.state === 'possible'
-                ))
-            ) {
-                return;
-            }
-            this.emit(event, input, extra);
-            emittedAny = true;
+        if (recognizer.manager === this && recognizer.state === 'recognized') {
+            this.claimRecognizer(recognizer);
         }
     }
 
@@ -542,7 +528,7 @@ export class Manager {
     ): this;
     on<TEvent extends RecognizerEvent = RecognizerEvent>(
         events: string,
-        handler: RecognizerEventListener<TEvent>,
+        handler: RecognizerEventListener<NoInfer<TEvent>>,
         options?: RecognizerEventListenerOptions,
     ): this;
     on(events: string, handler: RecognizerEventListener<any>, options?: RecognizerEventListenerOptions): this {
@@ -574,7 +560,7 @@ export class Manager {
     ): this;
     off<TEvent extends RecognizerEvent = RecognizerEvent>(
         events: string,
-        handler?: RecognizerEventListener<TEvent>,
+        handler?: RecognizerEventListener<NoInfer<TEvent>>,
     ): this;
     off(events: string, handler?: RecognizerEventListener<any>): this {
         const { handlers } = this;
@@ -620,23 +606,28 @@ export class Manager {
             return;
         }
         if (bucket.size === 1) {
-            const [handler, once] = bucket.entries().next().value!;
-            if (once) {
-                this.off(event, handler);
+            for (const [handler, once] of bucket) {
+                if (once) {
+                    this.handlers.delete(event);
+                }
+                handler(emitted);
+                return;
             }
-            handler(emitted);
-            return;
         }
-        for (const [handler] of Array.from(bucket)) {
+        for (const handler of Array.from(bucket.keys())) {
             if (!this.element) {
                 break;
             }
-            const curOnce = this.handlers.get(event)?.get(handler);
+            const curBucket = this.handlers.get(event);
+            const curOnce = curBucket?.get(handler);
             if (curOnce === undefined) {
                 continue;
             }
             if (curOnce) {
-                this.off(event, handler);
+                curBucket!.delete(handler);
+                if (!curBucket!.size) {
+                    this.handlers.delete(event);
+                }
             }
             handler(emitted);
         }
@@ -655,6 +646,7 @@ export class Manager {
             recognizer.manager = null;
         }
         this.recognizers.length = 0;
+        this._recognizersSnapshot = null;
         this.handlers.clear();
         this.session = null;
         this.pointers?.destroy();

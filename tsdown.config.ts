@@ -45,8 +45,6 @@ const globalDts = [
     '    var Hammer: HammerGlobal;',
     '}',
     '',
-    'export {};',
-    '',
 ].join('\n');
 
 const shared = {

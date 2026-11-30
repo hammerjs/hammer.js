@@ -39,17 +39,25 @@ export class Press extends Recognizer<PressOptions> {
             ? input.pointers.length > 0
             : input.pointers.length === options.pointers;
         const validMovement = input.distance < options.threshold!;
+        const isPartialEnd = input.phase === 'end' && options.pointers === 0 &&
+            (input.pointers.length - input.changedPointers.length) > 0;
 
         if (
             !validMovement || !validPointers || input.phase === 'cancel' ||
-            (input.phase === 'end' && !this._recognized)
+            (input.phase === 'end' && !isPartialEnd && !this._recognized)
         ) {
             const wasRecognized = this._recognized;
             this.reset();
             return wasRecognized ? 'cancelled' : 'failed';
         }
-        if (input.phase === 'start') {
+        if (input.phase === 'end' && !isPartialEnd) {
             this.reset();
+            return 'recognized';
+        }
+        if (this._recognized) {
+            return 'pending';
+        }
+        if (input.phase === 'start' && this._timer === null) {
             const holdTime = options.time!;
             this._input = input;
             this._startNow = performance.now();
@@ -64,16 +72,11 @@ export class Press extends Recognizer<PressOptions> {
             }, holdTime);
             return 'possible';
         }
-        if (input.phase === 'end') {
-            this.reset();
-            return 'recognized';
-        }
-        if (this._recognized) {
-            return 'pending';
-        }
         if (this._timer !== null) {
-            this._input = input;
-            this._startNow = performance.now();
+            if (!isPartialEnd) {
+                this._input = input;
+                this._startNow = performance.now();
+            }
             return 'possible';
         }
         return 'failed';
@@ -97,9 +100,7 @@ export class Press extends Recognizer<PressOptions> {
             return;
         }
 
-        if (input.phase === 'end') {
-            this.manager.emit(`${this.options.event!}up`, input);
-        } else if (this._input) {
+        if (this._input) {
             const pressInput = this._input;
             const elapsed = Math.max(0, performance.now() - this._startNow);
             this._input = null;
@@ -110,6 +111,8 @@ export class Press extends Recognizer<PressOptions> {
                 timeStamp: pressInput.timeStamp + elapsed,
                 deltaTime: pressInput.deltaTime + elapsed,
             });
+        } else if (input.phase === 'end') {
+            this.manager.emit(`${this.options.event!}up`, input);
         }
     }
 }

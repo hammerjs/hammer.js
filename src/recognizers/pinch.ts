@@ -36,7 +36,8 @@ export class Pinch extends AttrRecognizer<PinchOptions> {
     }
 
     override attrTest(input: PointerFrame): boolean {
-        return super.attrTest(input) && Math.abs(input.scale - 1) > this.options.threshold!;
+        return super.attrTest(input) &&
+            (this.state === 'began' || this.state === 'changed' || Math.abs(input.scale - 1) > this.options.threshold!);
     }
 
     override emit(input: PointerFrame): void {

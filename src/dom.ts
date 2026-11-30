@@ -23,11 +23,14 @@ export function hasParent(node: EventTarget | null, parent: EventTarget | null):
     if (node === parent) {
         return true;
     }
-    if (isWindow(node)) {
+    if (isWindow(node) || typeof (node as Node).getRootNode !== 'function') {
         return false;
     }
     if (isWindow(parent)) {
         return (node as Node).getRootNode({ composed: true }) === parent.document;
+    }
+    if (typeof (parent as Node).contains !== 'function') {
+        return false;
     }
     let cur: Node | null = node as Node;
     while (cur) {

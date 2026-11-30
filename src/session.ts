@@ -28,7 +28,7 @@ function resolveEventTarget(srcEvent: PointerEvent | FocusEvent, managerElement:
     if (
         srcEventTarget && srcEventTarget !== managerElement && (
             hasParent(srcEventTarget, managerElement) ||
-            (path ?? srcEvent.composedPath?.())?.includes(managerElement)
+            (path ?? ((managerElement as Node).getRootNode?.().nodeType === 11 ? srcEvent.composedPath?.() : undefined))?.includes(managerElement)
         )
     ) {
         return srcEventTarget;
@@ -68,6 +68,10 @@ export class GestureSession {
     private _startDist = 0;
     /** @internal */
     private _startAngle = 0;
+    /** @internal */
+    private _scale = 1;
+    /** @internal */
+    private _rotation = 0;
 
     /**
      * Update session tracking state and return an immutable `PointerFrame` snapshot for recognizers.
@@ -95,7 +99,12 @@ export class GestureSession {
         const deltaX = center.x - this._anchorX;
         const deltaY = center.y - this._anchorY;
 
-        const transform = this._computeScaleAndRotation(phase, pointers, changedPointers);
+        if (pointers.length <= 1 && !this._multiActive) {
+            this._scale = 1;
+            this._rotation = 0;
+        } else {
+            this._updateScaleAndRotation(phase, pointers, changedPointers);
+        }
 
         this._maxPointers = Math.max(this._maxPointers, pointers.length);
 
@@ -142,9 +151,9 @@ export class GestureSession {
             deltaY,
             offsetDirection: getDirection(deltaX, deltaY),
             angle: Math.atan2(deltaY, deltaX) * RAD_TO_DEG,
-            distance: Math.hypot(deltaX, deltaY),
-            scale: transform.scale,
-            rotation: transform.rotation,
+            distance: Math.sqrt(deltaX * deltaX + deltaY * deltaY),
+            scale: this._scale,
+            rotation: this._rotation,
             maxPointers: this._maxPointers,
             target: resolveEventTarget(srcEvent, managerElement),
             velocityX,
@@ -163,11 +172,11 @@ export class GestureSession {
      * Track the primary multi-touch pointer pair and compute rebased `scale` and unwrapped `rotation`.
      * @internal
      */
-    private _computeScaleAndRotation(
+    private _updateScaleAndRotation(
         phase: GesturePhase,
         pointers: PointerLike[],
         changedPointers: PointerLike[],
-    ): { scale: number; rotation: number } {
+    ): void {
         const pointersLength = pointers.length;
 
         let isNewMultiple = false;
@@ -194,31 +203,28 @@ export class GestureSession {
             this._multiActive = false;
         }
 
-        let scale: number;
-        let rotation: number;
-
         if (!this._multiActive) {
-            scale = 1;
-            rotation = 0;
+            this._scale = 1;
+            this._rotation = 0;
         } else if (isNewMultiple) {
-            scale = this._baseScale;
-            rotation = this._baseRotation;
+            this._scale = this._baseScale;
+            this._rotation = this._baseRotation;
         } else {
             const hasPrevMultiple = Boolean(this.prevFrame && this.prevFrame.pointers.length > 1);
             const endDist = pointerDistance(pointers[0], pointers[1]);
             if (!endDist) {
-                scale = this._baseScale * (this._startDist ? 0 : 1);
-                rotation = hasPrevMultiple ? this.prevFrame!.rotation : this._baseRotation;
+                this._scale = this._baseScale * (this._startDist ? 0 : 1);
+                this._rotation = hasPrevMultiple ? this.prevFrame!.rotation : this._baseRotation;
             } else if (!this._startDist) {
                 // Re-anchor once pointers that started at identical coordinates separate
                 this._startDist = endDist;
                 this._startAngle = pointerAngle(pointers[1], pointers[0]);
-                scale = this._baseScale;
-                rotation = this._baseRotation;
+                this._scale = this._baseScale;
+                this._rotation = this._baseRotation;
             } else {
-                scale = this._baseScale * (endDist / this._startDist);
+                this._scale = this._baseScale * (endDist / this._startDist);
                 const rawAngle = this._baseRotation + (pointerAngle(pointers[1], pointers[0]) - this._startAngle);
-                rotation = hasPrevMultiple
+                this._rotation = hasPrevMultiple
                     ? this.prevFrame!.rotation + normalizeAngle(rawAngle - this.prevFrame!.rotation)
                     : this._baseRotation + normalizeAngle(rawAngle - this._baseRotation);
             }
@@ -227,7 +233,5 @@ export class GestureSession {
         if ((phase === 'end' || phase === 'cancel') && (pointersLength - changedPointers.length) < 2) {
             this._multiActive = false;
         }
-
-        return { scale, rotation };
     }
 }

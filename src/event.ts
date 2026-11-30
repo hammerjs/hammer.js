@@ -29,8 +29,6 @@ const DOM_EVENT_INIT: EventInit = {
     composed: true,
 };
 
-const EXTRA_KEYS = ['tapCount', 'scale', 'rotation'] as const;
-
 /**
  * Clean, immutable-per-emit gesture event delivered to listeners and composed DOM events.
  */
@@ -92,11 +90,19 @@ export class RecognizerEvent {
         this.direction = extra?.direction ?? data.direction;
         this.offsetDirection = data.offsetDirection;
 
-        const isEvent = data instanceof RecognizerEvent;
-        for (const key of EXTRA_KEYS) {
-            const val = extra?.[key] ?? (isEvent ? (data as unknown as Record<string, number | undefined>)[key] : undefined);
-            if (val !== undefined) {
-                (this as unknown as Record<string, number>)[key] = val;
+        if (extra || data instanceof RecognizerEvent) {
+            const src = data instanceof RecognizerEvent ? data as RecognizerEvent & RecognizerEventExtra : undefined;
+            const tapCount = extra?.tapCount ?? src?.tapCount;
+            if (tapCount !== undefined) {
+                (this as { tapCount?: number }).tapCount = tapCount;
+            }
+            const scale = extra?.scale ?? src?.scale;
+            if (scale !== undefined) {
+                (this as { scale?: number }).scale = scale;
+            }
+            const rotation = extra?.rotation ?? src?.rotation;
+            if (rotation !== undefined) {
+                (this as { rotation?: number }).rotation = rotation;
             }
         }
     }

@@ -79,7 +79,9 @@ export function pointerDistance(
     p1: { clientX: number; clientY: number },
     p2: { clientX: number; clientY: number },
 ): number {
-    return Math.hypot(p2.clientX - p1.clientX, p2.clientY - p1.clientY);
+    const dx = p2.clientX - p1.clientX;
+    const dy = p2.clientY - p1.clientY;
+    return Math.sqrt(dx * dx + dy * dy);
 }
 
 /** @internal */

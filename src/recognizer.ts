@@ -69,60 +69,54 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
         return this;
     }
 
+    /** @internal */
+    private _updateLinks(
+        refs: readonly RecognizerRef[],
+        ownKey: 'simultaneous' | 'requireFail',
+        otherKey: 'simultaneous' | '_requiredBy',
+        add: boolean,
+    ): this {
+        for (const other of refs) {
+            const resolved = resolveRecognizerRef(other, this);
+            if (resolved && (!add || resolved !== this)) {
+                if (add) {
+                    this[ownKey].add(resolved);
+                    resolved[otherKey].add(this);
+                } else {
+                    this[ownKey].delete(resolved);
+                    resolved[otherKey].delete(this);
+                }
+            }
+        }
+        return this;
+    }
+
     /**
      * Allow simultaneous recognition with one or more other recognizers (bidirectional).
      */
     recognizeWith(...otherRecognizers: RecognizerRef[]): this {
-        for (const other of otherRecognizers) {
-            const resolved = resolveRecognizerRef(other, this);
-            if (resolved && resolved !== this) {
-                this.simultaneous.add(resolved);
-                resolved.simultaneous.add(this);
-            }
-        }
-        return this;
+        return this._updateLinks(otherRecognizers, 'simultaneous', 'simultaneous', true);
     }
 
     /**
      * Drop the simultaneous recognition link symmetrically on both recognizers.
      */
     dropRecognizeWith(...otherRecognizers: RecognizerRef[]): this {
-        for (const other of otherRecognizers) {
-            const resolved = resolveRecognizerRef(other, this);
-            if (resolved) {
-                this.simultaneous.delete(resolved);
-                resolved.simultaneous.delete(this);
-            }
-        }
-        return this;
+        return this._updateLinks(otherRecognizers, 'simultaneous', 'simultaneous', false);
     }
 
     /**
      * Require one or more other recognizers to fail before this recognizer can emit (one-way).
      */
     requireFailure(...otherRecognizers: RecognizerRef[]): this {
-        for (const other of otherRecognizers) {
-            const resolved = resolveRecognizerRef(other, this);
-            if (resolved && resolved !== this) {
-                this.requireFail.add(resolved);
-                resolved._requiredBy.add(this);
-            }
-        }
-        return this;
+        return this._updateLinks(otherRecognizers, 'requireFail', '_requiredBy', true);
     }
 
     /**
      * Drop one or more `requireFailure` links.
      */
     dropRequireFailure(...otherRecognizers: RecognizerRef[]): this {
-        for (const other of otherRecognizers) {
-            const resolved = resolveRecognizerRef(other, this);
-            if (resolved) {
-                this.requireFail.delete(resolved);
-                resolved._requiredBy.delete(this);
-            }
-        }
-        return this;
+        return this._updateLinks(otherRecognizers, 'requireFail', '_requiredBy', false);
     }
 
     /**
@@ -154,15 +148,30 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
      */
     emit(input: PointerFrame, additionalEvent?: string, extra?: RecognizerEventExtra): void {
         const { manager } = this;
-        if (!manager) {
+        const event = this.options.event;
+        if (!manager || !event || manager.session?.stopped === 'forced') {
             return;
         }
-        const event = this.options.event!;
         const { state } = this;
-        const startOrMove = state === 'began' ? `${event}start` : (state === 'changed' ? `${event}move` : undefined);
-        const endOrCancel = state === 'ended' ? `${event}end` : (state === 'cancelled' ? `${event}cancel` : undefined);
-
-        manager.emitSequence(this, [startOrMove, event, additionalEvent, endOrCancel], input, extra);
+        if (state === 'began' || state === 'changed') {
+            manager.emit(state === 'began' ? `${event}start` : `${event}move`, input, extra);
+            if (!canContinueEmit(this, manager)) {
+                return;
+            }
+        }
+        manager.emit(event, input, extra);
+        if (additionalEvent) {
+            if (!canContinueEmit(this, manager)) {
+                return;
+            }
+            manager.emit(additionalEvent, input, extra);
+        }
+        if (state === 'ended' || state === 'cancelled') {
+            if (!canContinueEmit(this, manager)) {
+                return;
+            }
+            manager.emit(state === 'ended' ? `${event}end` : `${event}cancel`, input, extra);
+        }
     }
 
     /**
@@ -180,6 +189,9 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
 
     /** @internal */
     canEmit(): boolean {
+        if (!this.requireFail.size) {
+            return true;
+        }
         for (const req of this.requireFail) {
             if (req.state !== 'failed' && req.state !== 'possible') {
                 return false;
@@ -228,6 +240,13 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
      * Reset internal recognizer state.
      */
     reset(): void {}
+}
+
+function canContinueEmit(recognizer: Recognizer, manager: Manager): boolean {
+    return manager.session?.stopped !== 'forced' &&
+        recognizer.manager === manager &&
+        recognizer.state !== 'failed' &&
+        recognizer.state !== 'possible';
 }
 
 function resolveRecognizerRef(

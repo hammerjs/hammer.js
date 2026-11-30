@@ -101,41 +101,43 @@ export class VelocityTracker {
         y: number,
     ): void {
         // getCoalescedEvents() landed in Safari 18.2 (Baseline Newly available), so keep the runtime guard
-        const getCoalesced = (srcEvent as PointerEvent).getCoalescedEvents;
-        if (singlePointer && srcEvent.timeStamp > 0 && typeof getCoalesced === 'function') {
-            const coalesced = getCoalesced.call(srcEvent);
-            if (coalesced.length > 1) {
-                let lastRecordedT = -1;
-                let lastRecordedX = 0;
-                let lastRecordedY = 0;
-                const pe = srcEvent as PointerEvent;
+        if (singlePointer && srcEvent.timeStamp > 0) {
+            const getCoalesced = (srcEvent as PointerEvent).getCoalescedEvents;
+            if (typeof getCoalesced === 'function') {
+                const coalesced = getCoalesced.call(srcEvent);
+                if (coalesced.length > 1) {
+                    let lastRecordedT = -1;
+                    let lastRecordedX = 0;
+                    let lastRecordedY = 0;
+                    const pe = srcEvent as PointerEvent;
 
-                for (const c of coalesced) {
-                    const cTime = c.timeStamp;
-                    const latestT = this.latestTime;
-                    if (
-                        cTime > 0 &&
-                        (timeStamp - cTime) >= VELOCITY_MIN_SAMPLE_INTERVAL_MS &&
-                        (timeStamp - cTime) <= VELOCITY_HORIZON_MS &&
-                        (latestT === undefined || (cTime - latestT) >= VELOCITY_MIN_COALESCED_INTERVAL_MS)
-                    ) {
-                        const cx = x + (c.clientX - pe.clientX);
-                        const cy = y + (c.clientY - pe.clientY);
-                        if (Number.isFinite(cx) && Number.isFinite(cy)) {
-                            this.addSample(cTime, cx, cy);
-                            lastRecordedT = cTime;
-                            lastRecordedX = cx;
-                            lastRecordedY = cy;
+                    for (const c of coalesced) {
+                        const cTime = c.timeStamp;
+                        const latestT = this.latestTime;
+                        if (
+                            cTime > 0 &&
+                            (timeStamp - cTime) >= VELOCITY_MIN_SAMPLE_INTERVAL_MS &&
+                            (timeStamp - cTime) <= VELOCITY_HORIZON_MS &&
+                            (latestT === undefined || (cTime - latestT) >= VELOCITY_MIN_COALESCED_INTERVAL_MS)
+                        ) {
+                            const cx = x + (c.clientX - pe.clientX);
+                            const cy = y + (c.clientY - pe.clientY);
+                            if (Number.isFinite(cx) && Number.isFinite(cy)) {
+                                this.addSample(cTime, cx, cy);
+                                lastRecordedT = cTime;
+                                lastRecordedX = cx;
+                                lastRecordedY = cy;
+                            }
                         }
                     }
-                }
 
-                if (
-                    lastRecordedT !== -1 &&
-                    lastRecordedX === x && lastRecordedY === y &&
-                    (timeStamp - lastRecordedT) <= VSYNC_DUPLICATE_WINDOW_MS
-                ) {
-                    return;
+                    if (
+                        lastRecordedT !== -1 &&
+                        lastRecordedX === x && lastRecordedY === y &&
+                        (timeStamp - lastRecordedT) <= VSYNC_DUPLICATE_WINDOW_MS
+                    ) {
+                        return;
+                    }
                 }
             }
         }
@@ -239,7 +241,7 @@ export class VelocityTracker {
         return {
             velocityX,
             velocityY,
-            speed: Math.hypot(velocityX, velocityY),
+            speed: Math.sqrt(velocityX * velocityX + velocityY * velocityY),
         };
     }
 

@@ -72,19 +72,24 @@ export class Pan extends AttrRecognizer<PanOptions> {
         if (!optDirection) {
             return false;
         }
+        if (this.state === 'began' || this.state === 'changed') {
+            return true;
+        }
         const isHorizontal = Boolean(optDirection & DIR_HORIZONTAL);
         const isVertical = Boolean(optDirection & DIR_VERTICAL);
         const distance = (isHorizontal && !isVertical)
             ? Math.abs(input.deltaX)
             : (isVertical && !isHorizontal ? Math.abs(input.deltaY) : input.distance);
 
-        const direction = this._resolveDirection(input, optDirection, true);
-        return distance > this.options.threshold! && matchesDirection(optDirection, direction);
+        if (distance <= this.options.threshold!) {
+            return false;
+        }
+        return matchesDirection(optDirection, this._resolveDirection(input, optDirection, true));
     }
 
     override emit(input: PointerFrame): void {
         const direction = this._resolveDirection(input, resolveDirection(this.options.direction), this.state === 'began');
         const additionalEvent = direction !== 'none' ? this.options.event! + direction : undefined;
-        super.emit(input, additionalEvent, { direction });
+        super.emit(input, additionalEvent, direction !== input.direction ? { direction } : undefined);
     }
 }

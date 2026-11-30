@@ -140,6 +140,12 @@ describe('utils', () => {
             expect(hasParent(shadowLeaf, outer)).toBe(true);
             expect(hasParent(shadow, host)).toBe(true);
             expect(hasParent(shadowLeaf, unrelated)).toBe(false);
+
+            // Non-Node EventTarget must return false without throwing
+            const customTarget = new EventTarget();
+            expect(hasParent(customTarget, root)).toBe(false);
+            expect(hasParent(root, customTarget)).toBe(false);
+            expect(hasParent(customTarget, customTarget)).toBe(true);
         } finally {
             root.remove();
         }
