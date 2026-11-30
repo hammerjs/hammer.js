@@ -578,7 +578,9 @@ export class Manager {
             return;
         }
 
-        const emitted = new RecognizerEvent(event, data, extra);
+        const emitted = data instanceof RecognizerEvent
+            ? RecognizerEvent.fromEvent(event, data, extra)
+            : RecognizerEvent.fromFrame(event, data, extra);
 
         // Optionally dispatch a composed DOM Event
         if (domEvents) {

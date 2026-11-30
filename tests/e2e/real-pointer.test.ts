@@ -199,8 +199,8 @@ describe('Real browser-trusted Pointer Events E2E', () => {
         const script = document.createElement('script');
         script.src = new URL('../../dist/hammer.global.min.js', import.meta.url).href;
         await new Promise<void>((resolve, reject) => {
-            script.onload = () => resolve();
-            script.onerror = () => reject(new Error('Failed to load dist/hammer.global.min.js'));
+            script.addEventListener('load', () => resolve(), { once: true });
+            script.addEventListener('error', () => reject(new Error('Failed to load dist/hammer.global.min.js')), { once: true });
             document.head.appendChild(script);
         });
 

@@ -19,13 +19,10 @@ import {
     feedPoint,
 } from '../helpers/dom.ts';
 
-function makeEventData(target: EventTarget = document.body, onPrevent?: () => void): PointerFrame {
+function makeEventData(target: EventTarget = document.body): PointerFrame {
     return createInputData({
         target,
-        srcEvent: createSrcEvent({
-            preventDefault: onPrevent ?? (() => {}),
-            target,
-        }),
+        srcEvent: createSrcEvent({ target }),
     });
 }
 
@@ -52,14 +49,11 @@ describe('EventEmitter & DOM Events', () => {
         cleanupHitAreas();
     });
 
-    it('on, off, emit, destroy lifecycle, duplicate/unregistered guards, empty buckets, and RecognizerEvent prototype preventDefault', () => {
+    it('on, off, emit, destroy lifecycle, duplicate/unregistered guards, empty buckets, and distinct RecognizerEvent instances', () => {
         const ee = track(new Manager(el));
         let calls: string[] = [];
-        let prevented = 0;
         const seenEvents: RecognizerEvent[] = [];
-        const inputData = makeEventData(document.body, () => {
-            prevented++;
-        });
+        const inputData = makeEventData(document.body);
 
         const onEvent1 = () => {
             calls.push('event1');
@@ -68,8 +62,6 @@ describe('EventEmitter & DOM Events', () => {
             calls.push('event2');
             seenEvents.push(ev);
             expect(ev).toBeInstanceOf(RecognizerEvent);
-            expect(ev.preventDefault).toBe(RecognizerEvent.prototype.preventDefault);
-            ev.preventDefault();
             expect(ev.target).toBe(document.body);
         };
         const onEvent3 = () => {
@@ -92,8 +84,6 @@ describe('EventEmitter & DOM Events', () => {
         ee.emit('testEvent2', inputData);
         expect(seenEvents).toHaveLength(2);
         expect(seenEvents[0]).not.toBe(seenEvents[1]);
-        expect(seenEvents[0].preventDefault).toBe(seenEvents[1].preventDefault);
-        expect(prevented).toBe(2);
 
         calls = [];
         ee.off('testEvent2');
@@ -153,8 +143,7 @@ describe('EventEmitter & DOM Events', () => {
             seenTypes.push(g.type);
             expect(g).toBeInstanceOf(RecognizerEvent);
             expect(g.target).toBe(el);
-            expect(typeof g.preventDefault).toBe('function');
-            g.preventDefault();
+            g.srcEvent.preventDefault();
         };
         const onDomCustom = (ev: Event) => {
             seenTypes.push((ev as GestureDomEvent).gesture.type);
@@ -328,6 +317,17 @@ describe('EventEmitter & DOM Events', () => {
         expect(tapEv!.direction).toBe('none');
         expect(tapEv!.offsetDirection).toBe('none');
         expect(new Set(Object.keys(tapEv!))).toEqual(new Set([...baseKeys, 'tapCount']));
+
+        const clonedTap = RecognizerEvent.fromEvent('customtap', tapEv!);
+        expect(clonedTap).toBeInstanceOf(RecognizerEvent);
+        expect(clonedTap).not.toBe(tapEv);
+        expect(clonedTap.type).toBe('customtap');
+        expect((clonedTap as RecognizerEvent & { tapCount?: number }).tapCount).toBe(1);
+        expect(new Set(Object.keys(clonedTap))).toEqual(new Set([...baseKeys, 'tapCount']));
+
+        const overriddenTap = RecognizerEvent.fromEvent('doubletap', tapEv!, { tapCount: 2 });
+        expect((overriddenTap as RecognizerEvent & { tapCount?: number }).tapCount).toBe(2);
+        expect(new Set(Object.keys(overriddenTap))).toEqual(new Set([...baseKeys, 'tapCount']));
 
         // 3. Pinch: includes scale, excludes rotation and tapCount
         const pinchMgr = track(new Manager(el, { recognizers: [new Pinch({ threshold: 0 })] }));

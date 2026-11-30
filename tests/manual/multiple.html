@@ -59,7 +59,7 @@
             mc.get('rotate').set({ enable: true });
 
             mc.on('swipe pan press pinch rotate tap doubletap', function(ev) {
-                ev.preventDefault();
+                ev.srcEvent.preventDefault();
                 el.innerText = toDirString(ev);
             });
         }

@@ -2,6 +2,8 @@ import { getWindowForElement } from './dom.ts';
 import type { GestureDirection, Point } from './geometry.ts';
 import type { GesturePhase, PointerFrame, PointerLike, PointerType } from './pointer.ts';
 
+export type RecognizerEventInit = Omit<PointerFrame, 'changedPointers' | 'maxPointers' | 'scale' | 'rotation'>;
+
 export interface RecognizerEventExtra {
     timeStamp?: number;
     deltaTime?: number;
@@ -70,7 +72,7 @@ export class RecognizerEvent {
     /** Overall displacement direction from gesture start (`'none' | 'left' | 'right' | 'up' | 'down'`). */
     readonly offsetDirection: GestureDirection;
 
-    constructor(type: string, data: PointerFrame | RecognizerEvent, extra?: RecognizerEventExtra) {
+    constructor(type: string, data: RecognizerEventInit, extra?: RecognizerEventExtra) {
         this.type = type;
         this.target = data.target;
         this.srcEvent = data.srcEvent;
@@ -90,26 +92,34 @@ export class RecognizerEvent {
         this.direction = extra?.direction ?? data.direction;
         this.offsetDirection = data.offsetDirection;
 
-        if (extra || data instanceof RecognizerEvent) {
-            const src = data instanceof RecognizerEvent ? data as RecognizerEvent & RecognizerEventExtra : undefined;
-            const tapCount = extra?.tapCount ?? src?.tapCount;
-            if (tapCount !== undefined) {
-                (this as { tapCount?: number }).tapCount = tapCount;
+        if (extra) {
+            if (extra.tapCount !== undefined) {
+                (this as { tapCount?: number }).tapCount = extra.tapCount;
             }
-            const scale = extra?.scale ?? src?.scale;
-            if (scale !== undefined) {
-                (this as { scale?: number }).scale = scale;
+            if (extra.scale !== undefined) {
+                (this as { scale?: number }).scale = extra.scale;
             }
-            const rotation = extra?.rotation ?? src?.rotation;
-            if (rotation !== undefined) {
-                (this as { rotation?: number }).rotation = rotation;
+            if (extra.rotation !== undefined) {
+                (this as { rotation?: number }).rotation = extra.rotation;
             }
         }
     }
 
-    /** Calls `srcEvent.preventDefault()`. */
-    preventDefault(): void {
-        this.srcEvent.preventDefault();
+    /** Create a `RecognizerEvent` snapshot from a `PointerFrame`. */
+    static fromFrame(type: string, frame: PointerFrame, extra?: RecognizerEventExtra): RecognizerEvent {
+        return new RecognizerEvent(type, frame, extra);
+    }
+
+    /** Clone an existing `RecognizerEvent` under a new `type`, preserving gesture-specific fields unless overridden. */
+    static fromEvent(type: string, event: RecognizerEvent, extra?: RecognizerEventExtra): RecognizerEvent {
+        const src = event as RecognizerEvent & RecognizerEventExtra;
+        const tapCount = extra?.tapCount ?? src.tapCount;
+        const scale = extra?.scale ?? src.scale;
+        const rotation = extra?.rotation ?? src.rotation;
+        const merged = (extra || tapCount !== undefined || scale !== undefined || rotation !== undefined)
+            ? { ...extra, tapCount, scale, rotation }
+            : undefined;
+        return new RecognizerEvent(type, event, merged);
     }
 }
 
