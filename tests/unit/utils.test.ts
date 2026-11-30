@@ -15,7 +15,6 @@ import { AttrRecognizer } from '../../src/recognizers/attribute.ts';
 import type { AttrRecognizerOptions, HammerInput } from '../../src/types.ts';
 import {
     boolOrFn,
-    invokeArrayArg,
     prefixed,
     splitStr,
     uniqueId,
@@ -101,26 +100,6 @@ describe('utils', () => {
         } finally {
             mgr.destroy();
         }
-    });
-
-    it('invokeArrayArg dispatches method per item only for arrays', () => {
-        let seen: unknown[] = [];
-        const ctx = {
-            collect(item: unknown) {
-                seen.push(this === ctx ? item : 'wrong-context');
-            },
-        };
-
-        expect(invokeArrayArg(['a', 'b', 'c'], 'collect', ctx)).toBe(true);
-        expect(seen).toEqual(['a', 'b', 'c']);
-
-        seen = [];
-        expect(invokeArrayArg([], 'collect', ctx)).toBe(true);
-        expect(seen).toEqual([]);
-
-        expect(invokeArrayArg('single', 'collect', ctx)).toBe(false);
-        expect(invokeArrayArg({ length: 1, 0: 'x' }, 'collect', ctx)).toBe(false);
-        expect(seen).toEqual([]);
     });
 
     it('hasParent handles HTML, SVG, window, detached nodes, Shadow DOM, and DOM clobbering', () => {

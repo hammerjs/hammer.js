@@ -39,7 +39,6 @@ import type {
 import {
     assignDefined,
     boolOrFn,
-    invokeArrayArg,
     prefixed,
     splitStr,
 } from './utils.ts';
@@ -272,43 +271,48 @@ export class Manager {
         if (!this.element || !recognizer) {
             return Array.isArray(recognizer) ? this : recognizer;
         }
-        if (invokeArrayArg(recognizer, 'add', this)) {
+        if (Array.isArray(recognizer)) {
+            for (const item of recognizer) {
+                this.add(item);
+            }
             return this;
         }
 
-        const single = recognizer as Recognizer;
         // Re-adding an already attached recognizer is a no-op (preserves links)
-        const existing = single.options.event ? this.get(single.options.event) : null;
-        if (existing === single) {
-            return single;
+        const existing = recognizer.options.event ? this.get(recognizer.options.event) : null;
+        if (existing === recognizer) {
+            return recognizer;
         }
         if (existing) {
             this.remove(existing);
         }
 
         // Detach cleanly if moving from another manager
-        if (single.manager && single.manager !== this) {
-            single.manager.remove(single);
+        if (recognizer.manager && recognizer.manager !== this) {
+            recognizer.manager.remove(recognizer);
         }
 
-        this.recognizers.push(single);
-        single.manager = this;
+        this.recognizers.push(recognizer);
+        recognizer.manager = this;
 
         if (this.touchAction) {
             this.touchAction.update();
         }
-        return single;
+        return recognizer;
     }
 
     /**
      * Remove a recognizer by name or instance (or array thereof).
      */
     remove(recognizer: RecognizerRef | RecognizerRef[]): this {
-        if (invokeArrayArg(recognizer, 'remove', this)) {
+        if (Array.isArray(recognizer)) {
+            for (const item of recognizer) {
+                this.remove(item);
+            }
             return this;
         }
 
-        const target = this.get(recognizer as RecognizerRef);
+        const target = this.get(recognizer);
 
         if (target) {
             const { recognizers } = this;

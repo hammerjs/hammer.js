@@ -25,7 +25,7 @@ import type {
     RecognizerOptions,
     RecognizerRef,
 } from './types.ts';
-import { assignDefined, boolOrFn, invokeArrayArg, uniqueId } from './utils.ts';
+import { assignDefined, boolOrFn, uniqueId } from './utils.ts';
 
 /**
  * Base class for all gesture recognizers.
@@ -87,12 +87,15 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
      * Allow simultaneous recognition with another recognizer (bidirectional).
      */
     recognizeWith(otherRecognizer: RecognizerRef | RecognizerRef[]): this {
-        if (invokeArrayArg(otherRecognizer, 'recognizeWith', this)) {
+        if (Array.isArray(otherRecognizer)) {
+            for (const item of otherRecognizer) {
+                this.recognizeWith(item);
+            }
             return this;
         }
 
         const { simultaneous } = this;
-        const resolved = getRecognizerByNameIfManager(otherRecognizer as RecognizerRef, this);
+        const resolved = getRecognizerByNameIfManager(otherRecognizer, this);
         if (resolved && resolved !== this && !simultaneous[resolved.id]) {
             simultaneous[resolved.id] = resolved;
             resolved.recognizeWith(this);
@@ -104,11 +107,14 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
      * Drop the simultaneous recognition link symmetrically on both recognizers.
      */
     dropRecognizeWith(otherRecognizer: RecognizerRef | RecognizerRef[]): this {
-        if (invokeArrayArg(otherRecognizer, 'dropRecognizeWith', this)) {
+        if (Array.isArray(otherRecognizer)) {
+            for (const item of otherRecognizer) {
+                this.dropRecognizeWith(item);
+            }
             return this;
         }
 
-        const resolved = getRecognizerByNameIfManager(otherRecognizer as RecognizerRef, this);
+        const resolved = getRecognizerByNameIfManager(otherRecognizer, this);
         if (resolved) {
             delete this.simultaneous[resolved.id];
             delete resolved.simultaneous[this.id];
@@ -120,12 +126,15 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
      * Require another recognizer to fail before this recognizer can emit (one-way).
      */
     requireFailure(otherRecognizer: RecognizerRef | RecognizerRef[]): this {
-        if (invokeArrayArg(otherRecognizer, 'requireFailure', this)) {
+        if (Array.isArray(otherRecognizer)) {
+            for (const item of otherRecognizer) {
+                this.requireFailure(item);
+            }
             return this;
         }
 
         const { requireFail } = this;
-        const resolved = getRecognizerByNameIfManager(otherRecognizer as RecognizerRef, this);
+        const resolved = getRecognizerByNameIfManager(otherRecognizer, this);
         if (resolved && resolved !== this && !requireFail.includes(resolved)) {
             requireFail.push(resolved);
             resolved._requiredBy.add(this);
@@ -137,11 +146,14 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
      * Drop a `requireFailure` link.
      */
     dropRequireFailure(otherRecognizer: RecognizerRef | RecognizerRef[]): this {
-        if (invokeArrayArg(otherRecognizer, 'dropRequireFailure', this)) {
+        if (Array.isArray(otherRecognizer)) {
+            for (const item of otherRecognizer) {
+                this.dropRequireFailure(item);
+            }
             return this;
         }
 
-        const resolved = getRecognizerByNameIfManager(otherRecognizer as RecognizerRef, this);
+        const resolved = getRecognizerByNameIfManager(otherRecognizer, this);
         if (resolved) {
             const index = this.requireFail.indexOf(resolved);
             if (index > -1) {

@@ -1,23 +1,6 @@
 const VENDOR_PREFIXES = ['', 'webkit'] as const;
 
 /**
- * If the argument is an array, execute `context[fn](item)` on each entry.
- */
-export function invokeArrayArg<TContext extends Record<string, any>>(
-    arg: unknown,
-    fn: keyof TContext,
-    context: TContext,
-): boolean {
-    if (Array.isArray(arg)) {
-        for (const item of arg) {
-            context[fn](item);
-        }
-        return true;
-    }
-    return false;
-}
-
-/**
  * Evaluate a boolean or function returning a boolean (using `args[0]` as `this`).
  */
 export function boolOrFn(val: unknown, args?: unknown[]): boolean {
