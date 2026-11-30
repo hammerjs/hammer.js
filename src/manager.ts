@@ -585,7 +585,7 @@ export class Manager {
         this.recognizers.length = 0;
         this._onceHandlers.clear();
         this.handlers.clear();
-        this.session.reset();
+        this.session = new GestureSession();
         this.pointers?.destroy();
         this.pointers = null;
         this.element = null;
@@ -653,7 +653,7 @@ export function handlePointerBatch(manager: Manager, eventType: number, rawInput
                 }
             }
         }
-        manager.session.reset();
+        manager.session = new GestureSession();
     }
 
     const frame = manager.session.createFrame(eventType, rawInput, manager.element!);

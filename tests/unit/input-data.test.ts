@@ -175,7 +175,7 @@ describe('Input Data & Session', () => {
         expect(retouchOut.rotation).toBe(0);
 
         // 2. 3 fingers down, lift pointer 0 with 0px movement -> scale stays 1 and rotation stays 0
-        manager.session.reset();
+        manager.session = new GestureSession();
         const p1 = { pointerId: 1, clientX: 0, clientY: 0 };
         const p2 = { pointerId: 2, clientX: 100, clientY: 0 };
         const p3 = { pointerId: 3, clientX: 0, clientY: 200 };
@@ -186,7 +186,7 @@ describe('Input Data & Session', () => {
         expect(Math.abs(afterLift.rotation)).toBeLessThan(1e-6);
 
         // 3. Lower-ID insertion while zoomed to scale=2 keeps scale smooth without jumping
-        manager.session.reset();
+        manager.session = new GestureSession();
         const a = { pointerId: 2, clientX: 0, clientY: 0 };
         const b1 = { pointerId: 3, clientX: 50, clientY: 0 };
         const b2 = { pointerId: 3, clientX: 100, clientY: 0 };

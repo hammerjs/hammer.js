@@ -4,6 +4,7 @@ import { Hammer } from '../../../src/hammer.ts';
 import type { Manager } from '../../../src/manager.ts';
 import { PanRecognizer } from '../../../src/recognizers/pan.ts';
 import { PinchRecognizer } from '../../../src/recognizers/pinch.ts';
+import { GestureSession } from '../../../src/session.ts';
 import {
     cleanupHitAreas,
     createHitArea,
@@ -70,7 +71,7 @@ describe('Pinch Gesture', () => {
         }, el);
         expect(moveFromOverlap.scale).toBe(1);
 
-        hammer.session.reset();
+        hammer.session = new GestureSession();
         const startPair = [{ pointerId: 1, clientX: 0, clientY: 0 }, { pointerId: 2, clientX: 10, clientY: 0 }];
         const doubledPair = [{ pointerId: 1, clientX: 0, clientY: 0 }, { pointerId: 2, clientX: 20, clientY: 0 }];
         const startNormal = hammer.session.createFrame(INPUT_START, {

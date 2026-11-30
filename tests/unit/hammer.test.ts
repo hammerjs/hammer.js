@@ -16,6 +16,7 @@ import { PressRecognizer } from '../../src/recognizers/press.ts';
 import { RotateRecognizer } from '../../src/recognizers/rotate.ts';
 import { SwipeRecognizer } from '../../src/recognizers/swipe.ts';
 import { TapRecognizer } from '../../src/recognizers/tap.ts';
+import { GestureSession } from '../../src/session.ts';
 import type { CssProps } from '../../src/css.ts';
 import type { ManagerOptions } from '../../src/manager.ts';
 import {
@@ -500,7 +501,7 @@ describe('Hammer & Manager', () => {
         hammer.recognize(baseInput);
         expect(events).toEqual(['pan1start']);
 
-        hammer.session.reset();
+        hammer.session = new GestureSession();
         hammer.stop();
         expect(hammer.session.stopped).toBe(STOP);
         hammer.destroy();

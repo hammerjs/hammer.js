@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { INPUT_CANCEL, INPUT_END, INPUT_MOVE, INPUT_START } from '../../../src/constants.ts';
 import { Manager } from '../../../src/manager.ts';
 import { RotateRecognizer } from '../../../src/recognizers/rotate.ts';
+import { GestureSession } from '../../../src/session.ts';
 import type { PointerLike } from '../../../src/pointer.ts';
 import {
     cleanupHitAreas,
@@ -85,16 +86,16 @@ describe('Rotate Gesture', () => {
 
         expect(feedPair(INPUT_START, startVert)).toBe(0);
         expect(feedPair(INPUT_MOVE, endCW)).toBe(45);
-        manager.session.reset();
+        manager.session = new GestureSession();
         expect(feedPair(INPUT_START, startVert)).toBe(0);
         expect(feedPair(INPUT_MOVE, endCCW)).toBe(-45);
-        manager.session.reset();
+        manager.session = new GestureSession();
         expect(feedPair(INPUT_START, overlapping)).toBe(0);
         expect(feedPair(INPUT_MOVE, vertical)).toBe(0);
-        manager.session.reset();
+        manager.session = new GestureSession();
         expect(feedPair(INPUT_START, vertical)).toBe(0);
         expect(feedPair(INPUT_MOVE, overlapping)).toBe(0);
-        manager.session.reset();
+        manager.session = new GestureSession();
 
         expect(feedPair(INPUT_START, pairAtDeg(0))).toBe(0);
         feedPair(INPUT_MOVE, pairAtDeg(90));
@@ -103,7 +104,7 @@ describe('Rotate Gesture', () => {
         feedPair(INPUT_MOVE, pairAtDeg(280));
         expect(feedPair(INPUT_MOVE, pairAtDeg(370))).toBe(370);
 
-        manager.session.reset();
+        manager.session = new GestureSession();
         expect(feedPair(INPUT_START, pairAtDeg(0))).toBe(0);
         feedPair(INPUT_MOVE, pairAtDeg(-90));
         feedPair(INPUT_MOVE, pairAtDeg(-170));
@@ -111,7 +112,7 @@ describe('Rotate Gesture', () => {
         feedPair(INPUT_MOVE, pairAtDeg(-280));
         expect(feedPair(INPUT_MOVE, pairAtDeg(-370))).toBe(-370);
 
-        manager.session.reset();
+        manager.session = new GestureSession();
         feedPair(INPUT_START, pairAtDeg(0));
         expect(feedPair(INPUT_MOVE, pairAtDeg(140))).toBe(140);
         expect(feedPair(INPUT_MOVE, [{ pointerId: 1, clientX: 50, clientY: 50 }, { pointerId: 2, clientX: 50, clientY: 50 }])).toBe(140);

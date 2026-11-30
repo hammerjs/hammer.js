@@ -90,21 +90,6 @@ export class GestureSession {
     }
 
     /**
-     * Reset all per-gesture session state while reusing the underlying velocity ring buffer.
-     */
-    reset(): void {
-        this.stopped = 0;
-        this.curRecognizer = null;
-        this.startAnchor = null;
-        this.multiAnchor = null;
-        this.prevFrame = null;
-        this.offsetDelta = null;
-        this.prevDelta = null;
-        this.maxPointers = 0;
-        this.velocityTracker?.reset();
-    }
-
-    /**
      * Update session anchors, peak pointer count, and velocity history,
      * and return an immutable `PointerFrame` snapshot for recognizers.
      */
