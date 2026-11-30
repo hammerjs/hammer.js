@@ -59,7 +59,7 @@ describe('Pinch Gesture', () => {
             pointerType: 'touch',
             srcEvent: createSrcEvent({ target: el, timeStamp: 10 }),
         }, el);
-        hammer.session.prevInput = startOverlap;
+        hammer.session.prevFrame = startOverlap;
         expect(startOverlap.scale).toBe(1);
 
         const moveFromOverlap = hammer.session.createFrame(INPUT_MOVE, {
@@ -79,7 +79,7 @@ describe('Pinch Gesture', () => {
             pointerType: 'touch',
             srcEvent: createSrcEvent({ target: el, timeStamp: 30 }),
         }, el);
-        hammer.session.prevInput = startNormal;
+        hammer.session.prevFrame = startNormal;
 
         const moveDoubled = hammer.session.createFrame(INPUT_MOVE, {
             pointers: doubledPair,

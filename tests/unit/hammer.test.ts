@@ -270,7 +270,7 @@ describe('Hammer & Manager', () => {
         expect(hammer.options.inputTarget).toBeNull();
     });
 
-    it('Manager.destroy clears DOM references and session.prevInput, halts JS listeners, detaches recognizers, and is idempotent', () => {
+    it('Manager.destroy clears DOM references and session.prevFrame, halts JS listeners, detaches recognizers, and is idempotent', () => {
         hammer = new Hammer(el, { inputTarget: el2 });
         const tapRec = hammer.get('tap')!;
         let secondCalled = 0;
@@ -289,7 +289,7 @@ describe('Hammer & Manager', () => {
         expect(hammer.element).toBeNull();
         expect(hammer.pointers).toBeNull();
         expect(hammer.options.inputTarget).toBeNull();
-        expect(hammer.session.prevInput).toBeNull();
+        expect(hammer.session.prevFrame).toBeNull();
 
         expect(() => hammer!.destroy()).not.toThrow();
     });

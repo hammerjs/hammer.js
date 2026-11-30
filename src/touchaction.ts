@@ -1,4 +1,6 @@
 import {
+    DIRECTION_HORIZONTAL,
+    DIRECTION_VERTICAL,
     TOUCH_ACTION_AUTO,
     TOUCH_ACTION_COMPUTE,
     TOUCH_ACTION_MANIPULATION,
@@ -140,4 +142,18 @@ export function supportsTouchAction(value: string): boolean {
  */
 export function normalizeTouchAction(value: string): string {
     return value.toLowerCase().trim().replace(/\s+/g, ' ');
+}
+
+/**
+ * Derive CSS `touch-action` tokens from a directional bitmask (`Pan`, `Swipe`).
+ */
+export function getDirectionTouchAction(direction: number): string[] {
+    const actions: string[] = [];
+    if (direction & DIRECTION_HORIZONTAL) {
+        actions.push(TOUCH_ACTION_PAN_Y);
+    }
+    if (direction & DIRECTION_VERTICAL) {
+        actions.push(TOUCH_ACTION_PAN_X);
+    }
+    return actions;
 }

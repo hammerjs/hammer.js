@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DIRECTION_ALL, INPUT_CANCEL, INPUT_END, INPUT_MOVE, INPUT_START } from '../../src/constants.ts';
 import { RecognizerEvent } from '../../src/event.ts';
-import type { GestureDomEvent, PointerFrame } from '../../src/event.ts';
+import type { GestureDomEvent } from '../../src/event.ts';
 import { Hammer } from '../../src/hammer.ts';
 import { Manager } from '../../src/manager.ts';
+import type { PointerFrame } from '../../src/pointer.ts';
 import { PanRecognizer } from '../../src/recognizers/pan.ts';
 import { PinchRecognizer } from '../../src/recognizers/pinch.ts';
 import { PressRecognizer } from '../../src/recognizers/press.ts';

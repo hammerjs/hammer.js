@@ -1,12 +1,4 @@
 import {
-    DIRECTION_ALL,
-    DIRECTION_DOWN,
-    DIRECTION_HORIZONTAL,
-    DIRECTION_LEFT,
-    DIRECTION_NONE,
-    DIRECTION_RIGHT,
-    DIRECTION_UP,
-    DIRECTION_VERTICAL,
     FORCED_STOP,
     STATE_BEGAN,
     STATE_CANCELLED,
@@ -16,15 +8,10 @@ import {
     STATE_POSSIBLE,
     STATE_RECOGNIZED,
 } from './constants.ts';
-import type { GestureDirection, PointerFrame, RecognizerEventExtra } from './event.ts';
+import type { RecognizerEventExtra } from './event.ts';
 import type { Manager } from './manager.ts';
+import type { PointerFrame } from './pointer.ts';
 import { boolOrFn, filterUndefined } from './utils.ts';
-
-/** Readable direction option accepted by `Pan` and `Swipe` recognizers. */
-export type DirectionName = GestureDirection | 'horizontal' | 'vertical' | 'all';
-
-/** Direction option accepting either a readable string (`'horizontal'`, `'all'`, ...) or a `DIRECTION_*` bitmask. */
-export type DirectionOption = DirectionName | number;
 
 export type EnableOption<TContext = unknown> =
     | boolean
@@ -287,45 +274,6 @@ export function stateStr(state: number): string {
         return 'start';
     }
     return '';
-}
-
-export function directionStr(direction: number): string {
-    if (direction === DIRECTION_DOWN) {
-        return 'down';
-    } else if (direction === DIRECTION_UP) {
-        return 'up';
-    } else if (direction === DIRECTION_LEFT) {
-        return 'left';
-    } else if (direction === DIRECTION_RIGHT) {
-        return 'right';
-    }
-    return '';
-}
-
-export function directionToName(direction: number): GestureDirection {
-    return (directionStr(direction) as GestureDirection) || 'none';
-}
-
-const DIRECTION_OPTION_MAP: Record<string, number> = {
-    none: DIRECTION_NONE,
-    left: DIRECTION_LEFT,
-    right: DIRECTION_RIGHT,
-    up: DIRECTION_UP,
-    down: DIRECTION_DOWN,
-    horizontal: DIRECTION_HORIZONTAL,
-    vertical: DIRECTION_VERTICAL,
-    all: DIRECTION_ALL,
-};
-
-export function resolveDirection(direction: DirectionOption | undefined): number {
-    if (typeof direction === 'number') {
-        return direction;
-    }
-    if (typeof direction === 'string') {
-        const key = direction.toLowerCase().trim();
-        return Object.hasOwn(DIRECTION_OPTION_MAP, key) ? DIRECTION_OPTION_MAP[key] : DIRECTION_NONE;
-    }
-    return DIRECTION_NONE;
 }
 
 function getRecognizerByNameIfManager(

@@ -7,7 +7,7 @@ import {
     STATE_ENDED,
     STATE_FAILED,
 } from '../constants.ts';
-import type { PointerFrame } from '../event.ts';
+import type { PointerFrame } from '../pointer.ts';
 import { Recognizer } from '../recognizer.ts';
 import type { RecognizerOptions } from '../recognizer.ts';
 

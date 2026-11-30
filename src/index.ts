@@ -20,34 +20,33 @@ export {
     STATE_RECOGNIZED,
 } from './constants.ts';
 export type { CssProps } from './css.ts';
-export type { HammerDefaults } from './defaults.ts';
 export { RecognizerEvent } from './event.ts';
 export type {
-    GestureDirection,
     GestureDomEvent,
     GesturePhase,
-    Point,
-    PointerFrame,
     RecognizerEventExtra,
+    RecognizerEventListener,
+    RecognizerEventListenerOptions,
 } from './event.ts';
+export type {
+    DirectionOption,
+    GestureDirection,
+    Point,
+} from './geometry.ts';
 export { Hammer, Hammer as default } from './hammer.ts';
-export type { HammerOptions, HammerStatic } from './hammer.ts';
+export type { HammerStatic } from './hammer.ts';
 export { Manager } from './manager.ts';
 export type {
     BuiltinRecognizerMap,
-    HammerListener,
-    HammerListenerOptions,
+    HammerDefaults,
     ManagerOptions,
     RecognizerEventFor,
     RecognizerEventMap,
-    ResolvedManagerOptions,
 } from './manager.ts';
 export { PointerTracker } from './pointer.ts';
-export type { PointerLike, PointerType } from './pointer.ts';
+export type { PointerFrame, PointerLike, PointerType } from './pointer.ts';
 export { Recognizer } from './recognizer.ts';
 export type {
-    DirectionName,
-    DirectionOption,
     EnableOption,
     RecognizerConstructor,
     RecognizerOptions,

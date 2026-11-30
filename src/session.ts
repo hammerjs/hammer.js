@@ -12,9 +12,9 @@ import {
     getDirection,
     getDistance,
     normalizeAngle,
-} from './event.ts';
-import type { Point, PointerFrame } from './event.ts';
-import type { PointerLike, RawPointerData } from './pointer.ts';
+} from './geometry.ts';
+import type { Point } from './geometry.ts';
+import type { PointerFrame, PointerLike, RawPointerData } from './pointer.ts';
 import type { Recognizer } from './recognizer.ts';
 import { now } from './utils.ts';
 import { VelocityTracker } from './velocity.ts';
@@ -83,15 +83,15 @@ export function createSessionAnchor(
  * Compute cumulative `(deltaX, deltaY)` across pointer-count changes without jumps.
  */
 export function computeDeltaXY(session: GestureSession, eventType: number, center: Point): Point {
-    const prevInput = session.prevInput;
+    const prevFrame = session.prevFrame;
 
     let offset = session.offsetDelta;
     let prevDelta = session.prevDelta;
 
-    if (!offset || eventType === INPUT_START || (prevInput && (prevInput.eventType & (INPUT_END | INPUT_CANCEL)))) {
+    if (!offset || eventType === INPUT_START || (prevFrame && (prevFrame.eventType & (INPUT_END | INPUT_CANCEL)))) {
         prevDelta = session.prevDelta = {
-            x: prevInput ? prevInput.deltaX : 0,
-            y: prevInput ? prevInput.deltaY : 0,
+            x: prevFrame ? prevFrame.deltaX : 0,
+            y: prevFrame ? prevFrame.deltaY : 0,
         };
 
         offset = session.offsetDelta = {
@@ -120,48 +120,48 @@ function computeScaleAndRotation(
 
     let isNewMultiple = false;
     if (pointersLength > 1) {
-        if (!session.firstMultiple || !hasSamePrimaryPointerPair(session.firstMultiple.pointers, pointers)) {
-            const prevForRebase = session.firstMultiple && session.prevInput;
-            const fm = session.firstMultiple = createSessionAnchor({ pointers }, timeStamp);
-            fm.baseScale = prevForRebase ? prevForRebase.scale : 1;
-            fm.baseRotation = prevForRebase ? prevForRebase.rotation : 0;
-            fm.startDist = getDistance(fm.pointers[0], fm.pointers[1], PROPS_CLIENT_XY);
-            fm.startAngle = fm.startDist ? getAngle(fm.pointers[1], fm.pointers[0], PROPS_CLIENT_XY) : 0;
+        if (!session.multiAnchor || !hasSamePrimaryPointerPair(session.multiAnchor.pointers, pointers)) {
+            const prevForRebase = session.multiAnchor && session.prevFrame;
+            const anchor = session.multiAnchor = createSessionAnchor({ pointers }, timeStamp);
+            anchor.baseScale = prevForRebase ? prevForRebase.scale : 1;
+            anchor.baseRotation = prevForRebase ? prevForRebase.rotation : 0;
+            anchor.startDist = getDistance(anchor.pointers[0], anchor.pointers[1], PROPS_CLIENT_XY);
+            anchor.startAngle = anchor.startDist ? getAngle(anchor.pointers[1], anchor.pointers[0], PROPS_CLIENT_XY) : 0;
             isNewMultiple = true;
         }
     } else {
-        session.firstMultiple = null;
+        session.multiAnchor = null;
     }
 
-    const { firstMultiple } = session;
+    const { multiAnchor } = session;
     let scale: number;
     let rotation: number;
 
-    if (!firstMultiple) {
+    if (!multiAnchor) {
         scale = 1;
         rotation = 0;
     } else if (isNewMultiple) {
-        scale = firstMultiple.baseScale!;
-        rotation = firstMultiple.baseRotation!;
+        scale = multiAnchor.baseScale!;
+        rotation = multiAnchor.baseRotation!;
     } else {
-        const hasPrevMultiple = Boolean(session.prevInput && session.prevInput.pointers.length > 1);
+        const hasPrevMultiple = Boolean(session.prevFrame && session.prevFrame.pointers.length > 1);
         const endDist = getDistance(pointers[0], pointers[1], PROPS_CLIENT_XY);
-        scale = firstMultiple.baseScale! * (firstMultiple.startDist ? (endDist / firstMultiple.startDist) : 1);
+        scale = multiAnchor.baseScale! * (multiAnchor.startDist ? (endDist / multiAnchor.startDist) : 1);
         if (!endDist) {
-            rotation = hasPrevMultiple ? session.prevInput!.rotation : firstMultiple.baseRotation!;
+            rotation = hasPrevMultiple ? session.prevFrame!.rotation : multiAnchor.baseRotation!;
         } else {
-            const rawRot = firstMultiple.startDist
-                ? normalizeAngle(getAngle(pointers[1], pointers[0], PROPS_CLIENT_XY) - firstMultiple.startAngle!)
+            const rawRot = multiAnchor.startDist
+                ? normalizeAngle(getAngle(pointers[1], pointers[0], PROPS_CLIENT_XY) - multiAnchor.startAngle!)
                 : 0;
-            rotation = firstMultiple.baseRotation! + rawRot;
+            rotation = multiAnchor.baseRotation! + rawRot;
             if (hasPrevMultiple) {
-                rotation = session.prevInput!.rotation + normalizeAngle(rotation - session.prevInput!.rotation);
+                rotation = session.prevFrame!.rotation + normalizeAngle(rotation - session.prevFrame!.rotation);
             }
         }
     }
 
     if ((eventType & (INPUT_END | INPUT_CANCEL)) && (pointersLength - changedPointers.length) < 2) {
-        session.firstMultiple = null;
+        session.multiAnchor = null;
     }
 
     return { scale, rotation };
@@ -183,16 +183,16 @@ export function computeVelocityAndDirection(
             velocityX: 0,
             velocityY: 0,
             speed: 0,
-            direction: session.prevInput?.direction || DIRECTION_NONE,
+            direction: session.prevFrame?.direction || DIRECTION_NONE,
         };
     }
 
-    tracker.addInput(input, session.prevInput);
+    tracker.addInput(input, session.prevFrame);
     const { velocityX, velocityY, speed } = tracker.compute();
     let direction = getDirection(velocityX, velocityY);
 
-    if (eventType === INPUT_MOVE && direction === DIRECTION_NONE && session.prevInput) {
-        const prev = session.prevInput;
+    if (eventType === INPUT_MOVE && direction === DIRECTION_NONE && session.prevFrame) {
+        const prev = session.prevFrame;
         const moveDir = getDirection(x - prev.deltaX, y - prev.deltaY);
         direction = (moveDir !== DIRECTION_NONE) ? moveDir : (prev.direction || DIRECTION_NONE);
     }
@@ -207,9 +207,9 @@ export function computeVelocityAndDirection(
 export class GestureSession {
     stopped: number;
     curRecognizer: Recognizer | null;
-    firstInput: SessionAnchor | null;
-    firstMultiple: SessionAnchor | null;
-    prevInput: PointerFrame | null;
+    startAnchor: SessionAnchor | null;
+    multiAnchor: SessionAnchor | null;
+    prevFrame: PointerFrame | null;
     offsetDelta: Point | null;
     prevDelta: Point | null;
     maxPointers: number;
@@ -218,9 +218,9 @@ export class GestureSession {
     constructor() {
         this.stopped = 0;
         this.curRecognizer = null;
-        this.firstInput = null;
-        this.firstMultiple = null;
-        this.prevInput = null;
+        this.startAnchor = null;
+        this.multiAnchor = null;
+        this.prevFrame = null;
         this.offsetDelta = null;
         this.prevDelta = null;
         this.maxPointers = 0;
@@ -233,9 +233,9 @@ export class GestureSession {
     reset(): void {
         this.stopped = 0;
         this.curRecognizer = null;
-        this.firstInput = null;
-        this.firstMultiple = null;
-        this.prevInput = null;
+        this.startAnchor = null;
+        this.multiAnchor = null;
+        this.prevFrame = null;
         this.offsetDelta = null;
         this.prevDelta = null;
         this.maxPointers = 0;
@@ -256,10 +256,10 @@ export class GestureSession {
         const { pointers, changedPointers, pointerType, srcEvent } = rawInput;
         const timeStamp = srcEvent.timeStamp > 0 ? srcEvent.timeStamp : now();
 
-        this.firstInput ||= createSessionAnchor(rawInput, timeStamp);
+        this.startAnchor ||= createSessionAnchor(rawInput, timeStamp);
 
         const center = getCenter(pointers);
-        const deltaTime = Math.max(0, timeStamp - this.firstInput.timeStamp);
+        const deltaTime = Math.max(0, timeStamp - this.startAnchor.timeStamp);
         const delta = computeDeltaXY(this, eventType, center);
         const transform = computeScaleAndRotation(this, eventType, pointers, changedPointers, timeStamp);
 

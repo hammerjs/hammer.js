@@ -10,12 +10,13 @@ import {
     STATE_FAILED,
     STATE_RECOGNIZED,
 } from '../constants.ts';
-import type { PointerFrame } from '../event.ts';
-import { canContinueEmit, directionStr, resolveDirection } from '../recognizer.ts';
-import type { DirectionOption } from '../recognizer.ts';
+import { directionToName, resolveDirection } from '../geometry.ts';
+import type { DirectionOption } from '../geometry.ts';
+import type { PointerFrame } from '../pointer.ts';
+import { canContinueEmit } from '../recognizer.ts';
+import { getDirectionTouchAction } from '../touchaction.ts';
 import { AttrRecognizer } from './attribute.ts';
 import type { AttrRecognizerOptions } from './attribute.ts';
-import { getDirectionTouchAction } from './pan.ts';
 
 export interface SwipeOptions extends AttrRecognizerOptions {
     /** Base event name. @default 'swipe' */
@@ -95,8 +96,8 @@ export class SwipeRecognizer extends AttrRecognizer<SwipeOptions> {
         if (!manager || manager.session.stopped === FORCED_STOP || !input) {
             return;
         }
-        const direction = directionStr(input.offsetDirection);
-        if (direction) {
+        const direction = directionToName(input.offsetDirection);
+        if (direction !== 'none') {
             manager.emit(this.options.event! + direction, input);
         }
 

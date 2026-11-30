@@ -8,8 +8,10 @@ import {
     STATE_RECOGNIZED,
     TOUCH_ACTION_MANIPULATION,
 } from '../constants.ts';
-import { getDistance } from '../event.ts';
-import type { Point, PointerFrame, RecognizerEvent } from '../event.ts';
+import type { RecognizerEvent } from '../event.ts';
+import { getDistance } from '../geometry.ts';
+import type { Point } from '../geometry.ts';
+import type { PointerFrame } from '../pointer.ts';
 import { isRecognizerActive, Recognizer } from '../recognizer.ts';
 import type { RecognizerOptions } from '../recognizer.ts';
 

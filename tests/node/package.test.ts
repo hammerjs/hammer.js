@@ -227,7 +227,7 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
             writeFileSync(
                 path.join(tmpDir, 'esm.ts'),
                 [
-                    "import Hammer, { AttrRecognizer, DIRECTION_ALL, GestureSession, Manager, Pan, Pinch, PointerTracker, RecognizerEvent, Rotate, Swipe, Tap, VERSION, type AttrRecognizerOptions, type GestureDirection, type GesturePhase, type PanOptions, type PinchEvent, type PointerFrame, type RotateEvent, type TapEvent } from 'hammerjs';",
+                    "import Hammer, { AttrRecognizer, DIRECTION_ALL, GestureSession, Manager, Pan, Pinch, PointerTracker, RecognizerEvent, Rotate, Swipe, Tap, VERSION, type AttrRecognizerOptions, type GestureDirection, type GesturePhase, type PanOptions, type PinchEvent, type PointerFrame, type RecognizerEventListener, type RecognizerEventListenerOptions, type RotateEvent, type TapEvent } from 'hammerjs';",
                     '',
                     'interface CustomOptions extends AttrRecognizerOptions {',
                     '    threshold?: number;',
@@ -253,7 +253,8 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
                     '    new Pan({ thresold: 5 });',
                     '    const panOpts: PanOptions = { direction: DIRECTION_ALL, threshold: 5 };',
                     '    const custom = new Manager(el, { recognizers: [[Pan, panOpts], [Swipe, { direction: "vertical" }], [Pinch], [Rotate], [Tap], [CustomRecognizer]] });',
-                    '    custom.on("pan", (ev: RecognizerEvent) => {',
+                    '    const onceOpts: RecognizerEventListenerOptions = { once: true };',
+                    '    const onPan: RecognizerEventListener = (ev: RecognizerEvent) => {',
                     '        const isInstance: boolean = ev instanceof RecognizerEvent;',
                     '        const phase: GesturePhase = ev.phase;',
                     '        const dir: GestureDirection = ev.direction;',
@@ -264,7 +265,8 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
                     '        void phase;',
                     '        void dir;',
                     '        void spd;',
-                    '    }, { once: true });',
+                    '    };',
+                    '    custom.on("pan", onPan, onceOpts);',
                     '    custom.on("tap doubletap", (ev) => {',
                     '        const t: TapEvent = ev;',
                     '        const count: number = t.tapCount;',

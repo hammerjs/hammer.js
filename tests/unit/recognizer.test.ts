@@ -18,8 +18,9 @@ import {
     STATE_POSSIBLE,
     STATE_RECOGNIZED,
 } from '../../src/constants.ts';
+import { directionToName } from '../../src/geometry.ts';
 import { Manager } from '../../src/manager.ts';
-import { directionStr, directionToName, stateStr } from '../../src/recognizer.ts';
+import { stateStr } from '../../src/recognizer.ts';
 import { PanRecognizer } from '../../src/recognizers/pan.ts';
 import { PinchRecognizer } from '../../src/recognizers/pinch.ts';
 import { PressRecognizer } from '../../src/recognizers/press.ts';
@@ -53,7 +54,7 @@ describe('Recognizer & AttrRecognizer', () => {
         cleanupHitAreas();
     });
 
-    it('Recognizer linking (attached/unattached), set(), stateStr, and directionStr', () => {
+    it('Recognizer linking (attached/unattached), set(), stateStr, and directionToName', () => {
         const orphanTap = new TapRecognizer({ event: 'tap' });
         const orphanDouble = new TapRecognizer({ event: 'doubletap', taps: 2 });
         const orphanPan = new PanRecognizer();
@@ -100,12 +101,6 @@ describe('Recognizer & AttrRecognizer', () => {
         expect(stateStr(STATE_CHANGED)).toBe('move');
         expect(stateStr(STATE_BEGAN)).toBe('start');
         expect(stateStr(STATE_POSSIBLE)).toBe('');
-
-        expect(directionStr(DIRECTION_DOWN)).toBe('down');
-        expect(directionStr(DIRECTION_UP)).toBe('up');
-        expect(directionStr(DIRECTION_LEFT)).toBe('left');
-        expect(directionStr(DIRECTION_RIGHT)).toBe('right');
-        expect(directionStr(DIRECTION_NONE)).toBe('');
 
         expect(directionToName(DIRECTION_DOWN)).toBe('down');
         expect(directionToName(DIRECTION_UP)).toBe('up');

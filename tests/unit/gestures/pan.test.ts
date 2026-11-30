@@ -15,7 +15,7 @@ import {
 import { Hammer } from '../../../src/hammer.ts';
 import type { Manager } from '../../../src/manager.ts';
 import { PanRecognizer } from '../../../src/recognizers/pan.ts';
-import type { PointerFrame } from '../../../src/event.ts';
+import type { PointerFrame } from '../../../src/pointer.ts';
 import {
     cleanupHitAreas,
     createHitArea,

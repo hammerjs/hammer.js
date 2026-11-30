@@ -1,5 +1,5 @@
 import { INPUT_CANCEL, INPUT_END, INPUT_MOVE } from './constants.ts';
-import type { PointerFrame } from './event.ts';
+import type { PointerFrame } from './pointer.ts';
 
 export type VelocityInput = Pick<
     PointerFrame,

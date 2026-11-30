@@ -8,6 +8,7 @@ import {
     INPUT_TYPE_TOUCH,
 } from './constants.ts';
 import { getWindowForElement } from './dom.ts';
+import type { Point } from './geometry.ts';
 import type { Manager } from './manager.ts';
 
 export type PointerType = 'touch' | 'pen' | 'mouse' | (string & {});
@@ -25,6 +26,31 @@ export interface RawPointerData {
     changedPointers: PointerLike[];
     pointerType: PointerType;
     srcEvent: PointerEvent | FocusEvent;
+}
+
+/**
+ * Immutable per-frame pointer geometry and motion snapshot passed to `Recognizer` instances.
+ */
+export interface PointerFrame extends RawPointerData {
+    readonly eventType: number;
+    readonly isFirst: boolean;
+    readonly isFinal: boolean;
+    readonly center: Point;
+    readonly timeStamp: number;
+    readonly deltaTime: number;
+    readonly deltaX: number;
+    readonly deltaY: number;
+    readonly offsetDirection: number;
+    readonly angle: number;
+    readonly distance: number;
+    readonly scale: number;
+    readonly rotation: number;
+    readonly maxPointers: number;
+    readonly target: EventTarget;
+    readonly velocityX: number;
+    readonly velocityY: number;
+    readonly speed: number;
+    readonly direction: number;
 }
 
 export type PointerTrackerHandler = (manager: Manager, eventType: number, raw: RawPointerData) => void;

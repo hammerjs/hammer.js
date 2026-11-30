@@ -1,5 +1,6 @@
 import { STATE_BEGAN, TOUCH_ACTION_NONE } from '../constants.ts';
-import type { PointerFrame, RecognizerEvent } from '../event.ts';
+import type { RecognizerEvent } from '../event.ts';
+import type { PointerFrame } from '../pointer.ts';
 import { AttrRecognizer } from './attribute.ts';
 import type { AttrRecognizerOptions } from './attribute.ts';
 

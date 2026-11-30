@@ -73,7 +73,7 @@ describe('Rotate Gesture', () => {
                 pointerType: 'touch',
                 srcEvent: createSrcEvent({ target: el, timeStamp: t }),
             }, el);
-            manager!.session.prevInput = inp;
+            manager!.session.prevFrame = inp;
             return Math.round(inp.rotation);
         };
 

@@ -19,11 +19,9 @@ import {
     STATE_POSSIBLE,
     STATE_RECOGNIZED,
 } from './constants.ts';
-import { HAMMER_DEFAULTS } from './defaults.ts';
-import type { HammerDefaults } from './defaults.ts';
 import { RecognizerEvent } from './event.ts';
-import { Manager } from './manager.ts';
-import type { ManagerOptions } from './manager.ts';
+import { HAMMER_DEFAULTS, Manager } from './manager.ts';
+import type { HammerDefaults, ManagerOptions } from './manager.ts';
 import { PointerTracker } from './pointer.ts';
 import { Recognizer } from './recognizer.ts';
 import type { RecognizerTuple } from './recognizer.ts';
@@ -38,11 +36,9 @@ import { GestureSession } from './session.ts';
 import { TouchAction } from './touchaction.ts';
 import { VelocityTracker } from './velocity.ts';
 
-export type HammerOptions = ManagerOptions;
-
 export interface HammerStatic {
-    (element: EventTarget, options?: HammerOptions): Manager;
-    new (element: EventTarget, options?: HammerOptions): Manager;
+    (element: EventTarget, options?: ManagerOptions): Manager;
+    new (element: EventTarget, options?: ManagerOptions): Manager;
 
     VERSION: string;
     defaults: HammerDefaults;
@@ -100,8 +96,8 @@ function createHammer(): HammerStatic {
 
     HAMMER_DEFAULTS.preset = preset;
 
-    const HammerFn = function HammerCtor(element: EventTarget, options?: HammerOptions): Manager {
-        const opts: HammerOptions = { ...options };
+    const HammerFn = function HammerCtor(element: EventTarget, options?: ManagerOptions): Manager {
+        const opts: ManagerOptions = { ...options };
         if (opts.recognizers === undefined) {
             opts.recognizers = HammerFn.defaults.preset;
         }

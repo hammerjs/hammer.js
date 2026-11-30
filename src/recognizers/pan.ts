@@ -8,13 +8,11 @@ import {
     DIRECTION_UP,
     DIRECTION_VERTICAL,
     STATE_BEGAN,
-    TOUCH_ACTION_PAN_X,
-    TOUCH_ACTION_PAN_Y,
 } from '../constants.ts';
-import { getDirection } from '../event.ts';
-import type { PointerFrame } from '../event.ts';
-import { directionStr, directionToName, resolveDirection } from '../recognizer.ts';
-import type { DirectionOption } from '../recognizer.ts';
+import { directionToName, getDirection, resolveDirection } from '../geometry.ts';
+import type { DirectionOption } from '../geometry.ts';
+import type { PointerFrame } from '../pointer.ts';
+import { getDirectionTouchAction } from '../touchaction.ts';
 import { AttrRecognizer } from './attribute.ts';
 import type { AttrRecognizerOptions } from './attribute.ts';
 
@@ -31,17 +29,6 @@ export interface PanOptions extends AttrRecognizerOptions {
 
 function getAxisDirection(value: number, negDir: number, posDir: number): number {
     return !value ? DIRECTION_NONE : (value < 0 ? negDir : posDir);
-}
-
-export function getDirectionTouchAction(direction: number): string[] {
-    const actions: string[] = [];
-    if (direction & DIRECTION_HORIZONTAL) {
-        actions.push(TOUCH_ACTION_PAN_Y);
-    }
-    if (direction & DIRECTION_VERTICAL) {
-        actions.push(TOUCH_ACTION_PAN_X);
-    }
-    return actions;
 }
 
 /**
@@ -118,8 +105,8 @@ export class PanRecognizer extends AttrRecognizer<PanOptions> {
             dir = getAxisDirection(input.velocityY || input.deltaY, DIRECTION_UP, DIRECTION_DOWN);
         }
 
-        const dirSuffix = directionStr(dir);
-        const additionalEvent = dirSuffix ? this.options.event! + dirSuffix : undefined;
-        super.emit(input, additionalEvent, { direction: directionToName(dir) });
+        const direction = directionToName(dir);
+        const additionalEvent = direction !== 'none' ? this.options.event! + direction : undefined;
+        super.emit(input, additionalEvent, { direction });
     }
 }

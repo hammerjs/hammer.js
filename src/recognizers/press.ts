@@ -9,7 +9,7 @@ import {
     STATE_RECOGNIZED,
     TOUCH_ACTION_AUTO,
 } from '../constants.ts';
-import type { PointerFrame } from '../event.ts';
+import type { PointerFrame } from '../pointer.ts';
 import { isRecognizerActive, Recognizer } from '../recognizer.ts';
 import type { RecognizerOptions } from '../recognizer.ts';
 import { now } from '../utils.ts';

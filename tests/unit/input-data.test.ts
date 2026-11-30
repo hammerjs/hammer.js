@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { INPUT_CANCEL, INPUT_END, INPUT_MOVE, INPUT_START } from '../../src/constants.ts';
-import { normalizeAngle } from '../../src/event.ts';
-import type { PointerFrame } from '../../src/event.ts';
+import { normalizeAngle } from '../../src/geometry.ts';
 import { Manager } from '../../src/manager.ts';
-import type { PointerLike } from '../../src/pointer.ts';
+import type { PointerFrame, PointerLike } from '../../src/pointer.ts';
 import { TapRecognizer } from '../../src/recognizers/tap.ts';
 import { GestureSession, computeDeltaXY } from '../../src/session.ts';
 import {
@@ -34,7 +33,7 @@ describe('Input Data & Session', () => {
             pointerType: 'touch',
             srcEvent: createSrcEvent({ target: el, timeStamp: t }),
         }, mgr.element!);
-        mgr.session.prevInput = inp;
+        mgr.session.prevFrame = inp;
         return inp;
     }
 
@@ -130,7 +129,7 @@ describe('Input Data & Session', () => {
         const stepDelta = (type: number, x: number, y: number) => {
             const delta = computeDeltaXY(session, type, { x, y });
             const inp = createInputData({ eventType: type, center: { x, y }, deltaX: delta.x, deltaY: delta.y });
-            session.prevInput = inp;
+            session.prevFrame = inp;
             return inp;
         };
 
@@ -198,17 +197,17 @@ describe('Input Data & Session', () => {
         expect(1 / normalizeAngle(-0)).toBe(Number.POSITIVE_INFINITY);
     });
 
-    it('session.prevInput is cleared on final INPUT_END and INPUT_CANCEL', () => {
+    it('session.prevFrame is cleared on final INPUT_END and INPUT_CANCEL', () => {
         manager = new Manager(el, { recognizers: [] });
 
         dispatchPointerEvent(el, 'start', 10, 10);
-        expect(manager.session.prevInput).not.toBeNull();
+        expect(manager.session.prevFrame).not.toBeNull();
         dispatchPointerEvent(el, 'end', 10, 10);
-        expect(manager.session.prevInput).toBeNull();
+        expect(manager.session.prevFrame).toBeNull();
 
         dispatchPointerEvent(el, 'start', 10, 10);
         dispatchPointerEvent(el, 'cancel', 10, 10);
-        expect(manager.session.prevInput).toBeNull();
+        expect(manager.session.prevFrame).toBeNull();
     });
 
     it('distance and angle remain coherent with rebased deltaX/deltaY after 2->1 liftoff', () => {
@@ -241,7 +240,7 @@ describe('Input Data & Session', () => {
         feedInput(manager, INPUT_START, [p1], [p1], { target: el, timeStamp: 10 });
         feedInput(manager, INPUT_START, [p1, p2], [p2], { target: el, timeStamp: 15 });
         feedInput(manager, INPUT_START, [p1, p2, p3], [p3], { target: el, timeStamp: 20 });
-        expect(manager.session.prevInput?.distance).toBe(0);
+        expect(manager.session.prevFrame?.distance).toBe(0);
         feedInput(manager, INPUT_END, [p1, p2, p3], [p1, p2, p3], { target: el, timeStamp: 40 });
         expect(taps).toHaveLength(1);
         manager.destroy();
@@ -259,7 +258,7 @@ describe('Input Data & Session', () => {
         expect(Math.abs(replaced.scale - 2)).toBeLessThan(1e-6);
         expect(Math.abs(replaced.rotation)).toBeLessThan(1e-6);
 
-        // 3. Throwing gesture listener still clears session.prevInput on end phase
+        // 3. Throwing gesture listener still clears session.prevFrame on end phase
         manager.destroy();
         manager = new Manager(el, { recognizers: [[TapRecognizer]] });
         manager.on('tap', () => {
@@ -267,6 +266,6 @@ describe('Input Data & Session', () => {
         });
         feedPoint(manager, INPUT_START, 10, 10, { target: el, timeStamp: 10 });
         expect(() => feedPoint(manager!, INPUT_END, 10, 10, { target: el, timeStamp: 20 })).toThrow('tap boom');
-        expect(manager.session.prevInput).toBeNull();
+        expect(manager.session.prevFrame).toBeNull();
     });
 });

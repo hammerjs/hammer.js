@@ -12,7 +12,7 @@ import { Manager } from '../../../src/manager.ts';
 import { PanRecognizer } from '../../../src/recognizers/pan.ts';
 import { PressRecognizer } from '../../../src/recognizers/press.ts';
 import { TapRecognizer } from '../../../src/recognizers/tap.ts';
-import type { PointerFrame } from '../../../src/event.ts';
+import type { PointerFrame } from '../../../src/pointer.ts';
 import {
     cleanupHitAreas,
     createHitArea,

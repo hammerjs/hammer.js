@@ -11,14 +11,18 @@ import {
     STATE_POSSIBLE,
     STATE_RECOGNIZED,
     STOP,
+    TOUCH_ACTION_COMPUTE,
 } from './constants.ts';
 import { InlineStyles } from './css.ts';
 import type { CssProps } from './css.ts';
-import { HAMMER_DEFAULTS } from './defaults.ts';
 import { RecognizerEvent, triggerDomEvent } from './event.ts';
-import type { PointerFrame, RecognizerEventExtra } from './event.ts';
+import type {
+    RecognizerEventExtra,
+    RecognizerEventListener,
+    RecognizerEventListenerOptions,
+} from './event.ts';
 import { PointerTracker } from './pointer.ts';
-import type { PointerType, RawPointerData } from './pointer.ts';
+import type { PointerFrame, PointerType, RawPointerData } from './pointer.ts';
 import { Recognizer } from './recognizer.ts';
 import type { EnableOption, RecognizerRef, RecognizerTuple } from './recognizer.ts';
 import type { PanRecognizer } from './recognizers/pan.ts';
@@ -99,14 +103,6 @@ export interface BuiltinRecognizerMap {
     doubletap: TapRecognizer;
 }
 
-/** Options accepted by `Manager.on()`. */
-export interface HammerListenerOptions {
-    /** Automatically remove the listener after it fires once for each bound event name. @default false */
-    once?: boolean;
-}
-
-export type HammerListener<TEvent extends RecognizerEvent = RecognizerEvent> = (event: TEvent) => void;
-
 export interface ManagerOptions {
     /** Also dispatch composed DOM `Event`s (`event.gesture = RecognizerEvent`) on the target element. @default false */
     domEvents?: boolean;
@@ -124,15 +120,40 @@ export interface ManagerOptions {
     cssProps?: CssProps | false;
 }
 
-export interface ResolvedManagerOptions {
-    domEvents: boolean;
-    touchAction: string;
-    enable: EnableOption<Manager>;
-    pointerTypes: PointerType[] | null;
-    inputTarget: EventTarget | null;
-    recognizers?: RecognizerTuple[] | false;
-    cssProps: CssProps | false;
+export interface HammerDefaults extends Required<Omit<ManagerOptions, 'recognizers' | 'cssProps'>> {
+    cssProps: CssProps;
+    preset?: RecognizerTuple[];
 }
+
+const DEFAULT_CSS_PROPS: CssProps = {
+    /**
+     * Disables text selection to improve the dragging gesture. Mainly for desktop browsers.
+     */
+    userSelect: 'none',
+
+    /**
+     * Disables the default callout shown when you touch and hold a touch target on iOS Safari.
+     */
+    touchCallout: 'none',
+
+    /**
+     * Overrides the highlight color shown when the user taps a link or clickable element on mobile WebKit/Blink.
+     */
+    tapHighlightColor: 'rgba(0,0,0,0)',
+};
+
+/**
+ * Default settings shared by `Manager` and `Hammer` (preset recognizers are attached by `hammer.ts`
+ * so importing `Manager` directly stays tree-shakeable).
+ */
+export const HAMMER_DEFAULTS: HammerDefaults = {
+    domEvents: false,
+    touchAction: TOUCH_ACTION_COMPUTE,
+    enable: true,
+    pointerTypes: null,
+    inputTarget: null,
+    cssProps: DEFAULT_CSS_PROPS,
+};
 
 function splitStr(str: string): string[] {
     const trimmed = str.trim();
@@ -143,12 +164,12 @@ function splitStr(str: string): string[] {
  * Manager
  */
 export class Manager {
-    options: ResolvedManagerOptions;
-    handlers: Map<string, HammerListener[]>;
+    options: Required<Omit<ManagerOptions, 'recognizers'>> & Pick<ManagerOptions, 'recognizers'>;
+    handlers: Map<string, RecognizerEventListener[]>;
     session: GestureSession;
     recognizers: Recognizer[];
     /** @internal */
-    private _onceHandlers: Map<string, Set<HammerListener>>;
+    private _onceHandlers: Map<string, Set<RecognizerEventListener>>;
     /** @internal */
     private _cssProps: InlineStyles;
     element: EventTarget | null;
@@ -156,7 +177,7 @@ export class Manager {
     touchAction!: TouchAction;
 
     constructor(element: EventTarget, options?: ManagerOptions) {
-        const opts: ResolvedManagerOptions = {
+        const opts: Manager['options'] = {
             domEvents: HAMMER_DEFAULTS.domEvents,
             touchAction: HAMMER_DEFAULTS.touchAction,
             enable: HAMMER_DEFAULTS.enable,
@@ -207,7 +228,7 @@ export class Manager {
         }
 
         this.touchAction = new TouchAction(this, this.options.touchAction);
-        this.pointers = new PointerTracker(this, inputHandler);
+        this.pointers = new PointerTracker(this, handlePointerBatch);
     }
 
     /**
@@ -259,7 +280,7 @@ export class Manager {
         }
         if (force) {
             this.session.curRecognizer = null;
-            this.session.prevInput = null;
+            this.session.prevFrame = null;
             for (const recognizer of this.recognizers) {
                 recognizer.reset();
                 recognizer.state = STATE_POSSIBLE;
@@ -416,20 +437,20 @@ export class Manager {
      */
     on<K extends keyof RecognizerEventMap>(
         events: K,
-        handler: HammerListener<RecognizerEventMap[K]>,
-        options?: HammerListenerOptions,
+        handler: RecognizerEventListener<RecognizerEventMap[K]>,
+        options?: RecognizerEventListenerOptions,
     ): this;
     on<S extends string>(
         events: S,
-        handler: HammerListener<RecognizerEventFor<S>>,
-        options?: HammerListenerOptions,
+        handler: RecognizerEventListener<RecognizerEventFor<S>>,
+        options?: RecognizerEventListenerOptions,
     ): this;
     on<TEvent extends RecognizerEvent = RecognizerEvent>(
         events: string,
-        handler: HammerListener<TEvent>,
-        options?: HammerListenerOptions,
+        handler: RecognizerEventListener<TEvent>,
+        options?: RecognizerEventListenerOptions,
     ): this;
-    on(events: string, handler: HammerListener<any>, options?: HammerListenerOptions): this {
+    on(events: string, handler: RecognizerEventListener<any>, options?: RecognizerEventListenerOptions): this {
         if (!this.element || !events || !handler) {
             return this;
         }
@@ -462,10 +483,10 @@ export class Manager {
      * Unbind one or more space-separated gesture events.
      * Omit `handler` to remove all listeners for the given events.
      */
-    off<K extends keyof RecognizerEventMap>(events: K, handler?: HammerListener<RecognizerEventMap[K]>): this;
-    off<S extends string>(events: S, handler?: HammerListener<RecognizerEventFor<S>>): this;
-    off<TEvent extends RecognizerEvent = RecognizerEvent>(events: string, handler?: HammerListener<TEvent>): this;
-    off(events: string, handler?: HammerListener<any>): this {
+    off<K extends keyof RecognizerEventMap>(events: K, handler?: RecognizerEventListener<RecognizerEventMap[K]>): this;
+    off<S extends string>(events: S, handler?: RecognizerEventListener<RecognizerEventFor<S>>): this;
+    off<TEvent extends RecognizerEvent = RecognizerEvent>(events: string, handler?: RecognizerEventListener<TEvent>): this;
+    off(events: string, handler?: RecognizerEventListener<any>): this {
         if (!events) {
             return this;
         }
@@ -610,7 +631,7 @@ function detachRecognizerLinks(recognizer: Recognizer): void {
  * Process a normalized raw pointer batch from `PointerTracker`, reset session state on first pointer,
  * build the `PointerFrame` via `GestureSession`, and run manager recognition.
  */
-export function inputHandler(manager: Manager, eventType: number, rawInput: RawPointerData): void {
+export function handlePointerBatch(manager: Manager, eventType: number, rawInput: RawPointerData): void {
     const allChanged = rawInput.pointers.length === rawInput.changedPointers.length;
     const isFirst = Boolean(eventType & INPUT_START && allChanged);
     const isFinal = Boolean(eventType & (INPUT_END | INPUT_CANCEL) && allChanged);
@@ -625,7 +646,7 @@ export function inputHandler(manager: Manager, eventType: number, rawInput: RawP
             for (const req of recognizer.requireFail) {
                 if (
                     req.manager && req.manager !== manager &&
-                    !req.manager.session.prevInput &&
+                    !req.manager.session.prevFrame &&
                     (req.state & (STATE_RECOGNIZED | STATE_CANCELLED | STATE_BEGAN | STATE_CHANGED))
                 ) {
                     req.state = STATE_POSSIBLE;
@@ -641,7 +662,7 @@ export function inputHandler(manager: Manager, eventType: number, rawInput: RawP
         manager.recognize(frame);
     } finally {
         if (manager.element) {
-            manager.session.prevInput =
+            manager.session.prevFrame =
                 (frame.isFinal || manager.session.stopped === FORCED_STOP) ? null : frame;
         }
     }
