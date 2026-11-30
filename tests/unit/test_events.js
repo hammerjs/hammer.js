@@ -110,22 +110,6 @@
         hm.emit('tap', data);
         assert.equal(called, 1, 'registered handler fires cleanly after chained calls with undefined args');
         assert.strictEqual(hm.off('tap', handler), hm, 'off() returns manager for chaining');
-
-        // Object.prototype event names do not collide with inherited properties
-        var protoCalls = 0;
-        var protoFn = function() {
-            protoCalls++;
-        };
-        hm.on('constructor', protoFn);
-        hm.emit('constructor', data);
-        assert.equal(protoCalls, 1, 'handler registered for "constructor" event fires cleanly');
-
-        hm.emit('toString', data);
-        assert.ok(true, 'emitting unregistered "toString" event does not throw');
-
-        hm.off('constructor', protoFn);
-        hm.emit('constructor', data);
-        assert.equal(protoCalls, 1, 'off("constructor", fn) unregisters handler cleanly');
     });
 
     QUnit.test('domEvents: true populates gesture payload and composes across Shadow DOM boundaries', function(assert) {

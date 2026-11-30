@@ -35,7 +35,7 @@ inherit(SingleTouchInput, Input, {
             this._lastEv = null;
         }
 
-        var isTargetStart = type === INPUT_START && (!ev.currentTarget || ev.currentTarget === this.target);
+        var isTargetStart = type === INPUT_START && ev.currentTarget === this.target;
         if (!this.started && !isTargetStart) {
             return;
         }

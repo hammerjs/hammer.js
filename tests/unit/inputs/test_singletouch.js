@@ -37,10 +37,10 @@
         assert.equal(calls.length, 0, 'touchmove ignored before touchstart');
 
         // Start with finger 1, add finger 2, move, lift finger 2, lift finger 1
-        input.handler({type: 'touchstart', touches: [t1], changedTouches: [t1]});
+        input.handler({type: 'touchstart', currentTarget: el, touches: [t1], changedTouches: [t1]});
         assert.equal(input.started, true, 'started set to true on touchstart');
 
-        input.handler({type: 'touchstart', touches: [t1, t2], changedTouches: [t2]});
+        input.handler({type: 'touchstart', currentTarget: el, touches: [t1, t2], changedTouches: [t2]});
         input.handler({type: 'touchmove', touches: [t1, t2], changedTouches: [t1, t2]});
         input.handler({type: 'touchend', touches: [t1], changedTouches: [t2]});
         assert.equal(input.started, true, 'started remains true while another touch is still active');
@@ -53,19 +53,19 @@
 
         // Cancel resets started
         calls = [];
-        input.handler({type: 'touchstart', touches: [t1], changedTouches: [t1]});
+        input.handler({type: 'touchstart', currentTarget: el, touches: [t1], changedTouches: [t1]});
         input.handler({type: 'touchcancel', touches: [], changedTouches: [t1]});
         assert.equal(input.started, false, 'started reset on touchcancel');
         assert.equal(calls[1].type, $H.INPUT_CANCEL, 'touchcancel dispatched as INPUT_CANCEL');
 
         // Empty touchend/touchcancel reset started without emitting empty pointers
         calls = [];
-        input.handler({type: 'touchstart', touches: [t1], changedTouches: [t1]});
+        input.handler({type: 'touchstart', currentTarget: el, touches: [t1], changedTouches: [t1]});
         input.handler({type: 'touchend', touches: [], changedTouches: []});
         assert.equal(calls.length, 1, 'empty touchend is not forwarded to callback');
         assert.equal(input.started, false, 'empty touchend still resets started to false');
 
-        input.handler({type: 'touchstart', touches: [t1], changedTouches: [t1]});
+        input.handler({type: 'touchstart', currentTarget: el, touches: [t1], changedTouches: [t1]});
         input.handler({type: 'touchcancel', touches: [], changedTouches: []});
         assert.equal(calls.length, 2, 'empty touchcancel is not forwarded to callback');
         assert.equal(input.started, false, 'empty touchcancel still resets started to false');
@@ -74,7 +74,7 @@
         calls = [];
         var tHigh = {identifier: 10, clientX: 100, clientY: 50};
         var tLow = {identifier: 2, clientX: 20, clientY: 50};
-        input.handler({type: 'touchstart', touches: [tHigh, tLow], changedTouches: [tHigh, tLow]});
+        input.handler({type: 'touchstart', currentTarget: el, touches: [tHigh, tLow], changedTouches: [tHigh, tLow]});
         input.handler({type: 'touchmove', touches: [tHigh, tLow], changedTouches: [tHigh, tLow]});
         input.handler({type: 'touchend', touches: [tHigh], changedTouches: [tLow]});
         assert.deepEqual(

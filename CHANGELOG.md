@@ -28,17 +28,16 @@
 - Simplify single-axis `PanRecognizer` threshold and direction clamping and remove unused `pX`/`pY` state
 - Require `press` to have emitted before firing `pressup`, invalidate on multi-touch/movement, and claim `session.curRecognizer` on press emit
 - Remove dead `failTimeout` timer churn in `TapRecognizer`, enforce `maxPointers`, and handle staggered multi-pointer tap liftoff
-- Skip cloning `inputData` when a recognizer is statically disabled and guard async timers and secondary emits via `isRecognizerActive()` / `canContinueEmit()`
+- Skip cloning `inputData` when a recognizer is statically disabled and guard async timers via `isRecognizerActive()`
 
 ##### Manager
 - Deduplicate identical handler registrations in `Manager.on()` and avoid per-emit closure/slice allocations in `Manager.emit()`
-- Snapshot `recognizers` on mid-cycle `add()`/`remove()`, keep `session.curRecognizer` consistent in `try/finally`, and clear `curRecognizer` on cancel/fail
-- Batch `touchAction.update()` and resolve forward `recognizeWith`/`requireFailure` references in a second pass during `Manager` construction
+- Clear `session.curRecognizer` on cancel/fail/forced stop and reset blocked recognizers to `STATE_POSSIBLE`
+- Construct `TouchAction` once after adding preset recognizers and resolve forward `recognizeWith`/`requireFailure` references in a second pass during `Manager` construction
 - Clean up all incoming and outgoing `requireFailure` and `recognizeWith` links on `Manager.remove()` and `Manager.destroy()`, and guard emits/sets after `destroy()`
 
 ##### Touch-action
-- Fast-path `TouchAction.preventDefaults()` when native `touch-action` is applied and restore the element's original inline `touch-action` on `destroy()`
-- Validate `touch-action` tokens against an allowlist
+- Fast-path `TouchAction.preventDefaults()` when native `touch-action` is applied, cache parsed polyfill flags, and restore the element's original inline `touch-action` on `destroy()`
 
 ##### Packaging, Build, Tests & CI
 - Move UMD export wrapper to `src/hammer.suffix.js`, check CommonJS before AMD for CJS+AMD coexistence, guard frozen globals, support Web Worker `self`, and set `"sideEffects": true` and `engines.node >= 14.0.0`

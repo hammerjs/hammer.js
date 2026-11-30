@@ -217,15 +217,8 @@
         assert.equal(preventCalls, 2, 'preventSrc still calls preventDefault when cancelable is undefined');
     });
 
-    QUnit.test('normalizeTouchAction and TouchAction.set handle whitespace/case, non-strings, and invalid values', function(assert) {
+    QUnit.test('normalizeTouchAction and TouchAction.set handle whitespace/case and invalid values', function(assert) {
         assert.strictEqual($H.normalizeTouchAction('  PAN-Y   PINCH-ZOOM '), 'pan-y pinch-zoom', 'normalizeTouchAction trims, lowercases, and collapses whitespace');
-
-        // Constructing with non-string touchAction initializes safely
-        manager = new Hammer.Manager(el, {recognizers: [], touchAction: null});
-        assert.strictEqual(manager.touchAction.actions, '', 'non-string initial touchAction initializes actions to empty string');
-        assert.strictEqual(manager.touchAction.appliedNative, false, 'non-string initial touchAction initializes appliedNative to false');
-        assert.equal(preventDefaultWith(manager, {offsetDirection: Hammer.DIRECTION_RIGHT}), false, 'preventDefaults does not prevent when actions is empty');
-        manager.destroy();
 
         manager = new Hammer.Manager(el, {
             recognizers: [[Hammer.Pan, {direction: Hammer.DIRECTION_HORIZONTAL}]],
@@ -241,10 +234,6 @@
 
         manager.set({touchAction: 'pan-y   pinch-zoom'});
         assert.equal(manager.touchAction.actions, 'pan-y pinch-zoom', 'multiple internal spaces collapsed to single space');
-
-        manager.touchAction.set(null);
-        manager.touchAction.set(undefined);
-        assert.equal(manager.touchAction.actions, 'pan-y pinch-zoom', 'non-string set() values safely ignored');
 
         // Switching from a native touch-action to an invalid value restores original inline style
         manager.set({touchAction: 'none'});
@@ -305,25 +294,10 @@
         });
     });
 
-    QUnit.test('supportsTouchAction allowlists cache keys, validates tokens, rejects prototype keys, and guards clobbered CSS.supports', function(assert) {
+    QUnit.test('supportsTouchAction handles empty strings and guards clobbered CSS.supports', function(assert) {
         var map = $H.TOUCH_ACTION_MAP;
 
         assert.strictEqual($H.supportsTouchAction(''), false, 'empty string returns false');
-        assert.strictEqual($H.supportsTouchAction('pan-x pan-y pinch-zoom manipulation'), false, 'more than 3 tokens rejected');
-        assert.strictEqual($H.supportsTouchAction('constructor'), false, 'supportsTouchAction("constructor") returns false');
-        assert.strictEqual($H.supportsTouchAction('toString'), false, 'supportsTouchAction("toString") returns false');
-        assert.strictEqual($H.supportsTouchAction('var(--x)'), false, 'var(--x) rejected by touch-action allowlist');
-        assert.strictEqual($H.supportsTouchAction('inherit'), false, 'inherit rejected by touch-action allowlist');
-        assert.strictEqual($H.supportsTouchAction('arbitrary-untrusted-value'), false, 'arbitrary string rejected');
-
-        assert.strictEqual($H.isValidTouchActionValue(''), false, 'isValidTouchActionValue rejects empty string');
-        assert.strictEqual($H.isValidTouchActionValue('pan-x pan-y pinch-zoom auto'), false, 'isValidTouchActionValue rejects >3 tokens');
-        assert.strictEqual($H.isValidTouchActionValue('pan-left pan-up'), true, 'isValidTouchActionValue accepts directional pan tokens');
-
-        if (map) {
-            assert.strictEqual('arbitrary-untrusted-value' in map, false, 'arbitrary string is never cached in TOUCH_ACTION_MAP');
-            assert.strictEqual('var(--x)' in map, false, 'var(--x) is never cached in TOUCH_ACTION_MAP');
-        }
 
         var origCssSupports = window.CSS && window.CSS.supports;
         try {
@@ -395,21 +369,6 @@
                 return ['pinch-zoom'];
             }
         });
-
-        // 1. Non-string set({touchAction: null}) does not downgrade active non-passive polyfill listeners
-        manager = new Hammer.Manager(el, {
-            inputClass: Hammer.TouchInput,
-            recognizers: [],
-            touchAction: 'pan-y bogus'
-        });
-        assert.strictEqual(manager.touchAction.appliedNative, false, 'invalid value runs JS polyfill');
-        assert.deepEqual(manager.input._evTargetOptions, {passive: false}, 'polyfilled TouchInput starts non-passive');
-
-        manager.set({touchAction: null});
-        assert.strictEqual(manager.touchAction.actions, 'pan-y bogus', 'non-string set({touchAction: null}) preserves active actions');
-        assert.deepEqual(manager.input._evTargetOptions, {passive: false}, 'polyfilled TouchInput stays non-passive after set({touchAction: null})');
-        manager.destroy();
-        manager = null;
 
         withTouchActionMap({'pinch-zoom': false}, function() {
             // 2. compute resolving to unsupported pinch-zoom binds non-passive touch listeners

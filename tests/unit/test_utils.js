@@ -39,13 +39,8 @@
 
         assert.strictEqual($H.prefixed(null, 'touchAction'), undefined, 'returns undefined for null target');
         assert.strictEqual($H.prefixed(undefined, 'touchAction'), undefined, 'returns undefined for undefined target');
-        assert.strictEqual($H.prefixed('primitive', 'foo'), undefined, 'returns undefined for string primitive');
-        assert.strictEqual($H.prefixed(123, 'foo'), undefined, 'returns undefined for number primitive');
-        assert.strictEqual($H.prefixed(true, 'foo'), undefined, 'returns undefined for boolean primitive');
-
         assert.strictEqual($H.prefixed(window, ''), undefined, 'returns undefined for empty string property');
         assert.strictEqual($H.prefixed(window, null), undefined, 'returns undefined for null property');
-        assert.strictEqual($H.prefixed(window, 123), undefined, 'returns undefined for non-string property');
     });
 
     QUnit.test('bindFn binds context, forwards arguments, and returns value', function(assert) {

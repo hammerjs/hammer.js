@@ -9,18 +9,6 @@ var TOUCH_ACTION_NONE = 'none';
 var TOUCH_ACTION_PAN_X = 'pan-x';
 var TOUCH_ACTION_PAN_Y = 'pan-y';
 var TOUCH_ACTION_PINCH_ZOOM = 'pinch-zoom';
-var VALID_TOUCH_ACTION_TOKENS = {
-    auto: true,
-    none: true,
-    manipulation: true,
-    'pan-x': true,
-    'pan-left': true,
-    'pan-right': true,
-    'pan-y': true,
-    'pan-up': true,
-    'pan-down': true,
-    'pinch-zoom': true
-};
 var TOUCH_ACTION_MAP = getTouchActionProps();
 
 /**
@@ -49,9 +37,6 @@ TouchAction.prototype = {
      * @param {String} value
      */
     set: function(value) {
-        if (typeof value !== 'string') {
-            return;
-        }
         value = normalizeTouchAction(value);
 
         // find out the touch-action by the event handlers
@@ -234,31 +219,12 @@ function cleanTouchActions(actions) {
     return TOUCH_ACTION_AUTO;
 }
 
-function isValidTouchActionValue(value) {
-    if (!value) {
-        return false;
-    }
-    var tokens = splitStr(value);
-    if (!tokens.length || tokens.length > 3) {
-        return false;
-    }
-    for (var i = 0; i < tokens.length; i++) {
-        if (!hasOwn.call(VALID_TOUCH_ACTION_TOKENS, tokens[i])) {
-            return false;
-        }
-    }
-    return true;
-}
-
 function supportsTouchAction(value) {
     if (!TOUCH_ACTION_MAP || !value) {
         return false;
     }
     if (hasOwn.call(TOUCH_ACTION_MAP, value)) {
         return TOUCH_ACTION_MAP[value];
-    }
-    if (!isValidTouchActionValue(value)) {
-        return false;
     }
     TOUCH_ACTION_MAP[value] = !!(window.CSS && typeof window.CSS.supports === TYPE_FUNCTION &&
         window.CSS.supports('touch-action', value));

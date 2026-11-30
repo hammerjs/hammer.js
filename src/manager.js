@@ -9,8 +9,6 @@ var FORCED_STOP = 2;
  */
 function Manager(element, options) {
     this.options = assign({}, Hammer.defaults, options);
-    this.options.enable = ifUndefined(this.options.enable, Hammer.defaults.enable);
-    this.options.touchAction = ifUndefined(this.options.touchAction, Hammer.defaults.touchAction);
     if (this.options.cssProps) {
         this.options.cssProps = assign({}, this.options.cssProps);
     }
@@ -20,7 +18,6 @@ function Manager(element, options) {
     this.handlers = {};
     this.session = {};
     this.recognizers = [];
-    this._recognizing = 0;
     this.oldCssProps = {};
 
     this.element = element;
@@ -54,10 +51,9 @@ Manager.prototype = {
      * @returns {Manager}
      */
     set: function(options) {
-        if (!this.element || !options) {
+        if (!this.element) {
             return this;
         }
-        var prevTouchAction = this.options.touchAction;
         if (options.cssProps !== undefined) {
             toggleCssProps(this, false);
         }
@@ -69,11 +65,7 @@ Manager.prototype = {
             toggleCssProps(this, true);
         }
         if (options.touchAction !== undefined) {
-            if (typeof options.touchAction !== 'string') {
-                this.options.touchAction = prevTouchAction;
-            } else {
-                this.touchAction.update();
-            }
+            this.touchAction.update();
         }
         if (options.inputTarget !== undefined && this.input) {
             this.options.inputTarget = options.inputTarget || this.element;
@@ -139,44 +131,33 @@ Manager.prototype = {
             curRecognizer = session.curRecognizer = null;
         }
 
-        this._recognizing++;
-        try {
-            var i = 0;
-            while (i < recognizers.length) {
-                if (session.stopped === FORCED_STOP) {
-                    break;
-                }
-                recognizer = recognizers[i];
-                if (recognizer.manager === this) {
-                    // find out if we are allowed try to recognize the input for this one.
-                    // 1.   allow if we still haven't recognized a gesture in this session, or this recognizer is the one
-                    //      that is being recognized.
-                    // 2.   allow if the recognizer is allowed to run simultaneous with the current recognized recognizer.
-                    //      this can be setup with the `recognizeWith()` method on the recognizer.
-                    if (!curRecognizer || recognizer == curRecognizer || // 1
-                        recognizer.canRecognizeWith(curRecognizer)) { // 2
-                        try {
-                            recognizer.recognize(inputData);
-                        } finally {
-                            // keep curRecognizer consistent even if a gesture listener throws
-                            curRecognizer = session.curRecognizer;
-                            if (curRecognizer === recognizer && (recognizer.state & (STATE_CANCELLED | STATE_FAILED))) {
-                                curRecognizer = session.curRecognizer = null;
-                            } else if (!curRecognizer && recognizer.manager === this &&
-                                (recognizer.state & (STATE_BEGAN | STATE_CHANGED | STATE_ENDED)) &&
-                                !(recognizer.state & STATE_CANCELLED)) {
-                                curRecognizer = session.curRecognizer = recognizer;
-                            }
-                        }
-                    } else {
-                        recognizer.reset();
-                        recognizer.state = STATE_POSSIBLE;
-                    }
-                }
-                i++;
+        var i = 0;
+        while (i < recognizers.length) {
+            if (session.stopped === FORCED_STOP) {
+                break;
             }
-        } finally {
-            this._recognizing--;
+            recognizer = recognizers[i];
+            // find out if we are allowed try to recognize the input for this one.
+            // 1.   allow if we still haven't recognized a gesture in this session, or this recognizer is the one
+            //      that is being recognized.
+            // 2.   allow if the recognizer is allowed to run simultaneous with the current recognized recognizer.
+            //      this can be setup with the `recognizeWith()` method on the recognizer.
+            if (!curRecognizer || recognizer == curRecognizer || // 1
+                recognizer.canRecognizeWith(curRecognizer)) { // 2
+                recognizer.recognize(inputData);
+                curRecognizer = session.curRecognizer;
+                if (curRecognizer === recognizer && (recognizer.state & (STATE_CANCELLED | STATE_FAILED))) {
+                    curRecognizer = session.curRecognizer = null;
+                } else if (!curRecognizer && recognizer.manager === this &&
+                    (recognizer.state & (STATE_BEGAN | STATE_CHANGED | STATE_ENDED)) &&
+                    !(recognizer.state & STATE_CANCELLED)) {
+                    curRecognizer = session.curRecognizer = recognizer;
+                }
+            } else {
+                recognizer.reset();
+                recognizer.state = STATE_POSSIBLE;
+            }
+            i++;
         }
     },
 
@@ -224,9 +205,6 @@ Manager.prototype = {
             recognizer.manager.remove(recognizer);
         }
 
-        if (this._recognizing) {
-            this.recognizers = this.recognizers.slice();
-        }
         this.recognizers.push(recognizer);
         recognizer.manager = this;
 
@@ -254,9 +232,6 @@ Manager.prototype = {
             var index = inArray(recognizers, recognizer);
 
             if (index !== -1) {
-                if (this._recognizing) {
-                    recognizers = this.recognizers = recognizers.slice();
-                }
                 recognizers.splice(index, 1);
                 if (this.session.curRecognizer === recognizer) {
                     this.session.curRecognizer = null;
@@ -287,9 +262,9 @@ Manager.prototype = {
 
         var handlers = this.handlers;
         each(splitStr(events), function(event) {
-            var list = hasOwn.call(handlers, event) ? handlers[event] : (handlers[event] = []);
-            if (inArray(list, handler) < 0) {
-                list.push(handler);
+            handlers[event] = handlers[event] || [];
+            if (inArray(handlers[event], handler) < 0) {
+                handlers[event].push(handler);
             }
         });
         return this;
@@ -308,12 +283,9 @@ Manager.prototype = {
 
         var handlers = this.handlers;
         each(splitStr(events), function(event) {
-            if (!hasOwn.call(handlers, event)) {
-                return;
-            }
             if (!handler) {
                 delete handlers[event];
-            } else {
+            } else if (handlers[event]) {
                 var index = inArray(handlers[event], handler);
                 if (index > -1) {
                     handlers[event].splice(index, 1);
@@ -336,7 +308,7 @@ Manager.prototype = {
             return;
         }
         var domEvents = this.options.domEvents;
-        var handlers = hasOwn.call(this.handlers, event) ? this.handlers[event] : null;
+        var handlers = this.handlers[event];
         if (!domEvents && (!handlers || !handlers.length)) {
             return;
         }
@@ -351,7 +323,7 @@ Manager.prototype = {
         // we also want to trigger dom events
         if (domEvents) {
             triggerDomEvent(event, data, this.element);
-            handlers = hasOwn.call(this.handlers, event) ? this.handlers[event] : null;
+            handlers = this.handlers[event];
             if (!handlers || !handlers.length) {
                 return;
             }

@@ -50,11 +50,7 @@
         assert.equal(hammer2.options.touchAction, 'pan-y', 'frozen option values are preserved');
         hammer2.destroy();
 
-        // 3. Explicit touchAction: undefined keeps compute; Hammer.Manager starts empty; recognizers: false disables presets
-        hammer.destroy();
-        hammer = new Hammer(el, {touchAction: undefined});
-        assert.strictEqual(hammer.options.touchAction, 'compute', 'explicit touchAction: undefined keeps default compute');
-
+        // 3. Hammer.Manager starts empty; recognizers: false disables presets
         hammer2 = new Hammer.Manager(el2, {});
         assert.equal(hammer2.recognizers.length, 0, 'Hammer.Manager() starts with no recognizers');
         hammer2.destroy();
@@ -354,117 +350,9 @@
         assert.strictEqual(hammer.session.curRecognizer.options.event, 'pan2', 'pan2 becomes new curRecognizer');
     });
 
-    QUnit.test('Manager.recognize avoids per-frame slices, handles mid-cycle add/replace/remove, re-entrancy, and throw recovery', function(assert) {
-        // 1. Replacing active recognizer via add() inside handler runs once without looping
-        hammer = new Hammer.Manager(el, {recognizers: [[Hammer.Tap]]});
-        var tapCount = 0;
-        hammer.on('tap', function() {
-            tapCount++;
-            if (tapCount < 5) {
-                hammer.add(new Hammer.Tap());
-            }
-        });
-        utils.dispatchTap(el, 20, 20);
-        assert.equal(tapCount, 1, 'replacing active recognizer via add() inside handler runs once without looping');
-        hammer.destroy();
+    QUnit.test('Manager.emit halts remaining DOM emits after destroy() inside a listener', function(assert) {
+        assert.expect(1);
 
-        // 2. Removing a subsequent recognizer inside an earlier callback skips it
-        hammer = new Hammer.Manager(el, {
-            recognizers: [
-                [Hammer.Tap, {event: 'tap1'}],
-                [Hammer.Tap, {event: 'tap2'}, ['tap1']]
-            ]
-        });
-        var removedTap2 = utils.recordEvents(hammer, 'tap2');
-        hammer.on('tap1', function() {
-            hammer.remove('tap2');
-        });
-        utils.dispatchTap(el, 20, 20);
-        assert.equal(removedTap2.length, 0, 'recognizer removed earlier in the same recognize() cycle is skipped');
-        hammer.destroy();
-
-        // 3. Normal recognize() does not slice; mid-cycle add, nested re-entrancy, and throw recovery
-        var sliceCalls = 0;
-        hammer = new Hammer.Manager(el, {
-            recognizers: [
-                [Hammer.Tap, {event: 'tap1'}],
-                [Hammer.Tap, {event: 'tap2'}, ['tap1']]
-            ]
-        });
-        var tap1Events = utils.recordEvents(hammer, 'tap1');
-
-        var origSlice = Array.prototype.slice;
-        hammer.recognizers.slice = function() {
-            sliceCalls++;
-            return origSlice.apply(this, arguments);
-        };
-
-        utils.dispatchTap(el, 20, 20);
-        assert.equal(tap1Events.length, 1, 'tap1 actually ran during normal recognize() cycle');
-        assert.equal(sliceCalls, 0, 'normal recognize() cycle does not slice manager.recognizers');
-
-        var tap3Events = utils.recordEvents(hammer, 'tap3');
-        var addNewOnTap1 = true;
-        hammer.on('tap1', function() {
-            if (addNewOnTap1) {
-                addNewOnTap1 = false;
-                hammer.add(new Hammer.Tap({event: 'tap3'})).recognizeWith('tap1');
-            }
-        });
-        utils.dispatchTap(el, 20, 20);
-        assert.equal(tap3Events.length, 0, 'new recognizer added via add() during recognize() does not execute in the same cycle');
-
-        // Nested re-entrant recognize() preserves outer copy-on-write isolation
-        hammer.remove('tap3');
-        var nestedRuns = 0;
-        var triggerNested = true;
-        var tap4Events = utils.recordEvents(hammer, 'tap4');
-        hammer.on('tap1', function() {
-            if (triggerNested) {
-                triggerNested = false;
-                nestedRuns++;
-                hammer.recognize(utils.createInputData({
-                    pointers: [{clientX: 20, clientY: 20}],
-                    deltaTime: 5,
-                    direction: Hammer.DIRECTION_NONE
-                }));
-                hammer.add(new Hammer.Tap({event: 'tap4'})).recognizeWith('tap1');
-            }
-        });
-        utils.feedPoint(hammer, $H.INPUT_START, 20, 20, {target: el, timeStamp: 10});
-        utils.feedPoint(hammer, $H.INPUT_END, 20, 20, {target: el, timeStamp: 20});
-        assert.equal(nestedRuns, 1, 'nested recognize() ran inside tap1 listener');
-        assert.equal(tap4Events.length, 0, 'outer recognize() remains isolated after inner recognize() returns');
-
-        // Exception inside a listener must not leak copy-on-write depth counter
-        var shouldThrow = true;
-        var tap2Events = utils.recordEvents(hammer, 'tap2');
-        hammer.on('tap1', function() {
-            if (shouldThrow) {
-                throw new Error('listener boom');
-            }
-        });
-
-        var caught = false;
-        try {
-            utils.feedPoint(hammer, $H.INPUT_START, 20, 20, {target: el, timeStamp: 30});
-            utils.feedPoint(hammer, $H.INPUT_END, 20, 20, {target: el, timeStamp: 40});
-        } catch (err) {
-            caught = true;
-        }
-        assert.ok(caught, 'listener error propagates out of recognize()');
-
-        shouldThrow = false;
-        var origList = hammer.recognizers;
-        hammer.add(new Hammer.Press());
-        assert.strictEqual(hammer.recognizers, origList, 'recognizers array mutated in-place after exception recovery');
-        assert.equal(tap2Events.length, 0, 'tap2 did not run on aborted cycle');
-    });
-
-    QUnit.test('Manager.emit and Recognizer.emit halt remaining emits after destroy(), remove(), or disabling recognizer', function(assert) {
-        assert.expect(3);
-
-        // 1. destroy() inside a DOM panstart listener stops subsequent pan/panright DOM events
         var domEventsSeen = [];
         hammer = new Hammer.Manager(el, {
             domEvents: true,
@@ -489,33 +377,6 @@
                 el.removeEventListener(name, onDomEvent, false);
             });
         }
-
-        // 2. remove() inside panstart stops subsequent pan/panright emits
-        var emitted = [];
-        hammer = new Hammer.Manager(el, {recognizers: [[Hammer.Pan, {threshold: 5}]]});
-        hammer.on('panstart pan panright', function(ev) {
-            emitted.push(ev.type);
-            if (ev.type === 'panstart') {
-                hammer.remove('pan');
-            }
-        });
-        utils.dispatchTouchEvent(el, 'start', 10, 10);
-        utils.dispatchTouchEvent(el, 'move', 30, 10);
-        assert.deepEqual(emitted, ['panstart'], 'Recognizer.emit stops emitting remaining events after manager.remove()');
-
-        // 3. Disabling recognizer inside panstart halts subsequent pan/panright emits
-        hammer.destroy();
-        hammer = new Hammer.Manager(el, {recognizers: [[Hammer.Pan, {threshold: 5}]]});
-        emitted = [];
-        hammer.on('panstart pan panright', function(ev) {
-            emitted.push(ev.type);
-            if (ev.type === 'panstart') {
-                hammer.get('pan').set({enable: false});
-            }
-        });
-        utils.feedPoint(hammer, $H.INPUT_START, 0, 0, {target: el, timeStamp: 10});
-        utils.feedPoint(hammer, $H.INPUT_MOVE, 20, 0, {target: el, timeStamp: 20});
-        assert.deepEqual(emitted, ['panstart'], 'disabling recognizer inside panstart halts subsequent pan/panright emits');
     });
 
     QUnit.test('Manager.stop and forced stop halt recognition and do not downgrade FORCED_STOP', function(assert) {
@@ -648,28 +509,7 @@
         assert.equal(panStarts.length, 1, 'cancelled Pinch is not promoted to curRecognizer and does not block 1-finger Pan');
         hammer.destroy();
 
-        // 4. Throwing in a gesture listener still records curRecognizer and updates session.prevInput
-        hammer = new Hammer.Manager(el, {
-            recognizers: [
-                [Hammer.Pan, {event: 'panA', threshold: 20}],
-                [Hammer.Pan, {event: 'panB', threshold: 5}]
-            ]
-        });
-        var panAStarts = utils.recordEvents(hammer, 'panAstart');
-        hammer.on('panBstart', function() {
-            throw new Error('panB boom');
-        });
-        utils.feedPoint(hammer, $H.INPUT_START, 0, 0, {target: el, timeStamp: 10});
-        try {
-            utils.feedPoint(hammer, $H.INPUT_MOVE, 10, 0, {target: el, timeStamp: 20});
-        } catch (e) {}
-        assert.strictEqual(hammer.session.curRecognizer, hammer.get('panB'), 'curRecognizer is recorded even if start listener throws');
-        assert.ok(hammer.session.prevInput !== null, 'session.prevInput updated even if listener throws');
-        utils.feedPoint(hammer, $H.INPUT_MOVE, 30, 0, {target: el, timeStamp: 30});
-        assert.equal(panAStarts.length, 0, 'exclusive panA stays blocked by panB after panBstart threw');
-        hammer.destroy();
-
-        // 5. Blocked recognizer resets state to STATE_POSSIBLE so requireFailure dependents are not wedged
+        // 4. Blocked recognizer resets state to STATE_POSSIBLE so requireFailure dependents are not wedged
         hammer = new Hammer.Manager(el, {
             recognizers: [
                 [Hammer.Pan, {event: 'panA', threshold: 20}],
@@ -686,27 +526,5 @@
         assert.equal(hammer.get('dep').state, $H.STATE_BEGAN, 'requireFailure dependent unblocks after blocked recognizer resets');
         hammer.stop(true);
         assert.strictEqual(hammer.session.curRecognizer, null, 'stop(true) clears session.curRecognizer');
-        assert.strictEqual(hammer.set(null), hammer, 'Manager.set(null) is a safe no-op');
-        hammer.destroy();
-
-        // 6. Moving recognizer to another manager mid-emit halts secondary emits on old manager
-        var el2 = utils.createHitArea();
-        var mgr2 = new Hammer.Manager(el2, {recognizers: []});
-        try {
-            hammer = new Hammer.Manager(el, {recognizers: [[Hammer.Pan, {threshold: 5}]]});
-            var pan = hammer.get('pan');
-            var oldEvents = [];
-            hammer.on('panstart pan panright', function(ev) {
-                oldEvents.push(ev.type);
-                if (ev.type === 'panstart') {
-                    mgr2.add(pan);
-                }
-            });
-            utils.feedPoint(hammer, $H.INPUT_START, 0, 0, {target: el, timeStamp: 10});
-            utils.feedPoint(hammer, $H.INPUT_MOVE, 20, 0, {target: el, timeStamp: 20});
-            assert.deepEqual(oldEvents, ['panstart'], 'cross-manager move mid-emit stops emitting secondary events on old manager');
-        } finally {
-            mgr2.destroy();
-        }
     });
 })();

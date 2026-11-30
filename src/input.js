@@ -215,7 +215,7 @@ function createInputInstance(manager) {
  */
 function isAllowedPointerType(manager, pointerType) {
     var allowed = manager.options.pointerTypes;
-    return !allowed || (Array.isArray(allowed) && inArray(allowed, pointerType) > -1);
+    return !allowed || inArray(allowed, pointerType) > -1;
 }
 
 /**
@@ -281,14 +281,8 @@ function hasSamePrimaryPointerPair(startPointers, pointers) {
     if (startPointers.length < 2 || pointers.length < 2) {
         return false;
     }
-    var s0 = startPointers[0].pointerId;
-    var s1 = startPointers[1].pointerId;
-    var p0 = getPointerId(pointers[0]);
-    var p1 = getPointerId(pointers[1]);
-    if (s0 === undefined && s1 === undefined && p0 === undefined && p1 === undefined) {
-        return true;
-    }
-    return s0 === p0 && s1 === p1;
+    return startPointers[0].pointerId === getPointerId(pointers[0]) &&
+        startPointers[1].pointerId === getPointerId(pointers[1]);
 }
 
 /**

@@ -182,11 +182,7 @@
             assert.equal(calls.length, 2, 'pen accepted and mouse rejected with pointerTypes: ["touch", "pen"]');
             assert.equal(calls[0].pointerType, $H.INPUT_TYPE_PEN, 'pen pointerType preserved');
 
-            // Non-array string pointerTypes and empty pointerType never match
             assert.equal($H.isAllowedPointerType(manager, ''), false, 'empty pointerType rejected');
-            manager.set({pointerTypes: 'touch'});
-            assert.strictEqual($H.isAllowedPointerType(manager, 'touch'), false, 'non-array string pointerTypes is not substring-matched');
-            assert.strictEqual($H.isAllowedPointerType(manager, 't'), false, 'non-array string pointerTypes rejects single-char substring');
             manager.set({pointerTypes: ['touch']});
             assert.strictEqual($H.isAllowedPointerType(manager, 'touch'), true, 'array pointerTypes matches allowed type');
 

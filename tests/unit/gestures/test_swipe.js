@@ -7,6 +7,7 @@
             pointers: [pointer],
             changedPointers: [pointer],
             eventType: Hammer.INPUT_END,
+            isFinal: true,
             maxPointers: 1,
             distance: 50,
             offsetDirection: Hammer.DIRECTION_RIGHT,

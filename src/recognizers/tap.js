@@ -44,15 +44,15 @@ inherit(TapRecognizer, Recognizer, {
         var options = this.options;
 
         var validPointers = input.pointers.length === options.pointers &&
-            (input.maxPointers == null || input.maxPointers === options.pointers);
+            input.maxPointers === options.pointers;
         var validMovement = input.distance < options.threshold;
         var validTouchTime = input.deltaTime < options.time;
 
         // Trailing finger move/liftoff after a multi-pointer tap already matched
         if (options.pointers > 1 && (input.eventType & (INPUT_MOVE | INPUT_END)) &&
             input.pointers.length < options.pointers && input.maxPointers === options.pointers) {
-            var dx = input.deltaX || 0;
-            var dy = input.deltaY || 0;
+            var dx = input.deltaX;
+            var dy = input.deltaY;
             var validTrailingMove = validTouchTime && Math.sqrt((dx * dx) + (dy * dy)) < options.threshold;
             if (validTrailingMove) {
                 return this.state === STATE_BEGAN ? STATE_BEGAN : STATE_FAILED;
@@ -100,7 +100,7 @@ inherit(TapRecognizer, Recognizer, {
                 return STATE_BEGAN;
             }
         } else if (!validMovement || input.pointers.length > options.pointers ||
-            (input.maxPointers != null && input.maxPointers > options.pointers) ||
+            input.maxPointers > options.pointers ||
             (input.eventType & (INPUT_END | INPUT_CANCEL))) {
             this.reset();
         }
