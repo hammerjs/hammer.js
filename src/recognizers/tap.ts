@@ -8,7 +8,7 @@ import {
     TOUCH_ACTION_MANIPULATION,
 } from '../constants.ts';
 import type { RecognizerEvent } from '../event.ts';
-import { getDistance } from '../geometry.ts';
+import { pointDistance } from '../geometry.ts';
 import type { Point } from '../geometry.ts';
 import type { PointerFrame } from '../pointer.ts';
 import { isRecognizerActive, Recognizer } from '../recognizer.ts';
@@ -101,7 +101,7 @@ export class TapRecognizer extends Recognizer<TapOptions> {
 
         if (input.eventType === INPUT_END && validMovement && validTouchTime && validPointers) {
             const validInterval = this.pTime !== null ? (input.timeStamp - this.pTime < options.interval!) : true;
-            const validMultiTap = !this.pCenter || getDistance(this.pCenter, input.center) < options.posThreshold!;
+            const validMultiTap = !this.pCenter || pointDistance(this.pCenter, input.center) < options.posThreshold!;
 
             this.pTime = input.timeStamp;
             this.pCenter = input.center;

@@ -10,7 +10,7 @@ import {
 import type { RecognizerEventExtra } from './event.ts';
 import type { Manager } from './manager.ts';
 import type { PointerFrame } from './pointer.ts';
-import { boolOrFn, filterUndefined } from './utils.ts';
+import { assignDefined, isEnabled } from './utils.ts';
 
 export type EnableOption<TContext = unknown> =
     | boolean
@@ -58,7 +58,7 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
 
     constructor(options?: TOptions) {
         const ctor = this.constructor as { defaults?: TOptions };
-        this.options = { ...ctor?.defaults, ...filterUndefined(options) } as TOptions;
+        this.options = assignDefined({ ...ctor?.defaults } as TOptions, options);
 
         this.id = nextRecognizerId++;
         this.manager = null;
@@ -81,9 +81,9 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
         if (!options) {
             return this;
         }
-        Object.assign(this.options, filterUndefined(options));
+        assignDefined(this.options, options);
 
-        if (options.enable !== undefined && !boolOrFn(this.options.enable, [this, this._input])) {
+        if (options.enable !== undefined && !isEnabled(this.options.enable, this, this._input)) {
             this.reset();
             this.state = STATE_FAILED;
             if (this.manager?.session?.curRecognizer === this) {
@@ -290,8 +290,8 @@ export function isRecognizerActive(recognizer: Recognizer): boolean {
     const { manager } = recognizer;
     if (
         !manager || !manager.element || manager.session?.stopped ||
-        !boolOrFn(manager.options.enable, [manager]) ||
-        !boolOrFn(recognizer.options.enable, [recognizer, recognizer._input])
+        !isEnabled(manager.options.enable, manager) ||
+        !isEnabled(recognizer.options.enable, recognizer, recognizer._input)
     ) {
         return false;
     }

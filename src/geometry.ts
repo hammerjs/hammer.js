@@ -20,8 +20,6 @@ export type GestureDirection = 'none' | 'left' | 'right' | 'up' | 'down';
 /** Direction option accepting either a readable string (`'horizontal'`, `'all'`, ...) or a `DIRECTION_*` bitmask. */
 export type DirectionOption = GestureDirection | 'horizontal' | 'vertical' | 'all' | number;
 
-const PROPS_XY = ['x', 'y'] as const;
-
 const DIRECTION_OPTION_MAP: Record<string, number> = {
     none: DIRECTION_NONE,
     left: DIRECTION_LEFT,
@@ -71,25 +69,22 @@ export function getDirection(x: number, y: number): number {
     return y < 0 ? DIRECTION_UP : DIRECTION_DOWN;
 }
 
-export function getDistance(
-    p1: Record<string, any>,
-    p2: Record<string, any>,
-    props: readonly [string, string] = PROPS_XY,
-): number {
-    const x = p2[props[0]] - p1[props[0]];
-    const y = p2[props[1]] - p1[props[1]];
-
-    return Math.hypot(x, y);
+export function pointDistance(p1: Point, p2: Point): number {
+    return Math.hypot(p2.x - p1.x, p2.y - p1.y);
 }
 
-export function getAngle(
-    p1: Record<string, any>,
-    p2: Record<string, any>,
-    props: readonly [string, string] = PROPS_XY,
+export function pointerDistance(
+    p1: { clientX: number; clientY: number },
+    p2: { clientX: number; clientY: number },
 ): number {
-    const x = p2[props[0]] - p1[props[0]];
-    const y = p2[props[1]] - p1[props[1]];
-    return Math.atan2(y, x) * 180 / Math.PI;
+    return Math.hypot(p2.clientX - p1.clientX, p2.clientY - p1.clientY);
+}
+
+export function pointerAngle(
+    p1: { clientX: number; clientY: number },
+    p2: { clientX: number; clientY: number },
+): number {
+    return Math.atan2(p2.clientY - p1.clientY, p2.clientX - p1.clientX) * 180 / Math.PI;
 }
 
 export function normalizeAngle(angle: number): number {

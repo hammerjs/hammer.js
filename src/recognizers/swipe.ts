@@ -45,15 +45,30 @@ export class SwipeRecognizer extends AttrRecognizer<SwipeOptions> {
         pointers: 1,
     };
 
+    /** @internal */
+    private _direction: number;
+
+    constructor(options?: SwipeOptions) {
+        super(options);
+        this._direction = resolveDirection(this.options.direction);
+    }
+
+    override set(options?: Partial<SwipeOptions>): this {
+        if (options?.direction !== undefined) {
+            this._direction = resolveDirection(options.direction);
+        }
+        return super.set(options);
+    }
+
     override getTouchAction(): string[] {
-        return getDirectionTouchAction(resolveDirection(this.options.direction));
+        return getDirectionTouchAction(this._direction);
     }
 
     override attrTest(input: PointerFrame): boolean {
         if (!(input.eventType & INPUT_END)) {
             return false;
         }
-        const direction = resolveDirection(this.options.direction);
+        const direction = this._direction;
         const { maxVelocity } = this.options;
         const { offsetDirection } = input;
         let velocity: number;

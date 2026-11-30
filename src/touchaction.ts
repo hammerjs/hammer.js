@@ -11,7 +11,7 @@ import {
 } from './constants.ts';
 import { InlineStyles } from './css.ts';
 import type { Manager } from './manager.ts';
-import { boolOrFn } from './utils.ts';
+import { isEnabled } from './utils.ts';
 
 export const TOUCH_ACTION_MAP: Map<string, boolean> = new Map();
 
@@ -69,7 +69,7 @@ export class TouchAction {
     compute(): string {
         const actions: string[] = [];
         for (const recognizer of this.manager.recognizers) {
-            if (boolOrFn(recognizer.options.enable, [recognizer])) {
+            if (isEnabled(recognizer.options.enable, recognizer)) {
                 const ta = recognizer.getTouchAction();
                 if (ta?.length) {
                     actions.push(...ta);

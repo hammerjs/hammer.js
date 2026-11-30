@@ -16,7 +16,7 @@ import { Recognizer } from '../../src/recognizer.ts';
 import { AttrRecognizer } from '../../src/recognizers/attribute.ts';
 import type { AttrRecognizerOptions } from '../../src/recognizers/attribute.ts';
 import { GestureSession } from '../../src/session.ts';
-import { boolOrFn, filterUndefined, now } from '../../src/utils.ts';
+import { assignDefined, isEnabled, now } from '../../src/utils.ts';
 import { cleanupHitAreas, createHitArea, createSrcEvent } from '../helpers/dom.ts';
 
 describe('utils', () => {
@@ -24,15 +24,18 @@ describe('utils', () => {
         cleanupHitAreas();
     });
 
-    it('filterUndefined omits undefined keys and preserves defined falsy values', () => {
-        expect(filterUndefined({ a: 1, b: undefined, c: false, d: 0, e: '', f: null })).toEqual({
+    it('assignDefined copies defined keys in place and omits undefined values', () => {
+        const target: Record<string, unknown> = { b: 'keep' };
+        expect(assignDefined(target, { a: 1, b: undefined, c: false, d: 0, e: '', f: null })).toBe(target);
+        expect(target).toEqual({
             a: 1,
+            b: 'keep',
             c: false,
             d: 0,
             e: '',
             f: null,
         });
-        expect(filterUndefined(undefined)).toEqual({});
+        expect(assignDefined({}, undefined)).toEqual({});
     });
 
     it('now returns a finite monotonic timestamp', () => {
@@ -51,24 +54,21 @@ describe('utils', () => {
         expect(b).toBeLessThan(c);
     });
 
-    it('boolOrFn evaluates booleans, truthy values, and callbacks with context/args', () => {
-        expect(boolOrFn(true)).toBe(true);
-        expect(boolOrFn(false)).toBe(false);
-        expect(boolOrFn(1)).toBe(true);
-        expect(boolOrFn(() => true)).toBe(true);
-        expect(boolOrFn(() => false)).toBe(false);
+    it('isEnabled evaluates booleans and callbacks with context and optional frame', () => {
+        const ctx = { flag: true };
+        expect(isEnabled(true, ctx)).toBe(true);
+        expect(isEnabled(false, ctx)).toBe(false);
+        expect(isEnabled(undefined, ctx)).toBe(false);
+        expect(isEnabled(() => true, ctx)).toBe(true);
+        expect(isEnabled(() => false, ctx)).toBe(false);
         expect(
-            boolOrFn(
-                function (this: { flag: boolean }, selfObj: { flag: boolean }, arg2: string) {
+            isEnabled(
+                function (this: { flag: boolean }, selfObj: { flag: boolean }, arg2?: string) {
                     return this === selfObj && this.flag && arg2 === 'ok';
                 },
-                [{ flag: true }, 'ok'],
+                ctx,
+                'ok',
             ),
-        ).toBe(true);
-        expect(
-            boolOrFn(function () {
-                return arguments.length === 0;
-            }),
         ).toBe(true);
     });
 

@@ -31,7 +31,7 @@ import type { SwipeRecognizer } from './recognizers/swipe.ts';
 import type { TapEvent, TapRecognizer } from './recognizers/tap.ts';
 import { GestureSession } from './session.ts';
 import { TouchAction } from './touchaction.ts';
-import { boolOrFn, filterUndefined } from './utils.ts';
+import { assignDefined, isEnabled } from './utils.ts';
 
 export interface RecognizerEventMap {
     tap: TapEvent;
@@ -184,7 +184,7 @@ export class Manager {
             cssProps: HAMMER_DEFAULTS.cssProps,
         };
         if (options) {
-            Object.assign(opts, filterUndefined(options));
+            assignDefined(opts, options);
         }
         if (opts.cssProps) {
             opts.cssProps = { ...opts.cssProps };
@@ -239,7 +239,7 @@ export class Manager {
         if (options.cssProps !== undefined) {
             this._cssProps.restore();
         }
-        Object.assign(this.options, filterUndefined(options));
+        assignDefined(this.options, options);
 
         // Options that need a little more setup
         if (options.cssProps !== undefined && this.options.cssProps) {
@@ -258,7 +258,7 @@ export class Manager {
             this.pointers.init();
         }
         if (
-            (options.enable !== undefined && !boolOrFn(this.options.enable, [this])) ||
+            (options.enable !== undefined && !isEnabled(this.options.enable, this)) ||
             options.pointerTypes !== undefined
         ) {
             this.stop(true);

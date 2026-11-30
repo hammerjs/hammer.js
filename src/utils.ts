@@ -1,26 +1,32 @@
 /**
- * Evaluate a boolean or function returning a boolean (using `args[0]` as `this`).
+ * Evaluate a boolean or predicate callback without allocating argument arrays.
  */
-export function boolOrFn(val: unknown, args?: unknown[]): boolean {
-    if (typeof val === 'function') {
-        return Boolean(val.apply(args?.[0], args));
+export function isEnabled<TContext, TFrame = undefined>(
+    option: boolean | ((context: TContext, frame?: TFrame) => boolean) | undefined,
+    context: TContext,
+    frame?: TFrame,
+): boolean {
+    if (typeof option === 'function') {
+        return Boolean(option.call(context, context, frame));
     }
-    return Boolean(val);
+    return Boolean(option);
 }
 
 /**
- * Return a shallow copy of `source` with `undefined` values omitted.
+ * Copy all defined own properties from `source` onto `target` in place.
  */
-export function filterUndefined<T extends object>(source?: Partial<T>): Partial<T> {
-    const result: Record<string, unknown> = {};
+export function assignDefined<T extends object>(target: T, source?: Partial<T>): T {
     if (source) {
-        for (const [key, value] of Object.entries(source)) {
-            if (value !== undefined) {
-                result[key] = value;
+        for (const key in source) {
+            if (Object.hasOwn(source, key)) {
+                const value = source[key];
+                if (value !== undefined) {
+                    (target as Record<string, unknown>)[key] = value;
+                }
             }
         }
     }
-    return result as Partial<T>;
+    return target;
 }
 
 /**

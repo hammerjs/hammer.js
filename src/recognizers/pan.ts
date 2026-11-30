@@ -44,14 +44,28 @@ export class PanRecognizer extends AttrRecognizer<PanOptions> {
 
     /** @internal */
     private _startDirection: number | null = null;
+    /** @internal */
+    private _direction: number;
+
+    constructor(options?: PanOptions) {
+        super(options);
+        this._direction = resolveDirection(this.options.direction);
+    }
+
+    override set(options?: Partial<PanOptions>): this {
+        if (options?.direction !== undefined) {
+            this._direction = resolveDirection(options.direction);
+        }
+        return super.set(options);
+    }
 
     override getTouchAction(): string[] {
-        return getDirectionTouchAction(resolveDirection(this.options.direction));
+        return getDirectionTouchAction(this._direction);
     }
 
     directionTest(input: PointerFrame): boolean {
         const { options } = this;
-        const optDirection = resolveDirection(options.direction);
+        const optDirection = this._direction;
         if (!(optDirection & DIRECTION_ALL)) {
             this._startDirection = null;
             return false;
@@ -92,7 +106,7 @@ export class PanRecognizer extends AttrRecognizer<PanOptions> {
         }
         let dir = this._startDirection ?? input.direction;
         this._startDirection = null;
-        const optDirection = resolveDirection(this.options.direction);
+        const optDirection = this._direction;
         if (
             !(optDirection & DIRECTION_VERTICAL) && (optDirection & DIRECTION_HORIZONTAL) &&
             (dir & DIRECTION_VERTICAL)

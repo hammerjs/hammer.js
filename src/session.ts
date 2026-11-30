@@ -7,11 +7,11 @@ import {
 } from './constants.ts';
 import { hasParent } from './dom.ts';
 import {
-    getAngle,
     getCenter,
     getDirection,
-    getDistance,
     normalizeAngle,
+    pointerAngle,
+    pointerDistance,
 } from './geometry.ts';
 import type { Point } from './geometry.ts';
 import type { PointerFrame, PointerLike, RawPointerData } from './pointer.ts';
@@ -19,8 +19,6 @@ import type { Recognizer } from './recognizer.ts';
 import { now } from './utils.ts';
 import { VelocityTracker } from './velocity.ts';
 import type { VelocityEstimate, VelocityInput } from './velocity.ts';
-
-const PROPS_CLIENT_XY = ['clientX', 'clientY'] as const;
 
 export interface SessionAnchor {
     timeStamp: number;
@@ -206,8 +204,8 @@ export class GestureSession {
                 const anchor = this.multiAnchor = this._createAnchor(pointers, timeStamp);
                 anchor.baseScale = prevForRebase ? prevForRebase.scale : 1;
                 anchor.baseRotation = prevForRebase ? prevForRebase.rotation : 0;
-                anchor.startDist = getDistance(anchor.pointers[0], anchor.pointers[1], PROPS_CLIENT_XY);
-                anchor.startAngle = anchor.startDist ? getAngle(anchor.pointers[1], anchor.pointers[0], PROPS_CLIENT_XY) : 0;
+                anchor.startDist = pointerDistance(anchor.pointers[0], anchor.pointers[1]);
+                anchor.startAngle = anchor.startDist ? pointerAngle(anchor.pointers[1], anchor.pointers[0]) : 0;
                 isNewMultiple = true;
             }
         } else {
@@ -226,13 +224,13 @@ export class GestureSession {
             rotation = multiAnchor.baseRotation!;
         } else {
             const hasPrevMultiple = Boolean(this.prevFrame && this.prevFrame.pointers.length > 1);
-            const endDist = getDistance(pointers[0], pointers[1], PROPS_CLIENT_XY);
+            const endDist = pointerDistance(pointers[0], pointers[1]);
             scale = multiAnchor.baseScale! * (multiAnchor.startDist ? (endDist / multiAnchor.startDist) : 1);
             if (!endDist) {
                 rotation = hasPrevMultiple ? this.prevFrame!.rotation : multiAnchor.baseRotation!;
             } else {
                 const rawRot = multiAnchor.startDist
-                    ? normalizeAngle(getAngle(pointers[1], pointers[0], PROPS_CLIENT_XY) - multiAnchor.startAngle!)
+                    ? normalizeAngle(pointerAngle(pointers[1], pointers[0]) - multiAnchor.startAngle!)
                     : 0;
                 rotation = multiAnchor.baseRotation! + rawRot;
                 if (hasPrevMultiple) {
