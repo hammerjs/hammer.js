@@ -30,7 +30,7 @@ describe('Nested gesture recognizers', () => {
         const hammerChild = track(new Manager(child, { touchAction: 'none' }));
 
         hammerChild.add(childRec);
-        hammerParent.add(parentRecs);
+        hammerParent.add(...parentRecs);
         return { parent, child, hammerParent, hammerChild };
     }
 

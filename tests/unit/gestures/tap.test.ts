@@ -40,11 +40,11 @@ describe('Tap Gesture', () => {
         const doubleTap = new TapRecognizer({ event: 'doubleTap', taps: 2, interval: 60 });
         const tripleTap = new TapRecognizer({ event: 'tripleTap', taps: 3, interval: 60 });
 
-        hm.add([tripleTap, doubleTap, tap]);
-        tripleTap.recognizeWith([doubleTap, tap]);
+        hm.add(tripleTap, doubleTap, tap);
+        tripleTap.recognizeWith(doubleTap, tap);
         doubleTap.recognizeWith(tap);
         doubleTap.requireFailure(tripleTap);
-        tap.requireFailure([tripleTap, doubleTap]);
+        tap.requireFailure(tripleTap, doubleTap);
 
         const counts: Record<string, number> = { tap: 0, doubleTap: 0, tripleTap: 0 };
         hm.on('tap doubleTap tripleTap', (ev) => {

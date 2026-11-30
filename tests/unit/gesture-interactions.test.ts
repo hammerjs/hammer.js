@@ -116,7 +116,7 @@ describe('Gesture Interactions', () => {
         const pinch = hammer.add(new PinchRecognizer({ enable: true, threshold: 0.1 }));
         const rotate = hammer.add(new RotateRecognizer({ enable: true, threshold: 5 }));
 
-        pan.recognizeWith([pinch, rotate]);
+        pan.recognizeWith(pinch, rotate);
         pinch.recognizeWith(rotate);
 
         const seen: Record<string, boolean> = {};

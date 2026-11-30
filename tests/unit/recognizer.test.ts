@@ -78,20 +78,20 @@ describe('Recognizer & AttrRecognizer', () => {
 
         expect(tap.set()).toBe(tap);
 
-        tap.requireFailure([doubletap, press]);
+        tap.requireFailure(doubletap, press);
         expect(tap.hasRequireFailures()).toBe(true);
 
         tap.dropRequireFailure('doubletap');
         expect(tap.requireFail).toHaveLength(1);
 
-        tap.dropRequireFailure([press]);
+        tap.dropRequireFailure(press);
         expect(tap.hasRequireFailures()).toBe(false);
 
-        tap.recognizeWith([doubletap, press]);
+        tap.recognizeWith(doubletap, press);
         expect(tap.canRecognizeWith(doubletap)).toBe(true);
         expect(tap.canRecognizeWith(press)).toBe(true);
 
-        tap.dropRecognizeWith([doubletap, press]);
+        tap.dropRecognizeWith(doubletap, press);
         expect(tap.canRecognizeWith(doubletap)).toBe(false);
         expect(tap.canRecognizeWith(press)).toBe(false);
 

@@ -104,7 +104,7 @@ describe('Recognizer & Manager enable', () => {
     it('disabling manager mid-gesture cancels pending timers and resets active recognizers', () => {
         vi.useFakeTimers();
 
-        hammer.add([new PanRecognizer({ threshold: 5 }), new PressRecognizer({ time: 30 })]);
+        hammer.add(new PanRecognizer({ threshold: 5 }), new PressRecognizer({ time: 30 }));
         const pressEvents = recordEvents(hammer, 'press');
         const panEvents = recordEvents(hammer, 'panstart panmove panend');
 

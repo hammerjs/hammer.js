@@ -28,7 +28,7 @@ describe('Simultaneous recognition', () => {
         const tap = new TapRecognizer();
         const doubleTap = new TapRecognizer({ event: 'doubletap', taps: 2 });
 
-        hammer.add(doubleTapFirst ? [doubleTap, tap] : [tap, doubleTap]);
+        hammer.add(...(doubleTapFirst ? [doubleTap, tap] : [tap, doubleTap]));
         hammer.on('tap doubletap', (ev) => {
             counts[ev.type]++;
         });

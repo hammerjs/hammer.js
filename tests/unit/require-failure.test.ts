@@ -38,7 +38,7 @@ describe('Require Failure', () => {
         const mgr = track(new Hammer(area, { recognizers: [] }));
         const press = new PressRecognizer({ time: pressPeriod, threshold: pressThreshold });
 
-        mgr.add([blocker, press]);
+        mgr.add(blocker, press);
         blocker.recognizeWith(press);
         press.requireFailure(blocker);
 

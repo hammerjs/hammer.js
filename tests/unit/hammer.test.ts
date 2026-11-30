@@ -121,7 +121,7 @@ describe('Hammer & Manager', () => {
         hammer.remove('doesnotexist');
         expect(hammer.recognizers).toHaveLength(3);
 
-        hammer.remove(['tap', 'press']);
+        hammer.remove('tap', 'press');
         expect(hammer.recognizers).toHaveLength(1);
         expect(hammer.get('swipe')).toBeTruthy();
     });

@@ -119,10 +119,10 @@ export class Manager {
                 const recognizer = addedRecognizers[i];
                 if (recognizer.manager === this) {
                     if (item[2]) {
-                        recognizer.recognizeWith(item[2]);
+                        recognizer.recognizeWith(...(Array.isArray(item[2]) ? item[2] : [item[2]]));
                     }
                     if (item[3]) {
-                        recognizer.requireFailure(item[3]);
+                        recognizer.requireFailure(...(Array.isArray(item[3]) ? item[3] : [item[3]]));
                     }
                 }
             }
@@ -262,77 +262,73 @@ export class Manager {
     }
 
     /**
-     * Add a recognizer (or array of recognizers) to the manager.
+     * Add one or more recognizers to the manager.
      * Existing recognizers with the same event name are replaced.
+     * Returns the added recognizer when called with a single argument, or `this` for multiple.
      */
-    add(recognizer: Recognizer[]): this;
     add<T extends Recognizer>(recognizer: T): T;
-    add(recognizer: Recognizer | Recognizer[]): Recognizer | this {
-        if (!this.element || !recognizer) {
-            return Array.isArray(recognizer) ? this : recognizer;
+    add(first: Recognizer, second: Recognizer, ...rest: Recognizer[]): this;
+    add(...recognizers: Recognizer[]): Recognizer | this;
+    add(...recognizers: Recognizer[]): Recognizer | this {
+        if (!this.element || !recognizers.length) {
+            return recognizers.length === 1 ? recognizers[0] : this;
         }
-        if (Array.isArray(recognizer)) {
-            for (const item of recognizer) {
-                this.add(item);
+
+        let added = false;
+        for (const recognizer of recognizers) {
+            if (!recognizer) {
+                continue;
             }
-            return this;
+            // Re-adding an already attached recognizer is a no-op (preserves links)
+            const existing = recognizer.options.event ? this.get(recognizer.options.event) : null;
+            if (existing === recognizer) {
+                continue;
+            }
+            if (existing) {
+                this.remove(existing);
+            }
+
+            // Detach cleanly if moving from another manager
+            if (recognizer.manager && recognizer.manager !== this) {
+                recognizer.manager.remove(recognizer);
+            }
+
+            this.recognizers.push(recognizer);
+            recognizer.manager = this;
+            added = true;
         }
 
-        // Re-adding an already attached recognizer is a no-op (preserves links)
-        const existing = recognizer.options.event ? this.get(recognizer.options.event) : null;
-        if (existing === recognizer) {
-            return recognizer;
-        }
-        if (existing) {
-            this.remove(existing);
-        }
-
-        // Detach cleanly if moving from another manager
-        if (recognizer.manager && recognizer.manager !== this) {
-            recognizer.manager.remove(recognizer);
-        }
-
-        this.recognizers.push(recognizer);
-        recognizer.manager = this;
-
-        if (this.touchAction) {
+        if (added && this.touchAction) {
             this.touchAction.update();
         }
-        return recognizer;
+        return recognizers.length === 1 ? recognizers[0] : this;
     }
 
     /**
-     * Remove a recognizer by name or instance (or array thereof).
+     * Remove one or more recognizers by name or instance.
      */
-    remove(recognizer: RecognizerRef | RecognizerRef[]): this {
-        if (Array.isArray(recognizer)) {
-            for (const item of recognizer) {
-                this.remove(item);
-            }
-            return this;
-        }
-
-        const target = this.get(recognizer);
-
-        if (target) {
-            const { recognizers } = this;
-            const index = recognizers.indexOf(target);
-
-            if (index !== -1) {
-                recognizers.splice(index, 1);
-                if (this.session.curRecognizer === target) {
-                    this.session.curRecognizer = null;
-                }
-                detachRecognizerLinks(target);
-                target.reset();
-                target.state = STATE_POSSIBLE;
-                target.manager = null;
-                if (this.touchAction) {
-                    this.touchAction.update();
+    remove(...recognizers: RecognizerRef[]): this {
+        let removed = false;
+        for (const ref of recognizers) {
+            const target = this.get(ref);
+            if (target) {
+                const index = this.recognizers.indexOf(target);
+                if (index !== -1) {
+                    this.recognizers.splice(index, 1);
+                    if (this.session.curRecognizer === target) {
+                        this.session.curRecognizer = null;
+                    }
+                    detachRecognizerLinks(target);
+                    target.reset();
+                    target.state = STATE_POSSIBLE;
+                    target.manager = null;
+                    removed = true;
                 }
             }
         }
-
+        if (removed && this.touchAction) {
+            this.touchAction.update();
+        }
         return this;
     }
 

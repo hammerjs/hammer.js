@@ -84,21 +84,16 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
     }
 
     /**
-     * Allow simultaneous recognition with another recognizer (bidirectional).
+     * Allow simultaneous recognition with one or more other recognizers (bidirectional).
      */
-    recognizeWith(otherRecognizer: RecognizerRef | RecognizerRef[]): this {
-        if (Array.isArray(otherRecognizer)) {
-            for (const item of otherRecognizer) {
-                this.recognizeWith(item);
-            }
-            return this;
-        }
-
+    recognizeWith(...otherRecognizers: RecognizerRef[]): this {
         const { simultaneous } = this;
-        const resolved = getRecognizerByNameIfManager(otherRecognizer, this);
-        if (resolved && resolved !== this && !simultaneous[resolved.id]) {
-            simultaneous[resolved.id] = resolved;
-            resolved.recognizeWith(this);
+        for (const other of otherRecognizers) {
+            const resolved = getRecognizerByNameIfManager(other, this);
+            if (resolved && resolved !== this && !simultaneous[resolved.id]) {
+                simultaneous[resolved.id] = resolved;
+                resolved.recognizeWith(this);
+            }
         }
         return this;
     }
@@ -106,60 +101,45 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
     /**
      * Drop the simultaneous recognition link symmetrically on both recognizers.
      */
-    dropRecognizeWith(otherRecognizer: RecognizerRef | RecognizerRef[]): this {
-        if (Array.isArray(otherRecognizer)) {
-            for (const item of otherRecognizer) {
-                this.dropRecognizeWith(item);
+    dropRecognizeWith(...otherRecognizers: RecognizerRef[]): this {
+        for (const other of otherRecognizers) {
+            const resolved = getRecognizerByNameIfManager(other, this);
+            if (resolved) {
+                delete this.simultaneous[resolved.id];
+                delete resolved.simultaneous[this.id];
             }
-            return this;
-        }
-
-        const resolved = getRecognizerByNameIfManager(otherRecognizer, this);
-        if (resolved) {
-            delete this.simultaneous[resolved.id];
-            delete resolved.simultaneous[this.id];
         }
         return this;
     }
 
     /**
-     * Require another recognizer to fail before this recognizer can emit (one-way).
+     * Require one or more other recognizers to fail before this recognizer can emit (one-way).
      */
-    requireFailure(otherRecognizer: RecognizerRef | RecognizerRef[]): this {
-        if (Array.isArray(otherRecognizer)) {
-            for (const item of otherRecognizer) {
-                this.requireFailure(item);
-            }
-            return this;
-        }
-
+    requireFailure(...otherRecognizers: RecognizerRef[]): this {
         const { requireFail } = this;
-        const resolved = getRecognizerByNameIfManager(otherRecognizer, this);
-        if (resolved && resolved !== this && !requireFail.includes(resolved)) {
-            requireFail.push(resolved);
-            resolved._requiredBy.add(this);
+        for (const other of otherRecognizers) {
+            const resolved = getRecognizerByNameIfManager(other, this);
+            if (resolved && resolved !== this && !requireFail.includes(resolved)) {
+                requireFail.push(resolved);
+                resolved._requiredBy.add(this);
+            }
         }
         return this;
     }
 
     /**
-     * Drop a `requireFailure` link.
+     * Drop one or more `requireFailure` links.
      */
-    dropRequireFailure(otherRecognizer: RecognizerRef | RecognizerRef[]): this {
-        if (Array.isArray(otherRecognizer)) {
-            for (const item of otherRecognizer) {
-                this.dropRequireFailure(item);
+    dropRequireFailure(...otherRecognizers: RecognizerRef[]): this {
+        for (const other of otherRecognizers) {
+            const resolved = getRecognizerByNameIfManager(other, this);
+            if (resolved) {
+                const index = this.requireFail.indexOf(resolved);
+                if (index > -1) {
+                    this.requireFail.splice(index, 1);
+                }
+                resolved._requiredBy.delete(this);
             }
-            return this;
-        }
-
-        const resolved = getRecognizerByNameIfManager(otherRecognizer, this);
-        if (resolved) {
-            const index = this.requireFail.indexOf(resolved);
-            if (index > -1) {
-                this.requireFail.splice(index, 1);
-            }
-            resolved._requiredBy.delete(this);
         }
         return this;
     }
