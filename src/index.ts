@@ -20,7 +20,7 @@ export type {
     RecognizerEventMap,
 } from './manager.ts';
 export type { GesturePhase, PointerLike, PointerType } from './pointer_tracker.ts';
-export type { MotionFrame } from './motion_session.ts';
+export type { GestureFrame } from './gesture_session.ts';
 export { Recognizer } from './recognizer.ts';
 export type {
     EnableOption,

@@ -1,6 +1,6 @@
 import type { RecognizerEvent } from '../recognizer_event.ts';
 import type { Point } from '../geometry.ts';
-import type { MotionFrame } from '../motion_session.ts';
+import type { GestureFrame } from '../gesture_session.ts';
 import { Recognizer } from '../recognizer.ts';
 import type { RecognizerOptions, RecognizerState } from '../recognizer.ts';
 
@@ -57,7 +57,7 @@ export class Tap extends Recognizer<TapOptions> {
         }
     }
 
-    override process(input: MotionFrame): RecognizerState {
+    override process(input: GestureFrame): RecognizerState {
         const { options } = this;
         const reqPointers = options.pointers!;
 
@@ -127,10 +127,10 @@ export class Tap extends Recognizer<TapOptions> {
         this._pCenter = null;
     }
 
-    override emit(input: MotionFrame): void {
+    override emit(input: GestureFrame): void {
         if (
             this.state === 'recognized' && this.manager &&
-            this.manager._motion?.stopped !== 'forced'
+            this.manager._session?.stopped !== 'forced'
         ) {
             this._emitEvent(this.options.event!, input, { tapCount: this._count });
         }

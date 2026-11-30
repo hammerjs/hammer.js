@@ -107,7 +107,7 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
         expect(new Set(Object.keys(esmMod))).toEqual(new Set(expectedNamedExports));
 
         for (const removed of [
-            'MotionSession',
+            'GestureSession',
             'PointerTracker',
             'VelocityTracker',
             'TouchAction',
@@ -227,7 +227,7 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
             writeFileSync(
                 path.join(tmpDir, 'esm.ts'),
                 [
-                    "import Hammer, { SimpleRecognizer, Manager, Pan, Pinch, Press, Rotate, Swipe, Tap, VERSION, type SimpleRecognizerOptions, type DirectionOption, type GestureDirection, type GesturePhase, type PanOptions, type PinchEvent, type MotionFrame, type RecognizerEvent, type RecognizerEventListener, type RecognizerEventListenerOptions, type RecognizerState, type RotateEvent, type TapEvent } from 'hammerjs';",
+                    "import Hammer, { SimpleRecognizer, Manager, Pan, Pinch, Press, Rotate, Swipe, Tap, VERSION, type SimpleRecognizerOptions, type DirectionOption, type GestureDirection, type GesturePhase, type PanOptions, type PinchEvent, type GestureFrame, type RecognizerEvent, type RecognizerEventListener, type RecognizerEventListenerOptions, type RecognizerState, type RotateEvent, type TapEvent } from 'hammerjs';",
                     '',
                     'interface CustomOptions extends SimpleRecognizerOptions {',
                     '    threshold?: number;',
@@ -235,7 +235,7 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
                     '',
                     'class CustomRecognizer extends SimpleRecognizer<CustomOptions> {',
                     '    static override defaults: CustomOptions = { event: "custom", pointers: 1, threshold: 5 };',
-                    '    override attrTest(frame: MotionFrame): boolean {',
+                    '    override attrTest(frame: GestureFrame): boolean {',
                     '        return super.attrTest(frame) && frame.distance > (this.options.threshold ?? 0);',
                     '    }',
                     '}',

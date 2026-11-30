@@ -3,11 +3,11 @@ import { getWindowForElement, hasParent } from '../../src/dom.ts';
 import { getCenter, getDirection } from '../../src/geometry.ts';
 import { Hammer } from '../../src/hammer.ts';
 import { Manager } from '../../src/manager.ts';
-import type { MotionFrame } from '../../src/motion_session.ts';
+import type { GestureFrame } from '../../src/gesture_session.ts';
 import { Recognizer } from '../../src/recognizer.ts';
 import { SimpleRecognizer } from '../../src/recognizers/simple.ts';
 import type { SimpleRecognizerOptions } from '../../src/recognizers/simple.ts';
-import { MotionSession } from '../../src/motion_session.ts';
+import { GestureSession } from '../../src/gesture_session.ts';
 import { assignDefined, isEnabled } from '../../src/utils.ts';
 import { cleanupHitAreas, createHitArea, createSrcEvent } from '../helpers/dom.ts';
 
@@ -55,7 +55,7 @@ describe('utils', () => {
         class CustomRecognizer extends SimpleRecognizer<CustomOptions> {
             static override defaults: CustomOptions = { event: 'custom', pointers: 1, threshold: 5 };
 
-            override attrTest(input: MotionFrame): boolean {
+            override attrTest(input: GestureFrame): boolean {
                 return super.attrTest(input) && input.distance > this.options.threshold!;
             }
         }
@@ -181,7 +181,7 @@ describe('utils', () => {
         const hammerRecord = Hammer as unknown as Record<string, unknown>;
         const omittedKeys = [
             'PointerEventInput', 'TouchInput', 'MouseInput', 'TouchMouseInput', 'SingleTouchInput',
-            'PointerTracker', 'TouchAction', 'MotionSession', 'VelocityTracker',
+            'PointerTracker', 'TouchAction', 'GestureSession', 'VelocityTracker',
             'DIRECTION_ALL', 'INPUT_START', 'STATE_BEGAN',
             'on', 'off', 'each', 'merge', 'extend', 'assign', 'inherit', 'bindFn', 'prefixed',
         ];
@@ -200,7 +200,7 @@ describe('utils', () => {
         expect(getDirection(10, -50)).toBe('up');
     });
 
-    it('getCenter and MotionSession.createFrame preserve sub-pixel precision and handle empty pointers', () => {
+    it('getCenter and GestureSession.createFrame preserve sub-pixel precision and handle empty pointers', () => {
         const singleCenter = getCenter([{ clientX: 10.25, clientY: 20.75 }]);
         expect(singleCenter.x).toBe(10.25);
         expect(singleCenter.y).toBe(20.75);
@@ -216,7 +216,7 @@ describe('utils', () => {
         expect(emptyCenter.x).toBe(0);
         expect(emptyCenter.y).toBe(0);
 
-        const session = new MotionSession();
+        const session = new GestureSession();
         const pt = [{ clientX: 12.4, clientY: 34.6 }];
         const frame = session.createFrame('start', {
             pointers: pt,

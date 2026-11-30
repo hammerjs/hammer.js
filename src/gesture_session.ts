@@ -15,7 +15,7 @@ import { VelocityTracker } from './velocity_tracker.ts';
 /**
  * Immutable per-frame pointer geometry and motion snapshot passed to `Recognizer` instances.
  */
-export interface MotionFrame {
+export interface GestureFrame {
     readonly pointers: readonly PointerLike[];
     readonly changedPointers: readonly PointerLike[];
     readonly pointerType: PointerType;
@@ -65,12 +65,12 @@ function resolveEventTarget(srcEvent: PointerEvent | FocusEvent, managerElement:
 
 /**
  * Holds cross-frame pointer & recognizer state for a single gesture interaction
- * and builds immutable `MotionFrame` snapshots from incoming raw pointer updates.
+ * and builds immutable `GestureFrame` snapshots from incoming raw pointer updates.
  */
-export class MotionSession {
+export class GestureSession {
     stopped: 'stop' | 'forced' | null = null;
     curRecognizer: Recognizer | null = null;
-    prevFrame: MotionFrame | null = null;
+    prevFrame: GestureFrame | null = null;
     readonly velocityTracker = new VelocityTracker();
 
     private _startTime: number | null = null;
@@ -88,13 +88,13 @@ export class MotionSession {
     private _rotation = 0;
 
     /**
-     * Update session tracking state and return an immutable `MotionFrame` snapshot for recognizers.
+     * Update session tracking state and return an immutable `GestureFrame` snapshot for recognizers.
      */
     createFrame(
         phase: GesturePhase,
         rawInput: PointerSnapshot,
         managerElement: EventTarget,
-    ): MotionFrame {
+    ): GestureFrame {
         const { pointers, changedPointers, pointerType, srcEvent } = rawInput;
         const timeStamp = srcEvent.timeStamp > 0 ? srcEvent.timeStamp : performance.now();
 
@@ -152,7 +152,7 @@ export class MotionSession {
             }
         }
 
-        const frame: MotionFrame = {
+        const frame: GestureFrame = {
             pointers,
             changedPointers,
             pointerType,

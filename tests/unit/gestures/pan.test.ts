@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { getDirection } from '../../../src/geometry.ts';
 import { Hammer } from '../../../src/hammer.ts';
 import type { Manager } from '../../../src/manager.ts';
-import type { MotionFrame } from '../../../src/motion_session.ts';
+import type { GestureFrame } from '../../../src/gesture_session.ts';
 import { SimpleRecognizer } from '../../../src/recognizers/simple.ts';
 import { Pan } from '../../../src/recognizers/pan.ts';
 import {
@@ -15,7 +15,7 @@ import {
     recordEvents,
 } from '../../helpers/dom.ts';
 
-function makePanInput(overrides?: Partial<MotionFrame>): MotionFrame {
+function makePanInput(overrides?: Partial<GestureFrame>): GestureFrame {
     const deltaX = overrides?.deltaX ?? 0;
     const deltaY = overrides?.deltaY ?? 0;
     return createInputData({
@@ -122,7 +122,7 @@ describe('Pan Gesture', () => {
     });
 
     it('single-axis and directional Pan enforce axis threshold and reject perpendicular or opposite wiggles', () => {
-        const cases: Array<[import('../../../src/geometry.ts').DirectionOption, string, Array<{ input: Partial<MotionFrame>; expected: string[] }>]> = [
+        const cases: Array<[import('../../../src/geometry.ts').DirectionOption, string, Array<{ input: Partial<GestureFrame>; expected: string[] }>]> = [
             ['horizontal', 'panstart', [
                 { input: { distance: 25, deltaX: 1, deltaY: 25, direction: 'right' }, expected: [] },
                 { input: { distance: 28, deltaX: 12, deltaY: 25, direction: 'right' }, expected: ['panstart'] },
@@ -269,7 +269,7 @@ describe('Pan Gesture', () => {
         let allowActive = true;
         class BoundedAttr extends SimpleRecognizer {
             static override defaults = { event: 'bounded', pointers: 1 };
-            override attrTest(input: MotionFrame): boolean {
+            override attrTest(input: GestureFrame): boolean {
                 return super.attrTest(input) && allowActive && input.distance >= 5;
             }
         }

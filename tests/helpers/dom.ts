@@ -1,6 +1,6 @@
 import type { Manager } from '../../src/manager.ts';
 import type { GesturePhase, PointerLike, PointerType } from '../../src/pointer_tracker.ts';
-import type { MotionFrame } from '../../src/motion_session.ts';
+import type { GestureFrame } from '../../src/gesture_session.ts';
 
 const POINTER_EVENT_TYPES: Record<string, string> = {
     start: 'pointerdown',
@@ -46,7 +46,7 @@ export function createSrcEvent(extra?: Record<string, unknown>): PointerEvent & 
     return srcEvent as unknown as PointerEvent & { prevented: boolean };
 }
 
-export function createInputData(overrides?: Partial<MotionFrame>): MotionFrame {
+export function createInputData(overrides?: Partial<GestureFrame>): GestureFrame {
     const pointers = overrides?.pointers ?? [{ clientX: 0, clientY: 0 }];
     return {
         phase: 'move',

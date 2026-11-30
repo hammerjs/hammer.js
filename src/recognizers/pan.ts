@@ -6,7 +6,7 @@ import {
     resolveDirection,
 } from '../geometry.ts';
 import type { DirectionOption, GestureDirection } from '../geometry.ts';
-import type { MotionFrame } from '../motion_session.ts';
+import type { GestureFrame } from '../gesture_session.ts';
 import { getDirectionTouchAction } from '../touch_action.ts';
 import { SimpleRecognizer } from './simple.ts';
 import type { SimpleRecognizerOptions } from './simple.ts';
@@ -26,7 +26,7 @@ function getAxisDirection(value: number, negDir: GestureDirection, posDir: Gestu
     return !value ? 'none' : (value < 0 ? negDir : posDir);
 }
 
-function resolvePanDirection(input: MotionFrame, optDirection: number, useOffset: boolean): GestureDirection {
+function resolvePanDirection(input: GestureFrame, optDirection: number, useOffset: boolean): GestureDirection {
     const isHorizontal = Boolean(optDirection & DIR_HORIZONTAL);
     const isVertical = Boolean(optDirection & DIR_VERTICAL);
 
@@ -63,7 +63,7 @@ export class Pan extends SimpleRecognizer<PanOptions> {
         return getDirectionTouchAction(resolveDirection(this.options.direction));
     }
 
-    override attrTest(input: MotionFrame): boolean {
+    override attrTest(input: GestureFrame): boolean {
         if (!super.attrTest(input)) {
             return false;
         }
@@ -86,7 +86,7 @@ export class Pan extends SimpleRecognizer<PanOptions> {
         return matchesDirection(optDirection, resolvePanDirection(input, optDirection, true));
     }
 
-    override emit(input: MotionFrame): void {
+    override emit(input: GestureFrame): void {
         const direction = resolvePanDirection(input, resolveDirection(this.options.direction), this.state === 'began');
         const additionalEvent = direction !== 'none' ? this.options.event! + direction : undefined;
         super.emit(input, additionalEvent, direction !== input.direction ? { direction } : undefined);

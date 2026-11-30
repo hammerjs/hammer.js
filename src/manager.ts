@@ -16,8 +16,8 @@ import type { Press } from './recognizers/press.ts';
 import type { Rotate, RotateEvent } from './recognizers/rotate.ts';
 import type { Swipe } from './recognizers/swipe.ts';
 import type { Tap, TapEvent } from './recognizers/tap.ts';
-import { MotionSession } from './motion_session.ts';
-import type { MotionFrame } from './motion_session.ts';
+import { GestureSession } from './gesture_session.ts';
+import type { GestureFrame } from './gesture_session.ts';
 import { computeTouchAction } from './touch_action.ts';
 import { assignDefined, isEnabled } from './utils.ts';
 
@@ -123,7 +123,7 @@ function splitStr(str: string): string[] {
 export class Manager {
     options: Required<Omit<ManagerOptions, 'recognizers'>>;
     private readonly _handlers = new Map<string, Map<RecognizerEventListener, boolean>>();
-    _motion: MotionSession | null = null;
+    _session: GestureSession | null = null;
     recognizers: Recognizer[] = [];
     private _recognizersSnapshot: readonly Recognizer[] | null = null;
     private _styles: InlineStyles;
@@ -235,13 +235,13 @@ export class Manager {
      * When forced, the recognizer cycle is stopped immediately.
      */
     stop(force?: boolean): this {
-        if (this._motion) {
-            if (force || this._motion.stopped !== 'forced') {
-                this._motion.stopped = force ? 'forced' : 'stop';
+        if (this._session) {
+            if (force || this._session.stopped !== 'forced') {
+                this._session.stopped = force ? 'forced' : 'stop';
             }
             if (force) {
-                this._motion.curRecognizer = null;
-                this._motion.prevFrame = null;
+                this._session.curRecognizer = null;
+                this._session.prevFrame = null;
             }
         }
         if (force) {
@@ -254,8 +254,8 @@ export class Manager {
     }
 
     /**
-     * Process a normalized pointer update from `PointerTracker`, start a new `MotionSession`
-     * on the first pointer, build the `MotionFrame`, and run recognition.
+     * Process a normalized pointer update from `PointerTracker`, start a new `GestureSession`
+     * on the first pointer, build the `GestureFrame`, and run recognition.
      */
     _handlePointer(phase: GesturePhase, rawInput: PointerSnapshot): void {
         if (!this.element) {
@@ -272,9 +272,9 @@ export class Manager {
         this._wasDisabled = false;
         const isFirst = phase === 'start' && rawInput.pointers.length === rawInput.changedPointers.length;
 
-        if (isFirst || !this._motion) {
+        if (isFirst || !this._session) {
             if (isFirst) {
-                const stopped = Boolean(this._motion?.stopped);
+                const stopped = Boolean(this._session?.stopped);
                 for (const recognizer of this.recognizers) {
                     if (stopped || recognizer.state === 'began' || recognizer.state === 'changed') {
                         recognizer.reset();
@@ -283,26 +283,26 @@ export class Manager {
                     for (const req of recognizer._requireFail) {
                         if (
                             req.manager && req.manager !== this &&
-                            !req.manager._motion?.prevFrame &&
+                            !req.manager._session?.prevFrame &&
                             req.state !== 'failed' &&
-                            (isTerminalState(req.state) || Boolean(req.manager._motion?.stopped))
+                            (isTerminalState(req.state) || Boolean(req.manager._session?.stopped))
                         ) {
                             req.state = 'possible';
                         }
                     }
                 }
             }
-            this._motion = new MotionSession();
+            this._session = new GestureSession();
         }
 
-        if (this._motion.stopped) {
+        if (this._session.stopped) {
             if ((phase === 'end' || phase === 'cancel') && rawInput.pointers.length === rawInput.changedPointers.length) {
-                this._motion.prevFrame = null;
+                this._session.prevFrame = null;
             }
             return;
         }
 
-        const frame = this._motion.createFrame(phase, rawInput, this.element);
+        const frame = this._session.createFrame(phase, rawInput, this.element);
         this._recognize(frame);
     }
 
@@ -328,11 +328,11 @@ export class Manager {
     /**
      * Run the recognizers for the current pointer frame.
      */
-    _recognize(inputData: MotionFrame): void {
+    _recognize(inputData: GestureFrame): void {
         if (!this.element) {
             return;
         }
-        const session = (this._motion ||= new MotionSession());
+        const session = (this._session ||= new GestureSession());
         if (session.stopped) {
             return;
         }
@@ -459,7 +459,7 @@ export class Manager {
      * Claim `session.curRecognizer` if no active non-terminal recognizer holds it.
      */
     _claimRecognizer(recognizer: Recognizer): void {
-        const session = this._motion;
+        const session = this._session;
         if (!session) {
             return;
         }
@@ -473,16 +473,16 @@ export class Manager {
      * Release `session.curRecognizer` if currently held by `recognizer`.
      */
     _releaseRecognizer(recognizer: Recognizer): void {
-        if (this._motion?.curRecognizer === recognizer) {
-            this._motion.curRecognizer = this._findActiveRecognizer(recognizer);
+        if (this._session?.curRecognizer === recognizer) {
+            this._session.curRecognizer = this._findActiveRecognizer(recognizer);
         }
     }
 
     /**
      * Complete a delayed async recognition (`Tap`, `Press`) if the manager and recognizer are still active.
      */
-    _completeAsync(recognizer: Recognizer, input: MotionFrame): void {
-        const session = this._motion;
+    _completeAsync(recognizer: Recognizer, input: GestureFrame): void {
+        const session = this._session;
         const cur = session?.curRecognizer ?? null;
         const active = Boolean(
             this.element &&
@@ -639,7 +639,7 @@ export class Manager {
         this.recognizers.length = 0;
         this._recognizersSnapshot = null;
         this._handlers.clear();
-        this._motion = null;
+        this._session = null;
         this._pointers?.destroy();
         this._pointers = null;
         this.element = null;

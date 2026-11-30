@@ -1,4 +1,4 @@
-import type { MotionFrame } from '../motion_session.ts';
+import type { GestureFrame } from '../gesture_session.ts';
 import { Recognizer } from '../recognizer.ts';
 import type { RecognizerOptions, RecognizerState } from '../recognizer.ts';
 
@@ -17,14 +17,14 @@ export class SimpleRecognizer<TOptions extends SimpleRecognizerOptions = SimpleR
 
     protected _minPointers = 1;
 
-    attrTest(input: MotionFrame): boolean {
+    attrTest(input: GestureFrame): boolean {
         const optionPointers = this.options.pointers;
         return optionPointers === 0
             ? input.pointers.length >= this._minPointers
             : input.pointers.length === optionPointers;
     }
 
-    override process(input: MotionFrame): RecognizerState {
+    override process(input: GestureFrame): RecognizerState {
         const { state } = this;
         const { phase } = input;
 

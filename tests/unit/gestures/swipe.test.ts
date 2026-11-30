@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Hammer } from '../../../src/hammer.ts';
 import type { Manager } from '../../../src/manager.ts';
 import { Swipe } from '../../../src/recognizers/swipe.ts';
-import type { MotionFrame } from '../../../src/motion_session.ts';
+import type { GestureFrame } from '../../../src/gesture_session.ts';
 import {
     cleanupHitAreas,
     createHitArea,
@@ -17,7 +17,7 @@ describe('Swipe Gesture', () => {
     let hammer: Manager;
     let swipeCount: number;
 
-    function recognizeSwipe(overrides?: Partial<MotionFrame>): void {
+    function recognizeSwipe(overrides?: Partial<GestureFrame>): void {
         const pointers = overrides?.pointers ?? [{ clientX: 120, clientY: 50 }];
         hammer._recognize(createInputData({
             pointers,
@@ -105,7 +105,7 @@ describe('Swipe Gesture', () => {
         hammer.on('swiperight', (ev) => {
             emittedDir = ev.direction;
         });
-        const curved: Partial<MotionFrame> = {
+        const curved: Partial<GestureFrame> = {
             distance: 98,
             deltaX: 92,
             deltaY: 34,
@@ -212,7 +212,7 @@ describe('Swipe Gesture', () => {
         expect(events).toEqual(['swipe', 'swiperight']);
 
         events.length = 0;
-        hammer._motion!.stopped = 'forced';
+        hammer._session!.stopped = 'forced';
         swipe.state = 'recognized';
         swipe.emit(createInputData({ offsetDirection: 'right', srcEvent: createSrcEvent() }));
         expect(events).toHaveLength(0);

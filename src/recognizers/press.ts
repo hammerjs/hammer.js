@@ -1,4 +1,4 @@
-import type { MotionFrame } from '../motion_session.ts';
+import type { GestureFrame } from '../gesture_session.ts';
 import { Recognizer } from '../recognizer.ts';
 import type { RecognizerOptions, RecognizerState } from '../recognizer.ts';
 
@@ -25,11 +25,11 @@ export class Press extends Recognizer<PressOptions> {
     };
 
     private _timer: ReturnType<typeof setTimeout> | null = null;
-    private _input: MotionFrame | null = null;
+    private _input: GestureFrame | null = null;
     private _recognized = false;
     private _startNow = 0;
 
-    override process(input: MotionFrame): RecognizerState {
+    override process(input: GestureFrame): RecognizerState {
         const { options } = this;
         const validPointers = options.pointers === 0
             ? input.pointers.length > 0
@@ -88,10 +88,10 @@ export class Press extends Recognizer<PressOptions> {
         this._startNow = 0;
     }
 
-    override emit(input: MotionFrame): void {
+    override emit(input: GestureFrame): void {
         if (
             this.state !== 'recognized' || !this.manager ||
-            this.manager._motion?.stopped === 'forced'
+            this.manager._session?.stopped === 'forced'
         ) {
             return;
         }

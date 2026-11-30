@@ -3,7 +3,7 @@ import { Manager } from '../../src/manager.ts';
 import { Pan } from '../../src/recognizers/pan.ts';
 import { Press } from '../../src/recognizers/press.ts';
 import { Tap } from '../../src/recognizers/tap.ts';
-import type { MotionFrame } from '../../src/motion_session.ts';
+import type { GestureFrame } from '../../src/gesture_session.ts';
 import {
     cleanupHitAreas,
     createHitArea,
@@ -71,7 +71,7 @@ describe('Recognizer & Manager enable', () => {
 
     it('enable constructor callback toggles recognition and receives recognizer and optional input', () => {
         let canRecognize = false;
-        const seenCalls: Array<{ recognizer: unknown; input: MotionFrame | null | undefined }> = [];
+        const seenCalls: Array<{ recognizer: unknown; input: GestureFrame | null | undefined }> = [];
         let count = 0;
 
         const tap = new Tap({
@@ -131,7 +131,7 @@ describe('Recognizer & Manager enable', () => {
 
     it('statically disabled recognizer exits without reading or cloning inputData properties', () => {
         let getterReads = 0;
-        const input = {} as MotionFrame;
+        const input = {} as GestureFrame;
         Object.defineProperty(input, 'distance', {
             enumerable: true,
             get() {

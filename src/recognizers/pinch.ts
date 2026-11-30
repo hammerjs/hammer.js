@@ -1,5 +1,5 @@
 import type { RecognizerEvent } from '../recognizer_event.ts';
-import type { MotionFrame } from '../motion_session.ts';
+import type { GestureFrame } from '../gesture_session.ts';
 import { SimpleRecognizer } from './simple.ts';
 import type { SimpleRecognizerOptions } from './simple.ts';
 
@@ -34,12 +34,12 @@ export class Pinch extends SimpleRecognizer<PinchOptions> {
         return ['none'];
     }
 
-    override attrTest(input: MotionFrame): boolean {
+    override attrTest(input: GestureFrame): boolean {
         return super.attrTest(input) &&
             (this.state === 'began' || this.state === 'changed' || Math.abs(input.scale - 1) > this.options.threshold!);
     }
 
-    override emit(input: MotionFrame): void {
+    override emit(input: GestureFrame): void {
         let additionalEvent: string | undefined;
         if (input.scale < 1) {
             additionalEvent = `${this.options.event!}in`;

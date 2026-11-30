@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Manager } from '../../../src/manager.ts';
 import { Rotate } from '../../../src/recognizers/rotate.ts';
-import { MotionSession } from '../../../src/motion_session.ts';
+import { GestureSession } from '../../../src/gesture_session.ts';
 import type { PointerLike } from '../../../src/pointer_tracker.ts';
 import {
     cleanupHitAreas,
@@ -63,8 +63,8 @@ describe('Rotate Gesture', () => {
         expect(events).toEqual(['rotatestart', 'rotatecancel']);
     });
 
-    it('MotionSession computes rotation angles, unwraps across +-180deg, and preserves rotation across overlapping pointers', () => {
-        let session = new MotionSession();
+    it('GestureSession computes rotation angles, unwraps across +-180deg, and preserves rotation across overlapping pointers', () => {
+        let session = new GestureSession();
         let t = 10;
         const feedPair = (phase: 'start' | 'move' | 'end' | 'cancel', pair: PointerLike[]) => {
             t += 10;
@@ -86,16 +86,16 @@ describe('Rotate Gesture', () => {
 
         expect(feedPair('start', startVert)).toBe(0);
         expect(feedPair('move', endCW)).toBe(45);
-        session = new MotionSession();
+        session = new GestureSession();
         expect(feedPair('start', startVert)).toBe(0);
         expect(feedPair('move', endCCW)).toBe(-45);
-        session = new MotionSession();
+        session = new GestureSession();
         expect(feedPair('start', overlapping)).toBe(0);
         expect(feedPair('move', vertical)).toBe(0);
-        session = new MotionSession();
+        session = new GestureSession();
         expect(feedPair('start', vertical)).toBe(0);
         expect(feedPair('move', overlapping)).toBe(0);
-        session = new MotionSession();
+        session = new GestureSession();
 
         expect(feedPair('start', pairAtDeg(0))).toBe(0);
         feedPair('move', pairAtDeg(90));
@@ -104,7 +104,7 @@ describe('Rotate Gesture', () => {
         feedPair('move', pairAtDeg(280));
         expect(feedPair('move', pairAtDeg(370))).toBe(370);
 
-        session = new MotionSession();
+        session = new GestureSession();
         expect(feedPair('start', pairAtDeg(0))).toBe(0);
         feedPair('move', pairAtDeg(-90));
         feedPair('move', pairAtDeg(-170));
@@ -112,7 +112,7 @@ describe('Rotate Gesture', () => {
         feedPair('move', pairAtDeg(-280));
         expect(feedPair('move', pairAtDeg(-370))).toBe(-370);
 
-        session = new MotionSession();
+        session = new GestureSession();
         feedPair('start', pairAtDeg(0));
         expect(feedPair('move', pairAtDeg(140))).toBe(140);
         expect(feedPair('move', [{ pointerId: 1, clientX: 50, clientY: 50 }, { pointerId: 2, clientX: 50, clientY: 50 }])).toBe(140);
