@@ -191,6 +191,45 @@ describe('Real browser-trusted Pointer Events E2E', () => {
         }
     });
 
+    it('runs built dist/hammer.global.min.js (property-mangled IIFE) cleanly across real gestures', async () => {
+        const box = document.createElement('div');
+        box.style.cssText = 'width:240px;height:240px;background:#eee;margin:16px;';
+        root.appendChild(box);
+
+        const script = document.createElement('script');
+        script.src = new URL('../../dist/hammer.global.min.js', import.meta.url).href;
+        await new Promise<void>((resolve, reject) => {
+            script.onload = () => resolve();
+            script.onerror = () => reject(new Error('Failed to load dist/hammer.global.min.js'));
+            document.head.appendChild(script);
+        });
+
+        try {
+            const GlobalHammer = (window as unknown as { Hammer: typeof Hammer }).Hammer;
+            expect(typeof GlobalHammer).toBe('function');
+
+            const mc = new GlobalHammer(box);
+            try {
+                mc.get('pan')?.set({ direction: 'all' });
+                mc.get('tap')?.requireFailure('doubletap');
+                const events: CapturedEvent[] = [];
+                mc.on('tap panend', (ev) => events.push(summarize(ev)));
+
+                await realTap(box, 100, 100);
+                await sleep(340);
+                await realMouseDrag(box, { from: [40, 120], to: [190, 120], steps: 8, settleMs: 30 });
+
+                expect(events.some((e) => e.type === 'tap' && e.isTrusted)).toBe(true);
+                expect(events.some((e) => e.type === 'panend' && e.isTrusted && e.deltaX >= 100)).toBe(true);
+            } finally {
+                mc.destroy();
+            }
+        } finally {
+            script.remove();
+            delete (window as unknown as { Hammer?: unknown }).Hammer;
+        }
+    });
+
     describe.runIf(isChromium())('Chromium CDP real multi-touch, native touch-action scroll, and stylus/pen', () => {
         it('recognizes real touch tap, doubletap, press/pressup, pan, swipe, pinch, rotate, and 3-finger tap', async () => {
             const box = document.createElement('div');

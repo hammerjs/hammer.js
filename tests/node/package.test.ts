@@ -73,6 +73,7 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
             expect(code.startsWith(`/*! Hammer.JS - v${pkg.version}\n`)).toBe(true);
             expect(/ - \d{4}-\d{2}-\d{2}/.test(code.slice(0, 200))).toBe(false);
         }
+        expect(/\._[a-zA-Z0-9_]+/.test(globalMinCode)).toBe(false);
     });
 
     it('loads dist/index.js cleanly in Node SSR without polluting globalThis.Hammer', async () => {
