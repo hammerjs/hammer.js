@@ -94,15 +94,21 @@ If you need ES5 output, CommonJS `require('hammerjs')` on older Node versions, l
 
 ## Building & Testing
 
-Requires **Node.js >= 22.18.0** (Node 24 is used in CI).
+Requires **Node.js >= 22.18.0** (Node 24 is used in CI). Local development defaults to lightweight headless **Chromium** for fast iteration, while CI (`CI=true`) runs the full **Chromium + Firefox + WebKit** matrix:
 
 ```bash
 npm ci
-npm run typecheck  # TypeScript strict type checking (tsc --noEmit)
-npm run lint       # oxlint across src/, scripts/, tests/simulator.js, and tsdown.config.ts
-npm run dist       # tsdown build: dist/index.js, dist/index.d.ts, dist/hammer.global(.min).js, and sourcemaps
-npm test           # typecheck, lint, dist, publint, ESM/SSR/tree-shaking, QUnit, and CDP E2E tests
-npm run build      # alias for npm test
+npx playwright install chromium          # sufficient for fast local iteration (or add `firefox webkit` for all engines)
+npm run typecheck    # TypeScript strict type checking (src/ + tests/)
+npm run lint         # oxlint across src/, tests/, tsdown.config.ts, and vitest.config.ts
+npm run dist         # tsdown build: dist/index.js, dist/index.d.ts, dist/hammer.global(.min).js, and sourcemaps
+npm run test:watch   # Fast interactive Vitest watch mode for unit tests in headless Chromium
+npm run test:unit    # Unit tests in real browser (Chromium locally, all 3 engines in CI)
+npm run test:e2e     # Real browser-trusted Pointer Events E2E tests (Playwright + Chromium CDP)
+npm run test:node    # Node/SSR, package metadata, global IIFE, and Rolldown tree-shaking tests
+npm run test:browsers # Run unit & E2E suites across Chromium, Firefox, and WebKit locally
+npm test             # typecheck, lint, dist, publint, and Vitest (Chromium locally; Chromium/Firefox/WebKit in CI)
+npm run build        # alias for npm test
 ```
 
 ## Contributing

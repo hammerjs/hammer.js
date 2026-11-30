@@ -6,7 +6,7 @@ Distribution artifacts (`dist/`) are **not** committed to git. Instead, publishi
 
 ## Prerequisites
 
-- **Node.js >= 22.18.0** (Node 24 is used in CI; required for `tsdown`, `oxlint`, TypeScript 7, and headless Chrome tests via Puppeteer)
+- **Node.js >= 22.18.0** (Node 24 is used in CI; required for `tsdown`, `oxlint`, TypeScript 7, and Vitest Browser Mode via Playwright across Chromium, Firefox, and WebKit)
 - Maintain/release access to `hammerjs/hammer.js` on GitHub
 - One-time setup of **npm Trusted Publishing (OIDC)** on [`hammerjs` package settings](https://www.npmjs.com/package/hammerjs/access) (no long-lived `NPM_TOKEN` secret required):
   - **Publisher:** GitHub Actions
@@ -36,8 +36,9 @@ git status # must be clean
 
 rm -rf node_modules
 npm ci
+npx playwright install chromium firefox webkit
 npm audit --audit-level=moderate
-npm run build  # typecheck, oxlint, tsdown, publint, ESM/SSR/tree-shaking, QUnit, and CDP E2E
+VITEST_BROWSERS=chromium,firefox,webkit npm run build  # typecheck, oxlint, tsdown, publint, and Vitest (Node + Chromium, Firefox, WebKit)
 npm pack --dry-run --ignore-scripts
 ```
 
@@ -75,7 +76,7 @@ Open https://github.com/hammerjs/hammer.js/releases/new:
 Click **Publish release**. GitHub Actions ([`release.yml`](.github/workflows/release.yml)) will automatically:
 
 1. Verify `vX.Y.Z` matches `package.json`'s `"version"` and commit ancestry.
-2. Run `npm ci`, `npm audit --audit-level=moderate`, and `npm run build` (`typecheck`, `oxlint`, `tsdown`, `publint`, ESM/SSR/tree-shaking, QUnit, and CDP E2E).
+2. Run `npm ci`, `npm audit --audit-level=moderate`, `npx playwright install --with-deps chromium firefox webkit`, and `npm run build` (`typecheck`, `oxlint`, `tsdown`, `publint`, and Vitest across Node, Chromium, Firefox, and WebKit).
 3. Verify all `dist/` artifacts, embedded version banners, `.d.ts` declarations, and compute a cross-job SHA-256 digest.
 4. Re-verify the SHA-256 digest in the `publish` job, upload `dist/index.js`, `dist/index.d.ts`, `dist/hammer.global.js`, `dist/hammer.global.min.js`, and `dist/hammer.global.min.js.map` as GitHub Release assets.
 5. Publish `hammerjs@X.Y.Z` to npm with `--provenance` via OIDC Trusted Publishing (`latest`, `next` for prereleases, or `legacy-<major>` for maintenance majors).

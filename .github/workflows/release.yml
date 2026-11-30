@@ -60,7 +60,12 @@ jobs:
       - name: Audit devDependencies
         run: npm audit --audit-level=moderate
 
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium firefox webkit
+
       - name: Typecheck, lint, build, and run tests
+        env:
+          VITEST_BROWSERS: chromium,firefox,webkit
         run: npm run build
 
       - name: Verify release artifacts, version banners, and SHA-256 digest

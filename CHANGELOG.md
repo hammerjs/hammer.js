@@ -13,7 +13,7 @@
 - **ES2022 output & native classes:** `Manager`, `Input`, `TouchAction`, `Recognizer`, `AttrRecognizer`, and all built-in recognizers (`Tap`, `Pan`, `Swipe`, `Pinch`, `Rotate`, `Press`) are native ES2022 `class` declarations and must be constructed with `new` (and subclassed with `extends` / `super`, supporting both ES2022 `static defaults` and legacy `prototype.defaults`). The `Hammer(element, options)` shortcut remains callable with or without `new`.
 - **Internal collections (`Map` / `Set`):** `Manager.handlers` is now a native `Map` (mapping event names to handler arrays) instead of a plain object.
 - **Dropped legacy DOM/CSS fallbacks:** Removed IE10/Windows Phone `touchSelect` and `contentZooming` and non-standard WebKit-only `userDrag` from `Hammer.defaults.cssProps`, narrowed internal CSS prefixing to `['', 'webkit']`, removed `document.createEvent('Event')` / `initEvent()` fallback in `triggerDomEvent()`, and removed IE8 `document.parentWindow` fallbacks.
-- **Runtime / tooling floor:** Raised `engines.node` to `>=22.18.0`, added `browserslist` targeting Baseline Widely available (`Chrome >= 111`, `Edge >= 111`, `Firefox >= 114`, `Safari >= 16.4`, `iOS >= 16.4`), replaced Grunt, Terser, and ESLint with `tsdown`, `oxlint`, `publint`, and lightweight Node test runners (`scripts/`), and replaced `hammer-simulator` and `jquery-hammerjs` with an in-repo `PointerEvent` simulator.
+- **Runtime / tooling floor:** Raised `engines.node` to `>=22.18.0`, added `browserslist` targeting Baseline Widely available (`Chrome >= 111`, `Edge >= 111`, `Firefox >= 114`, `Safari >= 16.4`, `iOS >= 16.4`), replaced Grunt, Terser, ESLint, QUnit, and Puppeteer with `tsdown`, `oxlint`, `publint`, and Vitest 5 Browser Mode (`@vitest/browser-playwright`), and replaced `hammer-simulator` and `jquery-hammerjs` with an in-repo `PointerEvent` simulator.
 
 ##### Security & Bug Fixes
 - **DOM clobbering immunity:** Cached native WebIDL prototype getters (`Node.prototype.nodeType`/`parentNode`/`ownerDocument`, `Element`/`Text.prototype.assignedSlot`, `ShadowRoot.prototype.host`, `Document.prototype.defaultView`) with a traversal cycle bound and `typeof win?.Event === 'function'` guard so named `<form>`/`<img>` elements cannot hang `hasParent()` or break `getWindowForElement()` / `triggerDomEvent()`.
@@ -43,11 +43,11 @@
 - **Targets without `.style` (`window`, `document`):** Attach CSS `touch-action` directly to a styled container element if you need to suppress browser scrolling/zooming.
 
 ##### Build, Tests & Bundle Size
-- Replaced Grunt, ESLint, UglifyJS/Terser, `hammer-simulator`, and `jquery-hammerjs` with `tsdown` (`rolldown`), `oxlint`, `publint`, TypeScript 7, an in-repo `PointerEvent` simulator (`tests/simulator.js`), and Node test runners (`scripts/`)
-- Expanded verification to include `tsc --noEmit`, `oxlint`, `publint`, Rolldown tree-shaking checks, 807 QUnit assertions, and 11 real-browser CDP trusted Pointer Events scenarios (10 against `dist/hammer.global.min.js` + native browser `<script type="module">` against `dist/index.js`)
+- Replaced Grunt, ESLint, UglifyJS/Terser, QUnit, Puppeteer, `hammer-simulator`, and `jquery-hammerjs` with `tsdown` (`rolldown`), `oxlint`, `publint`, TypeScript 7, and **Vitest 5 Browser Mode** (`@vitest/browser-playwright`) — running in lightweight headless Chromium locally for fast iteration and across **Chromium, Firefox, and WebKit** in CI
+- Migrated all unit, Node/SSR/tree-shaking, and real-browser E2E tests to TypeScript (`tests/unit/`, `tests/node/`, `tests/e2e/`) importing directly from `src/` (removing the `src/test-internals.ts` shim), with custom Vitest browser commands (`tests/commands/pointer.ts`) dispatching real browser-trusted `isTrusted: true` Pointer Events (Playwright mouse & touch tap across Chromium/Firefox/WebKit, plus Chromium CDP multi-touch, native `touch-action` scroll, and stylus/pen with pressure, tilt, and chorded barrel buttons)
 - Bundle size vs `2.1.0-rc.2` (`33.3 kB` min / `11.2 kB` gzip):
-  - Full browser global (`dist/hammer.global.min.js`): `24.9 kB` (`8.3 kB` gzip, `-26%` gzip)
-  - Tree-shaken ESM (`import { Manager, Pan }`): `19.9 kB` (`6.9 kB` gzip, `-38%` gzip)
+  - Full browser global (`dist/hammer.global.min.js`): `25.5 kB` (`8.5 kB` gzip, `-24%` gzip)
+  - Tree-shaken ESM (`import { Manager, Pan }`): `20.4 kB` (`7.1 kB` gzip, `-37%` gzip)
 
 
 ### 2.1.0-rc.2, 2026-11-29
