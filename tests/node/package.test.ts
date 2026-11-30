@@ -1,0 +1,210 @@
+import { readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
+import { gzipSync } from 'node:zlib';
+import { rolldown } from 'rolldown';
+import { describe, expect, it } from 'vitest';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const rootDir = path.resolve(__dirname, '..', '..');
+const distDir = path.join(rootDir, 'dist');
+const pkg = JSON.parse(readFileSync(path.join(rootDir, 'package.json'), 'utf8')) as {
+    version: string;
+    type: string;
+    main: string;
+    types: string;
+    exports: Record<string, unknown>;
+    jsdelivr: string;
+    unpkg: string;
+    sideEffects: string[];
+};
+
+describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shaking', () => {
+    it('declares pure ESM exports, types, opt-in global entry, and sideEffects in package.json', () => {
+        expect(pkg.type).toBe('module');
+        expect(pkg.main).toBe('./dist/index.js');
+        expect(pkg.types).toBe('./dist/index.d.ts');
+        expect(pkg.exports['.']).toEqual({
+            types: './dist/index.d.ts',
+            import: './dist/index.js',
+        });
+        expect(pkg.exports['./global']).toBe('./dist/hammer.global.min.js');
+        expect(pkg.jsdelivr).toBe('dist/hammer.global.min.js');
+        expect(pkg.unpkg).toBe('dist/hammer.global.min.js');
+        expect(pkg.sideEffects).toEqual([
+            './dist/hammer.global.js',
+            './dist/hammer.global.min.js',
+        ]);
+    });
+
+    it('emits all dist/ artifacts with sourcesContent sourcemaps and deterministic license banners', () => {
+        const requiredDistFiles = [
+            'index.js',
+            'index.js.map',
+            'index.d.ts',
+            'hammer.global.js',
+            'hammer.global.js.map',
+            'hammer.global.min.js',
+            'hammer.global.min.js.map',
+        ];
+        for (const file of requiredDistFiles) {
+            expect(statSync(path.join(distDir, file)).size).toBeGreaterThan(0);
+        }
+
+        for (const mapFile of ['index.js.map', 'hammer.global.js.map', 'hammer.global.min.js.map']) {
+            const map = JSON.parse(readFileSync(path.join(distDir, mapFile), 'utf8')) as {
+                sources?: string[];
+                sourcesContent?: string[];
+            };
+            expect(Array.isArray(map.sources) && map.sources.length > 0).toBe(true);
+            expect(map.sourcesContent?.length).toBe(map.sources?.length);
+        }
+
+        const globalCode = readFileSync(path.join(distDir, 'hammer.global.js'), 'utf8');
+        const globalMinCode = readFileSync(path.join(distDir, 'hammer.global.min.js'), 'utf8');
+        for (const code of [globalCode, globalMinCode]) {
+            expect(code.startsWith(`/*! Hammer.JS - v${pkg.version}\n`)).toBe(true);
+            expect(/ - \d{4}-\d{2}-\d{2}/.test(code.slice(0, 200))).toBe(false);
+        }
+    });
+
+    it('loads dist/index.js cleanly in Node SSR without polluting globalThis.Hammer', async () => {
+        const esmMod = await import('../../dist/index.js');
+        const esmRecord = esmMod as unknown as Record<string, unknown>;
+        const hammerRecord = esmMod.Hammer as unknown as Record<string, unknown>;
+
+        expect('Hammer' in globalThis).toBe(false);
+        expect(typeof esmMod.default).toBe('function');
+        expect(esmMod.default).toBe(esmMod.Hammer);
+        expect(esmMod.VERSION).toBe(pkg.version);
+        expect(esmMod.Hammer.VERSION).toBe(pkg.version);
+
+        const expectedNamedExports = [
+            'Hammer',
+            'VERSION',
+            'INPUT_START',
+            'INPUT_MOVE',
+            'INPUT_END',
+            'INPUT_CANCEL',
+            'STATE_POSSIBLE',
+            'STATE_BEGAN',
+            'STATE_CHANGED',
+            'STATE_ENDED',
+            'STATE_RECOGNIZED',
+            'STATE_CANCELLED',
+            'STATE_FAILED',
+            'DIRECTION_NONE',
+            'DIRECTION_LEFT',
+            'DIRECTION_RIGHT',
+            'DIRECTION_UP',
+            'DIRECTION_DOWN',
+            'DIRECTION_HORIZONTAL',
+            'DIRECTION_VERTICAL',
+            'DIRECTION_ALL',
+            'Manager',
+            'Input',
+            'TouchAction',
+            'Recognizer',
+            'AttrRecognizer',
+            'Tap',
+            'Pan',
+            'Swipe',
+            'Pinch',
+            'Rotate',
+            'Press',
+        ];
+        for (const name of expectedNamedExports) {
+            expect(name in esmMod).toBe(true);
+            if (name !== 'Hammer' && name !== 'VERSION') {
+                expect(esmRecord[name]).toBe(hammerRecord[name]);
+            }
+        }
+
+        expect(() => (esmMod.Recognizer as unknown as () => unknown)()).toThrow(TypeError);
+
+        const pkgMod = await import('hammerjs');
+        expect(pkgMod.default).toBe(esmMod.default);
+    });
+
+    it('exposes window/self Hammer in global IIFE bundles and guards frozen or headless globals', () => {
+        const globalCode = readFileSync(path.join(distDir, 'hammer.global.js'), 'utf8');
+        const globalMinCode = readFileSync(path.join(distDir, 'hammer.global.min.js'), 'utf8');
+
+        for (const [label, code] of [
+            ['dist/hammer.global.js', globalCode],
+            ['dist/hammer.global.min.js', globalMinCode],
+        ] as const) {
+            // Browser window
+            const winSandbox: Record<string, unknown> = { console };
+            winSandbox.window = winSandbox;
+            vm.runInNewContext(code, winSandbox, { filename: label });
+            const winHammer = winSandbox.Hammer as { VERSION: string; Manager: unknown };
+            expect(typeof winHammer).toBe('function');
+            expect(winHammer.VERSION).toBe(pkg.version);
+            expect(typeof winHammer.Manager).toBe('function');
+
+            // Web Worker self (no window)
+            const workerSandbox: Record<string, unknown> = { console };
+            workerSandbox.self = workerSandbox;
+            vm.runInNewContext(code, workerSandbox, { filename: label });
+            expect(typeof workerSandbox.Hammer).toBe('function');
+
+            // Frozen window global (must not throw)
+            const frozenWin = Object.freeze({ console }) as Record<string, unknown>;
+            expect(() => vm.runInNewContext(code, { window: frozenWin, console }, { filename: label })).not.toThrow();
+            expect(frozenWin.Hammer).toBeUndefined();
+
+            // SSR / headless context without window or self
+            expect(() => vm.runInNewContext(code, { console }, { filename: label })).not.toThrow();
+        }
+    });
+
+    it('tree-shakes unused recognizers when bundling only { Manager, Pan } with Rolldown', async () => {
+        const virtualEntry = '\0treeshake-entry.js';
+        const distIndexPath = path.join(distDir, 'index.js');
+        const bundle = await rolldown({
+            input: virtualEntry,
+            platform: 'browser',
+            plugins: [{
+                name: 'virtual-entry',
+                resolveId(id) {
+                    if (id === virtualEntry) {
+                        return virtualEntry;
+                    }
+                    if (id === 'hammerjs') {
+                        return distIndexPath;
+                    }
+                    return null;
+                },
+                load(id) {
+                    if (id === virtualEntry) {
+                        return `
+                            import { Manager, Pan, DIRECTION_HORIZONTAL } from 'hammerjs';
+                            export function attach(el) {
+                                const mc = new Manager(el, { recognizers: [[Pan, { direction: DIRECTION_HORIZONTAL }]] });
+                                mc.on('pan', console.log);
+                                return mc;
+                            }
+                        `;
+                    }
+                    return null;
+                },
+            }],
+        });
+
+        try {
+            const { output } = await bundle.generate({ format: 'es', minify: true });
+            const shakenCode = output[0].code;
+            const globalMinCode = readFileSync(path.join(distDir, 'hammer.global.min.js'), 'utf8');
+
+            expect(shakenCode.includes('panstart') || shakenCode.includes('pan')).toBe(true);
+            for (const forbidden of ['pinchin', 'pinchout', 'rotate', 'doubletap', 'pressup', 'tapCount', 'swipe']) {
+                expect(shakenCode.includes(forbidden)).toBe(false);
+            }
+            expect(gzipSync(shakenCode).length).toBeLessThan(gzipSync(globalMinCode).length);
+        } finally {
+            await bundle.close();
+        }
+    });
+});
