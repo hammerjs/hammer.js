@@ -228,7 +228,7 @@ export class Manager {
         }
 
         this.touchAction = new TouchAction(this, this.options.touchAction);
-        this.pointers = new PointerTracker(this, handlePointerBatch);
+        this.pointers = new PointerTracker(this);
     }
 
     /**
@@ -284,6 +284,47 @@ export class Manager {
             for (const recognizer of this.recognizers) {
                 recognizer.reset();
                 recognizer.state = STATE_POSSIBLE;
+            }
+        }
+    }
+
+    /**
+     * Process a normalized pointer update from `PointerTracker`, start a new `GestureSession`
+     * on the first pointer, build the `PointerFrame`, and run recognition.
+     */
+    handlePointer(eventType: number, rawInput: RawPointerData): void {
+        const allChanged = rawInput.pointers.length === rawInput.changedPointers.length;
+        const isFirst = Boolean(eventType & INPUT_START && allChanged);
+        const isFinal = Boolean(eventType & (INPUT_END | INPUT_CANCEL) && allChanged);
+
+        if (isFirst) {
+            const stopped = this.session.stopped;
+            for (const recognizer of this.recognizers) {
+                if (stopped || (recognizer.state & (STATE_BEGAN | STATE_CHANGED))) {
+                    recognizer.reset(!stopped);
+                }
+                recognizer.state = STATE_POSSIBLE;
+                for (const req of recognizer.requireFail) {
+                    if (
+                        req.manager && req.manager !== this &&
+                        !req.manager.session.prevFrame &&
+                        (req.state & (STATE_RECOGNIZED | STATE_CANCELLED | STATE_BEGAN | STATE_CHANGED))
+                    ) {
+                        req.state = STATE_POSSIBLE;
+                    }
+                }
+            }
+            this.session = new GestureSession();
+        }
+
+        const frame = this.session.createFrame(eventType, rawInput, this.element!);
+
+        try {
+            this.recognize(frame);
+        } finally {
+            if (this.element) {
+                this.session.prevFrame =
+                    (isFinal || this.session.stopped === FORCED_STOP) ? null : frame;
             }
         }
     }
@@ -625,45 +666,4 @@ function detachRecognizerLinks(recognizer: Recognizer): void {
         sim.dropRecognizeWith(recognizer);
     }
     recognizer.simultaneous = {};
-}
-
-/**
- * Process a normalized raw pointer batch from `PointerTracker`, reset session state on first pointer,
- * build the `PointerFrame` via `GestureSession`, and run manager recognition.
- */
-export function handlePointerBatch(manager: Manager, eventType: number, rawInput: RawPointerData): void {
-    const allChanged = rawInput.pointers.length === rawInput.changedPointers.length;
-    const isFirst = Boolean(eventType & INPUT_START && allChanged);
-    const isFinal = Boolean(eventType & (INPUT_END | INPUT_CANCEL) && allChanged);
-
-    if (isFirst) {
-        const stopped = manager.session.stopped;
-        for (const recognizer of manager.recognizers) {
-            if (stopped || (recognizer.state & (STATE_BEGAN | STATE_CHANGED))) {
-                recognizer.reset(!stopped);
-            }
-            recognizer.state = STATE_POSSIBLE;
-            for (const req of recognizer.requireFail) {
-                if (
-                    req.manager && req.manager !== manager &&
-                    !req.manager.session.prevFrame &&
-                    (req.state & (STATE_RECOGNIZED | STATE_CANCELLED | STATE_BEGAN | STATE_CHANGED))
-                ) {
-                    req.state = STATE_POSSIBLE;
-                }
-            }
-        }
-        manager.session = new GestureSession();
-    }
-
-    const frame = manager.session.createFrame(eventType, rawInput, manager.element!);
-
-    try {
-        manager.recognize(frame);
-    } finally {
-        if (manager.element) {
-            manager.session.prevFrame =
-                (isFinal || manager.session.stopped === FORCED_STOP) ? null : frame;
-        }
-    }
 }

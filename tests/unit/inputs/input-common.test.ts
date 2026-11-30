@@ -112,7 +112,7 @@ describe('Input: Common (pointerTypes, lifecycle & inputTarget)', () => {
             pointerTypes: ['touch'],
         });
 
-        const pe = new PointerTracker(manager, (_mgr, type, data) => {
+        const pe = new PointerTracker(manager, (type, data) => {
             calls.push({ type, pointerType: data.pointerType });
         });
 

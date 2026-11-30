@@ -56,7 +56,7 @@ describe('PointerTracker: lifecycle & edge cases', () => {
     it('handles lifecycle, multi-pointer, cancel, secondary buttons, and unmapped events', () => {
         let calls: Array<{ type: number; pointerType: string; pointerCount: number; changedId?: number }> = [];
         manager = new Manager(el, { recognizers: [] });
-        input = new PointerTracker(manager, (_mgr, type, data) => {
+        input = new PointerTracker(manager, (type, data) => {
             calls.push({
                 type,
                 pointerType: data.pointerType,
@@ -111,7 +111,7 @@ describe('PointerTracker: lifecycle & edge cases', () => {
     it('ends stuck mouse, hovering pen, chorded mouse, and chorded pen on lost primary button, and clears store on destroy', () => {
         let calls: number[] = [];
         manager = new Manager(el, { recognizers: [] });
-        input = new PointerTracker(manager, (_mgr, type) => {
+        input = new PointerTracker(manager, (type) => {
             calls.push(type);
         });
 
@@ -189,7 +189,7 @@ describe('PointerTracker: lifecycle & edge cases', () => {
             recognizers: [],
             pointerTypes: ['touch', 'pen'],
         });
-        input = new PointerTracker(manager, (_mgr, type, data) => {
+        input = new PointerTracker(manager, (type, data) => {
             calls.push({
                 type,
                 pointerType: data.pointerType,

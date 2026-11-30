@@ -51,7 +51,7 @@ export interface PointerFrame extends RawPointerData {
     readonly direction: number;
 }
 
-export type PointerTrackerHandler = (manager: Manager, eventType: number, raw: RawPointerData) => void;
+export type PointerTrackerHandler = (eventType: number, raw: RawPointerData) => void;
 
 const POINTER_INPUT_MAP: Map<string, number> = new Map([
     ['pointerdown', INPUT_START],
@@ -63,7 +63,7 @@ const POINTER_INPUT_MAP: Map<string, number> = new Map([
 const POINTER_WINDOW_EVENTS = ['pointermove', 'pointerup', 'pointercancel', 'blur'] as const;
 
 /**
- * Tracks active DOM Pointer Events and forwards normalized pointer batches to `Manager`.
+ * Tracks active DOM Pointer Events and forwards normalized pointer updates to `Manager`.
  */
 export class PointerTracker {
     manager: Manager;
@@ -82,7 +82,10 @@ export class PointerTracker {
     /** @internal */
     private _wasDisabled: boolean;
 
-    constructor(manager: Manager, callback: PointerTrackerHandler) {
+    constructor(
+        manager: Manager,
+        callback: PointerTrackerHandler = (eventType, raw) => manager.handlePointer(eventType, raw),
+    ) {
         this.manager = manager;
         this.callback = callback;
         this.element = manager.element!;
@@ -165,7 +168,7 @@ export class PointerTracker {
                 const cancelled = store.slice();
                 store.length = 0;
                 this._unbindWindowEvents();
-                this.callback(this.manager, INPUT_CANCEL, {
+                this.callback(INPUT_CANCEL, {
                     pointers: cancelled,
                     changedPointers: cancelled,
                     pointerType: cancelled[0].pointerType,
@@ -237,7 +240,7 @@ export class PointerTracker {
             this._unbindWindowEvents();
         }
 
-        this.callback(this.manager, eventType, {
+        this.callback(eventType, {
             pointers,
             changedPointers: changed,
             pointerType,

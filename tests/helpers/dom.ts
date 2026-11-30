@@ -1,5 +1,4 @@
 import { DIRECTION_RIGHT, INPUT_MOVE } from '../../src/constants.ts';
-import { handlePointerBatch } from '../../src/manager.ts';
 import type { Manager } from '../../src/manager.ts';
 import type { PointerFrame, PointerLike, PointerType } from '../../src/pointer.ts';
 
@@ -91,7 +90,7 @@ export function feedInput(
     extra?: { pointerType?: PointerType; target?: EventTarget | null; timeStamp?: number; composedPath?: () => EventTarget[] },
 ): void {
     const srcEvent = createSrcEvent(extra);
-    handlePointerBatch(manager, eventType, {
+    manager.handlePointer(eventType, {
         pointers,
         changedPointers: changedPointers ?? pointers,
         pointerType: extra?.pointerType ?? 'touch',
