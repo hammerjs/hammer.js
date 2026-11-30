@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createRecognizerEvent } from '../../src/event.ts';
 import { Hammer } from '../../src/hammer.ts';
 import { Manager } from '../../src/manager.ts';
 import { Pan } from '../../src/recognizers/pan.ts';
@@ -590,7 +591,7 @@ describe('Hammer & Manager', () => {
             hammer.on('customdestroy', () => {
                 jsCalledAfterDomDestroy++;
             });
-            hammer.emit('customdestroy', createInputData({ target: el, srcEvent: createSrcEvent() }));
+            hammer.emit('customdestroy', createRecognizerEvent('customdestroy', createInputData({ target: el, srcEvent: createSrcEvent() })));
             expect(jsCalledAfterDomDestroy).toBe(0);
         } finally {
             el.removeEventListener('customdestroy', onDomDestroy, false);
@@ -602,7 +603,7 @@ describe('Hammer & Manager', () => {
         expect(hammer.recognizers).toHaveLength(0);
         let called = false;
         expect(hammer.on('tap', () => { called = true; })).toBe(hammer);
-        hammer.emit('tap', createInputData());
+        hammer.emit('tap', createRecognizerEvent('tap', createInputData()));
         expect(called).toBe(false);
     });
 

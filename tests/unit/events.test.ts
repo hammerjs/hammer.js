@@ -3,7 +3,6 @@ import { createRecognizerEvent } from '../../src/event.ts';
 import type { GestureDomEvent, RecognizerEvent } from '../../src/event.ts';
 import { Hammer } from '../../src/hammer.ts';
 import { Manager } from '../../src/manager.ts';
-import type { PointerFrame } from '../../src/pointer.ts';
 import { Pan } from '../../src/recognizers/pan.ts';
 import { Pinch } from '../../src/recognizers/pinch.ts';
 import { Press } from '../../src/recognizers/press.ts';
@@ -19,11 +18,11 @@ import {
     feedPoint,
 } from '../helpers/dom.ts';
 
-function makeEventData(target: EventTarget = document.body): PointerFrame {
-    return createInputData({
+function makeEventData(target: EventTarget = document.body, type = 'test'): RecognizerEvent {
+    return createRecognizerEvent(type, createInputData({
         target,
         srcEvent: createSrcEvent({ target }),
-    });
+    }));
 }
 
 function unregisteredHandler(): void {}
@@ -152,7 +151,7 @@ describe('EventEmitter & DOM Events', () => {
         el.addEventListener('tap', onDomTap, false);
         el.addEventListener('custom', onDomCustom, false);
         try {
-            const payload = createInputData({ target: el, srcEvent: srcEv });
+            const payload = createRecognizerEvent('tap', createInputData({ target: el, srcEvent: srcEv }));
             manager.emit('tap', payload);
             manager.emit('custom', payload);
 
@@ -303,7 +302,7 @@ describe('EventEmitter & DOM Events', () => {
             expect('rotation' in ev).toBe(false);
         }
 
-        // 2. Tap: includes tapCount, excludes scale and rotation
+        // 2. Tap: includes tapCount, excludes scale and rotation; re-emitting under another type preserves tapCount
         const tapMgr = track(new Manager(el, { recognizers: [new Tap()] }));
         let tapEv: RecognizerEvent | null = null;
         tapMgr.on('tap', (ev) => {
@@ -318,16 +317,16 @@ describe('EventEmitter & DOM Events', () => {
         expect(tapEv!.offsetDirection).toBe('none');
         expect(new Set(Object.keys(tapEv!))).toEqual(new Set([...baseKeys, 'tapCount']));
 
-        const clonedTap = createRecognizerEvent('customtap', tapEv!);
-        expect(Object.getPrototypeOf(clonedTap)).toBe(Object.prototype);
-        expect(clonedTap).not.toBe(tapEv);
-        expect(clonedTap.type).toBe('customtap');
-        expect((clonedTap as RecognizerEvent & { tapCount?: number }).tapCount).toBe(1);
-        expect(new Set(Object.keys(clonedTap))).toEqual(new Set([...baseKeys, 'tapCount']));
-
-        const overriddenTap = createRecognizerEvent('doubletap', tapEv!, { tapCount: 2 });
-        expect((overriddenTap as RecognizerEvent & { tapCount?: number }).tapCount).toBe(2);
-        expect(new Set(Object.keys(overriddenTap))).toEqual(new Set([...baseKeys, 'tapCount']));
+        let reemittedTap: RecognizerEvent | null = null;
+        tapMgr.on('customtap', (ev) => {
+            reemittedTap = ev;
+        });
+        tapMgr.emit('customtap', tapEv!);
+        expect(reemittedTap).not.toBeNull();
+        expect(reemittedTap).not.toBe(tapEv);
+        expect(reemittedTap!.type).toBe('customtap');
+        expect((reemittedTap! as RecognizerEvent & { tapCount?: number }).tapCount).toBe(1);
+        expect(new Set(Object.keys(reemittedTap!))).toEqual(new Set([...baseKeys, 'tapCount']));
 
         // 3. Pinch: includes scale, excludes rotation and tapCount
         const pinchMgr = track(new Manager(el, { recognizers: [new Pinch({ threshold: 0 })] }));

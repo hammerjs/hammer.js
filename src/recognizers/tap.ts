@@ -132,7 +132,7 @@ export class Tap extends Recognizer<TapOptions> {
             this.state === 'recognized' && this.manager &&
             this.manager._session?.stopped !== 'forced'
         ) {
-            this.manager.emit(this.options.event!, input, { tapCount: this._count });
+            this._emitEvent(this.options.event!, input, { tapCount: this._count });
         }
     }
 }

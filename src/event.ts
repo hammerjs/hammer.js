@@ -72,46 +72,44 @@ export interface RecognizerEvent {
 }
 
 /**
- * Build a clean plain-object `RecognizerEvent` snapshot from a `PointerFrame` or existing `RecognizerEvent`.
+ * Build a clean plain-object `RecognizerEvent` snapshot from a `PointerFrame`.
  */
 export function createRecognizerEvent(
     type: string,
-    data: PointerFrame | RecognizerEvent,
+    frame: PointerFrame,
     extra?: RecognizerEventExtra,
 ): RecognizerEvent {
     const event: RecognizerEvent & RecognizerEventExtra = {
         type,
-        target: data.target,
-        srcEvent: data.srcEvent,
-        phase: data.phase,
-        timeStamp: extra?.timeStamp ?? data.timeStamp,
-        deltaTime: extra?.deltaTime ?? data.deltaTime,
-        pointerType: data.pointerType,
-        pointers: data.pointers,
-        center: data.center,
-        deltaX: data.deltaX,
-        deltaY: data.deltaY,
-        distance: data.distance,
-        angle: data.angle,
-        velocityX: data.velocityX,
-        velocityY: data.velocityY,
-        speed: data.speed,
-        direction: extra?.direction ?? data.direction,
-        offsetDirection: data.offsetDirection,
+        target: frame.target,
+        srcEvent: frame.srcEvent,
+        phase: frame.phase,
+        timeStamp: extra?.timeStamp ?? frame.timeStamp,
+        deltaTime: extra?.deltaTime ?? frame.deltaTime,
+        pointerType: frame.pointerType,
+        pointers: frame.pointers,
+        center: frame.center,
+        deltaX: frame.deltaX,
+        deltaY: frame.deltaY,
+        distance: frame.distance,
+        angle: frame.angle,
+        velocityX: frame.velocityX,
+        velocityY: frame.velocityY,
+        speed: frame.speed,
+        direction: extra?.direction ?? frame.direction,
+        offsetDirection: frame.offsetDirection,
     };
 
-    const src = 'type' in data ? data as RecognizerEvent & RecognizerEventExtra : undefined;
-    const tapCount = extra?.tapCount ?? src?.tapCount;
-    if (tapCount !== undefined) {
-        event.tapCount = tapCount;
-    }
-    const scale = extra?.scale ?? src?.scale;
-    if (scale !== undefined) {
-        event.scale = scale;
-    }
-    const rotation = extra?.rotation ?? src?.rotation;
-    if (rotation !== undefined) {
-        event.rotation = rotation;
+    if (extra) {
+        if (extra.tapCount !== undefined) {
+            event.tapCount = extra.tapCount;
+        }
+        if (extra.scale !== undefined) {
+            event.scale = extra.scale;
+        }
+        if (extra.rotation !== undefined) {
+            event.rotation = extra.rotation;
+        }
     }
     return event;
 }

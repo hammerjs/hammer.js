@@ -1,3 +1,4 @@
+import { createRecognizerEvent } from './event.ts';
 import type { RecognizerEventExtra } from './event.ts';
 import type { Manager } from './manager.ts';
 import type { PointerFrame } from './pointer.ts';
@@ -133,6 +134,13 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
         return this._simultaneous.has(otherRecognizer);
     }
 
+    protected _emitEvent(eventName: string, input: PointerFrame, extra?: RecognizerEventExtra): void {
+        const { manager } = this;
+        if (manager?._hasListeners(eventName)) {
+            manager.emit(eventName, createRecognizerEvent(eventName, input, extra));
+        }
+    }
+
     /**
      * Emit gesture events via the attached manager.
      */
@@ -144,23 +152,23 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
         }
         const { state } = this;
         if (state === 'began' || state === 'changed') {
-            manager.emit(state === 'began' ? `${event}start` : `${event}move`, input, extra);
+            this._emitEvent(state === 'began' ? `${event}start` : `${event}move`, input, extra);
             if (!canContinueEmit(this, manager)) {
                 return;
             }
         }
-        manager.emit(event, input, extra);
+        this._emitEvent(event, input, extra);
         if (additionalEvent) {
             if (!canContinueEmit(this, manager)) {
                 return;
             }
-            manager.emit(additionalEvent, input, extra);
+            this._emitEvent(additionalEvent, input, extra);
         }
         if (state === 'ended' || state === 'cancelled') {
             if (!canContinueEmit(this, manager)) {
                 return;
             }
-            manager.emit(state === 'ended' ? `${event}end` : `${event}cancel`, input, extra);
+            this._emitEvent(state === 'ended' ? `${event}end` : `${event}cancel`, input, extra);
         }
     }
 

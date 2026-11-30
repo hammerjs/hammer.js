@@ -1,9 +1,8 @@
 import { InlineStyles } from './css.ts';
 import type { CssProps } from './css.ts';
-import { createRecognizerEvent, triggerDomEvent } from './event.ts';
+import { triggerDomEvent } from './event.ts';
 import type {
     RecognizerEvent,
-    RecognizerEventExtra,
     RecognizerEventListener,
     RecognizerEventListenerOptions,
 } from './event.ts';
@@ -564,11 +563,14 @@ export class Manager {
         return this;
     }
 
+    _hasListeners(event: string): boolean {
+        return this.options.domEvents || Boolean(this._handlers.get(event)?.size);
+    }
+
     /**
-     * Emit an event to listeners (and optionally as a composed DOM event).
-     * Always delivers a clean, immutable-per-emit `RecognizerEvent` snapshot.
+     * Emit a `RecognizerEvent` to listeners (and optionally as a composed DOM event).
      */
-    emit(event: string, data: PointerFrame | RecognizerEvent, extra?: RecognizerEventExtra): void {
+    emit(event: string, data: RecognizerEvent): void {
         if (!this.element) {
             return;
         }
@@ -579,7 +581,7 @@ export class Manager {
             return;
         }
 
-        const emitted = createRecognizerEvent(event, data, extra);
+        const emitted: RecognizerEvent = data.type === event ? data : { ...data, type: event };
 
         // Optionally dispatch a composed DOM Event
         if (domEvents) {
