@@ -100,13 +100,13 @@ describe('Require Failure', () => {
         pan.requireFailure(swipe);
         tap.recognizeWith(pan);
 
-        const initialSimultaneous = Object.keys(pan.simultaneous).length;
+        const initialSimultaneous = pan.simultaneous.size;
         const initialRequireFail = pan.requireFail.length;
         expect(pan.recognizeWith('nonexistent')).toBe(pan);
         expect(pan.dropRecognizeWith('nonexistent')).toBe(pan);
         expect(pan.requireFailure('nonexistent')).toBe(pan);
         expect(pan.dropRequireFailure('nonexistent')).toBe(pan);
-        expect(Object.keys(pan.simultaneous)).toHaveLength(initialSimultaneous);
+        expect(pan.simultaneous.size).toBe(initialSimultaneous);
         expect(pan.requireFail).toHaveLength(initialRequireFail);
         expect(pan.canEmit()).toBe(true);
 
@@ -118,7 +118,7 @@ describe('Require Failure', () => {
 
         expect(pan.state).toBe('possible');
         expect(pan.requireFail).toHaveLength(0);
-        expect(Object.keys(pan.simultaneous)).toHaveLength(0);
+        expect(pan.simultaneous.size).toBe(0);
         expect(tap.requireFail).toHaveLength(0);
         expect(tap.canRecognizeWith(pan)).toBe(false);
         expect(tap.canEmit()).toBe(true);

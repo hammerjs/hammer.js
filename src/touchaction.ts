@@ -10,36 +10,6 @@ import { DIR_HORIZONTAL, DIR_VERTICAL } from './geometry.ts';
 import type { Recognizer } from './recognizer.ts';
 import { isEnabled } from './utils.ts';
 
-function resolveTouchActionFlags(
-    hasNone: boolean,
-    hasPanX: boolean,
-    hasPanY: boolean,
-    hasPinchZoom: boolean,
-    hasManipulation: boolean,
-): string {
-    if (hasNone || (hasPanX && hasPanY)) {
-        return TOUCH_ACTION_NONE;
-    }
-
-    // pan-x OR pan-y (preserve native pinch-zoom when supported and no multi-touch recognizer blocked it)
-    if (hasPanX || hasPanY) {
-        const panAction = hasPanX ? TOUCH_ACTION_PAN_X : TOUCH_ACTION_PAN_Y;
-        const withPinchZoom = `${panAction} ${TOUCH_ACTION_PINCH_ZOOM}`;
-        return supportsTouchAction(withPinchZoom) ? withPinchZoom : panAction;
-    }
-
-    // pinch-zoom (more restrictive than manipulation; falls through when unsupported, e.g. Safari)
-    if (hasPinchZoom && supportsTouchAction(TOUCH_ACTION_PINCH_ZOOM)) {
-        return TOUCH_ACTION_PINCH_ZOOM;
-    }
-
-    if (hasManipulation) {
-        return TOUCH_ACTION_MANIPULATION;
-    }
-
-    return TOUCH_ACTION_AUTO;
-}
-
 /**
  * Compute the CSS `touch-action` value from all enabled recognizers.
  */
@@ -73,34 +43,27 @@ export function computeTouchAction(recognizers: readonly Recognizer[]): string {
         }
     }
 
-    return resolveTouchActionFlags(false, hasPanX, hasPanY, hasPinchZoom, hasManipulation);
-}
-
-/**
- * Reduce space-separated touch-action tokens into a single valid CSS `touch-action` value.
- */
-export function cleanTouchActions(actions: string): string {
-    let hasNone = false;
-    let hasPanX = false;
-    let hasPanY = false;
-    let hasPinchZoom = false;
-    let hasManipulation = false;
-
-    for (const token of actions.split(/\s+/)) {
-        if (token === TOUCH_ACTION_NONE) {
-            hasNone = true;
-        } else if (token === TOUCH_ACTION_PAN_X) {
-            hasPanX = true;
-        } else if (token === TOUCH_ACTION_PAN_Y) {
-            hasPanY = true;
-        } else if (token === TOUCH_ACTION_PINCH_ZOOM) {
-            hasPinchZoom = true;
-        } else if (token === TOUCH_ACTION_MANIPULATION) {
-            hasManipulation = true;
-        }
+    if (hasPanX && hasPanY) {
+        return TOUCH_ACTION_NONE;
     }
 
-    return resolveTouchActionFlags(hasNone, hasPanX, hasPanY, hasPinchZoom, hasManipulation);
+    // pan-x OR pan-y (preserve native pinch-zoom when supported and no multi-touch recognizer blocked it)
+    if (hasPanX || hasPanY) {
+        const panAction = hasPanX ? TOUCH_ACTION_PAN_X : TOUCH_ACTION_PAN_Y;
+        const withPinchZoom = `${panAction} ${TOUCH_ACTION_PINCH_ZOOM}`;
+        return supportsTouchAction(withPinchZoom) ? withPinchZoom : panAction;
+    }
+
+    // pinch-zoom (more restrictive than manipulation; falls through when unsupported, e.g. Safari)
+    if (hasPinchZoom && supportsTouchAction(TOUCH_ACTION_PINCH_ZOOM)) {
+        return TOUCH_ACTION_PINCH_ZOOM;
+    }
+
+    if (hasManipulation) {
+        return TOUCH_ACTION_MANIPULATION;
+    }
+
+    return TOUCH_ACTION_AUTO;
 }
 
 export function supportsTouchAction(value: string): boolean {

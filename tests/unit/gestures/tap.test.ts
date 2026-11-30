@@ -92,7 +92,8 @@ describe('Tap Gesture', () => {
         };
         dispatchTap(rig.el, 50, 50);
         expect(tap.state).toBe('failed');
-        expect(resetCalls).toBeGreaterThanOrEqual(3);
+        expect(tap._timer).toBeNull();
+        expect(resetCalls).toBe(1);
 
         const detachedTap = new TapRecognizer();
         detachedTap.state = 'recognized';

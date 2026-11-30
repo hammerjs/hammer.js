@@ -49,7 +49,7 @@ describe('Recognizer & AttrRecognizer', () => {
         const orphan = new TapRecognizer();
         orphan.recognizeWith('pan');
         orphan.requireFailure('press');
-        expect(Object.keys(orphan.simultaneous)).toHaveLength(0);
+        expect(orphan.simultaneous.size).toBe(0);
         expect(orphan.requireFail).toHaveLength(0);
 
         manager = new Manager(el, { recognizers: [] });

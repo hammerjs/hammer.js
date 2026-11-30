@@ -1,13 +1,11 @@
 import { matchesDirection, resolveDirection } from '../geometry.ts';
 import type { DirectionOption } from '../geometry.ts';
 import type { PointerFrame } from '../pointer.ts';
-import { canContinueEmit } from '../recognizer.ts';
-import type { RecognizerState } from '../recognizer.ts';
+import { Recognizer } from '../recognizer.ts';
+import type { RecognizerOptions, RecognizerState } from '../recognizer.ts';
 import { getDirectionTouchAction } from '../touchaction.ts';
-import { AttrRecognizer } from './attribute.ts';
-import type { AttrRecognizerOptions } from './attribute.ts';
 
-export interface SwipeOptions extends AttrRecognizerOptions {
+export interface SwipeOptions extends RecognizerOptions {
     /** Base event name. @default 'swipe' */
     event?: string;
     /** Minimum distance in pixels (`px`) required to trigger a swipe. @default 30 */
@@ -25,7 +23,7 @@ export interface SwipeOptions extends AttrRecognizerOptions {
 /**
  * Recognized when the pointer moves fast enough over a minimum distance in an allowed direction.
  */
-export class SwipeRecognizer extends AttrRecognizer<SwipeOptions> {
+export class SwipeRecognizer extends Recognizer<SwipeOptions> {
     static override defaults: SwipeOptions = {
         event: 'swipe',
         threshold: 30,
@@ -54,12 +52,11 @@ export class SwipeRecognizer extends AttrRecognizer<SwipeOptions> {
         return getDirectionTouchAction(this._direction);
     }
 
-    override attrTest(input: PointerFrame): boolean {
+    override process(input: PointerFrame): RecognizerState {
         if (input.phase !== 'end') {
-            return false;
+            return 'failed';
         }
-        const direction = this._direction;
-        const { maxVelocity } = this.options;
+        const { maxVelocity, pointers, threshold, velocity: minVelocity } = this.options;
         const { offsetDirection } = input;
         let velocity: number;
 
@@ -75,40 +72,26 @@ export class SwipeRecognizer extends AttrRecognizer<SwipeOptions> {
             velocity = 0;
         }
 
-        return super.attrTest(input) &&
-            matchesDirection(direction, offsetDirection) &&
-            input.distance > this.options.threshold! &&
-            (this.options.pointers === 0
-                ? input.pointers.length === input.changedPointers.length
-                : input.maxPointers === this.options.pointers) &&
-            velocity > this.options.velocity! &&
+        const validPointers = pointers === 0
+            ? input.pointers.length === input.changedPointers.length
+            : (input.pointers.length === pointers && input.maxPointers === pointers);
+
+        const matched = validPointers &&
+            matchesDirection(this._direction, offsetDirection) &&
+            input.distance > threshold! &&
+            velocity > minVelocity! &&
             (!(maxVelocity! > 0) || velocity <= maxVelocity!);
-    }
 
-    override recognize(inputData: PointerFrame): void {
-        if (typeof this.options.enable !== 'function' && inputData.phase !== 'end') {
-            this.state = 'failed';
-            return;
-        }
-        super.recognize(inputData);
-    }
-
-    override process(input: PointerFrame): RecognizerState {
-        return this.attrTest(input) ? 'recognized' : 'failed';
+        return matched ? 'recognized' : 'failed';
     }
 
     override emit(input?: PointerFrame): void {
         const { manager } = this;
-        if (!manager || manager.session?.stopped === 'forced' || !input) {
+        if (!manager || !input) {
             return;
         }
-        const direction = input.offsetDirection;
-        if (direction !== 'none') {
-            manager.emit(this.options.event! + direction, input);
-        }
-
-        if (canContinueEmit(this, manager)) {
-            manager.emit(this.options.event!, input);
-        }
+        const event = this.options.event!;
+        const dirEvent = input.offsetDirection !== 'none' ? event + input.offsetDirection : undefined;
+        manager.emitSequence(this, [dirEvent, event], input);
     }
 }

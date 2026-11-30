@@ -8,7 +8,7 @@ export interface AttrRecognizerOptions extends RecognizerOptions {
 }
 
 /**
- * Base class for attribute-driven continuous recognizers (`Pan`, `Pinch`, `Rotate`, `Swipe`).
+ * Base class for attribute-driven continuous recognizers (`Pan`, `Pinch`, `Rotate`).
  */
 export class AttrRecognizer<TOptions extends AttrRecognizerOptions = AttrRecognizerOptions> extends Recognizer<TOptions> {
     static override defaults: AttrRecognizerOptions = {

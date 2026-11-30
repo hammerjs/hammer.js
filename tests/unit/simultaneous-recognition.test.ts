@@ -127,7 +127,7 @@ describe('Simultaneous recognition', () => {
         pan.dropRecognizeWith(pinch);
         expect(pan.canRecognizeWith(pinch)).toBe(false);
         expect(pinch.canRecognizeWith(pan)).toBe(false);
-        expect(Object.keys(pinch.simultaneous)).toHaveLength(0);
+        expect(pinch.simultaneous.size).toBe(0);
     });
 
     it('simultaneous Pan + Rotate never leaks Pan directional events or clamped direction onto Rotate', () => {

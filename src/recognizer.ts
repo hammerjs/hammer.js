@@ -51,8 +51,6 @@ const STATE_SUFFIX: Partial<Record<RecognizerState, string>> = {
     cancelled: 'cancel',
 };
 
-let nextRecognizerId = 1;
-
 /**
  * Base class for all gesture recognizers.
  */
@@ -60,21 +58,17 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
     static defaults: RecognizerOptions = {};
 
     options: TOptions;
-    id: number;
     manager: Manager | null;
     state: RecognizerState;
-    simultaneous: Record<number, Recognizer>;
+    simultaneous: Set<Recognizer>;
     requireFail: Recognizer[];
     /** @internal */
     _requiredBy: Set<Recognizer>;
-    /** @internal */
-    _input?: PointerFrame | null;
 
     constructor(options?: TOptions) {
         const ctor = this.constructor as { defaults?: TOptions };
         this.options = assignDefined({ ...ctor?.defaults } as TOptions, options);
 
-        this.id = nextRecognizerId++;
         this.manager = null;
 
         if (this.options.enable === undefined) {
@@ -83,7 +77,7 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
 
         this.state = 'possible';
 
-        this.simultaneous = {};
+        this.simultaneous = new Set();
         this.requireFail = [];
         this._requiredBy = new Set();
     }
@@ -97,12 +91,10 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
         }
         assignDefined(this.options, options);
 
-        if (options.enable !== undefined && !isEnabled(this.options.enable, this, this._input)) {
+        if (options.enable !== undefined && !isEnabled(this.options.enable, this)) {
             this.reset();
             this.state = 'failed';
-            if (this.manager?.session?.curRecognizer === this) {
-                this.manager.session.curRecognizer = null;
-            }
+            this.manager?.releaseRecognizer(this);
         }
 
         this.manager?.updateTouchAction();
@@ -115,9 +107,9 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
     recognizeWith(...otherRecognizers: RecognizerRef[]): this {
         const { simultaneous } = this;
         for (const other of otherRecognizers) {
-            const resolved = getRecognizerByNameIfManager(other, this);
-            if (resolved && resolved !== this && !simultaneous[resolved.id]) {
-                simultaneous[resolved.id] = resolved;
+            const resolved = resolveRecognizerRef(other, this);
+            if (resolved && resolved !== this && !simultaneous.has(resolved)) {
+                simultaneous.add(resolved);
                 resolved.recognizeWith(this);
             }
         }
@@ -129,10 +121,10 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
      */
     dropRecognizeWith(...otherRecognizers: RecognizerRef[]): this {
         for (const other of otherRecognizers) {
-            const resolved = getRecognizerByNameIfManager(other, this);
+            const resolved = resolveRecognizerRef(other, this);
             if (resolved) {
-                delete this.simultaneous[resolved.id];
-                delete resolved.simultaneous[this.id];
+                this.simultaneous.delete(resolved);
+                resolved.simultaneous.delete(this);
             }
         }
         return this;
@@ -144,7 +136,7 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
     requireFailure(...otherRecognizers: RecognizerRef[]): this {
         const { requireFail } = this;
         for (const other of otherRecognizers) {
-            const resolved = getRecognizerByNameIfManager(other, this);
+            const resolved = resolveRecognizerRef(other, this);
             if (resolved && resolved !== this && !requireFail.includes(resolved)) {
                 requireFail.push(resolved);
                 resolved._requiredBy.add(this);
@@ -158,7 +150,7 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
      */
     dropRequireFailure(...otherRecognizers: RecognizerRef[]): this {
         for (const other of otherRecognizers) {
-            const resolved = getRecognizerByNameIfManager(other, this);
+            const resolved = resolveRecognizerRef(other, this);
             if (resolved) {
                 const index = this.requireFail.indexOf(resolved);
                 if (index > -1) {
@@ -170,12 +162,29 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
         return this;
     }
 
+    /**
+     * Detach all incoming and outgoing `requireFailure` and `recognizeWith` links.
+     * @internal
+     */
+    detachLinks(): void {
+        for (const dependent of this._requiredBy) {
+            dependent.dropRequireFailure(this);
+        }
+        for (const required of this.requireFail.slice()) {
+            this.dropRequireFailure(required);
+        }
+        for (const sim of this.simultaneous) {
+            sim.simultaneous.delete(this);
+        }
+        this.simultaneous.clear();
+    }
+
     hasRequireFailures(): boolean {
         return this.requireFail.length > 0;
     }
 
     canRecognizeWith(otherRecognizer: Recognizer): boolean {
-        return Boolean(this.simultaneous[otherRecognizer.id]);
+        return this.simultaneous.has(otherRecognizer);
     }
 
     /**
@@ -183,29 +192,16 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
      */
     emit(input?: PointerFrame, additionalEvent?: string, extra?: RecognizerEventExtra): void {
         const { manager } = this;
-        if (!manager || manager.session?.stopped === 'forced' || !input) {
+        if (!manager || !input) {
             return;
         }
         const event = this.options.event!;
         const { state } = this;
         const suffix = stateStr(state);
+        const startOrMove = (state === 'began' || state === 'changed') ? event + suffix : undefined;
+        const endOrCancel = (state === 'ended' || state === 'cancelled') ? event + suffix : undefined;
 
-        if (state === 'began' || state === 'changed') {
-            manager.emit(event + suffix, input, extra);
-        }
-
-        if (!canContinueEmit(this, manager)) {
-            return;
-        }
-        manager.emit(event, input, extra);
-
-        if (additionalEvent && canContinueEmit(this, manager)) {
-            manager.emit(additionalEvent, input, extra);
-        }
-
-        if ((state === 'ended' || state === 'cancelled') && canContinueEmit(this, manager)) {
-            manager.emit(event + suffix, input, extra);
-        }
+        manager.emitSequence(this, [startOrMove, event, additionalEvent, endOrCancel], input, extra);
     }
 
     /**
@@ -278,14 +274,14 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
     /**
      * Reset internal recognizer state.
      */
-    reset(_keepCount?: boolean): void {}
+    reset(): void {}
 }
 
 export function stateStr(state: RecognizerState): string {
     return STATE_SUFFIX[state] ?? '';
 }
 
-function getRecognizerByNameIfManager(
+function resolveRecognizerRef(
     otherRecognizer: RecognizerRef,
     recognizer: Recognizer,
 ): Recognizer | null {
@@ -293,28 +289,4 @@ function getRecognizerByNameIfManager(
         return otherRecognizer;
     }
     return recognizer.manager?.get(otherRecognizer) ?? null;
-}
-
-export function isRecognizerActive(recognizer: Recognizer): boolean {
-    const { manager } = recognizer;
-    if (
-        !manager || !manager.element || manager.session?.stopped ||
-        !isEnabled(manager.options.enable, manager) ||
-        !isEnabled(recognizer.options.enable, recognizer, recognizer._input)
-    ) {
-        return false;
-    }
-    const cur = manager.session?.curRecognizer ?? null;
-    return !cur || cur === recognizer ||
-        isTerminalState(cur.state) ||
-        recognizer.canRecognizeWith(cur);
-}
-
-/**
- * Check whether a recognizer may continue emitting secondary events in the current cycle.
- */
-export function canContinueEmit(recognizer: Recognizer, manager: Manager): boolean {
-    return recognizer.manager === manager &&
-        recognizer.state !== 'failed' && recognizer.state !== 'possible' &&
-        manager.session?.stopped !== 'forced';
 }

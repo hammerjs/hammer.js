@@ -3,7 +3,7 @@ import type { RecognizerEvent } from '../event.ts';
 import { pointDistance } from '../geometry.ts';
 import type { Point } from '../geometry.ts';
 import type { PointerFrame } from '../pointer.ts';
-import { isRecognizerActive, Recognizer } from '../recognizer.ts';
+import { Recognizer } from '../recognizer.ts';
 import type { RecognizerOptions, RecognizerState } from '../recognizer.ts';
 
 /** Event payload emitted by `Tap` (`tap`, `doubletap`). */
@@ -50,7 +50,7 @@ export class TapRecognizer extends Recognizer<TapOptions> {
     /** @internal */
     _timer: ReturnType<typeof setTimeout> | null;
     /** @internal */
-    override _input: PointerFrame | null;
+    _input: PointerFrame | null;
     count: number;
 
     constructor(options?: TapOptions) {
@@ -66,6 +66,15 @@ export class TapRecognizer extends Recognizer<TapOptions> {
 
     override getTouchAction(): string[] {
         return [TOUCH_ACTION_MANIPULATION];
+    }
+
+    /** @internal */
+    private _clearPending(): void {
+        if (this._timer !== null) {
+            clearTimeout(this._timer);
+            this._timer = null;
+        }
+        this._input = null;
     }
 
     override process(input: PointerFrame): RecognizerState {
@@ -89,7 +98,7 @@ export class TapRecognizer extends Recognizer<TapOptions> {
             return 'failed';
         }
 
-        this.reset(true);
+        this._clearPending();
 
         if (input.phase === 'end' && validMovement && validTouchTime && validPointers) {
             const validInterval = this.pTime !== null ? (input.timeStamp - this.pTime < options.interval!) : true;
@@ -112,16 +121,7 @@ export class TapRecognizer extends Recognizer<TapOptions> {
                 }
                 this._timer = setTimeout(() => {
                     this._timer = null;
-                    if (!isRecognizerActive(this)) {
-                        this.reset();
-                        this.state = 'failed';
-                        if (this.manager?.session?.curRecognizer === this) {
-                            this.manager.session.curRecognizer = null;
-                        }
-                        return;
-                    }
-                    this.state = 'recognized';
-                    this.tryEmit();
+                    this.manager?.completeAsync(this, this._input);
                 }, options.interval);
                 return 'pending';
             }
@@ -135,17 +135,11 @@ export class TapRecognizer extends Recognizer<TapOptions> {
         return 'failed';
     }
 
-    override reset(keepCount?: boolean): void {
-        if (this._timer !== null) {
-            clearTimeout(this._timer);
-            this._timer = null;
-        }
-        this._input = null;
-        if (!keepCount) {
-            this.count = 0;
-            this.pTime = null;
-            this.pCenter = null;
-        }
+    override reset(): void {
+        this._clearPending();
+        this.count = 0;
+        this.pTime = null;
+        this.pCenter = null;
     }
 
     override emit(): void {

@@ -9,7 +9,6 @@ import {
 import type { GestureDirection, Point } from './geometry.ts';
 import type { GesturePhase, PointerFrame, PointerLike, RawPointerData } from './pointer.ts';
 import type { Recognizer } from './recognizer.ts';
-import { now } from './utils.ts';
 import {
     VELOCITY_ASSUME_STOPPED_MS,
     VELOCITY_HORIZON_MS,
@@ -81,7 +80,7 @@ export class GestureSession {
         managerElement: EventTarget,
     ): PointerFrame {
         const { pointers, changedPointers, pointerType, srcEvent } = rawInput;
-        const timeStamp = srcEvent.timeStamp > 0 ? srcEvent.timeStamp : now();
+        const timeStamp = srcEvent.timeStamp > 0 ? srcEvent.timeStamp : performance.now();
 
         if (this.startTime === null) {
             this.startTime = timeStamp;

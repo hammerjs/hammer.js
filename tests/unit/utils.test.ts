@@ -8,7 +8,7 @@ import { Recognizer } from '../../src/recognizer.ts';
 import { AttrRecognizer } from '../../src/recognizers/attribute.ts';
 import type { AttrRecognizerOptions } from '../../src/recognizers/attribute.ts';
 import { GestureSession } from '../../src/session.ts';
-import { assignDefined, isEnabled, now } from '../../src/utils.ts';
+import { assignDefined, isEnabled } from '../../src/utils.ts';
 import { cleanupHitAreas, createHitArea, createSrcEvent } from '../helpers/dom.ts';
 
 describe('utils', () => {
@@ -28,22 +28,6 @@ describe('utils', () => {
             f: null,
         });
         expect(assignDefined({}, undefined)).toEqual({});
-    });
-
-    it('now returns a finite monotonic timestamp', () => {
-        const t1 = now();
-        const t2 = now();
-        expect(Number.isFinite(t1)).toBe(true);
-        expect(t2).toBeGreaterThanOrEqual(t1);
-    });
-
-    it('Recognizer instances receive monotonically increasing numeric IDs', () => {
-        const a = new Recognizer().id;
-        const b = new Recognizer().id;
-        const c = new Recognizer().id;
-        expect(typeof a).toBe('number');
-        expect(a).toBeLessThan(b);
-        expect(b).toBeLessThan(c);
     });
 
     it('isEnabled evaluates booleans and callbacks with context and optional frame', () => {

@@ -39,8 +39,6 @@ export class PanRecognizer extends AttrRecognizer<PanOptions> {
     };
 
     /** @internal */
-    private _startDirection: GestureDirection | null = null;
-    /** @internal */
     private _direction: number;
 
     constructor(options?: PanOptions) {
@@ -59,32 +57,43 @@ export class PanRecognizer extends AttrRecognizer<PanOptions> {
         return getDirectionTouchAction(this._direction);
     }
 
-    directionTest(input: PointerFrame): boolean {
-        const { options } = this;
+    /** @internal */
+    private _resolveDirection(input: PointerFrame, useOffset: boolean): GestureDirection {
         const optDirection = this._direction;
-        if (!(optDirection & DIR_ALL)) {
-            this._startDirection = null;
-            return false;
-        }
-        let { distance, direction } = input;
-        const x = input.deltaX;
-        const y = input.deltaY;
         const isHorizontal = Boolean(optDirection & DIR_HORIZONTAL);
         const isVertical = Boolean(optDirection & DIR_VERTICAL);
 
         if (isHorizontal && !isVertical) {
-            distance = Math.abs(x);
-            direction = getAxisDirection(x, 'left', 'right');
-        } else if (isVertical && !isHorizontal) {
-            distance = Math.abs(y);
-            direction = getAxisDirection(y, 'up', 'down');
-        } else if (optDirection !== DIR_ALL || !matchesDirection(optDirection, direction)) {
-            direction = getDirection(x, y);
+            if (useOffset || input.direction === 'up' || input.direction === 'down') {
+                return getAxisDirection(useOffset ? input.deltaX : (input.velocityX || input.deltaX), 'left', 'right');
+            }
+            return input.direction;
         }
+        if (isVertical && !isHorizontal) {
+            if (useOffset || input.direction === 'left' || input.direction === 'right') {
+                return getAxisDirection(useOffset ? input.deltaY : (input.velocityY || input.deltaY), 'up', 'down');
+            }
+            return input.direction;
+        }
+        if (useOffset && (optDirection !== DIR_ALL || !matchesDirection(optDirection, input.direction))) {
+            return getDirection(input.deltaX, input.deltaY);
+        }
+        return input.direction;
+    }
 
-        const matched = distance > options.threshold! && matchesDirection(optDirection, direction);
-        this._startDirection = matched ? direction : null;
-        return matched;
+    directionTest(input: PointerFrame): boolean {
+        const optDirection = this._direction;
+        if (!(optDirection & DIR_ALL)) {
+            return false;
+        }
+        const isHorizontal = Boolean(optDirection & DIR_HORIZONTAL);
+        const isVertical = Boolean(optDirection & DIR_VERTICAL);
+        const distance = (isHorizontal && !isVertical)
+            ? Math.abs(input.deltaX)
+            : (isVertical && !isHorizontal ? Math.abs(input.deltaY) : input.distance);
+
+        const direction = this._resolveDirection(input, true);
+        return distance > this.options.threshold! && matchesDirection(optDirection, direction);
     }
 
     override attrTest(input: PointerFrame): boolean {
@@ -92,29 +101,11 @@ export class PanRecognizer extends AttrRecognizer<PanOptions> {
             (this.state === 'began' || this.state === 'changed' || this.directionTest(input));
     }
 
-    override reset(): void {
-        this._startDirection = null;
-    }
-
     override emit(input?: PointerFrame): void {
         if (!input) {
             return;
         }
-        let direction: GestureDirection = this._startDirection ?? input.direction;
-        this._startDirection = null;
-        const optDirection = this._direction;
-        if (
-            !(optDirection & DIR_VERTICAL) && (optDirection & DIR_HORIZONTAL) &&
-            (direction === 'up' || direction === 'down')
-        ) {
-            direction = getAxisDirection(input.velocityX || input.deltaX, 'left', 'right');
-        } else if (
-            !(optDirection & DIR_HORIZONTAL) && (optDirection & DIR_VERTICAL) &&
-            (direction === 'left' || direction === 'right')
-        ) {
-            direction = getAxisDirection(input.velocityY || input.deltaY, 'up', 'down');
-        }
-
+        const direction = this._resolveDirection(input, this.state === 'began');
         const additionalEvent = direction !== 'none' ? this.options.event! + direction : undefined;
         super.emit(input, additionalEvent, { direction });
     }

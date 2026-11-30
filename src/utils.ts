@@ -28,12 +28,3 @@ export function assignDefined<T extends object>(target: T, source?: Partial<T>):
     }
     return target;
 }
-
-/**
- * Return a monotonic high-resolution timestamp in milliseconds (`performance.now()` with `Date.now()` fallback).
- */
-export function now(): number {
-    return typeof performance !== 'undefined' && typeof performance.now === 'function'
-        ? performance.now()
-        : Date.now();
-}

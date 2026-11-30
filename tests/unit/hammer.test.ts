@@ -138,7 +138,7 @@ describe('Hammer & Manager', () => {
         expect(hammer.recognizers).toHaveLength(4);
         const pan = hammer.get('pan')!;
         expect(pan.options.direction).toBe('up');
-        expect(Object.keys(pan.simultaneous)).toHaveLength(2);
+        expect(pan.simultaneous.size).toBe(2);
         expect(pan.requireFail).toHaveLength(1);
         hammer.destroy();
 
@@ -162,7 +162,7 @@ describe('Hammer & Manager', () => {
             ],
         });
         expect(hammer.get('tap')?.options.time).toBe(500);
-        expect(Object.keys(hammer.get('pan')!.simultaneous)).toHaveLength(0);
+        expect(hammer.get('pan')!.simultaneous.size).toBe(0);
         expect(hammer.get('tap')?.requireFail).toHaveLength(0);
     });
 
@@ -614,17 +614,8 @@ describe('Hammer & Manager', () => {
         expect(hammer.handlers.size).toBe(0);
     });
 
-    it('Manager supports Symbol.dispose, clears curRecognizer on stop(true), resets blocked recognizer state, and destroys in LIFO order', () => {
-        // 1. Symbol.dispose destroys the manager and never pollutes Manager.prototype["undefined"]
-        expect('undefined' in Manager.prototype).toBe(false);
-        if (typeof Symbol.dispose === 'symbol') {
-            hammer = new Hammer(el);
-            hammer[Symbol.dispose]();
-            expect(hammer.element).toBeNull();
-            expect(hammer.pointers).toBeNull();
-        }
-
-        // 2. stop(true) clears session.curRecognizer
+    it('Manager clears curRecognizer on stop(true), resets blocked recognizer state, and restores styles cleanly on destroy', () => {
+        // 1. stop(true) clears session.curRecognizer
         hammer = new Manager(el, { recognizers: [[TapRecognizer]] });
         const tapRec = hammer.get('tap')!;
         hammer.session = new GestureSession();

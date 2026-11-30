@@ -330,11 +330,8 @@ export class Manager {
             if (isFirst) {
                 const stopped = Boolean(this.session?.stopped);
                 for (const recognizer of this.recognizers) {
-                    if (
-                        stopped || recognizer.state === 'pending' ||
-                        recognizer.state === 'began' || recognizer.state === 'changed'
-                    ) {
-                        recognizer.reset(!stopped);
+                    if (stopped || recognizer.state === 'began' || recognizer.state === 'changed') {
+                        recognizer.reset();
                     }
                     recognizer.state = 'possible';
                     for (const req of recognizer.requireFail) {
@@ -489,10 +486,8 @@ export class Manager {
                 const index = this.recognizers.indexOf(target);
                 if (index !== -1) {
                     this.recognizers.splice(index, 1);
-                    if (this.session?.curRecognizer === target) {
-                        this.session.curRecognizer = null;
-                    }
-                    detachRecognizerLinks(target);
+                    this.releaseRecognizer(target);
+                    target.detachLinks();
                     target.reset();
                     target.state = 'possible';
                     target.manager = null;
@@ -504,6 +499,84 @@ export class Manager {
             this.updateTouchAction();
         }
         return this;
+    }
+
+    /**
+     * Claim `session.curRecognizer` if no active non-terminal recognizer holds it.
+     * @internal
+     */
+    claimRecognizer(recognizer: Recognizer): void {
+        const { session } = this;
+        if (!session) {
+            return;
+        }
+        const cur = session.curRecognizer;
+        if (!cur || isTerminalState(cur.state)) {
+            session.curRecognizer = recognizer;
+        }
+    }
+
+    /**
+     * Release `session.curRecognizer` if currently held by `recognizer`.
+     * @internal
+     */
+    releaseRecognizer(recognizer: Recognizer): void {
+        if (this.session?.curRecognizer === recognizer) {
+            this.session.curRecognizer = null;
+        }
+    }
+
+    /**
+     * Complete a delayed async recognition (`Tap`, `Press`) if the manager and recognizer are still active.
+     * @internal
+     */
+    completeAsync(recognizer: Recognizer, input: PointerFrame | null): void {
+        const session = this.session;
+        const cur = session?.curRecognizer ?? null;
+        const active = Boolean(
+            this.element &&
+            !session?.stopped &&
+            isEnabled(this.options.enable, this) &&
+            isEnabled(recognizer.options.enable, recognizer, input) &&
+            (!cur || cur === recognizer || isTerminalState(cur.state) || recognizer.canRecognizeWith(cur)),
+        );
+        if (!active) {
+            recognizer.reset();
+            recognizer.state = 'failed';
+            this.releaseRecognizer(recognizer);
+            return;
+        }
+        recognizer.state = 'recognized';
+        recognizer.tryEmit();
+    }
+
+    /**
+     * Emit a sequence of related events for a recognizer, halting if a listener stops, detaches, or fails it.
+     * @internal
+     */
+    emitSequence(
+        recognizer: Recognizer,
+        events: readonly (string | undefined)[],
+        input: PointerFrame,
+        extra?: RecognizerEventExtra,
+    ): void {
+        let emittedAny = false;
+        for (const event of events) {
+            if (!event) {
+                continue;
+            }
+            if (
+                this.session?.stopped === 'forced' ||
+                (emittedAny && (
+                    recognizer.manager !== this ||
+                    recognizer.state === 'failed' || recognizer.state === 'possible'
+                ))
+            ) {
+                return;
+            }
+            this.emit(event, input, extra);
+            emittedAny = true;
+        }
     }
 
     /**
@@ -626,7 +699,7 @@ export class Manager {
 
         this.stop(true);
         for (const recognizer of this.recognizers) {
-            detachRecognizerLinks(recognizer);
+            recognizer.detachLinks();
             recognizer.manager = null;
         }
         this.recognizers.length = 0;
@@ -637,38 +710,4 @@ export class Manager {
         this.element = null;
         this.options.inputTarget = null;
     }
-
-    /**
-     * Explicit Resource Management (`using mc = new Hammer(el)`) alias for `destroy()`.
-     */
-    declare [Symbol.dispose]: () => void;
-
-    /** @internal */
-    static {
-        if (typeof Symbol === 'function' && typeof Symbol.dispose === 'symbol') {
-            Object.defineProperty(Manager.prototype, Symbol.dispose, {
-                value(this: Manager) {
-                    this.destroy();
-                },
-                writable: true,
-                configurable: true,
-            });
-        }
-    }
-}
-
-/**
- * Detach all incoming and outgoing requireFailure / recognizeWith links (including cross-manager links).
- */
-function detachRecognizerLinks(recognizer: Recognizer): void {
-    for (const dependent of recognizer._requiredBy) {
-        dependent.dropRequireFailure(recognizer);
-    }
-    for (const required of recognizer.requireFail.slice()) {
-        recognizer.dropRequireFailure(required);
-    }
-    for (const sim of Object.values(recognizer.simultaneous)) {
-        sim.dropRecognizeWith(recognizer);
-    }
-    recognizer.simultaneous = {};
 }
