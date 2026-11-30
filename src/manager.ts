@@ -121,8 +121,7 @@ function splitStr(str: string): string[] {
  */
 export class Manager {
     options: Required<Omit<ManagerOptions, 'recognizers'>>;
-    /** @internal */
-    handlers = new Map<string, Map<RecognizerEventListener, boolean>>();
+    readonly #handlers = new Map<string, Map<RecognizerEventListener, boolean>>();
     /** @internal */
     session: GestureSession | null = null;
     recognizers: Recognizer[] = [];
@@ -532,7 +531,7 @@ export class Manager {
         }
 
         const once = Boolean(options?.once);
-        const { handlers } = this;
+        const handlers = this.#handlers;
 
         for (const event of splitStr(events)) {
             let bucket = handlers.get(event);
@@ -558,7 +557,7 @@ export class Manager {
         handler?: RecognizerEventListener<NoInfer<TEvent>>,
     ): this;
     off(events: string, handler?: RecognizerEventListener<any>): this {
-        const { handlers } = this;
+        const handlers = this.#handlers;
         for (const event of splitStr(events)) {
             if (!handler) {
                 handlers.delete(event);
@@ -581,7 +580,8 @@ export class Manager {
             return;
         }
         const { domEvents } = this.options;
-        let bucket = this.handlers.get(event);
+        const handlers = this.#handlers;
+        let bucket = handlers.get(event);
         if (!domEvents && !bucket?.size) {
             return;
         }
@@ -594,7 +594,7 @@ export class Manager {
             if (!this.element) {
                 return;
             }
-            bucket = this.handlers.get(event);
+            bucket = handlers.get(event);
         }
 
         if (!bucket?.size) {
@@ -603,7 +603,7 @@ export class Manager {
         if (bucket.size === 1) {
             for (const [handler, once] of bucket) {
                 if (once) {
-                    this.handlers.delete(event);
+                    handlers.delete(event);
                 }
                 handler(emitted);
                 return;
@@ -613,7 +613,7 @@ export class Manager {
             if (!this.element) {
                 break;
             }
-            const curBucket = this.handlers.get(event);
+            const curBucket = handlers.get(event);
             const curOnce = curBucket?.get(handler);
             if (curOnce === undefined) {
                 continue;
@@ -621,7 +621,7 @@ export class Manager {
             if (curOnce) {
                 curBucket!.delete(handler);
                 if (!curBucket!.size) {
-                    this.handlers.delete(event);
+                    handlers.delete(event);
                 }
             }
             handler(emitted);
@@ -642,7 +642,7 @@ export class Manager {
         }
         this.recognizers.length = 0;
         this.#recognizersSnapshot = null;
-        this.handlers.clear();
+        this.#handlers.clear();
         this.session = null;
         this.pointers?.destroy();
         this.pointers = null;

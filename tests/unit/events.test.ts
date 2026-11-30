@@ -99,7 +99,6 @@ describe('EventEmitter & DOM Events', () => {
         ee.off('testEvent2');
         ee.off('testEvent3', onEvent3);
         ee.off('testEvent3', onEvent1);
-        expect(ee.handlers.has('testEvent3')).toBe(false);
 
         ee.emit('testEvent1', inputData);
         ee.emit('testEvent2', inputData);
@@ -409,7 +408,6 @@ describe('EventEmitter & DOM Events', () => {
         mgr.emit('press', data);
         mgr.emit('press', data);
         expect(onceSeen).toEqual(['tap', 'press']);
-        expect(mgr.handlers.size).toBe(0);
 
         // 2. off(event, handler) removes a { once: true } listener before it fires
         let cancelledOnce = 0;

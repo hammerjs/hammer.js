@@ -600,8 +600,10 @@ describe('Hammer & Manager', () => {
         hammer.add(orphanRec);
         expect(orphanRec.manager).toBeNull();
         expect(hammer.recognizers).toHaveLength(0);
-        hammer.on('tap', () => {});
-        expect(hammer.handlers.size).toBe(0);
+        let called = false;
+        expect(hammer.on('tap', () => { called = true; })).toBe(hammer);
+        hammer.emit('tap', createInputData());
+        expect(called).toBe(false);
     });
 
     it('Manager clears curRecognizer on stop(true), resets blocked recognizer state, and restores styles cleanly on destroy', () => {

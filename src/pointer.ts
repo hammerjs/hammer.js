@@ -68,7 +68,7 @@ const POINTER_WINDOW_EVENTS = ['pointermove', 'pointerup', 'pointercancel', 'blu
  */
 export class PointerTracker {
     target: EventTarget;
-    callback: PointerTrackerHandler;
+    readonly #callback: PointerTrackerHandler;
     pointerTypes: PointerType[] | null;
     store: PointerEvent[] = [];
     #evWinTarget: Window | null = null;
@@ -81,7 +81,7 @@ export class PointerTracker {
         pointerTypes: PointerType[] | null = null,
     ) {
         this.target = target;
-        this.callback = callback;
+        this.#callback = callback;
         this.pointerTypes = pointerTypes;
         this.#onDomEvent = (ev: Event) => this.handler(ev as PointerEvent | FocusEvent);
         this.target.addEventListener('pointerdown', this.#onDomEvent);
@@ -140,7 +140,7 @@ export class PointerTracker {
                 const cancelled = store.slice();
                 store.length = 0;
                 this.#unbindWindowEvents();
-                this.callback('cancel', {
+                this.#callback('cancel', {
                     pointers: cancelled,
                     changedPointers: cancelled,
                     pointerType: cancelled[0].pointerType,
@@ -182,7 +182,7 @@ export class PointerTracker {
                     if (!store.length) {
                         this.#unbindWindowEvents();
                     }
-                    this.callback('cancel', {
+                    this.#callback('cancel', {
                         pointers: prevPointers,
                         changedPointers: purged,
                         pointerType,
@@ -241,7 +241,7 @@ export class PointerTracker {
             this.#unbindWindowEvents();
         }
 
-        this.callback(phase, {
+        this.#callback(phase, {
             pointers,
             changedPointers: changed,
             pointerType,
