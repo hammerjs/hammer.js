@@ -17,12 +17,13 @@ import type {
     GestureDirection,
     GestureDomEvent,
     HammerEventExtra,
-    HammerInput,
     HammerSession,
     InputPhase,
     Point,
     PointerLike,
     PointerType,
+    RawInputData,
+    VelocityEstimate,
 } from './types.ts';
 import { now } from './utils.ts';
 import { VelocityTracker } from './velocity.ts';
@@ -46,45 +47,94 @@ function hasSamePrimaryPointerPair(
 }
 
 /**
- * Compute gesture geometry, deltas, scale, rotation, velocity, and target on `input`.
+ * Computed per-frame input state passed to `Recognizer` instances during recognition.
  */
-export function computeInputData(manager: Manager, input: HammerInput): void {
-    const { session } = manager;
-    const { pointers, srcEvent } = input;
-    const timeStamp = srcEvent.timeStamp > 0 ? srcEvent.timeStamp : now();
+export class HammerInput implements RawInputData {
+    readonly pointers: PointerLike[];
+    readonly changedPointers: PointerLike[];
+    readonly pointerType: PointerType;
+    readonly srcEvent: PointerEvent | FocusEvent;
 
-    session.firstInput ||= simpleCloneInputData(input, timeStamp);
+    readonly eventType: number;
+    readonly isFirst: boolean;
+    readonly isFinal: boolean;
+    readonly center: Point;
+    readonly timeStamp: number;
+    readonly deltaTime: number;
+    readonly deltaX: number;
+    readonly deltaY: number;
+    readonly offsetDirection: number;
+    readonly angle: number;
+    readonly distance: number;
+    readonly scale: number;
+    readonly rotation: number;
+    readonly maxPointers: number;
+    readonly target: EventTarget;
+    readonly velocityX: number;
+    readonly velocityY: number;
+    readonly speed: number;
+    readonly direction: number;
 
-    input.center = getCenter(pointers);
-    input.timeStamp = timeStamp;
-    input.deltaTime = Math.max(0, timeStamp - session.firstInput.timeStamp);
+    constructor(
+        manager: Manager,
+        eventType: number,
+        rawInput: RawInputData,
+        isFirst = Boolean(eventType & INPUT_START && (rawInput.pointers.length - rawInput.changedPointers.length === 0)),
+        isFinal = Boolean(eventType & (INPUT_END | INPUT_CANCEL) && (rawInput.pointers.length - rawInput.changedPointers.length === 0)),
+    ) {
+        const { session } = manager;
+        const { pointers, changedPointers, pointerType, srcEvent } = rawInput;
+        const timeStamp = srcEvent.timeStamp > 0 ? srcEvent.timeStamp : now();
 
-    computeDeltaXY(session, input);
-    input.offsetDirection = getDirection(input.deltaX, input.deltaY);
-    input.angle = Math.atan2(input.deltaY, input.deltaX) * 180 / Math.PI;
-    input.distance = Math.hypot(input.deltaX, input.deltaY);
+        this.pointers = pointers;
+        this.changedPointers = changedPointers;
+        this.pointerType = pointerType;
+        this.srcEvent = srcEvent;
+        this.eventType = eventType;
+        this.isFirst = isFirst;
+        this.isFinal = isFinal;
 
-    computeScaleAndRotation(session, input, timeStamp);
+        session.firstInput ||= simpleCloneInputData(rawInput, timeStamp);
 
-    input.maxPointers = session.prevInput
-        ? Math.max(pointers.length, session.prevInput.maxPointers)
-        : pointers.length;
+        this.center = getCenter(pointers);
+        this.timeStamp = timeStamp;
+        this.deltaTime = Math.max(0, timeStamp - session.firstInput.timeStamp);
 
-    computeIntervalInputData(session, input);
-    input.target = resolveEventTarget(srcEvent, manager.element!);
+        const delta = computeDeltaXY(session, eventType, this.center);
+        this.deltaX = delta.x;
+        this.deltaY = delta.y;
+        this.offsetDirection = getDirection(delta.x, delta.y);
+        this.angle = Math.atan2(delta.y, delta.x) * 180 / Math.PI;
+        this.distance = Math.hypot(delta.x, delta.y);
+
+        const transform = computeScaleAndRotation(session, eventType, pointers, changedPointers, timeStamp);
+        this.scale = transform.scale;
+        this.rotation = transform.rotation;
+
+        this.maxPointers = session.prevInput
+            ? Math.max(pointers.length, session.prevInput.maxPointers)
+            : pointers.length;
+
+        this.target = resolveEventTarget(srcEvent, manager.element!);
+
+        const interval = computeIntervalInputData(session, this);
+        this.velocityX = interval.velocityX;
+        this.velocityY = interval.velocityY;
+        this.speed = interval.speed;
+        this.direction = interval.direction;
+    }
 }
 
 /**
  * Compute cumulative `(deltaX, deltaY)` across pointer-count changes without jumps.
  */
-export function computeDeltaXY(session: HammerSession, input: HammerInput): void {
-    const { center } = input;
+export function computeDeltaXY(session: HammerSession, eventType: number, center: Point): Point {
     const prevInput = session.prevInput;
 
     let offset = session.offsetDelta;
     let prevDelta = session.prevDelta;
 
-    if (!offset || input.eventType === INPUT_START || (prevInput && (prevInput.eventType & (INPUT_END | INPUT_CANCEL)))) {
+    if (!offset || eventType === INPUT_START || (prevInput && (prevInput.eventType & (INPUT_END | INPUT_CANCEL)))) {
         prevDelta = session.prevDelta = {
             x: prevInput ? prevInput.deltaX : 0,
             y: prevInput ? prevInput.deltaY : 0,
@@ -96,22 +146,29 @@ export function computeDeltaXY(session: HammerSession, input: HammerInput): void
         };
     }
 
-    input.deltaX = prevDelta!.x + (center.x - offset.x);
-    input.deltaY = prevDelta!.y + (center.y - offset.y);
+    return {
+        x: prevDelta!.x + (center.x - offset.x),
+        y: prevDelta!.y + (center.y - offset.y),
+    };
 }
 
 /**
  * Track the primary multi-touch pointer pair and compute rebased `scale` and unwrapped `rotation`.
  */
-function computeScaleAndRotation(session: HammerSession, input: HammerInput, timeStamp: number): void {
-    const { pointers } = input;
+function computeScaleAndRotation(
+    session: HammerSession,
+    eventType: number,
+    pointers: PointerLike[],
+    changedPointers: PointerLike[],
+    timeStamp: number,
+): { scale: number; rotation: number } {
     const pointersLength = pointers.length;
 
     let isNewMultiple = false;
     if (pointersLength > 1) {
         if (!session.firstMultiple || !hasSamePrimaryPointerPair(session.firstMultiple.pointers, pointers)) {
             const prevForRebase = session.firstMultiple && session.prevInput;
-            const fm = session.firstMultiple = simpleCloneInputData(input, timeStamp);
+            const fm = session.firstMultiple = simpleCloneInputData({ pointers }, timeStamp);
             fm.baseScale = prevForRebase ? prevForRebase.scale : 1;
             fm.baseRotation = prevForRebase ? prevForRebase.rotation : 0;
             fm.startDist = getDistance(fm.pointers[0], fm.pointers[1], PROPS_CLIENT_XY);
@@ -123,63 +180,70 @@ function computeScaleAndRotation(session: HammerSession, input: HammerInput, tim
     }
 
     const { firstMultiple } = session;
+    let scale: number;
+    let rotation: number;
+
     if (!firstMultiple) {
-        input.scale = 1;
-        input.rotation = 0;
+        scale = 1;
+        rotation = 0;
     } else if (isNewMultiple) {
-        input.scale = firstMultiple.baseScale!;
-        input.rotation = firstMultiple.baseRotation!;
+        scale = firstMultiple.baseScale!;
+        rotation = firstMultiple.baseRotation!;
     } else {
         const hasPrevMultiple = Boolean(session.prevInput && session.prevInput.pointers.length > 1);
         const endDist = getDistance(pointers[0], pointers[1], PROPS_CLIENT_XY);
-        input.scale = firstMultiple.baseScale! * (firstMultiple.startDist ? (endDist / firstMultiple.startDist) : 1);
+        scale = firstMultiple.baseScale! * (firstMultiple.startDist ? (endDist / firstMultiple.startDist) : 1);
         if (!endDist) {
-            input.rotation = hasPrevMultiple ? session.prevInput!.rotation : firstMultiple.baseRotation!;
+            rotation = hasPrevMultiple ? session.prevInput!.rotation : firstMultiple.baseRotation!;
         } else {
             const rawRot = firstMultiple.startDist
                 ? normalizeAngle(getAngle(pointers[1], pointers[0], PROPS_CLIENT_XY) - firstMultiple.startAngle!)
                 : 0;
-            input.rotation = firstMultiple.baseRotation! + rawRot;
+            rotation = firstMultiple.baseRotation! + rawRot;
             if (hasPrevMultiple) {
-                input.rotation = session.prevInput!.rotation + normalizeAngle(input.rotation - session.prevInput!.rotation);
+                rotation = session.prevInput!.rotation + normalizeAngle(rotation - session.prevInput!.rotation);
             }
         }
     }
 
-    if ((input.eventType & (INPUT_END | INPUT_CANCEL)) &&
-        (pointersLength - input.changedPointers.length) < 2) {
+    if ((eventType & (INPUT_END | INPUT_CANCEL)) && (pointersLength - changedPointers.length) < 2) {
         session.firstMultiple = null;
     }
+
+    return { scale, rotation };
 }
 
 /**
  * Track recent samples on the session and compute recency-weighted linear velocity (px/ms).
  */
-export function computeIntervalInputData(session: HammerSession, input: HammerInput): void {
+export function computeIntervalInputData(
+    session: HammerSession,
+    input: HammerInput,
+): VelocityEstimate & { direction: number } {
     const tracker = (session.velocityTracker ||= new VelocityTracker());
     const { eventType, deltaX: x, deltaY: y } = input;
 
     if (eventType === INPUT_CANCEL) {
         tracker.reset();
-        input.speed = 0;
-        input.velocityX = 0;
-        input.velocityY = 0;
-        input.direction = session.prevInput?.direction || DIRECTION_NONE;
-        return;
+        return {
+            velocityX: 0,
+            velocityY: 0,
+            speed: 0,
+            direction: session.prevInput?.direction || DIRECTION_NONE,
+        };
     }
 
     tracker.addInput(input, session.prevInput);
     const { velocityX, velocityY, speed } = tracker.compute();
-    input.velocityX = velocityX;
-    input.velocityY = velocityY;
-    input.speed = speed;
-    input.direction = getDirection(velocityX, velocityY);
+    let direction = getDirection(velocityX, velocityY);
 
-    if (eventType === INPUT_MOVE && input.direction === DIRECTION_NONE && session.prevInput) {
+    if (eventType === INPUT_MOVE && direction === DIRECTION_NONE && session.prevInput) {
         const prev = session.prevInput;
         const moveDir = getDirection(x - prev.deltaX, y - prev.deltaY);
-        input.direction = (moveDir !== DIRECTION_NONE) ? moveDir : (prev.direction || DIRECTION_NONE);
+        direction = (moveDir !== DIRECTION_NONE) ? moveDir : (prev.direction || DIRECTION_NONE);
     }
+
+    return { velocityX, velocityY, speed, direction };
 }
 
 /**

@@ -1,4 +1,4 @@
-import type { HammerEvent } from './event.ts';
+import type { HammerEvent, HammerInput } from './event.ts';
 import type { Input } from './input.ts';
 import type { Manager } from './manager.ts';
 import type { Recognizer } from './recognizer.ts';
@@ -46,32 +46,7 @@ export interface RawInputData {
     srcEvent: PointerEvent | FocusEvent;
 }
 
-/**
- * Internal per-frame input state passed to `Recognizer` instances during recognition.
- */
-export interface HammerInput extends RawInputData {
-    eventType: number;
-    isFirst: boolean;
-    isFinal: boolean;
-    center: Point;
-    timeStamp: number;
-    deltaTime: number;
-    deltaX: number;
-    deltaY: number;
-    offsetDirection: number;
-    angle: number;
-    distance: number;
-    velocityX: number;
-    velocityY: number;
-    speed: number;
-    direction: number;
-    scale: number;
-    rotation: number;
-    maxPointers: number;
-    target: EventTarget;
-}
-
-export type { HammerEvent };
+export type { HammerEvent, HammerInput };
 
 /** Event payload emitted by `Tap` (`tap`, `doubletap`). */
 export interface TapEvent extends HammerEvent {
@@ -100,6 +75,8 @@ export interface HammerInputEvent extends HammerEvent {
 }
 
 export interface HammerEventExtra {
+    timeStamp?: number;
+    deltaTime?: number;
     direction?: GestureDirection;
     tapCount?: number;
     scale?: number;
@@ -385,6 +362,7 @@ export interface HammerStatic {
 
     Manager: typeof Manager;
     HammerEvent: typeof HammerEvent;
+    HammerInput: typeof HammerInput;
     Input: typeof Input;
     TouchAction: typeof TouchAction;
     VelocityTracker: typeof VelocityTracker;

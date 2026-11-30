@@ -110,6 +110,7 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
             'DIRECTION_ALL',
             'Manager',
             'HammerEvent',
+            'HammerInput',
             'Input',
             'TouchAction',
             'VelocityTracker',
@@ -226,7 +227,7 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
             writeFileSync(
                 path.join(tmpDir, 'esm.ts'),
                 [
-                    "import Hammer, { AttrRecognizer, DIRECTION_ALL, HammerEvent, Manager, Pan, Pinch, Rotate, Swipe, Tap, VERSION, type AttrRecognizerOptions, type GestureDirection, type HammerInput, type InputPhase, type PanOptions, type PinchEvent, type RotateEvent, type TapEvent } from 'hammerjs';",
+                    "import Hammer, { AttrRecognizer, DIRECTION_ALL, HammerEvent, HammerInput, Manager, Pan, Pinch, Rotate, Swipe, Tap, VERSION, type AttrRecognizerOptions, type GestureDirection, type InputPhase, type PanOptions, type PinchEvent, type RotateEvent, type TapEvent } from 'hammerjs';",
                     '',
                     'interface CustomOptions extends AttrRecognizerOptions {',
                     '    threshold?: number;',
@@ -235,7 +236,7 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
                     'class CustomRecognizer extends AttrRecognizer<CustomOptions> {',
                     '    static override defaults: CustomOptions = { event: "custom", pointers: 1, threshold: 5 };',
                     '    override attrTest(input: HammerInput): boolean {',
-                    '        return super.attrTest(input) && input.distance > (this.options.threshold ?? 0);',
+                    '        return input instanceof HammerInput && super.attrTest(input) && input.distance > (this.options.threshold ?? 0);',
                     '    }',
                     '}',
                     '',

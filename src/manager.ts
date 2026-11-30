@@ -14,7 +14,7 @@ import {
 } from './constants.ts';
 import { InlineStyles } from './css.ts';
 import { HAMMER_DEFAULTS } from './defaults.ts';
-import { HammerEvent, computeInputData, triggerDomEvent } from './event.ts';
+import { HammerEvent, HammerInput, triggerDomEvent } from './event.ts';
 import { Input } from './input.ts';
 import { Recognizer } from './recognizer.ts';
 import { TouchAction } from './touchaction.ts';
@@ -25,7 +25,6 @@ import type {
     HammerEventExtra,
     HammerEventFor,
     HammerEventMap,
-    HammerInput,
     HammerListener,
     HammerListenerOptions,
     HammerSession,
@@ -524,14 +523,10 @@ function detachRecognizerLinks(recognizer: Recognizer): void {
  * enrich gesture data, emit `hammer.input`, and run manager recognition.
  */
 export function inputHandler(manager: Manager, eventType: number, rawInput: RawInputData): void {
-    const input = rawInput as HammerInput;
-    const pointersLen = input.pointers.length;
-    const changedPointersLen = input.changedPointers.length;
+    const pointersLen = rawInput.pointers.length;
+    const changedPointersLen = rawInput.changedPointers.length;
     const isFirst = Boolean(eventType & INPUT_START && (pointersLen - changedPointersLen === 0));
     const isFinal = Boolean(eventType & (INPUT_END | INPUT_CANCEL) && (pointersLen - changedPointersLen === 0));
-
-    input.isFirst = isFirst;
-    input.isFinal = isFinal;
 
     if (isFirst) {
         const stopped = manager.session.stopped;
@@ -553,9 +548,7 @@ export function inputHandler(manager: Manager, eventType: number, rawInput: RawI
         manager.session = {};
     }
 
-    input.eventType = eventType;
-
-    computeInputData(manager, input);
+    const input = new HammerInput(manager, eventType, rawInput, isFirst, isFinal);
 
     try {
         manager.emit('hammer.input', input, {

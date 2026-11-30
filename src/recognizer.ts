@@ -215,9 +215,7 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
             return;
         }
 
-        const inputDataClone: HammerInput = { ...inputData };
-
-        if (typeof enable === 'function' && !enable.call(this, this, inputDataClone)) {
+        if (typeof enable === 'function' && !enable.call(this, this, inputData)) {
             this.reset();
             this.state = STATE_FAILED;
             return;
@@ -227,10 +225,10 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
             this.state = STATE_POSSIBLE;
         }
 
-        this.state = this.process(inputDataClone);
+        this.state = this.process(inputData);
 
         if (this.state & (STATE_BEGAN | STATE_CHANGED | STATE_ENDED | STATE_CANCELLED)) {
-            this.tryEmit(inputDataClone);
+            this.tryEmit(inputData);
         }
     }
 

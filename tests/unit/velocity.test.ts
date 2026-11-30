@@ -28,7 +28,7 @@ function feedInterval(
         srcEvent: createSrcEvent({ timeStamp, clientX: deltaX, clientY: deltaY }),
         ...extra,
     });
-    computeIntervalInputData(session, inp);
+    Object.assign(inp, computeIntervalInputData(session, inp));
     session.prevInput = inp;
     return inp;
 }
@@ -61,7 +61,7 @@ function feedFrame(
         pointers: pointers ?? [{ clientX: x, clientY: y }],
         srcEvent: createSrcEvent(srcExtra),
     });
-    computeIntervalInputData(session, inp);
+    Object.assign(inp, computeIntervalInputData(session, inp));
     session.prevInput = inp;
     return inp;
 }

@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { INPUT_CANCEL, INPUT_END, INPUT_MOVE, INPUT_START } from '../../src/constants.ts';
 import {
+    HammerInput,
     computeDeltaXY,
-    computeInputData,
     normalizeAngle,
 } from '../../src/event.ts';
 import { Manager } from '../../src/manager.ts';
 import { TapRecognizer } from '../../src/recognizers/tap.ts';
-import type { HammerInput, HammerSession, PointerLike } from '../../src/types.ts';
+import type { HammerSession, PointerLike } from '../../src/types.ts';
 import {
     cleanupHitAreas,
     createHitArea,
@@ -30,14 +30,12 @@ describe('Input Data & Session', () => {
         changed?: PointerLike[] | null,
         t?: number,
     ): HammerInput {
-        const inp = createInputData({
-            eventType: type,
+        const inp = new HammerInput(mgr as Manager, type, {
             pointers,
             changedPointers: changed ?? pointers,
             pointerType: 'touch',
             srcEvent: createSrcEvent({ target: el, timeStamp: t }),
         });
-        computeInputData(mgr as Manager, inp);
         mgr.session.prevInput = inp;
         return inp;
     }
@@ -55,15 +53,15 @@ describe('Input Data & Session', () => {
         cleanupHitAreas();
     });
 
-    it('computeInputData resolves Shadow DOM targets via composedPath and skips it for Light DOM', () => {
+    it('HammerInput resolves Shadow DOM targets via composedPath and skips it for Light DOM', () => {
         const parent = document.createElement('div');
         const child = document.createElement('span');
         parent.appendChild(child);
         let composedCalls = 0;
-        const lightInput = createInputData({
-            eventType: INPUT_MOVE,
+        const lightInput = new HammerInput({ element: parent, session: {} } as unknown as Manager, INPUT_MOVE, {
             pointers: [{ clientX: 10, clientY: 10 }],
             changedPointers: [{ clientX: 10, clientY: 10 }],
+            pointerType: 'touch',
             srcEvent: createSrcEvent({
                 target: child,
                 composedPath: () => {
@@ -72,7 +70,7 @@ describe('Input Data & Session', () => {
                 },
             }),
         });
-        computeInputData({ element: parent, session: {} } as unknown as Manager, lightInput);
+        expect(lightInput).toBeInstanceOf(HammerInput);
         expect(composedCalls).toBe(0);
         expect(lightInput.target).toBe(child);
 
@@ -86,35 +84,32 @@ describe('Input Data & Session', () => {
         shadow.appendChild(shadowContainer);
 
         const fullPath = [shadowLeaf, shadowContainer, shadow, host, outer];
-        const inputInside = createInputData({
-            eventType: INPUT_MOVE,
+        const inputInside = new HammerInput({ element: shadowContainer, session: {} } as unknown as Manager, INPUT_MOVE, {
             pointers: [{ clientX: 10, clientY: 10 }],
             changedPointers: [{ clientX: 10, clientY: 10 }],
+            pointerType: 'touch',
             srcEvent: createSrcEvent({ target: host, composedPath: () => fullPath }),
         });
-        computeInputData({ element: shadowContainer, session: {} } as unknown as Manager, inputInside);
         expect(inputInside.target).toBe(shadowLeaf);
 
-        const inputHost = createInputData({
-            eventType: INPUT_MOVE,
+        const inputHost = new HammerInput({ element: host, session: {} } as unknown as Manager, INPUT_MOVE, {
             pointers: [{ clientX: 10, clientY: 10 }],
             changedPointers: [{ clientX: 10, clientY: 10 }],
+            pointerType: 'touch',
             srcEvent: createSrcEvent({ target: host, composedPath: () => fullPath }),
         });
-        computeInputData({ element: host, session: {} } as unknown as Manager, inputHost);
         expect(inputHost.target).toBe(shadowLeaf);
 
-        const inputEmptyPath = createInputData({
-            eventType: INPUT_MOVE,
+        const inputEmptyPath = new HammerInput({ element: shadowContainer, session: {} } as unknown as Manager, INPUT_MOVE, {
             pointers: [{ clientX: 10, clientY: 10 }],
             changedPointers: [{ clientX: 10, clientY: 10 }],
+            pointerType: 'touch',
             srcEvent: createSrcEvent({ target: shadowLeaf, composedPath: () => [] }),
         });
-        computeInputData({ element: shadowContainer, session: {} } as unknown as Manager, inputEmptyPath);
         expect(inputEmptyPath.target).toBe(shadowLeaf);
     });
 
-    it('computeInputData uses monotonic srcEvent.timeStamp and guards zero or backward deltaTime', () => {
+    it('HammerInput uses monotonic srcEvent.timeStamp and guards zero or backward deltaTime', () => {
         const mgr = { element: el, session: {} as HammerSession };
         const startInput = feed(mgr, INPUT_START, [{ clientX: 10, clientY: 50 }], null, 1000);
         const moveInput = feed(mgr, INPUT_MOVE, [{ clientX: 60, clientY: 20 }], null, 1000);
@@ -136,8 +131,8 @@ describe('Input Data & Session', () => {
     it('computeDeltaXY rebases smoothly after partial INPUT_CANCEL and handles missing offsetDelta', () => {
         const session: HammerSession = {};
         const stepDelta = (type: number, x: number, y: number) => {
-            const inp = createInputData({ eventType: type, center: { x, y } });
-            computeDeltaXY(session, inp);
+            const delta = computeDeltaXY(session, type, { x, y });
+            const inp = createInputData({ eventType: type, center: { x, y }, deltaX: delta.x, deltaY: delta.y });
             session.prevInput = inp;
             return inp;
         };
@@ -149,10 +144,9 @@ describe('Input Data & Session', () => {
         expect(stepDelta(INPUT_MOVE, 25, 10).deltaX).toBe(20);
         expect(stepDelta(INPUT_MOVE, 30, 10).deltaX).toBe(25);
 
-        const midStream = createInputData({ eventType: INPUT_MOVE, center: { x: 40, y: 15 } });
-        computeDeltaXY({}, midStream);
-        expect(midStream.deltaX).toBe(0);
-        expect(midStream.deltaY).toBe(0);
+        const midStream = computeDeltaXY({}, INPUT_MOVE, { x: 40, y: 15 });
+        expect(midStream.x).toBe(0);
+        expect(midStream.y).toBe(0);
     });
 
     it('session.firstMultiple clears on lift-and-retouch, rebases on 3->2 liftoff and lower-ID insertion, and guards empty pointers/normalizeAngle(-0)', () => {

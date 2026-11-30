@@ -19,7 +19,7 @@ export {
     STATE_POSSIBLE,
     STATE_RECOGNIZED,
 } from './constants.ts';
-export { HammerEvent } from './event.ts';
+export { HammerEvent, HammerInput } from './event.ts';
 export { Hammer, Hammer as default } from './hammer.ts';
 export { Input } from './input.ts';
 export { Manager } from './manager.ts';
@@ -48,7 +48,6 @@ export type {
     HammerEventExtra,
     HammerEventFor,
     HammerEventMap,
-    HammerInput,
     HammerInputEvent,
     HammerListener,
     HammerListenerOptions,

@@ -115,9 +115,10 @@ export class PressRecognizer extends Recognizer<PressOptions> {
             if (!cur || (cur.state & (STATE_RECOGNIZED | STATE_CANCELLED | STATE_FAILED))) {
                 this.manager.session.curRecognizer = this;
             }
-            pressInput.timeStamp += elapsed;
-            pressInput.deltaTime += elapsed;
-            this.manager.emit(this.options.event!, pressInput);
+            this.manager.emit(this.options.event!, pressInput, {
+                timeStamp: pressInput.timeStamp + elapsed,
+                deltaTime: pressInput.deltaTime + elapsed,
+            });
         }
     }
 }

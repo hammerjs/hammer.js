@@ -20,7 +20,7 @@ import {
     STATE_RECOGNIZED,
 } from './constants.ts';
 import { HAMMER_DEFAULTS } from './defaults.ts';
-import { HammerEvent } from './event.ts';
+import { HammerEvent, HammerInput } from './event.ts';
 import { Input } from './input.ts';
 import { Manager } from './manager.ts';
 import { Recognizer } from './recognizer.ts';
@@ -85,6 +85,7 @@ function createHammer(): HammerStatic {
 
         Manager,
         HammerEvent,
+        HammerInput,
         Input,
         TouchAction,
         VelocityTracker,
