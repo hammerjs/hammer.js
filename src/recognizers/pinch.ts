@@ -25,10 +25,11 @@ export class PinchRecognizer extends AttrRecognizer<PinchOptions> {
         if (!input) {
             return;
         }
+        let additionalEvent: string | undefined;
         if (Number.isFinite(input.scale) && input.scale !== 1) {
             const inOut = input.scale < 1 ? 'in' : 'out';
-            input.additionalEvent = this.options.event! + inOut;
+            additionalEvent = this.options.event! + inOut;
         }
-        super.emit(input);
+        super.emit(input, additionalEvent, { scale: input.scale });
     }
 }

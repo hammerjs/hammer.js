@@ -20,4 +20,11 @@ export class RotateRecognizer extends AttrRecognizer<RotateOptions> {
         return super.attrTest(input) &&
             (Math.abs(input.rotation) > this.options.threshold! || Boolean(this.state & STATE_BEGAN));
     }
+
+    override emit(input?: HammerInput): void {
+        if (!input) {
+            return;
+        }
+        super.emit(input, undefined, { rotation: input.rotation });
+    }
 }

@@ -247,7 +247,10 @@ export function inputHandler(manager: Manager, eventType: number, rawInput: RawI
     computeInputData(manager, input);
 
     try {
-        manager.emit('hammer.input', input);
+        manager.emit('hammer.input', input, {
+            scale: input.scale,
+            rotation: input.rotation,
+        });
         manager.recognize(input);
     } finally {
         if (manager.element) {
@@ -303,12 +306,6 @@ export function computeInputData(manager: Manager, input: HammerInput): void {
     input.offsetDirection = getDirection(input.deltaX, input.deltaY);
     input.angle = Math.atan2(input.deltaY || 0, input.deltaX || 0) * 180 / Math.PI;
     input.distance = Math.hypot(input.deltaX, input.deltaY);
-
-    const overallVelocityX = input.deltaTime ? (input.deltaX / input.deltaTime) : 0;
-    const overallVelocityY = input.deltaTime ? (input.deltaY / input.deltaTime) : 0;
-    input.overallVelocityX = overallVelocityX;
-    input.overallVelocityY = overallVelocityY;
-    input.overallVelocity = (Math.abs(overallVelocityX) > Math.abs(overallVelocityY)) ? overallVelocityX : overallVelocityY;
 
     input.scale = firstMultiple ? (firstMultiple.baseScale! * getScale(firstMultiple.pointers, pointers)) : 1;
     const hasPrevMultiple = Boolean(!isNewMultiple && session.prevInput && session.prevInput.pointers.length > 1);
@@ -385,7 +382,7 @@ export function computeIntervalInputData(session: HammerSession, input: HammerIn
 
     if (eventType === INPUT_CANCEL) {
         tracker.reset();
-        input.velocity = 0;
+        input.speed = 0;
         input.velocityX = 0;
         input.velocityY = 0;
         input.direction = session.prevInput?.direction || DIRECTION_NONE;
@@ -393,10 +390,10 @@ export function computeIntervalInputData(session: HammerSession, input: HammerIn
     }
 
     tracker.addInput(input, session.prevInput);
-    const { velocityX, velocityY, velocity } = tracker.compute();
+    const { velocityX, velocityY, speed } = tracker.compute();
     input.velocityX = velocityX;
     input.velocityY = velocityY;
-    input.velocity = velocity;
+    input.speed = speed;
     input.direction = getDirection(velocityX, velocityY);
 
     if (eventType === INPUT_MOVE && input.direction === DIRECTION_NONE && session.prevInput) {

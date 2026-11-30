@@ -13,7 +13,13 @@ import {
     STATE_RECOGNIZED,
 } from './constants.ts';
 import type { Manager } from './manager.ts';
-import type { HammerInput, RecognizerOptions, RecognizerRef } from './types.ts';
+import type {
+    GestureDirection,
+    HammerEventExtra,
+    HammerInput,
+    RecognizerOptions,
+    RecognizerRef,
+} from './types.ts';
 import { assignDefined, boolOrFn, invokeArrayArg, uniqueId } from './utils.ts';
 
 /**
@@ -168,7 +174,7 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
     /**
      * Emit gesture events via the attached manager. Prefer `tryEmit()` to honor `requireFailure`.
      */
-    emit(input?: HammerInput): void {
+    emit(input?: HammerInput, additionalEvent?: string, extra?: HammerEventExtra): void {
         const { manager } = this;
         if (!manager || manager.session.stopped === FORCED_STOP || !input) {
             return;
@@ -177,20 +183,20 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
         const { state } = this;
 
         if (state < STATE_ENDED) {
-            manager.emit(event + stateStr(state), input);
+            manager.emit(event + stateStr(state), input, extra);
         }
 
         if (!canContinueEmit(this)) {
             return;
         }
-        manager.emit(event, input);
+        manager.emit(event, input, extra);
 
-        if (input.additionalEvent && canContinueEmit(this)) {
-            manager.emit(input.additionalEvent, input);
+        if (additionalEvent && canContinueEmit(this)) {
+            manager.emit(additionalEvent, input, extra);
         }
 
         if (state >= STATE_ENDED && canContinueEmit(this)) {
-            manager.emit(event + stateStr(state), input);
+            manager.emit(event + stateStr(state), input, extra);
         }
     }
 
@@ -289,6 +295,10 @@ export function directionStr(direction: number): string {
         return 'right';
     }
     return '';
+}
+
+export function directionToName(direction: number): GestureDirection {
+    return (directionStr(direction) as GestureDirection) || 'none';
 }
 
 function getRecognizerByNameIfManager(

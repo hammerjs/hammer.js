@@ -38,6 +38,10 @@ export interface HammerSrcEvent {
     getCoalescedEvents?(): ReadonlyArray<PointerEvent | { timeStamp: number; clientX: number; clientY: number }>;
 }
 
+export type GestureDirection = 'none' | 'left' | 'right' | 'up' | 'down';
+
+export type InputPhase = 'start' | 'move' | 'end' | 'cancel';
+
 export interface RawInputData {
     pointers: PointerLike[];
     changedPointers: PointerLike[];
@@ -45,8 +49,11 @@ export interface RawInputData {
     srcEvent: PointerEvent | FocusEvent | HammerSrcEvent;
 }
 
+/**
+ * Internal per-frame input state passed to `Recognizer` instances during recognition.
+ */
 export interface HammerInput extends RawInputData {
-    type: string;
+    type?: string;
     eventType: number;
     isFirst: boolean;
     isFinal: boolean;
@@ -58,23 +65,116 @@ export interface HammerInput extends RawInputData {
     offsetDirection: number;
     angle: number;
     distance: number;
-    overallVelocityX: number;
-    overallVelocityY: number;
-    overallVelocity: number;
     velocityX: number;
     velocityY: number;
-    velocity: number;
+    speed: number;
     direction: number;
     scale: number;
     rotation: number;
     maxPointers: number;
     target: EventTarget;
-    preventDefault: () => void;
-    additionalEvent?: string;
-    tapCount?: number;
+    preventDefault?: () => void;
 }
 
-export type HammerListener = (event: HammerInput) => void;
+/**
+ * Clean, immutable-per-emit gesture event delivered to listeners and composed DOM events.
+ */
+export interface HammerEvent {
+    readonly type: string;
+    readonly target: EventTarget;
+    readonly srcEvent: PointerEvent | FocusEvent | HammerSrcEvent;
+    preventDefault(): void;
+
+    readonly phase: InputPhase;
+    readonly timeStamp: number;
+    readonly deltaTime: number;
+
+    readonly pointerType: PointerType;
+    readonly pointers: readonly PointerLike[];
+
+    readonly center: Readonly<Point>;
+    readonly deltaX: number;
+    readonly deltaY: number;
+    readonly distance: number;
+    readonly angle: number;
+
+    readonly velocityX: number;
+    readonly velocityY: number;
+    readonly speed: number;
+    readonly direction: GestureDirection;
+    readonly offsetDirection: GestureDirection;
+}
+
+export interface TapEvent extends HammerEvent {
+    readonly tapCount: number;
+}
+
+export interface PinchEvent extends HammerEvent {
+    readonly scale: number;
+}
+
+export interface RotateEvent extends HammerEvent {
+    readonly rotation: number;
+}
+
+export interface HammerInputEvent extends HammerEvent {
+    readonly scale: number;
+    readonly rotation: number;
+}
+
+export interface HammerEventExtra {
+    direction?: GestureDirection;
+    tapCount?: number;
+    scale?: number;
+    rotation?: number;
+    [key: string]: unknown;
+}
+
+export interface HammerEventMap {
+    'hammer.input': HammerInputEvent;
+
+    tap: TapEvent;
+    doubletap: TapEvent;
+
+    pinch: PinchEvent;
+    pinchstart: PinchEvent;
+    pinchmove: PinchEvent;
+    pinchend: PinchEvent;
+    pinchcancel: PinchEvent;
+    pinchin: PinchEvent;
+    pinchout: PinchEvent;
+
+    rotate: RotateEvent;
+    rotatestart: RotateEvent;
+    rotatemove: RotateEvent;
+    rotateend: RotateEvent;
+    rotatecancel: RotateEvent;
+
+    pan: HammerEvent;
+    panstart: HammerEvent;
+    panmove: HammerEvent;
+    panend: HammerEvent;
+    pancancel: HammerEvent;
+    panleft: HammerEvent;
+    panright: HammerEvent;
+    panup: HammerEvent;
+    pandown: HammerEvent;
+
+    swipe: HammerEvent;
+    swipeleft: HammerEvent;
+    swiperight: HammerEvent;
+    swipeup: HammerEvent;
+    swipedown: HammerEvent;
+
+    press: HammerEvent;
+    pressup: HammerEvent;
+}
+
+export interface GestureDomEvent<TEvent extends HammerEvent = HammerEvent> extends Event {
+    gesture: TEvent;
+}
+
+export type HammerListener<TEvent extends HammerEvent = HammerEvent> = (event: TEvent) => void;
 
 export type EnableOption<TContext = unknown> =
     | boolean
@@ -191,7 +291,7 @@ export interface VelocitySample {
 export interface VelocityEstimate {
     velocityX: number;
     velocityY: number;
-    velocity: number;
+    speed: number;
 }
 
 export interface ClonedInputData {

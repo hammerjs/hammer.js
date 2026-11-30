@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { page } from 'vitest/browser';
 import { DIRECTION_ALL, DIRECTION_HORIZONTAL, Hammer, Input, Manager, Pan, Tap } from '../../src/index.ts';
-import type { HammerInput } from '../../src/types.ts';
+import type { GestureDirection, HammerEvent, InputPhase } from '../../src/types.ts';
 import {
     isChromium,
     realMouseClick,
@@ -19,25 +19,37 @@ import {
 
 interface CapturedEvent {
     type: string;
+    phase: InputPhase;
+    direction: GestureDirection;
+    offsetDirection: GestureDirection;
     isTrusted: boolean;
     pointerType: string;
     deltaX: number;
     deltaTime: number;
     velocityX: number;
-    scale: number;
-    rotation: number;
+    speed: number;
+    tapCount?: number;
+    scale?: number;
+    rotation?: number;
 }
 
-function summarize(ev: HammerInput): CapturedEvent {
+type AnyGestureEvent = HammerEvent & { tapCount?: number; scale?: number; rotation?: number };
+
+function summarize(ev: AnyGestureEvent): CapturedEvent {
     return {
         type: ev.type,
+        phase: ev.phase,
+        direction: ev.direction,
+        offsetDirection: ev.offsetDirection,
         isTrusted: Boolean(ev.srcEvent?.isTrusted),
         pointerType: ev.pointerType,
         deltaX: Math.round(ev.deltaX * 10) / 10,
         deltaTime: ev.deltaTime,
         velocityX: Math.round(ev.velocityX * 100) / 100,
-        scale: Math.round(ev.scale * 100) / 100,
-        rotation: Math.round(ev.rotation * 10) / 10,
+        speed: Math.round(ev.speed * 100) / 100,
+        tapCount: ev.tapCount,
+        scale: ev.scale !== undefined ? Math.round(ev.scale * 100) / 100 : undefined,
+        rotation: ev.rotation !== undefined ? Math.round(ev.rotation * 10) / 10 : undefined,
     };
 }
 
@@ -85,16 +97,23 @@ describe('Real browser-trusted Pointer Events E2E', () => {
         expect(mouseTaps).toHaveLength(1);
         expect(mouseTaps[0].isTrusted).toBe(true);
         expect(mouseTaps[0].pointerType).toBe('mouse');
+        expect(mouseTaps[0].phase).toBe('end');
+        expect(mouseTaps[0].tapCount).toBe(1);
+        expect(mouseTaps[0].scale).toBeUndefined();
 
         // 2. Real mouse horizontal drag
         events.length = 0;
         await realMouseDrag(box, { from: [60, 160], to: [220, 160], steps: 10, settleMs: 30 });
+        const panRight = events.find((e) => e.type === 'panright');
         const panEnd = events.find((e) => e.type === 'panend');
         expect(events.some((e) => e.type === 'panstart')).toBe(true);
-        expect(events.some((e) => e.type === 'panright')).toBe(true);
+        expect(panRight?.direction).toBe('right');
         expect(panEnd?.isTrusted).toBe(true);
         expect(panEnd?.pointerType).toBe('mouse');
+        expect(panEnd?.phase).toBe('end');
+        expect(panEnd?.offsetDirection).toBe('right');
         expect(panEnd?.deltaX).toBeGreaterThanOrEqual(100);
+        expect(panEnd?.scale).toBeUndefined();
 
         // 3. Real touch tap (Chromium, Firefox, WebKit)
         events.length = 0;
@@ -104,6 +123,7 @@ describe('Real browser-trusted Pointer Events E2E', () => {
         expect(touchTaps).toHaveLength(1);
         expect(touchTaps[0].isTrusted).toBe(true);
         expect(touchTaps[0].pointerType).toBe('touch');
+        expect(touchTaps[0].tapCount).toBe(1);
     });
 
     it('recognizes real Shadow DOM hit-testing and composed DOM tap events across all engines', async () => {
@@ -198,11 +218,14 @@ describe('Real browser-trusted Pointer Events E2E', () => {
             expect(singleTaps).toHaveLength(1);
             expect(singleTaps[0].isTrusted).toBe(true);
             expect(singleTaps[0].pointerType).toBe('touch');
+            expect(singleTaps[0].tapCount).toBe(1);
 
             // 2. Double tap suppresses single tap
             events.length = 0;
             await realTouchDoubleTap(box, { x: 140, y: 140, settleMs: 340 });
-            expect(events.filter((e) => e.type === 'doubletap')).toHaveLength(1);
+            const doubleTaps = events.filter((e) => e.type === 'doubletap');
+            expect(doubleTaps).toHaveLength(1);
+            expect(doubleTaps[0].tapCount).toBe(2);
             expect(events.filter((e) => e.type === 'tap')).toHaveLength(0);
 
             // 3. Press + Pressup
@@ -212,7 +235,7 @@ describe('Real browser-trusted Pointer Events E2E', () => {
             const pressup = events.find((e) => e.type === 'pressup');
             expect(press?.isTrusted).toBe(true);
             expect(press?.deltaTime).toBeGreaterThanOrEqual(240);
-            expect(pressup).toBeDefined();
+            expect(pressup?.phase).toBe('end');
 
             // 4. Slow horizontal pan
             events.length = 0;
@@ -224,10 +247,14 @@ describe('Real browser-trusted Pointer Events E2E', () => {
                 holdBeforeEndMs: 60,
                 settleMs: 30,
             });
+            const panRight = events.find((e) => e.type === 'panright');
             const panEnd = events.find((e) => e.type === 'panend');
             expect(events.some((e) => e.type === 'panstart')).toBe(true);
-            expect(events.some((e) => e.type === 'panright')).toBe(true);
+            expect(panRight?.direction).toBe('right');
             expect(panEnd?.isTrusted).toBe(true);
+            expect(panEnd?.phase).toBe('end');
+            expect(panEnd?.offsetDirection).toBe('right');
+            expect(panEnd?.direction).toBe('none');
             expect(panEnd?.deltaX).toBeGreaterThanOrEqual(100);
 
             // 5. Fast swipe right (recency-weighted velocity)
@@ -242,6 +269,8 @@ describe('Real browser-trusted Pointer Events E2E', () => {
             const swipe = events.find((e) => e.type === 'swiperight');
             expect(swipe?.isTrusted).toBe(true);
             expect(swipe?.velocityX).toBeGreaterThan(0.3);
+            expect(swipe?.speed).toBeGreaterThan(0.3);
+            expect(swipe?.direction).toBe('right');
 
             // 6. 2-finger pinch out
             events.length = 0;
@@ -253,11 +282,10 @@ describe('Real browser-trusted Pointer Events E2E', () => {
                 stepMs: 16,
                 settleMs: 30,
             });
-            const maxScale = Math.max(
-                0,
-                ...events.filter((e) => e.type === 'pinchmove' || e.type === 'pinchend').map((e) => e.scale),
-            );
+            const pinchEvents = events.filter((e) => e.type === 'pinchmove' || e.type === 'pinchend');
+            const maxScale = Math.max(0, ...pinchEvents.map((e) => e.scale ?? 0));
             expect(maxScale).toBeGreaterThan(1.5);
+            expect(pinchEvents.every((e) => e.rotation === undefined)).toBe(true);
 
             // 7. 2-finger rotate (~90deg CW)
             events.length = 0;
@@ -269,12 +297,11 @@ describe('Real browser-trusted Pointer Events E2E', () => {
                 stepMs: 16,
                 settleMs: 30,
             });
-            const maxRot = Math.max(
-                0,
-                ...events.filter((e) => e.type === 'rotatemove' || e.type === 'rotateend').map((e) => Math.abs(e.rotation)),
-            );
+            const rotateEvents = events.filter((e) => e.type === 'rotatemove' || e.type === 'rotateend');
+            const maxRot = Math.max(0, ...rotateEvents.map((e) => Math.abs(e.rotation ?? 0)));
             expect(maxRot).toBeGreaterThanOrEqual(65);
             expect(maxRot).toBeLessThanOrEqual(115);
+            expect(rotateEvents.every((e) => e.scale === undefined)).toBe(true);
 
             // 8. 3-finger touch tap (verifies uniform rebased distance with real browser pointers)
             mc.destroy();

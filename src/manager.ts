@@ -1,5 +1,8 @@
 import {
     FORCED_STOP,
+    INPUT_CANCEL,
+    INPUT_END,
+    INPUT_START,
     STATE_BEGAN,
     STATE_CANCELLED,
     STATE_CHANGED,
@@ -11,14 +14,19 @@ import {
 } from './constants.ts';
 import { HAMMER_DEFAULTS } from './defaults.ts';
 import { Input, inputHandler } from './input.ts';
-import { Recognizer } from './recognizer.ts';
+import { Recognizer, directionToName } from './recognizer.ts';
 import { TouchAction } from './touchaction.ts';
 import type {
     CssProps,
     EnableOption,
+    GestureDomEvent,
+    HammerEvent,
+    HammerEventExtra,
+    HammerEventMap,
     HammerInput,
     HammerListener,
     HammerSession,
+    InputPhase,
     ManagerOptions,
     PointerType,
     RecognizerRef,
@@ -41,10 +49,6 @@ export interface ResolvedManagerOptions {
     inputTarget: EventTarget | null;
     recognizers?: RecognizerTuple[] | false;
     cssProps: CssProps | false;
-}
-
-interface GestureDomEvent extends Event {
-    gesture?: HammerInput;
 }
 
 const DOM_EVENT_INIT: EventInit = {
@@ -344,7 +348,9 @@ export class Manager {
     /**
      * Bind one or more space-separated gesture events.
      */
-    on(events: string, handler: HammerListener): this {
+    on<K extends keyof HammerEventMap>(events: K, handler: HammerListener<HammerEventMap[K]>): this;
+    on<TEvent extends HammerEvent = HammerEvent>(events: string, handler: HammerListener<TEvent>): this;
+    on(events: string, handler: HammerListener<any>): this {
         if (!this.element || typeof events !== 'string' || typeof handler !== 'function') {
             return this;
         }
@@ -367,7 +373,9 @@ export class Manager {
      * Unbind one or more space-separated gesture events.
      * Omit `handler` to remove all listeners for the given events.
      */
-    off(events: string, handler?: HammerListener): this {
+    off<K extends keyof HammerEventMap>(events: K, handler?: HammerListener<HammerEventMap[K]>): this;
+    off<TEvent extends HammerEvent = HammerEvent>(events: string, handler?: HammerListener<TEvent>): this;
+    off(events: string, handler?: HammerListener<any>): this {
         if (typeof events !== 'string') {
             return this;
         }
@@ -394,8 +402,9 @@ export class Manager {
 
     /**
      * Emit an event to listeners (and optionally as a composed DOM event).
+     * Always delivers a clean, immutable-per-emit `HammerEvent` snapshot.
      */
-    emit(event: string, data: HammerInput): void {
+    emit(event: string, data: HammerInput | HammerEvent, extra?: HammerEventExtra): void {
         if (!this.element) {
             return;
         }
@@ -405,16 +414,11 @@ export class Manager {
             return;
         }
 
-        data.type = event;
-        if (!data.preventDefault) {
-            data.preventDefault = () => {
-                data.srcEvent.preventDefault();
-            };
-        }
+        const emitted = buildEmittedEvent(event, data, extra);
 
         // Optionally dispatch a composed DOM Event
         if (domEvents) {
-            triggerDomEvent(event, data, this.element);
+            triggerDomEvent(event, emitted, this.element);
             if (!this.element) {
                 return;
             }
@@ -428,14 +432,14 @@ export class Manager {
             return;
         }
         if (handlers.length === 1) {
-            handlers[0](data);
+            handlers[0](emitted);
             return;
         }
         for (const handler of handlers.slice()) {
             if (!this.element) {
                 break;
             }
-            handler(data);
+            handler(emitted);
         }
     }
 
@@ -521,10 +525,76 @@ export function toggleCssProps(manager: CssPropsTarget, add: boolean): void {
     }
 }
 
+function inputPhaseStr(eventType: number): InputPhase {
+    if (eventType & INPUT_CANCEL) {
+        return 'cancel';
+    }
+    if (eventType & INPUT_END) {
+        return 'end';
+    }
+    if (eventType & INPUT_START) {
+        return 'start';
+    }
+    return 'move';
+}
+
+function buildEmittedEvent(
+    type: string,
+    data: HammerInput | HammerEvent,
+    extra?: HammerEventExtra,
+): HammerEvent {
+    const { srcEvent } = data;
+    let preventDefault = data.preventDefault;
+    if (!preventDefault) {
+        preventDefault = () => {
+            srcEvent?.preventDefault?.();
+        };
+        if ('eventType' in data) {
+            data.preventDefault = preventDefault;
+        }
+    }
+
+    if ('eventType' in data) {
+        const event: Record<string, unknown> = {
+            type,
+            target: data.target,
+            srcEvent,
+            preventDefault,
+            phase: inputPhaseStr(data.eventType),
+            timeStamp: data.timeStamp,
+            deltaTime: data.deltaTime,
+            pointerType: data.pointerType,
+            pointers: data.pointers,
+            center: data.center,
+            deltaX: data.deltaX,
+            deltaY: data.deltaY,
+            distance: data.distance,
+            angle: data.angle,
+            velocityX: data.velocityX,
+            velocityY: data.velocityY,
+            speed: data.speed,
+            direction: directionToName(data.direction),
+            offsetDirection: directionToName(data.offsetDirection),
+        };
+        if (extra) {
+            Object.assign(event, extra);
+            event.type = type;
+        }
+        return event as unknown as HammerEvent;
+    }
+
+    return {
+        ...data,
+        ...extra,
+        type,
+        preventDefault,
+    };
+}
+
 /**
  * Dispatch a composed DOM `Event` with `event.gesture = data`.
  */
-function triggerDomEvent(event: string, data: HammerInput, fallbackTarget: EventTarget): void {
+function triggerDomEvent(event: string, data: HammerEvent, fallbackTarget: EventTarget): void {
     const target = (data.target || fallbackTarget) as EventTarget | null;
     if (!target?.dispatchEvent) {
         return;

@@ -156,7 +156,7 @@ describe('Input: Pointer Events', () => {
 
     it('snapshots pointers and cleans store even when a listener throws', () => {
         manager = new Hammer(el);
-        let capturedPointers: PointerLike[] | null = null;
+        let capturedPointers: readonly PointerLike[] | null = null;
         let shouldThrow = false;
         let tapCount = 0;
 
@@ -228,7 +228,7 @@ describe('Input: Pointer Events', () => {
     it('blur cancels active Pan and pending Press without NaN coordinates, and fresh primary pointerdown resets leaked Pan', () => {
         vi.useFakeTimers();
 
-        let events: Array<{ type: string; isFinal: boolean; x: number; y: number }> = [];
+        let events: Array<{ type: string; phase: string; x: number; y: number }> = [];
         let pressCount = 0;
         manager = new Manager(el, {
             recognizers: [
@@ -238,7 +238,7 @@ describe('Input: Pointer Events', () => {
             ],
         });
         manager.on('panstart panmove panend pancancel tap', (ev) => {
-            events.push({ type: ev.type, isFinal: ev.isFinal, x: ev.center.x, y: ev.center.y });
+            events.push({ type: ev.type, phase: ev.phase, x: ev.center.x, y: ev.center.y });
         });
         manager.on('press', () => {
             pressCount++;
@@ -260,7 +260,7 @@ describe('Input: Pointer Events', () => {
 
         expect(events).toHaveLength(2);
         expect(events[0].type).toBe('panstart');
-        expect(events[1]).toEqual({ type: 'pancancel', isFinal: true, x: 30, y: 20 });
+        expect(events[1]).toEqual({ type: 'pancancel', phase: 'cancel', x: 30, y: 20 });
 
         manager.input!.handler(pe('pointerdown', 2, 10, 20, { isPrimary: true, target: el }));
         manager.input!.handler({ type: 'blur', target: window } as unknown as FocusEvent);

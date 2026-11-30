@@ -78,7 +78,7 @@ describe('Velocity Tracker', () => {
         }
         expect(Math.abs(out.velocityX - 0.8)).toBeLessThan(1e-6);
         expect(Math.abs(out.velocityY - -0.4)).toBeLessThan(1e-6);
-        expect(Math.abs(out.velocity - 0.8)).toBeLessThan(1e-6);
+        expect(Math.abs(out.speed - Math.hypot(0.8, -0.4))).toBeLessThan(1e-6);
         expect(out.direction).toBe(DIRECTION_RIGHT);
 
         // 2. Liftoff peel-off shift on INPUT_END is ignored when >= 2 move samples exist
@@ -92,7 +92,7 @@ describe('Velocity Tracker', () => {
         feedInterval(s2, INPUT_MOVE, 20, 30, 0);
         out = feedInterval(s2, INPUT_END, 80, 30, 0);
         expect(out.velocityX).toBe(0);
-        expect(out.velocity).toBe(0);
+        expect(out.speed).toBe(0);
 
         // 4. Slow drag followed by fast late flick (> 100ms total)
         const s3: HammerSession = {};
@@ -117,7 +117,7 @@ describe('Velocity Tracker', () => {
         feedInterval(s5, INPUT_START, 0, 0, 0);
         feedInterval(s5, INPUT_MOVE, 15, 30, 0);
         out = feedInterval(s5, INPUT_CANCEL, 25, 30, 0);
-        expect(out.velocity).toBe(0);
+        expect(out.speed).toBe(0);
         expect(s5.velocityTracker!.samples).toHaveLength(0);
 
         // 7. velocitySamples buffer stays bounded at 32 samples
@@ -374,13 +374,13 @@ describe('Velocity Tracker', () => {
         feedInterval(stationarySession, INPUT_START, 0, 0, 0);
         feedInterval(stationarySession, INPUT_MOVE, 10, 20, 0);
         const zeroPause = feedInterval(stationarySession, INPUT_MOVE, 70, 20, 0);
-        expect(zeroPause.velocity).toBe(0);
+        expect(zeroPause.speed).toBe(0);
         expect(zeroPause.direction).toBe(DIRECTION_RIGHT);
     });
 
     it('VelocityTracker works standalone via addSample, compute, and reset', () => {
         const tracker = new VelocityTracker();
-        expect(tracker.compute()).toEqual({ velocityX: 0, velocityY: 0, velocity: 0 });
+        expect(tracker.compute()).toEqual({ velocityX: 0, velocityY: 0, speed: 0 });
 
         tracker.addSample(0, 0, 0);
         tracker.addSample(10, 10, -20);
@@ -391,10 +391,10 @@ describe('Velocity Tracker', () => {
         const est = tracker.compute();
         expect(Math.abs(est.velocityX - 1.0)).toBeLessThan(1e-6);
         expect(Math.abs(est.velocityY - -2.0)).toBeLessThan(1e-6);
-        expect(Math.abs(est.velocity - -2.0)).toBeLessThan(1e-6);
+        expect(Math.abs(est.speed - Math.hypot(1.0, -2.0))).toBeLessThan(1e-6);
 
         tracker.reset();
         expect(tracker.samples).toHaveLength(0);
-        expect(tracker.compute()).toEqual({ velocityX: 0, velocityY: 0, velocity: 0 });
+        expect(tracker.compute()).toEqual({ velocityX: 0, velocityY: 0, speed: 0 });
     });
 });

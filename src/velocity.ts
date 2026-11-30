@@ -173,7 +173,7 @@ export class VelocityTracker {
         return {
             velocityX,
             velocityY,
-            velocity: (Math.abs(velocityX) > Math.abs(velocityY)) ? velocityX : velocityY,
+            speed: Math.hypot(velocityX, velocityY),
         };
     }
 

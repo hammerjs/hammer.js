@@ -19,7 +19,7 @@ import {
     STATE_RECOGNIZED,
 } from '../../src/constants.ts';
 import { Manager } from '../../src/manager.ts';
-import { directionStr, stateStr } from '../../src/recognizer.ts';
+import { directionStr, directionToName, stateStr } from '../../src/recognizer.ts';
 import { PanRecognizer } from '../../src/recognizers/pan.ts';
 import { PinchRecognizer } from '../../src/recognizers/pinch.ts';
 import { PressRecognizer } from '../../src/recognizers/press.ts';
@@ -106,6 +106,12 @@ describe('Recognizer & AttrRecognizer', () => {
         expect(directionStr(DIRECTION_LEFT)).toBe('left');
         expect(directionStr(DIRECTION_RIGHT)).toBe('right');
         expect(directionStr(DIRECTION_NONE)).toBe('');
+
+        expect(directionToName(DIRECTION_DOWN)).toBe('down');
+        expect(directionToName(DIRECTION_UP)).toBe('up');
+        expect(directionToName(DIRECTION_LEFT)).toBe('left');
+        expect(directionToName(DIRECTION_RIGHT)).toBe('right');
+        expect(directionToName(DIRECTION_NONE)).toBe('none');
     });
 
     it('AttrRecognizer handles INPUT_CANCEL before and after recognition', () => {
@@ -141,7 +147,7 @@ describe('Recognizer & AttrRecognizer', () => {
         manager.recognize(createInputData({
             eventType: INPUT_START,
             direction: DIRECTION_NONE,
-            velocity: 0,
+            speed: 0,
             velocityX: 0,
             velocityY: 0,
             srcEvent: srcEv,
@@ -151,7 +157,7 @@ describe('Recognizer & AttrRecognizer', () => {
             pointers: [{ clientX: 30, clientY: 0 }],
             distance: 30,
             deltaX: 30,
-            velocity: 1.5,
+            speed: 1.5,
             velocityX: 1.5,
             velocityY: 0,
             srcEvent: srcEv,

@@ -71,7 +71,7 @@
     mc.on("doubletap", onDoubleTap);
 
     mc.on("hammer.input", function(ev) {
-        if(ev.isFinal) {
+        if (ev.phase === 'end' || ev.phase === 'cancel') {
             resetElement();
         }
     });
@@ -158,9 +158,9 @@
 
     function onSwipe(ev) {
         var angle = 50;
-        transform.ry = (ev.direction & Hammer.DIRECTION_HORIZONTAL) ? 1 : 0;
-        transform.rx = (ev.direction & Hammer.DIRECTION_VERTICAL) ? 1 : 0;
-        transform.angle = (ev.direction & (Hammer.DIRECTION_RIGHT | Hammer.DIRECTION_UP)) ? angle : -angle;
+        transform.ry = (ev.direction === 'left' || ev.direction === 'right') ? 1 : 0;
+        transform.rx = (ev.direction === 'up' || ev.direction === 'down') ? 1 : 0;
+        transform.angle = (ev.direction === 'right' || ev.direction === 'up') ? angle : -angle;
 
         clearTimeout(timer);
         timer = setTimeout(function () {

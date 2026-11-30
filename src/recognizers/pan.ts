@@ -12,7 +12,7 @@ import {
     TOUCH_ACTION_PAN_Y,
 } from '../constants.ts';
 import { getDirection } from '../input.ts';
-import { directionStr } from '../recognizer.ts';
+import { directionStr, directionToName } from '../recognizer.ts';
 import type { HammerInput, PanOptions } from '../types.ts';
 import { AttrRecognizer } from './attribute.ts';
 
@@ -42,6 +42,8 @@ export class PanRecognizer extends AttrRecognizer<PanOptions> {
         direction: DIRECTION_ALL,
     };
 
+    private _startDirection: number | null = null;
+
     override getTouchAction(): string[] {
         return getDirectionTouchAction(this.options.direction!);
     }
@@ -50,6 +52,7 @@ export class PanRecognizer extends AttrRecognizer<PanOptions> {
         const { options } = this;
         const optDirection = options.direction!;
         if (!(optDirection & DIRECTION_ALL)) {
+            this._startDirection = null;
             return false;
         }
         let { distance, direction } = input;
@@ -68,8 +71,9 @@ export class PanRecognizer extends AttrRecognizer<PanOptions> {
             direction = getDirection(x, y);
         }
 
-        input.direction = direction;
-        return distance > options.threshold! && Boolean(direction & optDirection);
+        const matched = distance > options.threshold! && Boolean(direction & optDirection);
+        this._startDirection = matched ? direction : null;
+        return matched;
     }
 
     override attrTest(input: HammerInput): boolean {
@@ -77,27 +81,31 @@ export class PanRecognizer extends AttrRecognizer<PanOptions> {
             (Boolean(this.state & STATE_BEGAN) || this.directionTest(input));
     }
 
+    override reset(): void {
+        this._startDirection = null;
+    }
+
     override emit(input?: HammerInput): void {
         if (!input) {
             return;
         }
+        let dir = this._startDirection ?? input.direction;
+        this._startDirection = null;
         const optDirection = this.options.direction!;
         if (
             !(optDirection & DIRECTION_VERTICAL) && (optDirection & DIRECTION_HORIZONTAL) &&
-            (input.direction & DIRECTION_VERTICAL)
+            (dir & DIRECTION_VERTICAL)
         ) {
-            input.direction = getAxisDirection(input.velocityX || input.deltaX, DIRECTION_LEFT, DIRECTION_RIGHT);
+            dir = getAxisDirection(input.velocityX || input.deltaX, DIRECTION_LEFT, DIRECTION_RIGHT);
         } else if (
             !(optDirection & DIRECTION_HORIZONTAL) && (optDirection & DIRECTION_VERTICAL) &&
-            (input.direction & DIRECTION_HORIZONTAL)
+            (dir & DIRECTION_HORIZONTAL)
         ) {
-            input.direction = getAxisDirection(input.velocityY || input.deltaY, DIRECTION_UP, DIRECTION_DOWN);
+            dir = getAxisDirection(input.velocityY || input.deltaY, DIRECTION_UP, DIRECTION_DOWN);
         }
 
-        const direction = directionStr(input.direction);
-        if (direction) {
-            input.additionalEvent = this.options.event! + direction;
-        }
-        super.emit(input);
+        const dirSuffix = directionStr(dir);
+        const additionalEvent = dirSuffix ? this.options.event! + dirSuffix : undefined;
+        super.emit(input, additionalEvent, { direction: directionToName(dir) });
     }
 }

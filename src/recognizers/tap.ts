@@ -132,8 +132,7 @@ export class TapRecognizer extends Recognizer<TapOptions> {
         ) {
             const input = this._input;
             this._input = null;
-            input.tapCount = this.count;
-            this.manager.emit(this.options.event!, input);
+            this.manager.emit(this.options.event!, input, { tapCount: this.count });
         }
     }
 }

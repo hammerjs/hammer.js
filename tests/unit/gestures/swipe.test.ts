@@ -41,7 +41,7 @@ describe('Swipe Gesture', () => {
             maxPointers: 1,
             distance: 50,
             offsetDirection: DIRECTION_RIGHT,
-            velocity: 0.8,
+            speed: 0.8,
             velocityX: 0.8,
             velocityY: 0,
             srcEvent: createSrcEvent({ target: el }),
@@ -68,15 +68,11 @@ describe('Swipe Gesture', () => {
         for (const dir of [DIRECTION_UP, DIRECTION_DOWN, DIRECTION_LEFT, DIRECTION_RIGHT]) {
             const vx = dir === DIRECTION_LEFT ? -1.0 : dir === DIRECTION_RIGHT ? 1.0 : 0;
             const vy = dir === DIRECTION_UP ? -1.0 : dir === DIRECTION_DOWN ? 1.0 : 0;
-            const v = vx || vy;
             recognizeSwipe({
                 distance: 40,
-                velocity: v,
+                speed: Math.hypot(vx, vy),
                 velocityX: vx,
                 velocityY: vy,
-                overallVelocity: v,
-                overallVelocityX: vx,
-                overallVelocityY: vy,
                 offsetDirection: dir,
             });
         }
@@ -89,23 +85,23 @@ describe('Swipe Gesture', () => {
             swipeCount++;
         });
 
-        recognizeSwipe({ distance: 20, offsetDirection: DIRECTION_RIGHT, velocity: 0.9, velocityX: 0.1, velocityY: 0.9 });
+        recognizeSwipe({ distance: 20, offsetDirection: DIRECTION_RIGHT, speed: Math.hypot(0.1, 0.9), velocityX: 0.1, velocityY: 0.9 });
         expect(swipeCount).toBe(0);
 
-        recognizeSwipe({ distance: 70, offsetDirection: DIRECTION_RIGHT, velocity: 0.6, velocityX: 0.6, velocityY: 0 });
+        recognizeSwipe({ distance: 70, offsetDirection: DIRECTION_RIGHT, speed: 0.6, velocityX: 0.6, velocityY: 0 });
         expect(swipeCount).toBe(1);
 
-        recognizeSwipe({ distance: 50, overallVelocity: 0.25, overallVelocityX: 0.25, overallVelocityY: 0, velocity: 0.85, velocityX: 0.85, velocityY: 0 });
+        recognizeSwipe({ distance: 50, speed: 0.85, velocityX: 0.85, velocityY: 0 });
         expect(swipeCount).toBe(2);
 
-        recognizeSwipe({ distance: 100, overallVelocity: 0.8, overallVelocityX: 0.8, overallVelocityY: 0, velocity: 0, velocityX: 0, velocityY: 0 });
+        recognizeSwipe({ distance: 100, speed: 0, velocityX: 0, velocityY: 0 });
         expect(swipeCount).toBe(2);
 
         hammer.add(new SwipeRecognizer({ direction: DIRECTION_VERTICAL, threshold: 10, velocity: 0.3 }));
-        recognizeSwipe({ distance: 20, offsetDirection: DIRECTION_DOWN, velocity: 0.9, velocityX: 0.9, velocityY: 0.1 });
+        recognizeSwipe({ distance: 20, offsetDirection: DIRECTION_DOWN, speed: Math.hypot(0.9, 0.1), velocityX: 0.9, velocityY: 0.1 });
         expect(swipeCount).toBe(2);
 
-        recognizeSwipe({ distance: 70, offsetDirection: DIRECTION_DOWN, velocity: 0.6, velocityX: 0, velocityY: 0.6 });
+        recognizeSwipe({ distance: 70, offsetDirection: DIRECTION_DOWN, speed: 0.6, velocityX: 0, velocityY: 0.6 });
         expect(swipeCount).toBe(3);
     });
 
@@ -113,10 +109,10 @@ describe('Swipe Gesture', () => {
         hammer.add(new SwipeRecognizer({ direction: DIRECTION_HORIZONTAL, threshold: 10, velocity: 0.3 }));
         const events = recordEvents(hammer, 'swipeleft swiperight swipeup swipedown');
 
-        recognizeSwipe({ distance: 60, offsetDirection: DIRECTION_RIGHT, direction: DIRECTION_LEFT, velocity: -1.2, velocityX: -1.2, velocityY: 0 });
+        recognizeSwipe({ distance: 60, offsetDirection: DIRECTION_RIGHT, direction: DIRECTION_LEFT, speed: 1.2, velocityX: -1.2, velocityY: 0 });
         expect(events).toEqual([]);
 
-        recognizeSwipe({ distance: 90, offsetDirection: DIRECTION_RIGHT, direction: DIRECTION_RIGHT, velocity: 1.2, velocityX: 1.2, velocityY: 0 });
+        recognizeSwipe({ distance: 90, offsetDirection: DIRECTION_RIGHT, direction: DIRECTION_RIGHT, speed: 1.2, velocityX: 1.2, velocityY: 0 });
         expect(events).toEqual(['swiperight']);
 
         events.length = 0;
@@ -126,7 +122,7 @@ describe('Swipe Gesture', () => {
             deltaY: 34,
             offsetDirection: DIRECTION_RIGHT,
             direction: DIRECTION_DOWN,
-            velocity: 0.85,
+            speed: Math.hypot(0.80, 0.85),
             velocityX: 0.80,
             velocityY: 0.85,
         };
@@ -139,7 +135,7 @@ describe('Swipe Gesture', () => {
         expect(events).toEqual(['swiperight']);
 
         events.length = 0;
-        recognizeSwipe({ ...curved, velocity: 0.90, velocityX: 0.10, velocityY: 0.90 });
+        recognizeSwipe({ ...curved, speed: Math.hypot(0.10, 0.90), velocityX: 0.10, velocityY: 0.90 });
         expect(events).toEqual([]);
     });
 
@@ -153,17 +149,17 @@ describe('Swipe Gesture', () => {
             swipeCount++;
         });
 
-        recognizeSwipe({ distance: 25, velocity: 1.0, velocityX: 1.0 });
+        recognizeSwipe({ distance: 25, speed: 1.0, velocityX: 1.0 });
         expect(swipeCount).toBe(0);
-        recognizeSwipe({ distance: 30, velocity: 1.0, velocityX: 1.0 });
+        recognizeSwipe({ distance: 30, speed: 1.0, velocityX: 1.0 });
         expect(swipeCount).toBe(0);
-        recognizeSwipe({ distance: 31, velocity: 1.0, velocityX: 1.0 });
+        recognizeSwipe({ distance: 31, speed: 1.0, velocityX: 1.0 });
         expect(swipeCount).toBe(1);
 
         const testVel = (dir: number, vx: number, vy: number) => {
             recognizeSwipe({
                 offsetDirection: dir,
-                velocity: Math.abs(vx) > Math.abs(vy) ? vx : vy,
+                speed: Math.hypot(vx, vy),
                 velocityX: vx,
                 velocityY: vy,
             });

@@ -115,7 +115,7 @@ describe('Input Data & Session', () => {
         expect(inputEmptyPath.target).toBe(shadowLeaf);
     });
 
-    it('computeInputData guards zero deltaTime so overallVelocity never outputs Infinity', () => {
+    it('computeInputData guards zero deltaTime so velocity and speed never output Infinity', () => {
         let moveInput!: HammerInput;
         for (let attempt = 0; attempt < 10; attempt++) {
             const mgr = { element: el, session: {} as HammerSession };
@@ -127,9 +127,9 @@ describe('Input Data & Session', () => {
         }
 
         expect(moveInput.deltaTime).toBe(0);
-        expect(moveInput.overallVelocityX).toBe(0);
-        expect(moveInput.overallVelocityY).toBe(0);
-        expect(moveInput.overallVelocity).toBe(0);
+        expect(moveInput.velocityX).toBe(0);
+        expect(moveInput.velocityY).toBe(0);
+        expect(moveInput.speed).toBe(0);
     });
 
     it('computeDeltaXY rebases smoothly after partial INPUT_CANCEL and handles missing offsetDelta', () => {
@@ -290,10 +290,10 @@ describe('Input Data & Session', () => {
         const hugeMove = feed(manager, INPUT_MOVE, [hugeA, { pointerId: 2, clientX: 1e308, clientY: 10 }], null, 20);
         expect(Number.isFinite(hugeMove.rotation)).toBe(true);
 
-        // 5. Throwing hammer.input listener still clears session.prevInput on isFinal
+        // 5. Throwing hammer.input listener still clears session.prevInput on end phase
         manager.session = {};
         manager.on('hammer.input', (ev) => {
-            if (ev.isFinal) {
+            if (ev.phase === 'end' || ev.phase === 'cancel') {
                 throw new Error('hammer.input boom');
             }
         });

@@ -51,11 +51,15 @@ mc.get('doubletap')?.recognizeWith('tap');
 mc.get('tap')?.requireFailure('doubletap');
 
 mc.on('doubletap', (ev) => {
-    console.log('doubletap', ev);
+    console.log('doubletap', ev.tapCount, ev.center);
 });
 
 mc.on('tap', (ev) => {
-    console.log('tap', ev);
+    console.log('tap', ev.tapCount, ev.phase);
+});
+
+mc.on('pan', (ev) => {
+    console.log(ev.direction, ev.deltaX, ev.deltaY, ev.speed);
 });
 ```
 
