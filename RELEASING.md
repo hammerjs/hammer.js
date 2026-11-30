@@ -45,7 +45,7 @@ npm pack --dry-run
 
 ## 2. Bump Version and Update Changelog
 
-1. Update the version in `package.json` without creating a git tag yet (replace `X.Y.Z`, e.g. `2.0.9`):
+1. Update the version in `package.json` without creating a git tag yet (replace `X.Y.Z`, e.g. `3.0.0`):
    ```bash
    npm version X.Y.Z --no-git-tag-version
    ```
