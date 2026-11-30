@@ -150,7 +150,7 @@ describe('Input: Common (pointerTypes, lifecycle & inputTarget)', () => {
             recognizers: [new Tap(), new Pan({ threshold: 5 })],
         });
         manager.on('tap', (ev) => {
-            if (ev.pointerType === 'pen') {
+            if (ev.pointers[0]?.pointerType === 'pen') {
                 penTaps++;
             }
         });

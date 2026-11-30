@@ -174,7 +174,7 @@ describe('PointerTracker: lifecycle & edge cases', () => {
     });
 
     it('prunes leaked pointers on primary pointerdown and cancels on blur', () => {
-        let calls: Array<{ type: string; pointerType: string; pointersLen: number; changedLen: number; x: number }> = [];
+        let calls: Array<{ type: string; pointerType: string; pointersLen: number; changedLen: number; x: number; timeStamp: number }> = [];
         input = new PointerTracker(el, (type, data) => {
             calls.push({
                 type,
@@ -182,6 +182,7 @@ describe('PointerTracker: lifecycle & edge cases', () => {
                 pointersLen: data.pointers.length,
                 changedLen: data.changedPointers.length,
                 x: data.pointers[0].clientX,
+                timeStamp: data.timeStamp,
             });
         }, ['touch', 'pen']);
 
@@ -192,10 +193,12 @@ describe('PointerTracker: lifecycle & edge cases', () => {
         expect(input.store).toHaveLength(2);
 
         calls = [];
-        input.handler(pe('pointerdown', 12, 70, 70, { isPrimary: true }));
+        input.handler(pe('pointerdown', 12, 70, 70, { isPrimary: true, timeStamp: 1234.5 } as Partial<PointerEvent>));
         expect(input.store).toHaveLength(2);
         expect(input.store[0].pointerId).toBe(20);
         expect(input.store[1].pointerId).toBe(12);
+        expect(calls[0].timeStamp).toBe(1234.5);
+        expect(calls[1].timeStamp).toBe(1234.5);
 
         input.handler(pe('pointerdown', 13, 90, 90, { isPrimary: false }));
         expect(input.store).toHaveLength(3);
@@ -205,6 +208,7 @@ describe('PointerTracker: lifecycle & edge cases', () => {
         expect(input.store).toHaveLength(0);
         expect(calls).toHaveLength(1);
         expect(calls[0]).toMatchObject({ type: 'cancel', pointersLen: 3, changedLen: 3, x: 50 });
+        expect(calls[0].timeStamp).toBeGreaterThan(0);
 
         calls = [];
         input.handler({ type: 'blur' } as FocusEvent);

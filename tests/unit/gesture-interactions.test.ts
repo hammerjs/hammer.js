@@ -216,7 +216,7 @@ describe('Gesture Interactions', () => {
         }));
         const log: string[] = [];
         hammer.on('tap panstart panend', (ev) => {
-            log.push(`${ev.type}:${ev.pointerType}`);
+            log.push(`${ev.type}:${ev.pointers[0]?.pointerType ?? ''}`);
         });
 
         dispatchPtr(el, 'pointerdown', 1, 'mouse', 20, 20);

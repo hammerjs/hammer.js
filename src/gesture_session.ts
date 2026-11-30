@@ -94,8 +94,7 @@ export class GestureSession {
         rawInput: PointerSnapshot,
         managerElement: EventTarget,
     ): GestureFrame {
-        const { pointers, changedPointers, srcEvent } = rawInput;
-        const timeStamp = srcEvent.timeStamp > 0 ? srcEvent.timeStamp : performance.now();
+        const { pointers, changedPointers, timeStamp, srcEvent } = rawInput;
 
         if (this._startTime === null) {
             this._startTime = timeStamp;

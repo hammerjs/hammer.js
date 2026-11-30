@@ -45,7 +45,7 @@ function summarize(ev: AnyGestureEvent): CapturedEvent {
         direction: ev.direction,
         offsetDirection: ev.offsetDirection,
         isTrusted: Boolean(ev.srcEvent?.isTrusted),
-        pointerType: ev.pointerType,
+        pointerType: ev.pointers[0]?.pointerType ?? '',
         deltaX: Math.round(ev.deltaX * 10) / 10,
         deltaTime: ev.deltaTime,
         velocityX: Math.round(ev.velocityX * 100) / 100,

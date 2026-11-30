@@ -1,6 +1,6 @@
 import { getWindowForElement } from './dom.ts';
 import type { GestureDirection, Point } from './geometry.ts';
-import type { GesturePhase, PointerLike, PointerType } from './pointer_tracker.ts';
+import type { GesturePhase, PointerLike } from './pointer_tracker.ts';
 import type { GestureFrame } from './gesture_session.ts';
 
 export interface RecognizerEventExtra {
@@ -46,8 +46,6 @@ export interface RecognizerEvent {
     readonly timeStamp: number;
     /** Elapsed time in milliseconds since the first pointer of the gesture went down. */
     readonly deltaTime: number;
-    /** Pointer device type (`'touch' | 'pen' | 'mouse'` or custom string). */
-    readonly pointerType: PointerType;
     /** Snapshot of all currently active pointers in this frame. */
     readonly pointers: readonly PointerLike[];
     /** Centroid of active pointers in viewport coordinates (`px`). */
@@ -87,7 +85,6 @@ export function createRecognizerEvent(
         phase: frame.phase,
         timeStamp: extra?.timeStamp ?? frame.timeStamp,
         deltaTime: extra?.deltaTime ?? frame.deltaTime,
-        pointerType: frame.changedPointers[0]?.pointerType ?? frame.pointers[0]?.pointerType ?? (frame.srcEvent as PointerEvent).pointerType ?? '',
         pointers: frame.pointers,
         center: frame.center,
         deltaX: frame.deltaX,

@@ -16,10 +16,15 @@ export interface PointerLike {
 export interface PointerSnapshot {
     pointers: PointerLike[];
     changedPointers: PointerLike[];
+    timeStamp: number;
     srcEvent: PointerEvent | FocusEvent;
 }
 
 export type PointerTrackerHandler = (phase: GesturePhase, raw: PointerSnapshot) => void;
+
+function getTimeStamp(ev: Event): number {
+    return ev.timeStamp > 0 ? ev.timeStamp : performance.now();
+}
 
 function toPointerPhase(type: string): GesturePhase | undefined {
     switch (type) {
@@ -113,6 +118,7 @@ export class PointerTracker {
                 this._callback('cancel', {
                     pointers: cancelled,
                     changedPointers: cancelled,
+                    timeStamp: getTimeStamp(ev),
                     srcEvent: ev,
                 });
             }
@@ -154,6 +160,7 @@ export class PointerTracker {
                     this._callback('cancel', {
                         pointers: prevPointers,
                         changedPointers: purged,
+                        timeStamp: getTimeStamp(pe),
                         srcEvent: pe,
                     });
                     if (
@@ -212,6 +219,7 @@ export class PointerTracker {
         this._callback(phase, {
             pointers,
             changedPointers: changed,
+            timeStamp: getTimeStamp(pe),
             srcEvent: pe,
         });
     }

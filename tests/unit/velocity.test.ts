@@ -19,10 +19,12 @@ function feedInterval(
     deltaY: number,
 ): GestureFrame {
     const pointers: PointerLike[] = [{ pointerId: 1, clientX: deltaX, clientY: deltaY }];
+    const ts = timeStamp + 1000;
     const frame = session.createFrame(phase, {
         pointers,
         changedPointers: pointers,
-        srcEvent: createSrcEvent({ timeStamp: timeStamp + 1000, clientX: deltaX, clientY: deltaY }),
+        timeStamp: ts,
+        srcEvent: createSrcEvent({ timeStamp: ts, clientX: deltaX, clientY: deltaY }),
     }, document.body);
     session.prevFrame = frame;
     return frame;
@@ -40,8 +42,9 @@ function feedFrame(
     coalesced?: CoalescedSample[] | (() => CoalescedSample[]) | null,
     pointers?: PointerLike[],
 ): GestureFrame {
+    const ts = domTimeStamp !== undefined ? domTimeStamp : timeStamp + 1000;
     const srcExtra: Record<string, unknown> = {
-        timeStamp: domTimeStamp !== undefined ? domTimeStamp : timeStamp + 1000,
+        timeStamp: ts,
         clientX: x,
         clientY: y,
     };
@@ -52,6 +55,7 @@ function feedFrame(
     const frame = session.createFrame(phase, {
         pointers: activePointers,
         changedPointers: activePointers,
+        timeStamp: ts,
         srcEvent: createSrcEvent(srcExtra),
     }, document.body);
     session.prevFrame = frame;

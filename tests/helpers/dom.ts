@@ -88,10 +88,12 @@ export function feedInput(
     changedPointers?: PointerLike[],
     extra?: { pointerType?: PointerType; target?: EventTarget | null; timeStamp?: number; composedPath?: () => EventTarget[] },
 ): void {
-    const srcEvent = createSrcEvent({ pointerType: 'touch', ...extra });
+    const timeStamp = extra?.timeStamp ?? performance.now();
+    const srcEvent = createSrcEvent({ pointerType: 'touch', ...extra, timeStamp });
     manager._handlePointer(phase, {
         pointers,
         changedPointers: changedPointers ?? pointers,
+        timeStamp,
         srcEvent,
     });
 }

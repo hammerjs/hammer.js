@@ -221,6 +221,7 @@ describe('utils', () => {
         const frame = session.createFrame('start', {
             pointers: pt,
             changedPointers: pt,
+            timeStamp: 100,
             srcEvent: createSrcEvent({ timeStamp: 100 }),
         }, document.body);
         expect(frame.timeStamp).toBe(100);

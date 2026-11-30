@@ -245,6 +245,7 @@ describe('EventEmitter & DOM Events', () => {
             'overallVelocityY',
             'additionalEvent',
             'velocity',
+            'pointerType',
         ];
         const baseKeys = [
             'type',
@@ -253,7 +254,6 @@ describe('EventEmitter & DOM Events', () => {
             'phase',
             'timeStamp',
             'deltaTime',
-            'pointerType',
             'pointers',
             'center',
             'deltaX',
