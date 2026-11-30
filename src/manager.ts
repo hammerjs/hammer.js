@@ -36,12 +36,9 @@ import type {
     RecognizerRef,
     RecognizerTuple,
 } from './types.ts';
-import {
-    assignDefined,
-    boolOrFn,
-    prefixed,
-    splitStr,
-} from './utils.ts';
+import { boolOrFn, filterUndefined } from './utils.ts';
+
+const VENDOR_PREFIXES = ['', 'webkit'] as const;
 
 export interface ResolvedManagerOptions {
     domEvents: boolean;
@@ -61,6 +58,25 @@ const DOM_EVENT_INIT: EventInit = {
 
 function isCssPropsObject(value: unknown): value is CssProps {
     return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function splitStr(str: string): string[] {
+    const trimmed = str.trim();
+    return trimmed ? trimmed.split(/\s+/) : [];
+}
+
+function prefixed(obj: object, property: string): string | undefined {
+    if (!property) {
+        return undefined;
+    }
+    const camelProp = property[0].toUpperCase() + property.slice(1);
+    for (const prefix of VENDOR_PREFIXES) {
+        const prop = prefix ? prefix + camelProp : property;
+        if (prop in obj) {
+            return prop;
+        }
+    }
+    return undefined;
 }
 
 /**
@@ -89,7 +105,7 @@ export class Manager {
             cssProps: HAMMER_DEFAULTS.cssProps,
         };
         if (options && typeof options === 'object') {
-            assignDefined(opts, options);
+            Object.assign(opts, filterUndefined(options));
         }
         if (isCssPropsObject(opts.cssProps)) {
             opts.cssProps = { ...opts.cssProps };
@@ -142,7 +158,7 @@ export class Manager {
         if (options.cssProps !== undefined) {
             toggleCssProps(this, false);
         }
-        assignDefined(this.options, options);
+        Object.assign(this.options, filterUndefined(options));
 
         // Options that need a little more setup
         if (options.cssProps !== undefined && isCssPropsObject(this.options.cssProps)) {

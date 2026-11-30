@@ -13,12 +13,7 @@ import { Manager } from '../../src/manager.ts';
 import { Recognizer } from '../../src/recognizer.ts';
 import { AttrRecognizer } from '../../src/recognizers/attribute.ts';
 import type { AttrRecognizerOptions, HammerInput } from '../../src/types.ts';
-import {
-    boolOrFn,
-    prefixed,
-    splitStr,
-    uniqueId,
-} from '../../src/utils.ts';
+import { boolOrFn, filterUndefined, now } from '../../src/utils.ts';
 import { cleanupHitAreas, createHitArea } from '../helpers/dom.ts';
 
 describe('utils', () => {
@@ -26,32 +21,28 @@ describe('utils', () => {
         cleanupHitAreas();
     });
 
-    it('prefixed resolves unprefixed and webkit-prefixed properties', () => {
-        expect(prefixed(window, 'FakeProperty')).toBeUndefined();
-
-        const win = window as Window & { webkitFakeProperty?: number };
-        win.webkitFakeProperty = 1337;
-        expect(prefixed(window, 'FakeProperty')).toBe('webkitFakeProperty');
-        delete win.webkitFakeProperty;
-
-        expect(prefixed({ foo: 1, webkitFoo: 2 }, 'foo')).toBe('foo');
-        expect(prefixed({ MozFoo: 1 }, 'foo')).toBeUndefined();
-        expect(prefixed({ msFoo: 1 }, 'foo')).toBeUndefined();
-        expect(prefixed(window, '')).toBeUndefined();
+    it('filterUndefined omits undefined keys and preserves defined falsy values', () => {
+        expect(filterUndefined({ a: 1, b: undefined, c: false, d: 0, e: '', f: null })).toEqual({
+            a: 1,
+            c: false,
+            d: 0,
+            e: '',
+            f: null,
+        });
+        expect(filterUndefined(undefined)).toEqual({});
     });
 
-    it('splitStr splits on whitespace and handles empty or single tokens', () => {
-        expect(splitStr(' a  b  c d   ')).toEqual(['a', 'b', 'c', 'd']);
-        expect(splitStr('pan\t swipe\n  tap')).toEqual(['pan', 'swipe', 'tap']);
-        expect(splitStr('tap')).toEqual(['tap']);
-        expect(splitStr('')).toEqual([]);
-        expect(splitStr('   ')).toEqual([]);
+    it('now returns a finite monotonic timestamp', () => {
+        const t1 = now();
+        const t2 = now();
+        expect(Number.isFinite(t1)).toBe(true);
+        expect(t2).toBeGreaterThanOrEqual(t1);
     });
 
-    it('uniqueId generates monotonically increasing numbers', () => {
-        const a = uniqueId();
-        const b = uniqueId();
-        const c = uniqueId();
+    it('Recognizer instances receive monotonically increasing numeric IDs', () => {
+        const a = new Recognizer().id;
+        const b = new Recognizer().id;
+        const c = new Recognizer().id;
         expect(typeof a).toBe('number');
         expect(a).toBeLessThan(b);
         expect(b).toBeLessThan(c);

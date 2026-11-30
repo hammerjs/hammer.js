@@ -1,5 +1,3 @@
-const VENDOR_PREFIXES = ['', 'webkit'] as const;
-
 /**
  * Evaluate a boolean or function returning a boolean (using `args[0]` as `this`).
  */
@@ -11,49 +9,18 @@ export function boolOrFn(val: unknown, args?: unknown[]): boolean {
 }
 
 /**
- * Split a string on whitespace.
+ * Return a shallow copy of `source` with `undefined` values omitted.
  */
-export function splitStr(str: string): string[] {
-    const trimmed = str.trim();
-    return trimmed ? trimmed.split(/\s+/) : [];
-}
-
-/**
- * Resolve an unprefixed or WebKit-prefixed property name on `obj`.
- */
-export function prefixed(obj: object, property: string): string | undefined {
-    if (!property) {
-        return undefined;
-    }
-    const camelProp = property[0].toUpperCase() + property.slice(1);
-    for (const prefix of VENDOR_PREFIXES) {
-        const prop = prefix ? prefix + camelProp : property;
-        if (prop in obj) {
-            return prop;
+export function filterUndefined<T extends object>(source?: Partial<T>): Partial<T> {
+    const result: Record<string, unknown> = {};
+    if (source) {
+        for (const [key, value] of Object.entries(source)) {
+            if (value !== undefined) {
+                result[key] = value;
+            }
         }
     }
-    return undefined;
-}
-
-let _uniqueId = 1;
-
-/**
- * Get a monotonically increasing unique numeric ID.
- */
-export function uniqueId(): number {
-    return _uniqueId++;
-}
-
-/**
- * Copy only defined keys (`value !== undefined`) from `source` onto `target`.
- */
-export function assignDefined<T extends object>(target: T, source: Partial<T>): T {
-    for (const [key, value] of Object.entries(source)) {
-        if (value !== undefined) {
-            (target as Record<string, unknown>)[key] = value;
-        }
-    }
-    return target;
+    return result as Partial<T>;
 }
 
 /**

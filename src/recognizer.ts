@@ -25,7 +25,9 @@ import type {
     RecognizerOptions,
     RecognizerRef,
 } from './types.ts';
-import { assignDefined, boolOrFn, uniqueId } from './utils.ts';
+import { boolOrFn, filterUndefined } from './utils.ts';
+
+let nextRecognizerId = 1;
 
 /**
  * Base class for all gesture recognizers.
@@ -46,9 +48,9 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
 
     constructor(options?: TOptions) {
         const ctor = this.constructor as { defaults?: TOptions };
-        this.options = assignDefined({ ...ctor?.defaults } as TOptions, options ?? {});
+        this.options = { ...ctor?.defaults, ...filterUndefined(options) } as TOptions;
 
-        this.id = uniqueId();
+        this.id = nextRecognizerId++;
         this.manager = null;
 
         if (this.options.enable === undefined) {
@@ -69,7 +71,7 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
         if (!options) {
             return this;
         }
-        assignDefined(this.options, options);
+        Object.assign(this.options, filterUndefined(options));
 
         if (options.enable !== undefined && !boolOrFn(this.options.enable, [this, this._input])) {
             this.reset();

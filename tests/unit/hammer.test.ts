@@ -17,7 +17,6 @@ import { RotateRecognizer } from '../../src/recognizers/rotate.ts';
 import { SwipeRecognizer } from '../../src/recognizers/swipe.ts';
 import { TapRecognizer } from '../../src/recognizers/tap.ts';
 import type { CssProps, ManagerOptions } from '../../src/types.ts';
-import { prefixed } from '../../src/utils.ts';
 import {
     cleanupHitAreas,
     createHitArea,
@@ -29,6 +28,14 @@ import {
     feedPoint,
     recordEvents,
 } from '../helpers/dom.ts';
+
+function prefixed(style: CSSStyleDeclaration, prop: string): string | undefined {
+    if (prop in style) {
+        return prop;
+    }
+    const webkit = `webkit${prop[0].toUpperCase()}${prop.slice(1)}`;
+    return webkit in style ? webkit : undefined;
+}
 
 describe('Hammer & Manager', () => {
     let el: HTMLDivElement;
