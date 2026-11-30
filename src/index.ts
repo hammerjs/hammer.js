@@ -19,7 +19,7 @@ export {
     STATE_POSSIBLE,
     STATE_RECOGNIZED,
 } from './constants.ts';
-export { HammerEvent, PointerFrame } from './event.ts';
+export { RecognizerEvent, PointerFrame } from './event.ts';
 export { Hammer, Hammer as default } from './hammer.ts';
 export { Manager } from './manager.ts';
 export type { ResolvedManagerOptions } from './manager.ts';
@@ -45,9 +45,9 @@ export type {
     GestureDomEvent,
     GesturePhase,
     HammerDefaults,
-    HammerEventExtra,
-    HammerEventFor,
-    HammerEventMap,
+    RecognizerEventExtra,
+    RecognizerEventFor,
+    RecognizerEventMap,
     HammerListener,
     HammerListenerOptions,
     HammerOptions,

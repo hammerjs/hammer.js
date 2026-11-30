@@ -20,7 +20,7 @@ import type { Manager } from './manager.ts';
 import type {
     DirectionOption,
     GestureDirection,
-    HammerEventExtra,
+    RecognizerEventExtra,
     PointerFrame,
     RecognizerOptions,
     RecognizerRef,
@@ -157,7 +157,7 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
     /**
      * Emit gesture events via the attached manager. Prefer `tryEmit()` to honor `requireFailure`.
      */
-    emit(input?: PointerFrame, additionalEvent?: string, extra?: HammerEventExtra): void {
+    emit(input?: PointerFrame, additionalEvent?: string, extra?: RecognizerEventExtra): void {
         const { manager } = this;
         if (!manager || manager.session.stopped === FORCED_STOP || !input) {
             return;

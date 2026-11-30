@@ -1,4 +1,4 @@
-import type { HammerEvent, PointerFrame } from './event.ts';
+import type { RecognizerEvent, PointerFrame } from './event.ts';
 import type { Manager } from './manager.ts';
 import type { PointerTracker } from './pointer.ts';
 import type { Recognizer } from './recognizer.ts';
@@ -46,27 +46,27 @@ export interface RawPointerData {
     srcEvent: PointerEvent | FocusEvent;
 }
 
-export type { HammerEvent, PointerFrame };
+export type { RecognizerEvent, PointerFrame };
 
 /** Event payload emitted by `Tap` (`tap`, `doubletap`). */
-export interface TapEvent extends HammerEvent {
+export interface TapEvent extends RecognizerEvent {
     /** Consecutive tap count within `interval` and `posThreshold` (`1` for single tap, `2` for double tap, etc.). */
     readonly tapCount: number;
 }
 
 /** Event payload emitted by `Pinch` (`pinch`, `pinchstart`, `pinchmove`, `pinchend`, `pinchcancel`, `pinchin`, `pinchout`). */
-export interface PinchEvent extends HammerEvent {
+export interface PinchEvent extends RecognizerEvent {
     /** Cumulative scale factor relative to the initial two-pointer distance (`1` = unchanged, `> 1` = zoom out, `< 1` = zoom in). */
     readonly scale: number;
 }
 
 /** Event payload emitted by `Rotate` (`rotate`, `rotatestart`, `rotatemove`, `rotateend`, `rotatecancel`). */
-export interface RotateEvent extends HammerEvent {
+export interface RotateEvent extends RecognizerEvent {
     /** Continuous unwrapped two-pointer rotation in degrees (`deg`, clockwise positive, `0` at start). */
     readonly rotation: number;
 }
 
-export interface HammerEventExtra {
+export interface RecognizerEventExtra {
     timeStamp?: number;
     deltaTime?: number;
     direction?: GestureDirection;
@@ -76,7 +76,7 @@ export interface HammerEventExtra {
     [key: string]: unknown;
 }
 
-export interface HammerEventMap {
+export interface RecognizerEventMap {
     tap: TapEvent;
     doubletap: TapEvent;
 
@@ -94,24 +94,24 @@ export interface HammerEventMap {
     rotateend: RotateEvent;
     rotatecancel: RotateEvent;
 
-    pan: HammerEvent;
-    panstart: HammerEvent;
-    panmove: HammerEvent;
-    panend: HammerEvent;
-    pancancel: HammerEvent;
-    panleft: HammerEvent;
-    panright: HammerEvent;
-    panup: HammerEvent;
-    pandown: HammerEvent;
+    pan: RecognizerEvent;
+    panstart: RecognizerEvent;
+    panmove: RecognizerEvent;
+    panend: RecognizerEvent;
+    pancancel: RecognizerEvent;
+    panleft: RecognizerEvent;
+    panright: RecognizerEvent;
+    panup: RecognizerEvent;
+    pandown: RecognizerEvent;
 
-    swipe: HammerEvent;
-    swipeleft: HammerEvent;
-    swiperight: HammerEvent;
-    swipeup: HammerEvent;
-    swipedown: HammerEvent;
+    swipe: RecognizerEvent;
+    swipeleft: RecognizerEvent;
+    swiperight: RecognizerEvent;
+    swipeup: RecognizerEvent;
+    swipedown: RecognizerEvent;
 
-    press: HammerEvent;
-    pressup: HammerEvent;
+    press: RecognizerEvent;
+    pressup: RecognizerEvent;
 }
 
 type SplitEventNames<S extends string> =
@@ -120,17 +120,17 @@ type SplitEventNames<S extends string> =
         : S extends '' ? never : S;
 
 type LookupEvent<K extends string> =
-    K extends keyof HammerEventMap ? HammerEventMap[K] : HammerEvent;
+    K extends keyof RecognizerEventMap ? RecognizerEventMap[K] : RecognizerEvent;
 
 /**
  * Resolves the event payload type for a single or space-separated event string
  * (e.g. `'pinchstart pinchmove'` -> `PinchEvent`, `'tap doubletap'` -> `TapEvent`).
  */
-export type HammerEventFor<S extends string> =
+export type RecognizerEventFor<S extends string> =
     string extends S
-        ? HammerEvent
+        ? RecognizerEvent
         : [SplitEventNames<S>] extends [never]
-            ? HammerEvent
+            ? RecognizerEvent
             : LookupEvent<SplitEventNames<S>>;
 
 /** Map of built-in recognizer event names to their recognizer classes for typed `Manager.get()`. */
@@ -150,11 +150,11 @@ export interface HammerListenerOptions {
     once?: boolean;
 }
 
-export interface GestureDomEvent<TEvent extends HammerEvent = HammerEvent> extends Event {
+export interface GestureDomEvent<TEvent extends RecognizerEvent = RecognizerEvent> extends Event {
     gesture: TEvent;
 }
 
-export type HammerListener<TEvent extends HammerEvent = HammerEvent> = (event: TEvent) => void;
+export type HammerListener<TEvent extends RecognizerEvent = RecognizerEvent> = (event: TEvent) => void;
 
 export type EnableOption<TContext = unknown> =
     | boolean
@@ -261,7 +261,7 @@ export type RecognizerTuple<TOptions extends RecognizerOptions = any> = [
 ];
 
 export interface ManagerOptions {
-    /** Also dispatch composed DOM `Event`s (`event.gesture = HammerEvent`) on the target element. @default false */
+    /** Also dispatch composed DOM `Event`s (`event.gesture = RecognizerEvent`) on the target element. @default false */
     domEvents?: boolean;
     /** CSS `touch-action` value or `'compute'` to derive automatically from enabled recognizers. @default 'compute' */
     touchAction?: string;
@@ -351,7 +351,7 @@ export interface HammerStatic {
     DIRECTION_ALL: number;
 
     Manager: typeof Manager;
-    HammerEvent: typeof HammerEvent;
+    RecognizerEvent: typeof RecognizerEvent;
     PointerFrame: typeof PointerFrame;
     PointerTracker: typeof PointerTracker;
     TouchAction: typeof TouchAction;

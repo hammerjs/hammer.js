@@ -14,7 +14,7 @@ import {
 } from './constants.ts';
 import { InlineStyles } from './css.ts';
 import { HAMMER_DEFAULTS } from './defaults.ts';
-import { HammerEvent, PointerFrame, triggerDomEvent } from './event.ts';
+import { RecognizerEvent, PointerFrame, triggerDomEvent } from './event.ts';
 import { PointerTracker } from './pointer.ts';
 import { Recognizer } from './recognizer.ts';
 import { TouchAction } from './touchaction.ts';
@@ -22,9 +22,9 @@ import type {
     BuiltinRecognizerMap,
     CssProps,
     EnableOption,
-    HammerEventExtra,
-    HammerEventFor,
-    HammerEventMap,
+    RecognizerEventExtra,
+    RecognizerEventFor,
+    RecognizerEventMap,
     HammerListener,
     HammerListenerOptions,
     HammerSession,
@@ -326,17 +326,17 @@ export class Manager {
      * Bind one or more space-separated gesture events.
      * Supports `{ once: true }` to automatically unbind after the first firing.
      */
-    on<K extends keyof HammerEventMap>(
+    on<K extends keyof RecognizerEventMap>(
         events: K,
-        handler: HammerListener<HammerEventMap[K]>,
+        handler: HammerListener<RecognizerEventMap[K]>,
         options?: HammerListenerOptions,
     ): this;
     on<S extends string>(
         events: S,
-        handler: HammerListener<HammerEventFor<S>>,
+        handler: HammerListener<RecognizerEventFor<S>>,
         options?: HammerListenerOptions,
     ): this;
-    on<TEvent extends HammerEvent = HammerEvent>(
+    on<TEvent extends RecognizerEvent = RecognizerEvent>(
         events: string,
         handler: HammerListener<TEvent>,
         options?: HammerListenerOptions,
@@ -374,9 +374,9 @@ export class Manager {
      * Unbind one or more space-separated gesture events.
      * Omit `handler` to remove all listeners for the given events.
      */
-    off<K extends keyof HammerEventMap>(events: K, handler?: HammerListener<HammerEventMap[K]>): this;
-    off<S extends string>(events: S, handler?: HammerListener<HammerEventFor<S>>): this;
-    off<TEvent extends HammerEvent = HammerEvent>(events: string, handler?: HammerListener<TEvent>): this;
+    off<K extends keyof RecognizerEventMap>(events: K, handler?: HammerListener<RecognizerEventMap[K]>): this;
+    off<S extends string>(events: S, handler?: HammerListener<RecognizerEventFor<S>>): this;
+    off<TEvent extends RecognizerEvent = RecognizerEvent>(events: string, handler?: HammerListener<TEvent>): this;
     off(events: string, handler?: HammerListener<any>): this {
         if (!events) {
             return this;
@@ -412,9 +412,9 @@ export class Manager {
 
     /**
      * Emit an event to listeners (and optionally as a composed DOM event).
-     * Always delivers a clean, immutable-per-emit `HammerEvent` snapshot.
+     * Always delivers a clean, immutable-per-emit `RecognizerEvent` snapshot.
      */
-    emit(event: string, data: PointerFrame | HammerEvent, extra?: HammerEventExtra): void {
+    emit(event: string, data: PointerFrame | RecognizerEvent, extra?: RecognizerEventExtra): void {
         if (!this.element) {
             return;
         }
@@ -424,7 +424,7 @@ export class Manager {
             return;
         }
 
-        const emitted = new HammerEvent(event, data, extra);
+        const emitted = new RecognizerEvent(event, data, extra);
 
         // Optionally dispatch a composed DOM Event
         if (domEvents) {

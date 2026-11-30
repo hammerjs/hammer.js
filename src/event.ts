@@ -16,7 +16,7 @@ import type {
     GestureDirection,
     GestureDomEvent,
     GesturePhase,
-    HammerEventExtra,
+    RecognizerEventExtra,
     HammerSession,
     Point,
     PointerLike,
@@ -369,7 +369,7 @@ function gesturePhaseStr(eventType: number): GesturePhase {
 /**
  * Clean, immutable-per-emit gesture event delivered to listeners and composed DOM events.
  */
-export class HammerEvent {
+export class RecognizerEvent {
     /** Emitted gesture event name (e.g. `'tap'`, `'panmove'`, `'swiperight'`). */
     readonly type: string;
     /** Deepest DOM target inside the manager element (Shadow DOM aware via `composedPath()`). */
@@ -412,7 +412,7 @@ export class HammerEvent {
     /** Overall displacement direction from gesture start (`'none' | 'left' | 'right' | 'up' | 'down'`). */
     readonly offsetDirection: GestureDirection;
 
-    constructor(type: string, data: PointerFrame | HammerEvent, extra?: HammerEventExtra) {
+    constructor(type: string, data: PointerFrame | RecognizerEvent, extra?: RecognizerEventExtra) {
         this.type = type;
         this.target = data.target;
         this.srcEvent = data.srcEvent;
@@ -459,7 +459,7 @@ export class HammerEvent {
 /**
  * Dispatch a composed DOM `Event` with `event.gesture = data`.
  */
-export function triggerDomEvent(event: string, data: HammerEvent, fallbackTarget: EventTarget): void {
+export function triggerDomEvent(event: string, data: RecognizerEvent, fallbackTarget: EventTarget): void {
     const target = (data.target || fallbackTarget) as EventTarget | null;
     if (!target?.dispatchEvent) {
         return;

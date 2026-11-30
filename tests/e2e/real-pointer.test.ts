@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { page } from 'vitest/browser';
 import { DIRECTION_ALL, DIRECTION_HORIZONTAL, Hammer, Manager, Pan, PointerTracker, Tap } from '../../src/index.ts';
-import type { GestureDirection, GesturePhase, HammerEvent } from '../../src/types.ts';
+import type { GestureDirection, GesturePhase, RecognizerEvent } from '../../src/types.ts';
 import {
     isChromium,
     realMouseClick,
@@ -33,7 +33,7 @@ interface CapturedEvent {
     rotation?: number;
 }
 
-type AnyGestureEvent = HammerEvent & { tapCount?: number; scale?: number; rotation?: number };
+type AnyGestureEvent = RecognizerEvent & { tapCount?: number; scale?: number; rotation?: number };
 
 function summarize(ev: AnyGestureEvent): CapturedEvent {
     return {

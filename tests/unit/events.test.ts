@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DIRECTION_ALL, INPUT_CANCEL, INPUT_END, INPUT_MOVE, INPUT_START } from '../../src/constants.ts';
-import { HammerEvent } from '../../src/event.ts';
+import { RecognizerEvent } from '../../src/event.ts';
 import { Hammer } from '../../src/hammer.ts';
 import { Manager } from '../../src/manager.ts';
 import { PanRecognizer } from '../../src/recognizers/pan.ts';
@@ -52,11 +52,11 @@ describe('EventEmitter & DOM Events', () => {
         cleanupHitAreas();
     });
 
-    it('on, off, emit, destroy lifecycle, duplicate/unregistered guards, empty buckets, and HammerEvent prototype preventDefault', () => {
+    it('on, off, emit, destroy lifecycle, duplicate/unregistered guards, empty buckets, and RecognizerEvent prototype preventDefault', () => {
         const ee = track(new Manager(el));
         let calls: string[] = [];
         let prevented = 0;
-        const seenEvents: HammerEvent[] = [];
+        const seenEvents: RecognizerEvent[] = [];
         const inputData = makeEventData(document.body, () => {
             prevented++;
         });
@@ -64,11 +64,11 @@ describe('EventEmitter & DOM Events', () => {
         const onEvent1 = () => {
             calls.push('event1');
         };
-        const onEvent2 = (ev: HammerEvent) => {
+        const onEvent2 = (ev: RecognizerEvent) => {
             calls.push('event2');
             seenEvents.push(ev);
-            expect(ev).toBeInstanceOf(HammerEvent);
-            expect(ev.preventDefault).toBe(HammerEvent.prototype.preventDefault);
+            expect(ev).toBeInstanceOf(RecognizerEvent);
+            expect(ev.preventDefault).toBe(RecognizerEvent.prototype.preventDefault);
             ev.preventDefault();
             expect(ev.target).toBe(document.body);
         };
@@ -159,7 +159,7 @@ describe('EventEmitter & DOM Events', () => {
         const onDomTap = (ev: Event) => {
             const g = (ev as GestureDomEvent).gesture;
             seenTypes.push(g.type);
-            expect(g).toBeInstanceOf(HammerEvent);
+            expect(g).toBeInstanceOf(RecognizerEvent);
             expect(g.target).toBe(el);
             expect(typeof g.preventDefault).toBe('function');
             g.preventDefault();
@@ -227,7 +227,7 @@ describe('EventEmitter & DOM Events', () => {
 
         el.addEventListener('notarget', onEvent, false);
         try {
-            manager.emit('notarget', { srcEvent: createSrcEvent() } as unknown as HammerEvent);
+            manager.emit('notarget', { srcEvent: createSrcEvent() } as unknown as RecognizerEvent);
             expect((received as Event | null)?.type).toBe('notarget');
         } finally {
             el.removeEventListener('notarget', onEvent, false);
@@ -246,7 +246,7 @@ describe('EventEmitter & DOM Events', () => {
             iframeDiv.addEventListener('iframetap', (ev) => {
                 iframeEvent = ev;
             }, false);
-            iframeMgr.emit('iframetap', { target: iframeDiv, srcEvent: createSrcEvent() } as unknown as HammerEvent);
+            iframeMgr.emit('iframetap', { target: iframeDiv, srcEvent: createSrcEvent() } as unknown as RecognizerEvent);
             expect(iframeEvent).toBeInstanceOf(iframeWin.Event);
         } finally {
             iframe.remove();
@@ -295,7 +295,7 @@ describe('EventEmitter & DOM Events', () => {
                 [SwipeRecognizer, { direction: DIRECTION_ALL, threshold: 10, velocity: 0.3 }, ['pan']],
             ],
         }));
-        const panCaptured: HammerEvent[] = [];
+        const panCaptured: RecognizerEvent[] = [];
         panMgr.on('panstart pan panright panend', (ev) => panCaptured.push(ev));
 
         feedPoint(panMgr, INPUT_START, 10, 50, { target: el, timeStamp: 1000 });
@@ -312,7 +312,7 @@ describe('EventEmitter & DOM Events', () => {
         expect(panCaptured[panCaptured.length - 1].phase).toBe('end');
 
         for (const ev of panCaptured) {
-            expect(ev).toBeInstanceOf(HammerEvent);
+            expect(ev).toBeInstanceOf(RecognizerEvent);
             expect(new Set(Object.keys(ev))).toEqual(baseKeySet);
             for (const key of removedKeys) {
                 expect(key in ev).toBe(false);
@@ -324,7 +324,7 @@ describe('EventEmitter & DOM Events', () => {
 
         // 2. Tap: includes tapCount, excludes scale and rotation
         const tapMgr = track(new Manager(el, { recognizers: [[TapRecognizer]] }));
-        let tapEv: HammerEvent | null = null;
+        let tapEv: RecognizerEvent | null = null;
         tapMgr.on('tap', (ev) => {
             expect(ev.tapCount).toBe(1);
             tapEv = ev;
@@ -341,7 +341,7 @@ describe('EventEmitter & DOM Events', () => {
         const pinchMgr = track(new Manager(el, { recognizers: [[PinchRecognizer, { threshold: 0 }]] }));
         const pinchEvents: Array<{ type: string; scale: number; keys: Set<string> }> = [];
         pinchMgr.on('pinchstart pinch pinchout pinchend', (ev) => {
-            const p = ev as HammerEvent & { scale: number };
+            const p = ev as RecognizerEvent & { scale: number };
             pinchEvents.push({ type: p.type, scale: p.scale, keys: new Set(Object.keys(p)) });
         });
         feedInput(pinchMgr, INPUT_START, [
@@ -367,7 +367,7 @@ describe('EventEmitter & DOM Events', () => {
         const rotMgr = track(new Manager(el, { recognizers: [[RotateRecognizer, { threshold: 0 }]] }));
         const rotEvents: Array<{ type: string; rotation: number; keys: Set<string> }> = [];
         rotMgr.on('rotatestart rotate rotatecancel', (ev) => {
-            const r = ev as HammerEvent & { rotation: number };
+            const r = ev as RecognizerEvent & { rotation: number };
             rotEvents.push({ type: r.type, rotation: r.rotation, keys: new Set(Object.keys(r)) });
         });
         feedInput(rotMgr, INPUT_START, [
@@ -391,7 +391,7 @@ describe('EventEmitter & DOM Events', () => {
 
         // 5. Press: clean base keys only
         const pressMgr = track(new Manager(el, { recognizers: [[PressRecognizer, { time: 0 }]] }));
-        let pressEv: HammerEvent | null = null;
+        let pressEv: RecognizerEvent | null = null;
         pressMgr.on('press', (ev) => {
             pressEv = ev;
         });
@@ -407,7 +407,7 @@ describe('EventEmitter & DOM Events', () => {
 
         // 1. once: true fires exactly once per bound event name
         const onceSeen: string[] = [];
-        const onceFn = (ev: HammerEvent) => {
+        const onceFn = (ev: RecognizerEvent) => {
             onceSeen.push(ev.type);
         };
         mgr.on('tap press', onceFn, { once: true });
