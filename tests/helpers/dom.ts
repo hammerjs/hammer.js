@@ -89,7 +89,7 @@ export function feedInput(
     extra?: { pointerType?: PointerType; target?: EventTarget | null; timeStamp?: number; composedPath?: () => EventTarget[] },
 ): void {
     const srcEvent = createSrcEvent(extra);
-    manager.handlePointer(phase, {
+    manager._handlePointer(phase, {
         pointers,
         changedPointers: changedPointers ?? pointers,
         pointerType: extra?.pointerType ?? 'touch',

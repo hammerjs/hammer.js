@@ -57,34 +57,34 @@ describe('Press Gesture', () => {
         press.emit(makePressInput({ phase: 'end' }));
         expect(events).toHaveLength(0);
 
-        press.recognize(makePressInput());
-        press.recognize(makePressInput({ phase: 'move', distance: 25, deltaTime: 10 }));
-        press.recognize(makePressInput({ phase: 'move', distance: 2, deltaTime: 30 }));
-        press.recognize(makePressInput({ phase: 'end', distance: 2, deltaTime: 40 }));
+        press._recognize(makePressInput());
+        press._recognize(makePressInput({ phase: 'move', distance: 25, deltaTime: 10 }));
+        press._recognize(makePressInput({ phase: 'move', distance: 2, deltaTime: 30 }));
+        press._recognize(makePressInput({ phase: 'end', distance: 2, deltaTime: 40 }));
         expect(events).toEqual([]);
 
-        press.recognize(makePressInput());
-        press.recognize(makePressInput({
+        press._recognize(makePressInput());
+        press._recognize(makePressInput({
             pointers: [{ clientX: 0, clientY: 0 }, { clientX: 10, clientY: 0 }],
             distance: 2,
             deltaTime: 5,
         }));
-        press.recognize(makePressInput({
+        press._recognize(makePressInput({
             phase: 'end',
             pointers: [{ clientX: 0, clientY: 0 }, { clientX: 10, clientY: 0 }],
             changedPointers: [{ clientX: 10, clientY: 0 }],
             distance: 2,
             deltaTime: 10,
         }));
-        press.recognize(makePressInput({ phase: 'end', deltaTime: 40 }));
+        press._recognize(makePressInput({ phase: 'end', deltaTime: 40 }));
         expect(events).toEqual([]);
 
-        press.recognize(makePressInput());
-        press.recognize(makePressInput({ phase: 'end', deltaTime: 30 }));
+        press._recognize(makePressInput());
+        press._recognize(makePressInput({ phase: 'end', deltaTime: 30 }));
         expect(events).toEqual([]);
 
-        press.recognize(makePressInput());
-        press.recognize(makePressInput({ phase: 'cancel', deltaTime: 30 }));
+        press._recognize(makePressInput());
+        press._recognize(makePressInput({ phase: 'cancel', deltaTime: 30 }));
 
         vi.advanceTimersByTime(60);
         expect(events).toEqual([]);
@@ -94,32 +94,32 @@ describe('Press Gesture', () => {
         manager = new Manager(el, { recognizers: [new Press({ time: 0 })] });
         const events = recordEvents(manager, 'press pressup');
 
-        manager.recognize(makePressInput({ pointers: [{ clientX: 20, clientY: 20 }] }));
+        manager._recognize(makePressInput({ pointers: [{ clientX: 20, clientY: 20 }] }));
         expect(events).toEqual(['press']);
 
-        manager.recognize(makePressInput({ phase: 'move', pointers: [{ clientX: 22, clientY: 20 }], distance: 2 }));
+        manager._recognize(makePressInput({ phase: 'move', pointers: [{ clientX: 22, clientY: 20 }], distance: 2 }));
         expect(events).toEqual(['press']);
 
-        manager.recognize(makePressInput({ phase: 'end', pointers: [{ clientX: 22, clientY: 20 }], distance: 2 }));
+        manager._recognize(makePressInput({ phase: 'end', pointers: [{ clientX: 22, clientY: 20 }], distance: 2 }));
         expect(events).toEqual(['press', 'pressup']);
 
         events.length = 0;
-        manager.recognize(makePressInput({ pointers: [{ clientX: 20, clientY: 20 }] }));
-        manager.recognize(makePressInput({ phase: 'end', pointers: [{ clientX: 60, clientY: 20 }], distance: 40, deltaTime: 10 }));
+        manager._recognize(makePressInput({ pointers: [{ clientX: 20, clientY: 20 }] }));
+        manager._recognize(makePressInput({ phase: 'end', pointers: [{ clientX: 60, clientY: 20 }], distance: 40, deltaTime: 10 }));
         expect(events).toEqual(['press']);
 
         events.length = 0;
         manager.add(new Press({ pointers: 2, time: 0 }));
-        manager.recognize(makePressInput());
+        manager._recognize(makePressInput());
         expect(events).toEqual([]);
         const twoPtrs = [{ clientX: 0, clientY: 0 }, { clientX: 10, clientY: 0 }];
-        manager.recognize(makePressInput({ pointers: twoPtrs }));
-        manager.recognize(makePressInput({ phase: 'end', pointers: twoPtrs, deltaTime: 10 }));
+        manager._recognize(makePressInput({ pointers: twoPtrs }));
+        manager._recognize(makePressInput({ phase: 'end', pointers: twoPtrs, deltaTime: 10 }));
         expect(events).toEqual(['press', 'pressup']);
 
         events.length = 0;
         manager.add(new Press({ time: 251 }));
-        manager.recognize(makePressInput({ pointers: [{ clientX: 20, clientY: 20 }] }));
+        manager._recognize(makePressInput({ pointers: [{ clientX: 20, clientY: 20 }] }));
         expect(events).toEqual([]);
     });
 
@@ -135,16 +135,16 @@ describe('Press Gesture', () => {
         manager.add(pressZero);
         pressZero.requireFailure(pan);
         pan.state = 'began';
-        pressZero.recognize(makePressInput());
+        pressZero._recognize(makePressInput());
         pan.state = 'failed';
-        pressZero.recognize(makePressInput({ phase: 'end', deltaTime: 10 }));
+        pressZero._recognize(makePressInput({ phase: 'end', deltaTime: 10 }));
         expect(events).toEqual([]);
 
         const pressTimed = new Press({ event: 'press', time: 20, threshold: 9 });
         manager.add(pressTimed);
         pressTimed.requireFailure(pan);
         pan.state = 'began';
-        pressTimed.recognize(makePressInput());
+        pressTimed._recognize(makePressInput());
 
         const el2 = createHitArea();
         const mgr2 = new Manager(el2, { recognizers: [] });
@@ -167,16 +167,16 @@ describe('Press Gesture', () => {
 
             vi.advanceTimersByTime(45);
             pan.state = 'failed';
-            pressTimed.recognize(makePressInput({ phase: 'end', deltaTime: 50 }));
+            pressTimed._recognize(makePressInput({ phase: 'end', deltaTime: 50 }));
             expect(events).toEqual([]);
 
-            pressTimed.recognize(makePressInput());
+            pressTimed._recognize(makePressInput());
 
             feedPoint(mgr2, 'move', 51, 50, { target: el2, timeStamp: 50 });
             feedPoint(mgr2, 'end', 51, 50, { target: el2, timeStamp: 60 });
 
             vi.advanceTimersByTime(50);
-            pressTimed.recognize(makePressInput({ phase: 'end', deltaTime: 50 }));
+            pressTimed._recognize(makePressInput({ phase: 'end', deltaTime: 50 }));
             expect(events).toEqual(['press', 'pressup']);
             expect(pressDeltaTime).toBeGreaterThanOrEqual(20);
             expect(events2).toEqual(['press', 'pressup']);
@@ -200,30 +200,30 @@ describe('Press Gesture', () => {
         const pan = manager.get('pan')!;
         const press = manager.get('press') as Press;
 
-        press.recognize(makePressInput());
+        press._recognize(makePressInput());
         pressAllowed = false;
 
         const press2 = new Press({ event: 'press2', time: 20 });
         manager.add(press2);
-        press2.recognize(makePressInput());
+        press2._recognize(makePressInput());
         expect(vi.getTimerCount()).toBe(2);
         press2.set({ enable: false });
         expect(vi.getTimerCount()).toBe(1);
         expect(press2.state).toBe('failed');
 
         press2.set({ enable: true });
-        press2.recognize(makePressInput());
+        press2._recognize(makePressInput());
         pan.state = 'began';
-        manager.session = new GestureSession();
-        manager.session.curRecognizer = pan;
+        manager._session = new GestureSession();
+        manager._session.curRecognizer = pan;
 
         vi.advanceTimersByTime(50);
         expect(events).toEqual([]);
         expect(vi.getTimerCount()).toBe(0);
 
-        manager.session.curRecognizer = null;
+        manager._session.curRecognizer = null;
         press2.set({ time: 0 });
-        press2.recognize(makePressInput());
+        press2._recognize(makePressInput());
         expect(events).toEqual(['press2']);
         expect(vi.getTimerCount()).toBe(0);
 
@@ -281,12 +281,12 @@ describe('Press Gesture', () => {
         const press = manager.get('press') as Press;
         const events = recordEvents(manager, 'press pressup');
 
-        press.recognize(makePressInput());
+        press._recognize(makePressInput());
         expect(vi.getTimerCount()).toBe(1);
         press.reset();
         expect(vi.getTimerCount()).toBe(0);
 
-        press.recognize(makePressInput({ phase: 'move', distance: 2 }));
+        press._recognize(makePressInput({ phase: 'move', distance: 2 }));
         vi.advanceTimersByTime(300);
         expect(events).toEqual([]);
         expect(vi.getTimerCount()).toBe(0);
@@ -305,17 +305,17 @@ describe('Press Gesture', () => {
         press.requireFailure(blocker);
         const events = recordEvents(manager, 'press pressup');
 
-        press.recognize(makePressInput({ phase: 'start', distance: 0 }));
+        press._recognize(makePressInput({ phase: 'start', distance: 0 }));
         vi.advanceTimersByTime(30);
         expect(events).toEqual(['press']);
         expect(press.state).toBe('pending');
 
         blocker.state = 'began';
-        press.recognize(makePressInput({ phase: 'move', distance: 5 }));
+        press._recognize(makePressInput({ phase: 'move', distance: 5 }));
         expect(press.state).toBe('pending');
 
         blocker.state = 'failed';
-        press.recognize(makePressInput({ phase: 'end', distance: 5 }));
+        press._recognize(makePressInput({ phase: 'end', distance: 5 }));
         expect(events).toEqual(['press', 'pressup']);
         manager.destroy();
 
@@ -324,15 +324,15 @@ describe('Press Gesture', () => {
         manager = new Manager(el, { recognizers: [] });
         const press2 = new Press({ time: 20, enable: () => enabled });
         manager.add(press2);
-        manager.session = new GestureSession();
-        press2.recognize(makePressInput({ phase: 'start', distance: 0 }));
+        manager._session = new GestureSession();
+        press2._recognize(makePressInput({ phase: 'start', distance: 0 }));
         press2.state = 'possible';
-        manager.session.curRecognizer = press2;
+        manager._session.curRecognizer = press2;
         enabled = false;
 
         vi.advanceTimersByTime(30);
         expect(press2.state).toBe('failed');
-        expect(manager.session.curRecognizer).toBeNull();
+        expect(manager._session.curRecognizer).toBeNull();
     });
 
     it('Press reports possible while waiting on timer and cancelled when invalidated after emitting', () => {

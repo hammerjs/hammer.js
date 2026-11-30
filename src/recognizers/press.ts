@@ -63,7 +63,7 @@ export class Press extends Recognizer<PressOptions> {
             this.#timer = setTimeout(() => {
                 this.#timer = null;
                 if (this.#input) {
-                    this.manager?.completeAsync(this, this.#input);
+                    this.manager?._completeAsync(this, this.#input);
                 }
             }, holdTime);
             return 'possible';
@@ -91,7 +91,7 @@ export class Press extends Recognizer<PressOptions> {
     override emit(input: PointerFrame): void {
         if (
             this.state !== 'recognized' || !this.manager ||
-            this.manager.session?.stopped === 'forced'
+            this.manager._session?.stopped === 'forced'
         ) {
             return;
         }
@@ -102,7 +102,7 @@ export class Press extends Recognizer<PressOptions> {
             this.#input = null;
             this.#recognized = true;
             this.state = 'pending';
-            this.manager.claimRecognizer(this);
+            this.manager._claimRecognizer(this);
             this.manager.emit(this.options.event!, pressInput, {
                 timeStamp: pressInput.timeStamp + elapsed,
                 deltaTime: pressInput.deltaTime + elapsed,

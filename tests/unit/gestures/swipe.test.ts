@@ -19,7 +19,7 @@ describe('Swipe Gesture', () => {
 
     function recognizeSwipe(overrides?: Partial<PointerFrame>): void {
         const pointers = overrides?.pointers ?? [{ clientX: 120, clientY: 50 }];
-        hammer.recognize(createInputData({
+        hammer._recognize(createInputData({
             pointers,
             changedPointers: overrides?.changedPointers ?? pointers,
             phase: 'end',
@@ -212,7 +212,7 @@ describe('Swipe Gesture', () => {
         expect(events).toEqual(['swipe', 'swiperight']);
 
         events.length = 0;
-        hammer.session!.stopped = 'forced';
+        hammer._session!.stopped = 'forced';
         swipe.state = 'recognized';
         swipe.emit(createInputData({ offsetDirection: 'right', srcEvent: createSrcEvent() }));
         expect(events).toHaveLength(0);

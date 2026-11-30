@@ -142,7 +142,7 @@ describe('Recognizer & Manager enable', () => {
 
         const pan = new Pan({ enable: false });
         hammer.add(pan);
-        pan.recognize(input);
+        pan._recognize(input);
 
         expect(pan.state).toBe('failed');
         expect(getterReads).toBe(0);
@@ -157,7 +157,7 @@ describe('Recognizer & Manager enable', () => {
             recognizers: [new Press({ time: 20 })],
         }));
         const pressEvents = recordEvents(mgr1, 'press');
-        mgr1.pointers!.handler({
+        mgr1._pointers!.handler({
             type: 'pointerdown',
             pointerId: 1,
             pointerType: 'touch',
@@ -209,7 +209,7 @@ describe('Recognizer & Manager enable', () => {
         };
 
         const sendPtr = (type: string, id: number, x: number, pointerType = 'mouse', buttons = 0) => {
-            mgr.pointers!.handler({
+            mgr._pointers!.handler({
                 type,
                 pointerId: id,
                 pointerType,
@@ -225,17 +225,17 @@ describe('Recognizer & Manager enable', () => {
         sendPtr('pointerdown', 1, 20, 'mouse', 1);
         sendPtr('pointermove', 1, 30);
         expect(stopCalls).toBe(1);
-        expect(mgr.pointers!.store).toHaveLength(0);
+        expect(mgr._pointers!.store).toHaveLength(0);
 
         enabled = true;
         sendPtr('pointerdown', 2, 10, 'mouse', 1);
-        expect(mgr.pointers!.store).toHaveLength(1);
+        expect(mgr._pointers!.store).toHaveLength(1);
 
         enabled = false;
         sendPtr('pointerup', 2, 10);
         sendPtr('pointermove', 2, 30);
         expect(stopCalls).toBe(2);
-        expect(mgr.pointers!.store).toHaveLength(0);
+        expect(mgr._pointers!.store).toHaveLength(0);
 
         enabled = true;
         sendPtr('pointermove', 2, 30);
@@ -243,6 +243,6 @@ describe('Recognizer & Manager enable', () => {
 
         sendPtr('pointerdown', 3, 10, 'touch', 1);
         mgr.set({ enable: false });
-        expect(mgr.pointers!.store).toHaveLength(0);
+        expect(mgr._pointers!.store).toHaveLength(0);
     });
 });

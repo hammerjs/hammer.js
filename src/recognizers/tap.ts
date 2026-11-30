@@ -96,16 +96,16 @@ export class Tap extends Recognizer<TapOptions> {
             this.#count = (validMultiTap && validInterval) ? this.#count + 1 : 1;
 
             if ((this.#count % options.taps!) === 0) {
-                if (!this.requireFail.size) {
+                if (!this._requireFail.size) {
                     return 'recognized';
                 }
-                if (!this.canEmit()) {
+                if (!this._canEmit()) {
                     this.reset();
                     return 'failed';
                 }
                 this.#timer = setTimeout(() => {
                     this.#timer = null;
-                    this.manager?.completeAsync(this, input);
+                    this.manager?._completeAsync(this, input);
                 }, options.interval);
                 return 'pending';
             }
@@ -130,7 +130,7 @@ export class Tap extends Recognizer<TapOptions> {
     override emit(input: PointerFrame): void {
         if (
             this.state === 'recognized' && this.manager &&
-            this.manager.session?.stopped !== 'forced'
+            this.manager._session?.stopped !== 'forced'
         ) {
             this.manager.emit(this.options.event!, input, { tapCount: this.#count });
         }

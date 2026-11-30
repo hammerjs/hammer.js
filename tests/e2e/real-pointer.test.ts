@@ -88,7 +88,7 @@ describe('Real browser-trusted Pointer Events E2E', () => {
 
         const mc = track(new Hammer(box));
         mc.get('pan')?.set({ direction: 'all' });
-        expect(mc.pointers).toBeInstanceOf(PointerTracker);
+        expect(mc._pointers).toBeInstanceOf(PointerTracker);
 
         const events: CapturedEvent[] = [];
         mc.on('tap panstart panmove panend panright', (ev) => events.push(summarize(ev)));
@@ -393,7 +393,7 @@ describe('Real browser-trusted Pointer Events E2E', () => {
             expect(panStart?.pointerType).toBe('pen');
             expect(panEnd?.isTrusted).toBe(true);
             expect(panEnd?.pointerType).toBe('pen');
-            expect(mc.pointers?.store).toHaveLength(0);
+            expect(mc._pointers?.store).toHaveLength(0);
         });
     });
 });

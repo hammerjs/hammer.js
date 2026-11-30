@@ -158,18 +158,18 @@ describe('PointerTracker: lifecycle & edge cases', () => {
             }
         });
 
-        manager.pointers!.handler(createPointerEvent('start', 50, 50, 1, { pointerType: 'mouse' }));
-        manager.pointers!.handler(createPointerEvent('end', 50, 50, 1, { pointerType: 'mouse' }));
+        manager._pointers!.handler(createPointerEvent('start', 50, 50, 1, { pointerType: 'mouse' }));
+        manager._pointers!.handler(createPointerEvent('end', 50, 50, 1, { pointerType: 'mouse' }));
         expect(capturedPointers).toHaveLength(1);
 
         shouldThrow = true;
-        manager.pointers!.handler(createPointerEvent('start', 50, 50, 2, { pointerType: 'mouse' }));
-        expect(() => manager!.pointers!.handler(createPointerEvent('end', 50, 50, 2, { pointerType: 'mouse' }))).toThrow('listener failure');
-        expect(manager.pointers!.store).toHaveLength(0);
+        manager._pointers!.handler(createPointerEvent('start', 50, 50, 2, { pointerType: 'mouse' }));
+        expect(() => manager!._pointers!.handler(createPointerEvent('end', 50, 50, 2, { pointerType: 'mouse' }))).toThrow('listener failure');
+        expect(manager._pointers!.store).toHaveLength(0);
 
         shouldThrow = false;
-        manager.pointers!.handler(createPointerEvent('start', 50, 50, 3, { pointerType: 'mouse' }));
-        manager.pointers!.handler(createPointerEvent('end', 50, 50, 3, { pointerType: 'mouse' }));
+        manager._pointers!.handler(createPointerEvent('start', 50, 50, 3, { pointerType: 'mouse' }));
+        manager._pointers!.handler(createPointerEvent('end', 50, 50, 3, { pointerType: 'mouse' }));
         expect(tapCount).toBe(3);
     });
 
@@ -230,26 +230,26 @@ describe('PointerTracker: lifecycle & edge cases', () => {
             pressCount++;
         });
 
-        manager.pointers!.handler(pe('pointerdown', 10, 10, 10, { isPrimary: true, target: el }));
-        manager.pointers!.handler(pe('pointermove', 10, 40, 10, { isPrimary: true, target: el }));
+        manager._pointers!.handler(pe('pointerdown', 10, 10, 10, { isPrimary: true, target: el }));
+        manager._pointers!.handler(pe('pointermove', 10, 40, 10, { isPrimary: true, target: el }));
         expect(events.map((e) => e.type)).toEqual(['panstart']);
 
         events = [];
-        manager.pointers!.handler(pe('pointerdown', 11, 10, 10, { isPrimary: true, target: el }));
-        manager.pointers!.handler(pe('pointerup', 11, 10, 10, { isPrimary: true, target: el }));
+        manager._pointers!.handler(pe('pointerdown', 11, 10, 10, { isPrimary: true, target: el }));
+        manager._pointers!.handler(pe('pointerup', 11, 10, 10, { isPrimary: true, target: el }));
         expect(events.map((e) => e.type)).toEqual(['pancancel', 'tap']);
 
         events = [];
-        manager.pointers!.handler(pe('pointerdown', 1, 10, 20, { isPrimary: true, target: el }));
-        manager.pointers!.handler(pe('pointermove', 1, 30, 20, { isPrimary: true, target: el }));
-        manager.pointers!.handler({ type: 'blur', target: window } as unknown as FocusEvent);
+        manager._pointers!.handler(pe('pointerdown', 1, 10, 20, { isPrimary: true, target: el }));
+        manager._pointers!.handler(pe('pointermove', 1, 30, 20, { isPrimary: true, target: el }));
+        manager._pointers!.handler({ type: 'blur', target: window } as unknown as FocusEvent);
 
         expect(events).toHaveLength(2);
         expect(events[0].type).toBe('panstart');
         expect(events[1]).toEqual({ type: 'pancancel', phase: 'cancel', x: 30, y: 20 });
 
-        manager.pointers!.handler(pe('pointerdown', 2, 10, 20, { isPrimary: true, target: el }));
-        manager.pointers!.handler({ type: 'blur', target: window } as unknown as FocusEvent);
+        manager._pointers!.handler(pe('pointerdown', 2, 10, 20, { isPrimary: true, target: el }));
+        manager._pointers!.handler({ type: 'blur', target: window } as unknown as FocusEvent);
 
         vi.advanceTimersByTime(60);
         expect(pressCount).toBe(0);

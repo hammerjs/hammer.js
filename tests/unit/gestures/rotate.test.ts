@@ -44,22 +44,22 @@ describe('Rotate Gesture', () => {
         const srcEv = createSrcEvent();
         const twoPtrs = [{ clientX: 0, clientY: 0 }, { clientX: 10, clientY: 0 }];
 
-        rotate.recognize(createInputData({ phase: 'move', pointers: twoPtrs, rotation: 2, srcEvent: srcEv }));
+        rotate._recognize(createInputData({ phase: 'move', pointers: twoPtrs, rotation: 2, srcEvent: srcEv }));
         expect(events).toHaveLength(0);
 
-        rotate.recognize(createInputData({ phase: 'move', pointers: twoPtrs, rotation: 15, srcEvent: srcEv }));
-        rotate.recognize(createInputData({ phase: 'move', pointers: twoPtrs, rotation: 25, srcEvent: srcEv }));
-        rotate.recognize(createInputData({ phase: 'end', pointers: twoPtrs, rotation: 25, srcEvent: srcEv }));
+        rotate._recognize(createInputData({ phase: 'move', pointers: twoPtrs, rotation: 15, srcEvent: srcEv }));
+        rotate._recognize(createInputData({ phase: 'move', pointers: twoPtrs, rotation: 25, srcEvent: srcEv }));
+        rotate._recognize(createInputData({ phase: 'end', pointers: twoPtrs, rotation: 25, srcEvent: srcEv }));
         expect(events).toEqual(['rotatestart', 'rotatemove', 'rotateend']);
 
         events.length = 0;
-        rotate.recognize(createInputData({ phase: 'move', pointers: twoPtrs, rotation: 15, srcEvent: srcEv }));
-        rotate.recognize(createInputData({ phase: 'cancel', pointers: twoPtrs, rotation: 15, srcEvent: srcEv }));
+        rotate._recognize(createInputData({ phase: 'move', pointers: twoPtrs, rotation: 15, srcEvent: srcEv }));
+        rotate._recognize(createInputData({ phase: 'cancel', pointers: twoPtrs, rotation: 15, srcEvent: srcEv }));
         expect(events).toEqual(['rotatestart', 'rotatecancel']);
 
         events.length = 0;
-        rotate.recognize(createInputData({ phase: 'move', pointers: twoPtrs, rotation: 15, srcEvent: srcEv }));
-        rotate.recognize(createInputData({ phase: 'move', pointers: [{ clientX: 0, clientY: 0 }], rotation: 15, srcEvent: srcEv }));
+        rotate._recognize(createInputData({ phase: 'move', pointers: twoPtrs, rotation: 15, srcEvent: srcEv }));
+        rotate._recognize(createInputData({ phase: 'move', pointers: [{ clientX: 0, clientY: 0 }], rotation: 15, srcEvent: srcEv }));
         expect(events).toEqual(['rotatestart', 'rotatecancel']);
     });
 

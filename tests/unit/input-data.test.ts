@@ -19,13 +19,13 @@ describe('Input Data & Session', () => {
     let manager: Manager | null = null;
 
     function feed(
-        mgr: { element: EventTarget | null; session: GestureSession | null },
+        mgr: { element: EventTarget | null; _session: GestureSession | null },
         phase: 'start' | 'move' | 'end' | 'cancel',
         pointers: PointerLike[],
         changed?: PointerLike[] | null,
         t?: number,
     ): PointerFrame {
-        const session = (mgr.session ||= new GestureSession());
+        const session = (mgr._session ||= new GestureSession());
         const inp = session.createFrame(phase, {
             pointers,
             changedPointers: changed ?? pointers,
@@ -105,7 +105,7 @@ describe('Input Data & Session', () => {
     });
 
     it('GestureSession uses monotonic srcEvent.timeStamp and guards zero or backward deltaTime', () => {
-        const mgr = { element: el, session: new GestureSession() };
+        const mgr = { element: el, _session: new GestureSession() };
         const startInput = feed(mgr, 'start', [{ clientX: 10, clientY: 50 }], null, 1000);
         const moveInput = feed(mgr, 'move', [{ clientX: 60, clientY: 20 }], null, 1000);
 
@@ -175,7 +175,7 @@ describe('Input Data & Session', () => {
         expect(retouchOut.rotation).toBe(0);
 
         // 2. 3 fingers down, lift pointer 0 with 0px movement -> scale stays 1 and rotation stays 0
-        manager.session = new GestureSession();
+        manager._session = new GestureSession();
         const p1 = { pointerId: 1, clientX: 0, clientY: 0 };
         const p2 = { pointerId: 2, clientX: 100, clientY: 0 };
         const p3 = { pointerId: 3, clientX: 0, clientY: 200 };
@@ -186,7 +186,7 @@ describe('Input Data & Session', () => {
         expect(Math.abs(afterLift.rotation)).toBeLessThan(1e-6);
 
         // 3. Lower-ID insertion while zoomed to scale=2 keeps scale smooth without jumping
-        manager.session = new GestureSession();
+        manager._session = new GestureSession();
         const a = { pointerId: 2, clientX: 0, clientY: 0 };
         const b1 = { pointerId: 3, clientX: 50, clientY: 0 };
         const b2 = { pointerId: 3, clientX: 100, clientY: 0 };
@@ -210,13 +210,13 @@ describe('Input Data & Session', () => {
         manager = new Manager(el, { recognizers: [] });
 
         dispatchPointerEvent(el, 'start', 10, 10);
-        expect(manager.session?.prevFrame).not.toBeNull();
+        expect(manager._session?.prevFrame).not.toBeNull();
         dispatchPointerEvent(el, 'end', 10, 10);
-        expect(manager.session?.prevFrame).toBeNull();
+        expect(manager._session?.prevFrame).toBeNull();
 
         dispatchPointerEvent(el, 'start', 10, 10);
         dispatchPointerEvent(el, 'cancel', 10, 10);
-        expect(manager.session?.prevFrame).toBeNull();
+        expect(manager._session?.prevFrame).toBeNull();
     });
 
     it('distance and angle remain coherent with rebased deltaX/deltaY after 2->1 liftoff', () => {
@@ -249,7 +249,7 @@ describe('Input Data & Session', () => {
         feedInput(manager, 'start', [p1], [p1], { target: el, timeStamp: 10 });
         feedInput(manager, 'start', [p1, p2], [p2], { target: el, timeStamp: 15 });
         feedInput(manager, 'start', [p1, p2, p3], [p3], { target: el, timeStamp: 20 });
-        expect(manager.session?.prevFrame?.distance).toBe(0);
+        expect(manager._session?.prevFrame?.distance).toBe(0);
         feedInput(manager, 'end', [p1, p2, p3], [p1, p2, p3], { target: el, timeStamp: 40 });
         expect(taps).toHaveLength(1);
         manager.destroy();
@@ -275,7 +275,7 @@ describe('Input Data & Session', () => {
         });
         feedPoint(manager, 'start', 10, 10, { target: el, timeStamp: 10 });
         expect(() => feedPoint(manager!, 'end', 10, 10, { target: el, timeStamp: 20 })).toThrow('tap boom');
-        expect(manager.session?.prevFrame).toBeNull();
+        expect(manager._session?.prevFrame).toBeNull();
     });
 
     it('re-entrant session replacement inside a listener does not overwrite the new session prevFrame, and overlapping pointers re-anchor once separated', () => {
@@ -284,15 +284,15 @@ describe('Input Data & Session', () => {
         manager.on('tap', () => {
             // Simulate a synchronous re-entrant pointerdown starting a brand-new session
             feedPoint(manager!, 'start', 80, 80, { target: el, timeStamp: 50 });
-            reentrantSession = manager!.session;
+            reentrantSession = manager!._session;
         });
 
         feedPoint(manager, 'start', 10, 10, { target: el, timeStamp: 10 });
         feedPoint(manager, 'end', 10, 10, { target: el, timeStamp: 20 });
 
         expect(reentrantSession).not.toBeNull();
-        expect(manager.session).toBe(reentrantSession);
-        expect(manager.session?.prevFrame?.center).toEqual({ x: 80, y: 80 });
+        expect(manager._session).toBe(reentrantSession);
+        expect(manager._session?.prevFrame?.center).toEqual({ x: 80, y: 80 });
 
         // Overlapping start pointers re-anchor once they separate so subsequent pinch moves scale cleanly
         const session = new GestureSession();

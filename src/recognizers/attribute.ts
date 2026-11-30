@@ -16,12 +16,12 @@ export class AttrRecognizer<TOptions extends AttrRecognizerOptions = AttrRecogni
     };
 
     /** @internal */
-    protected minPointers = 1;
+    protected _minPointers = 1;
 
     attrTest(input: PointerFrame): boolean {
         const optionPointers = this.options.pointers;
         return optionPointers === 0
-            ? input.pointers.length >= this.minPointers
+            ? input.pointers.length >= this._minPointers
             : input.pointers.length === optionPointers;
     }
 
@@ -39,7 +39,7 @@ export class AttrRecognizer<TOptions extends AttrRecognizerOptions = AttrRecogni
             if (!isRecognized) {
                 return 'failed';
             }
-            return (this.options.pointers === 0 && (input.pointers.length - input.changedPointers.length) >= this.minPointers)
+            return (this.options.pointers === 0 && (input.pointers.length - input.changedPointers.length) >= this._minPointers)
                 ? 'changed'
                 : 'ended';
         }
