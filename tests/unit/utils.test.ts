@@ -279,6 +279,5 @@ describe('utils', () => {
         expect(new Hammer.Recognizer().constructor).toBe(Hammer.Recognizer);
         expect(Hammer.Manager.prototype.constructor).toBe(Hammer.Manager);
         expect(Hammer.PointerTracker.prototype.constructor).toBe(Hammer.PointerTracker);
-        expect(Hammer.TouchAction.prototype.constructor).toBe(Hammer.TouchAction);
     });
 });

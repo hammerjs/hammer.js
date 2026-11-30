@@ -2,102 +2,23 @@ import {
     DIRECTION_HORIZONTAL,
     DIRECTION_VERTICAL,
     TOUCH_ACTION_AUTO,
-    TOUCH_ACTION_COMPUTE,
     TOUCH_ACTION_MANIPULATION,
     TOUCH_ACTION_NONE,
     TOUCH_ACTION_PAN_X,
     TOUCH_ACTION_PAN_Y,
     TOUCH_ACTION_PINCH_ZOOM,
 } from './constants.ts';
-import { InlineStyles } from './css.ts';
-import type { Manager } from './manager.ts';
+import type { Recognizer } from './recognizer.ts';
 import { isEnabled } from './utils.ts';
 
-export const TOUCH_ACTION_MAP: Map<string, boolean> = new Map();
-
-/**
- * Manages the native CSS `touch-action` property on the manager's element.
- */
-export class TouchAction {
-    manager: Manager;
-    actions: string;
-    /** @internal */
-    private _styles: InlineStyles;
-
-    constructor(manager: Manager, value: string) {
-        this.manager = manager;
-        this.actions = '';
-        this._styles = new InlineStyles(manager.element);
-        this.set(value);
-    }
-
-    /**
-     * Set the CSS `touch-action` value on the element.
-     */
-    set(value: string): void {
-        value = normalizeTouchAction(value);
-
-        if (value === TOUCH_ACTION_COMPUTE) {
-            value = this.compute();
-        }
-
-        if (supportsTouchAction(value)) {
-            this._styles.apply({ touchAction: value });
-        } else {
-            this._styles.restore();
-        }
-        this.actions = value;
-    }
-
-    /**
-     * Re-apply the current `touchAction` option value.
-     */
-    update(): void {
-        this.set(this.manager.options.touchAction);
-    }
-
-    /**
-     * Restore the original inline `touch-action` style on the element.
-     */
-    destroy(): void {
-        this._styles.restore();
-    }
-
-    /**
-     * Compute the CSS `touch-action` value based on all enabled recognizers.
-     */
-    compute(): string {
-        const actions: string[] = [];
-        for (const recognizer of this.manager.recognizers) {
-            if (isEnabled(recognizer.options.enable, recognizer)) {
-                const ta = recognizer.getTouchAction();
-                if (ta?.length) {
-                    actions.push(...ta);
-                }
-            }
-        }
-        return cleanTouchActions(actions.join(' '));
-    }
-}
-
-function hasTouchActionToken(actions: string, token: string): boolean {
-    return ` ${actions} `.includes(` ${token} `);
-}
-
-/**
- * Reduce collected touch-action tokens into a single valid CSS `touch-action` value.
- */
-export function cleanTouchActions(actions: string): string {
-    const normalized = actions.replace(/\s+/g, ' ');
-
-    if (hasTouchActionToken(normalized, TOUCH_ACTION_NONE)) {
-        return TOUCH_ACTION_NONE;
-    }
-
-    const hasPanX = hasTouchActionToken(normalized, TOUCH_ACTION_PAN_X);
-    const hasPanY = hasTouchActionToken(normalized, TOUCH_ACTION_PAN_Y);
-
-    if (hasPanX && hasPanY) {
+function resolveTouchActionFlags(
+    hasNone: boolean,
+    hasPanX: boolean,
+    hasPanY: boolean,
+    hasPinchZoom: boolean,
+    hasManipulation: boolean,
+): string {
+    if (hasNone || (hasPanX && hasPanY)) {
         return TOUCH_ACTION_NONE;
     }
 
@@ -109,32 +30,86 @@ export function cleanTouchActions(actions: string): string {
     }
 
     // pinch-zoom (more restrictive than manipulation; falls through when unsupported, e.g. Safari)
-    if (hasTouchActionToken(normalized, TOUCH_ACTION_PINCH_ZOOM) &&
-        supportsTouchAction(TOUCH_ACTION_PINCH_ZOOM)) {
+    if (hasPinchZoom && supportsTouchAction(TOUCH_ACTION_PINCH_ZOOM)) {
         return TOUCH_ACTION_PINCH_ZOOM;
     }
 
-    if (hasTouchActionToken(normalized, TOUCH_ACTION_MANIPULATION)) {
+    if (hasManipulation) {
         return TOUCH_ACTION_MANIPULATION;
     }
 
     return TOUCH_ACTION_AUTO;
 }
 
+/**
+ * Compute the CSS `touch-action` value from all enabled recognizers.
+ */
+export function computeTouchAction(recognizers: readonly Recognizer[]): string {
+    let hasPanX = false;
+    let hasPanY = false;
+    let hasPinchZoom = false;
+    let hasManipulation = false;
+
+    for (const recognizer of recognizers) {
+        if (!isEnabled(recognizer.options.enable, recognizer)) {
+            continue;
+        }
+        const actions = recognizer.getTouchAction();
+        if (!actions?.length) {
+            continue;
+        }
+        for (const token of actions) {
+            if (token === TOUCH_ACTION_NONE) {
+                return TOUCH_ACTION_NONE;
+            }
+            if (token === TOUCH_ACTION_PAN_X) {
+                hasPanX = true;
+            } else if (token === TOUCH_ACTION_PAN_Y) {
+                hasPanY = true;
+            } else if (token === TOUCH_ACTION_PINCH_ZOOM) {
+                hasPinchZoom = true;
+            } else if (token === TOUCH_ACTION_MANIPULATION) {
+                hasManipulation = true;
+            }
+        }
+    }
+
+    return resolveTouchActionFlags(false, hasPanX, hasPanY, hasPinchZoom, hasManipulation);
+}
+
+/**
+ * Reduce space-separated touch-action tokens into a single valid CSS `touch-action` value.
+ */
+export function cleanTouchActions(actions: string): string {
+    let hasNone = false;
+    let hasPanX = false;
+    let hasPanY = false;
+    let hasPinchZoom = false;
+    let hasManipulation = false;
+
+    for (const token of actions.split(/\s+/)) {
+        if (token === TOUCH_ACTION_NONE) {
+            hasNone = true;
+        } else if (token === TOUCH_ACTION_PAN_X) {
+            hasPanX = true;
+        } else if (token === TOUCH_ACTION_PAN_Y) {
+            hasPanY = true;
+        } else if (token === TOUCH_ACTION_PINCH_ZOOM) {
+            hasPinchZoom = true;
+        } else if (token === TOUCH_ACTION_MANIPULATION) {
+            hasManipulation = true;
+        }
+    }
+
+    return resolveTouchActionFlags(hasNone, hasPanX, hasPanY, hasPinchZoom, hasManipulation);
+}
+
 export function supportsTouchAction(value: string): boolean {
     if (!value) {
         return false;
     }
-    if (TOUCH_ACTION_MAP.has(value)) {
-        return TOUCH_ACTION_MAP.get(value)!;
-    }
     const css = globalThis.CSS;
-    if (typeof css?.supports !== 'function') {
-        return false;
-    }
-    const supported = Boolean(css.supports('touch-action', value));
-    TOUCH_ACTION_MAP.set(value, supported);
-    return supported;
+    return typeof css?.supports === 'function' && Boolean(css.supports('touch-action', value));
 }
 
 /**

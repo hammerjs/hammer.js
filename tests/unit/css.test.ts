@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { DIRECTION_ALL } from '../../src/constants.ts';
 import { InlineStyles } from '../../src/css.ts';
 import type { CssProps } from '../../src/css.ts';
+import { Manager } from '../../src/manager.ts';
+import { PanRecognizer } from '../../src/recognizers/pan.ts';
 import { cleanupHitAreas, createHitArea } from '../helpers/dom.ts';
 
 describe('InlineStyles (src/css.ts)', () => {
@@ -123,5 +126,40 @@ describe('InlineStyles (src/css.ts)', () => {
         } finally {
             Object.defineProperty(window, 'CSS', { configurable: true, value: origCss });
         }
+    });
+
+    it('Manager.set({ cssProps: false }) preserves computed touch-action and destroy() restores original value', () => {
+        const el = createHitArea();
+        el.style.touchAction = 'manipulation';
+        el.style.userSelect = 'text';
+
+        const mc = new Manager(el, {
+            recognizers: [[PanRecognizer, { direction: DIRECTION_ALL }]],
+        });
+        expect(el.style.touchAction).toBe('none');
+
+        mc.set({ cssProps: false });
+        expect(el.style.userSelect).toBe('text');
+        expect(el.style.touchAction).toBe('none');
+        expect(mc.touchAction).toBe('none');
+
+        mc.destroy();
+        expect(el.style.touchAction).toBe('manipulation');
+        expect(el.style.userSelect).toBe('text');
+    });
+
+    it('InlineStyles.destroy() restores styles and releases the element reference', () => {
+        const el = createHitArea();
+        el.style.color = 'red';
+        const styles = new InlineStyles(el);
+        styles.apply({ color: 'blue' });
+        expect(el.style.color).toBe('blue');
+
+        styles.destroy();
+        expect(el.style.color).toBe('red');
+
+        // Subsequent apply calls after destroy are no-ops because the element reference was cleared
+        styles.apply({ color: 'green' });
+        expect(el.style.color).toBe('red');
     });
 });

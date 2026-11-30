@@ -91,7 +91,7 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
             }
         }
 
-        this.manager?.touchAction.update();
+        this.manager?.updateTouchAction();
         return this;
     }
 

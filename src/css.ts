@@ -32,7 +32,7 @@ function resolveCssProp(property: string, value: string): string | undefined {
  * Applies inline CSS properties to an element while tracking original inline values for clean restoration.
  */
 export class InlineStyles {
-    private readonly _element: EventTarget | null;
+    private _element: EventTarget | null;
     private readonly _saved = new Map<string, string>();
 
     constructor(element: EventTarget | null) {
@@ -62,18 +62,34 @@ export class InlineStyles {
     }
 
     /**
-     * Restore all saved inline CSS properties and clear the backup.
+     * Restore saved inline CSS properties (all, or a single resolved property name) and clear their backup.
      */
-    restore(): void {
+    restore(prop?: string): void {
         if (!this._saved.size) {
             return;
         }
         const style = getElementStyle(this._element);
+        if (prop !== undefined) {
+            const saved = this._saved.get(prop);
+            if (saved !== undefined) {
+                style?.setProperty(prop, saved);
+                this._saved.delete(prop);
+            }
+            return;
+        }
         if (style) {
-            for (const [prop, value] of this._saved) {
-                style.setProperty(prop, value);
+            for (const [key, value] of this._saved) {
+                style.setProperty(key, value);
             }
         }
         this._saved.clear();
+    }
+
+    /**
+     * Restore all saved inline CSS properties and release the element reference.
+     */
+    destroy(): void {
+        this.restore();
+        this._element = null;
     }
 }

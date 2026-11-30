@@ -30,7 +30,7 @@ import type { RotateEvent, RotateRecognizer } from './recognizers/rotate.ts';
 import type { SwipeRecognizer } from './recognizers/swipe.ts';
 import type { TapEvent, TapRecognizer } from './recognizers/tap.ts';
 import { GestureSession } from './session.ts';
-import { TouchAction } from './touchaction.ts';
+import { computeTouchAction, normalizeTouchAction, supportsTouchAction } from './touchaction.ts';
 import { assignDefined, isEnabled } from './utils.ts';
 
 export interface RecognizerEventMap {
@@ -169,12 +169,12 @@ export class Manager {
     /** @internal */
     private _onceHandlers: Map<string, Set<RecognizerEventListener>>;
     /** @internal */
-    private _cssProps: InlineStyles;
+    private _styles: InlineStyles;
     /** @internal */
     private _wasDisabled = false;
     element: EventTarget | null;
     pointers: PointerTracker | null;
-    touchAction!: TouchAction;
+    touchAction = '';
 
     constructor(element: EventTarget, options?: ManagerOptions) {
         const opts: Manager['options'] = {
@@ -198,13 +198,13 @@ export class Manager {
         this.session = null;
         this.recognizers = [];
         this._onceHandlers = new Map();
-        this._cssProps = new InlineStyles(element);
+        this._styles = new InlineStyles(element);
 
         this.element = element;
         this.pointers = null;
 
         if (this.options.cssProps) {
-            this._cssProps.apply(this.options.cssProps);
+            this._styles.apply(this.options.cssProps);
         }
 
         const recognizers = this.options.recognizers;
@@ -227,12 +227,31 @@ export class Manager {
             }
         }
 
-        this.touchAction = new TouchAction(this, this.options.touchAction);
+        this.updateTouchAction();
         this.pointers = new PointerTracker(
             this.options.inputTarget || element,
             (eventType, raw) => this.handlePointer(eventType, raw),
             this.options.pointerTypes,
         );
+    }
+
+    /**
+     * Recompute and apply the CSS `touch-action` style for the current options and recognizers.
+     */
+    updateTouchAction(): void {
+        if (!this.element) {
+            return;
+        }
+        const normalized = normalizeTouchAction(this.options.touchAction);
+        const action = normalized === TOUCH_ACTION_COMPUTE
+            ? computeTouchAction(this.recognizers)
+            : normalized;
+        this.touchAction = action;
+        if (supportsTouchAction(action)) {
+            this._styles.apply({ 'touch-action': action });
+        } else {
+            this._styles.restore('touch-action');
+        }
     }
 
     /**
@@ -242,18 +261,19 @@ export class Manager {
         if (!this.element || !options) {
             return this;
         }
-        if (options.cssProps !== undefined) {
-            this._cssProps.restore();
+        const cssPropsChanged = options.cssProps !== undefined;
+        if (cssPropsChanged) {
+            this._styles.restore();
         }
         assignDefined(this.options, options);
 
         // Options that need a little more setup
-        if (options.cssProps !== undefined && this.options.cssProps) {
+        if (cssPropsChanged && this.options.cssProps) {
             this.options.cssProps = { ...this.options.cssProps };
-            this._cssProps.apply(this.options.cssProps);
+            this._styles.apply(this.options.cssProps);
         }
-        if (options.touchAction !== undefined) {
-            this.touchAction.update();
+        if (cssPropsChanged || options.touchAction !== undefined) {
+            this.updateTouchAction();
         }
         if (options.inputTarget !== undefined && this.pointers) {
             this.options.inputTarget = options.inputTarget || this.element;
@@ -468,8 +488,8 @@ export class Manager {
             added = true;
         }
 
-        if (added && this.touchAction) {
-            this.touchAction.update();
+        if (added) {
+            this.updateTouchAction();
         }
         return recognizers.length === 1 ? recognizers[0] : this;
     }
@@ -496,8 +516,8 @@ export class Manager {
                 }
             }
         }
-        if (removed && this.touchAction) {
-            this.touchAction.update();
+        if (removed) {
+            this.updateTouchAction();
         }
         return this;
     }
@@ -645,8 +665,8 @@ export class Manager {
      * Destroy the manager, restore element styles, and unbind pointer listeners.
      */
     destroy(): void {
-        this.touchAction?.destroy();
-        this._cssProps.restore();
+        this._styles.destroy();
+        this.touchAction = '';
 
         this.stop(true);
         for (const recognizer of this.recognizers) {

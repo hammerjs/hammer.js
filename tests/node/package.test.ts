@@ -112,7 +112,6 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
             'GestureSession',
             'RecognizerEvent',
             'PointerTracker',
-            'TouchAction',
             'VelocityTracker',
             'Recognizer',
             'AttrRecognizer',

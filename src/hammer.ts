@@ -33,7 +33,6 @@ import { RotateRecognizer } from './recognizers/rotate.ts';
 import { SwipeRecognizer } from './recognizers/swipe.ts';
 import { TapRecognizer } from './recognizers/tap.ts';
 import { GestureSession } from './session.ts';
-import { TouchAction } from './touchaction.ts';
 import { VelocityTracker } from './velocity.ts';
 
 export interface HammerStatic {
@@ -69,7 +68,6 @@ export interface HammerStatic {
     GestureSession: typeof GestureSession;
     RecognizerEvent: typeof RecognizerEvent;
     PointerTracker: typeof PointerTracker;
-    TouchAction: typeof TouchAction;
     VelocityTracker: typeof VelocityTracker;
 
     Recognizer: typeof Recognizer;
@@ -134,7 +132,6 @@ function createHammer(): HammerStatic {
         GestureSession,
         RecognizerEvent,
         PointerTracker,
-        TouchAction,
         VelocityTracker,
 
         Recognizer,

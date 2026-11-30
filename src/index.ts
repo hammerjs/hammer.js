@@ -68,7 +68,6 @@ export type { SwipeOptions } from './recognizers/swipe.ts';
 export { TapRecognizer as Tap } from './recognizers/tap.ts';
 export type { TapEvent, TapOptions } from './recognizers/tap.ts';
 export { GestureSession } from './session.ts';
-export { TouchAction } from './touchaction.ts';
 export { VelocityTracker } from './velocity.ts';
 export type { VelocityEstimate } from './velocity.ts';
 

@@ -69,7 +69,7 @@ describe('Hammer & Manager', () => {
         try {
             hammer = Hammer(el);
             expect(hammer).toBeInstanceOf(Manager);
-            expect(hammer.touchAction.actions).toBe('pan-y');
+            expect(hammer.touchAction).toBe('pan-y');
             expect(hammer.recognizers).toHaveLength(Hammer.defaults.preset!.length);
         } finally {
             Hammer.defaults.touchAction = origTouchAction;
@@ -79,7 +79,7 @@ describe('Hammer & Manager', () => {
         const sharedOptions: ManagerOptions = { touchAction: 'none', enable: undefined };
         hammer = new Hammer(el, sharedOptions);
         expect(hammer.options.enable).toBe(true);
-        expect(hammer.touchAction.actions).toBe('none');
+        expect(hammer.touchAction).toBe('none');
         expect(sharedOptions.recognizers).toBeUndefined();
         expect(hammer.options.cssProps).not.toBe(Hammer.defaults.cssProps);
         const origUserSelect = Hammer.defaults.cssProps.userSelect;
@@ -253,7 +253,7 @@ describe('Hammer & Manager', () => {
         const taps = recordEvents(hammer, 'tap');
 
         hammer.set({ touchAction: 'none' });
-        expect(hammer.touchAction.actions).toBe('none');
+        expect(hammer.touchAction).toBe('none');
 
         hammer.set({ inputTarget: el2 });
         expect(hammer.pointers?.target).toBe(el2);
