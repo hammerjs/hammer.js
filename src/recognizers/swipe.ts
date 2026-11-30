@@ -1,6 +1,6 @@
 import { matchesDirection, resolveDirection } from '../geometry.ts';
 import type { DirectionOption } from '../geometry.ts';
-import type { MotionFrame } from '../motion_tracker.ts';
+import type { MotionFrame } from '../motion_session.ts';
 import { Recognizer } from '../recognizer.ts';
 import type { RecognizerOptions, RecognizerState } from '../recognizer.ts';
 import { getDirectionTouchAction } from '../touch_action.ts';

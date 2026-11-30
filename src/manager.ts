@@ -16,8 +16,8 @@ import type { Press } from './recognizers/press.ts';
 import type { Rotate, RotateEvent } from './recognizers/rotate.ts';
 import type { Swipe } from './recognizers/swipe.ts';
 import type { Tap, TapEvent } from './recognizers/tap.ts';
-import { MotionTracker } from './motion_tracker.ts';
-import type { MotionFrame } from './motion_tracker.ts';
+import { MotionSession } from './motion_session.ts';
+import type { MotionFrame } from './motion_session.ts';
 import { computeTouchAction } from './touch_action.ts';
 import { assignDefined, isEnabled } from './utils.ts';
 
@@ -123,7 +123,7 @@ function splitStr(str: string): string[] {
 export class Manager {
     options: Required<Omit<ManagerOptions, 'recognizers'>>;
     private readonly _handlers = new Map<string, Map<RecognizerEventListener, boolean>>();
-    _motion: MotionTracker | null = null;
+    _motion: MotionSession | null = null;
     recognizers: Recognizer[] = [];
     private _recognizersSnapshot: readonly Recognizer[] | null = null;
     private _styles: InlineStyles;
@@ -254,7 +254,7 @@ export class Manager {
     }
 
     /**
-     * Process a normalized pointer update from `PointerTracker`, start a new `MotionTracker`
+     * Process a normalized pointer update from `PointerTracker`, start a new `MotionSession`
      * on the first pointer, build the `MotionFrame`, and run recognition.
      */
     _handlePointer(phase: GesturePhase, rawInput: PointerSnapshot): void {
@@ -292,7 +292,7 @@ export class Manager {
                     }
                 }
             }
-            this._motion = new MotionTracker();
+            this._motion = new MotionSession();
         }
 
         if (this._motion.stopped) {
@@ -332,7 +332,7 @@ export class Manager {
         if (!this.element) {
             return;
         }
-        const session = (this._motion ||= new MotionTracker());
+        const session = (this._motion ||= new MotionSession());
         if (session.stopped) {
             return;
         }

@@ -1,7 +1,7 @@
 import { getWindowForElement } from './dom.ts';
 import type { GestureDirection, Point } from './geometry.ts';
 import type { GesturePhase, PointerLike, PointerType } from './pointer_tracker.ts';
-import type { MotionFrame } from './motion_tracker.ts';
+import type { MotionFrame } from './motion_session.ts';
 
 export interface RecognizerEventExtra {
     timeStamp?: number;

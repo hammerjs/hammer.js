@@ -1,5 +1,5 @@
 import type { RecognizerEvent } from '../recognizer_event.ts';
-import type { MotionFrame } from '../motion_tracker.ts';
+import type { MotionFrame } from '../motion_session.ts';
 import { SimpleRecognizer } from './simple.ts';
 import type { SimpleRecognizerOptions } from './simple.ts';
 

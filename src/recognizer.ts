@@ -1,7 +1,7 @@
 import { createRecognizerEvent } from './recognizer_event.ts';
 import type { RecognizerEventExtra } from './recognizer_event.ts';
 import type { Manager } from './manager.ts';
-import type { MotionFrame } from './motion_tracker.ts';
+import type { MotionFrame } from './motion_session.ts';
 import { assignDefined, isEnabled } from './utils.ts';
 
 /** Lifecycle state of a recognizer. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GesturePhase, PointerLike } from '../../src/pointer_tracker.ts';
-import type { MotionFrame } from '../../src/motion_tracker.ts';
-import { MotionTracker } from '../../src/motion_tracker.ts';
+import type { MotionFrame } from '../../src/motion_session.ts';
+import { MotionSession } from '../../src/motion_session.ts';
 import { VelocityTracker } from '../../src/velocity_tracker.ts';
 import { createSrcEvent } from '../helpers/dom.ts';
 
@@ -12,7 +12,7 @@ interface CoalescedSample {
 }
 
 function feedInterval(
-    session: MotionTracker,
+    session: MotionSession,
     phase: GesturePhase,
     timeStamp: number,
     deltaX: number,
@@ -30,7 +30,7 @@ function feedInterval(
 }
 
 function feedFrame(
-    session: MotionTracker,
+    session: MotionSession,
     phase: GesturePhase,
     timeStamp: number,
     _deltaX: number,
@@ -64,7 +64,7 @@ describe('Velocity Tracker', () => {
 
     it('weighted velocity tracker: constant speed, late flick, pause stop, peel-off, 1-frame flick, cancel, and buffer cap', () => {
         // 1. Constant velocity (0.8 px/ms X, -0.4 px/ms Y) with uneven intervals
-        const s1 = new MotionTracker();
+        const s1 = new MotionSession();
         const times = [0, 8, 21, 33, 50, 66, 85, 100];
         let out!: MotionFrame;
         for (let i = 0; i < times.length; i++) {
@@ -80,7 +80,7 @@ describe('Velocity Tracker', () => {
         expect(Math.abs(out.velocityX - 0.8)).toBeLessThan(1e-6);
 
         // 3. Pausing > 40ms before INPUT_END zeroes velocity cleanly
-        const s2 = new MotionTracker();
+        const s2 = new MotionSession();
         feedInterval(s2, 'start', 0, 0, 0);
         feedInterval(s2, 'move', 10, 15, 0);
         feedInterval(s2, 'move', 20, 30, 0);
@@ -89,7 +89,7 @@ describe('Velocity Tracker', () => {
         expect(out.speed).toBe(0);
 
         // 4. Slow drag followed by fast late flick (> 100ms total)
-        const s3 = new MotionTracker();
+        const s3 = new MotionSession();
         const slowPts: Array<[number, number]> = [
             [0, 0], [20, 2], [40, 4], [60, 6], [80, 8],
             [100, 10], [120, 12], [130, 22], [140, 32], [150, 42],
@@ -101,13 +101,13 @@ describe('Velocity Tracker', () => {
         expect(out.velocityX).toBeGreaterThan(0.5);
 
         // 5. Fast 1-frame flick (INPUT_START -> INPUT_END with no INPUT_MOVE)
-        const s4 = new MotionTracker();
+        const s4 = new MotionSession();
         feedInterval(s4, 'start', 0, 0, 0);
         out = feedInterval(s4, 'end', 20, 40, 0);
         expect(Math.abs(out.velocityX - 2.0)).toBeLessThan(1e-6);
 
         // 6. INPUT_CANCEL clears samples and zeroes velocity
-        const s5 = new MotionTracker();
+        const s5 = new MotionSession();
         feedInterval(s5, 'start', 0, 0, 0);
         feedInterval(s5, 'move', 15, 30, 0);
         out = feedInterval(s5, 'cancel', 25, 30, 0);
@@ -115,7 +115,7 @@ describe('Velocity Tracker', () => {
         expect(s5.velocityTracker!.length).toBe(0);
 
         // 7. velocitySamples buffer stays bounded at 32 samples
-        const s6 = new MotionTracker();
+        const s6 = new MotionSession();
         for (let k = 0; k < 50; k++) {
             const t = k * 3;
             out = feedInterval(s6, k === 0 ? 'start' : 'move', t, t * 1.0, 0);
@@ -125,7 +125,7 @@ describe('Velocity Tracker', () => {
     });
 
     it('coalesced PointerEvent sub-frame samples, VSync dupes, out-of-order guards, and multi-pointer centroid scaling', () => {
-        const session = new MotionTracker();
+        const session = new MotionSession();
 
         feedFrame(session, 'start', 1000, 0, 0, 100, 100, 5000);
 
@@ -145,7 +145,7 @@ describe('Velocity Tracker', () => {
         expect(session.velocityTracker!.length).toBe(5);
         expect(Math.abs(moveInput2.velocityX - 2.0)).toBeLessThan(1e-6);
 
-        const vsyncSession = new MotionTracker();
+        const vsyncSession = new MotionSession();
         feedFrame(vsyncSession, 'start', 1000, 0, 0, 100, 100, 5000);
         const vsyncMove = feedFrame(vsyncSession, 'move', 1016, 16, 0, 116, 100, 5016, [
             { timeStamp: 5004, clientX: 108, clientY: 100 },
@@ -153,7 +153,7 @@ describe('Velocity Tracker', () => {
         ]);
         expect(Math.abs(vsyncMove.velocityX - 2.0)).toBeLessThan(1e-6);
 
-        const multiSession = new MotionTracker();
+        const multiSession = new MotionSession();
         feedFrame(multiSession, 'start', 2000, 0, 0, 0, 0, 6000, null, [
             { clientX: 0, clientY: 0 },
             { clientX: 100, clientY: 0 },
@@ -167,7 +167,7 @@ describe('Velocity Tracker', () => {
     });
 
     it('multi-pointer coalesced events, staggered/sub-ms hardware timestamps, and stationary-move flicks', () => {
-        const session = new MotionTracker();
+        const session = new MotionSession();
         feedFrame(session, 'start', 100, 0, 0, 0, 0, 100, null, [
             { clientX: 0, clientY: 0 },
             { clientX: 0, clientY: 100 },
@@ -205,7 +205,7 @@ describe('Velocity Tracker', () => {
         expect(f2Frame2.velocityX).toBeGreaterThan(0.5);
         expect(session.velocityTracker!.length).toBeGreaterThanOrEqual(2);
 
-        const skewSession = new MotionTracker();
+        const skewSession = new MotionSession();
         feedFrame(skewSession, 'start', 1000, 0, 0, 0, 0, 5000.0, null, [
             { clientX: 0, clientY: 0 },
             { clientX: 0, clientY: 100 },
@@ -220,13 +220,13 @@ describe('Velocity Tracker', () => {
         ]);
         expect(Math.abs(skewed.velocityX - 2.0)).toBeLessThan(1e-6);
 
-        const flickSession = new MotionTracker();
+        const flickSession = new MotionSession();
         feedFrame(flickSession, 'start', 0, 0, 0, 0, 0, 1000);
         feedFrame(flickSession, 'move', 5, 0, 0, 0, 0, 1005);
         const flickEnd = feedFrame(flickSession, 'end', 20, 60, 0, 60, 0, 1020);
         expect(flickEnd.velocityX).toBeGreaterThan(1.0);
 
-        const highHzSession = new MotionTracker();
+        const highHzSession = new MotionSession();
         feedInterval(highHzSession, 'start', 0, 0, 0);
         feedInterval(highHzSession, 'move', 4, 0, 0);
         feedInterval(highHzSession, 'move', 8, 0, 0);
@@ -235,7 +235,7 @@ describe('Velocity Tracker', () => {
     });
 
     it('1000Hz coalesced PointerEvents preserve full 100ms velocity horizon and skip malformed/non-finite entries', () => {
-        const session = new MotionTracker();
+        const session = new MotionSession();
         const t0 = 3000;
         const domT0 = 7000;
 
@@ -263,7 +263,7 @@ describe('Velocity Tracker', () => {
         expect(Math.abs(out.velocityX - 1.5)).toBeLessThan(1e-6);
         expect(Math.abs(out.velocityY - -0.5)).toBeLessThan(1e-6);
 
-        const nanSession = new MotionTracker();
+        const nanSession = new MotionSession();
         feedFrame(nanSession, 'start', 1000, 0, 0, 100, 100, 5000);
         const nanMove = feedFrame(nanSession, 'move', 1016, 32, 0, 132, 100, 5016, [
             { timeStamp: 5004, clientX: 108, clientY: 100 },
@@ -274,7 +274,7 @@ describe('Velocity Tracker', () => {
         expect(Number.isFinite(nanMove.velocityX) && Math.abs(nanMove.velocityX - 2.0) < 1e-6).toBe(true);
         expect(nanMove.direction).toBe('right');
 
-        const nanSrcSession = new MotionTracker();
+        const nanSrcSession = new MotionSession();
         feedFrame(nanSrcSession, 'start', 2000, 0, 0, 0, 0, 6000);
         const nanSrcMove = feedFrame(
             nanSrcSession, 'move', 2010, 20, 0, Number.NaN, 0, 6010,
@@ -285,7 +285,7 @@ describe('Velocity Tracker', () => {
     });
 
     it('velocity tracker uses hardware srcEvent.timeStamp, skips stale samples, handles backward jumps, and skips rebase coalesced events', () => {
-        const jitterSession = new MotionTracker();
+        const jitterSession = new MotionSession();
         feedFrame(jitterSession, 'start', 1000, 0, 0, 0, 0, 5000);
 
         const frames = [
@@ -303,7 +303,7 @@ describe('Velocity Tracker', () => {
         }
         expect(Math.abs(lastFrame.velocityX - 1.0)).toBeLessThan(1e-6);
 
-        const staleSession = new MotionTracker();
+        const staleSession = new MotionSession();
         const staleMove = feedFrame(staleSession, 'move', 5020, 170, 0, 170, 0, 5020, [
             { timeStamp: 4850, clientX: 0, clientY: 0 },
             { timeStamp: 4880, clientX: 30, clientY: 0 },
@@ -315,7 +315,7 @@ describe('Velocity Tracker', () => {
         expect(staleSession.velocityTracker!.oldestTime).toBe(4940);
         expect(Math.abs(staleMove.velocityX - 1.0)).toBeLessThan(1e-6);
 
-        const jumpSession = new MotionTracker();
+        const jumpSession = new MotionSession();
         feedFrame(jumpSession, 'start', 5000, 0, 0, 0, 0, 5000);
         feedFrame(jumpSession, 'move', 5010, 10, 0, 10, 0, 5010);
         feedFrame(jumpSession, 'move', 4700, 20, 0, 20, 0, 4700);
@@ -323,7 +323,7 @@ describe('Velocity Tracker', () => {
         expect(jumpSession.velocityTracker!.length).toBe(2);
         expect(Math.abs(afterJump.velocityX - 2.0)).toBeLessThan(1e-6);
 
-        const rebaseSession = new MotionTracker();
+        const rebaseSession = new MotionSession();
         feedFrame(rebaseSession, 'start', 1000, 0, 0, 0, 0, 5000, null, [
             { clientX: 0, clientY: 0 },
             { clientX: 100, clientY: 0 },
@@ -349,7 +349,7 @@ describe('Velocity Tracker', () => {
         expect(coalescedCalled).toBe(0);
         expect(Math.abs(rebasedMove.velocityX)).toBeLessThan(1e-6);
 
-        const singleCoalSession = new MotionTracker();
+        const singleCoalSession = new MotionSession();
         feedFrame(singleCoalSession, 'start', 1000, 0, 0, 0, 0, 5000);
         const emptyCoalMove = feedFrame(singleCoalSession, 'move', 1010, 10, 0, 10, 0, 5010, []);
         expect(Math.abs(emptyCoalMove.velocityX - 1.0)).toBeLessThan(1e-6);
@@ -359,7 +359,7 @@ describe('Velocity Tracker', () => {
         ]);
         expect(Math.abs(oneCoalMove.velocityX - 1.0)).toBeLessThan(1e-6);
 
-        const stationarySession = new MotionTracker();
+        const stationarySession = new MotionSession();
         feedInterval(stationarySession, 'start', 0, 0, 0);
         feedInterval(stationarySession, 'move', 10, 20, 0);
         const zeroPause = feedInterval(stationarySession, 'move', 70, 20, 0);

@@ -1,6 +1,6 @@
 import type { RecognizerEvent } from '../recognizer_event.ts';
 import type { Point } from '../geometry.ts';
-import type { MotionFrame } from '../motion_tracker.ts';
+import type { MotionFrame } from '../motion_session.ts';
 import { Recognizer } from '../recognizer.ts';
 import type { RecognizerOptions, RecognizerState } from '../recognizer.ts';
 

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { getDirection } from '../../../src/geometry.ts';
 import { Hammer } from '../../../src/hammer.ts';
 import type { Manager } from '../../../src/manager.ts';
-import type { MotionFrame } from '../../../src/motion_tracker.ts';
+import type { MotionFrame } from '../../../src/motion_session.ts';
 import { SimpleRecognizer } from '../../../src/recognizers/simple.ts';
 import { Pan } from '../../../src/recognizers/pan.ts';
 import {

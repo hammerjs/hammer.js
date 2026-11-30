@@ -67,7 +67,7 @@ function resolveEventTarget(srcEvent: PointerEvent | FocusEvent, managerElement:
  * Holds cross-frame pointer & recognizer state for a single gesture interaction
  * and builds immutable `MotionFrame` snapshots from incoming raw pointer updates.
  */
-export class MotionTracker {
+export class MotionSession {
     stopped: 'stop' | 'forced' | null = null;
     curRecognizer: Recognizer | null = null;
     prevFrame: MotionFrame | null = null;

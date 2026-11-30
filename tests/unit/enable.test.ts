@@ -3,7 +3,7 @@ import { Manager } from '../../src/manager.ts';
 import { Pan } from '../../src/recognizers/pan.ts';
 import { Press } from '../../src/recognizers/press.ts';
 import { Tap } from '../../src/recognizers/tap.ts';
-import type { MotionFrame } from '../../src/motion_tracker.ts';
+import type { MotionFrame } from '../../src/motion_session.ts';
 import {
     cleanupHitAreas,
     createHitArea,

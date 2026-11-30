@@ -107,7 +107,7 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
         expect(new Set(Object.keys(esmMod))).toEqual(new Set(expectedNamedExports));
 
         for (const removed of [
-            'MotionTracker',
+            'MotionSession',
             'PointerTracker',
             'VelocityTracker',
             'TouchAction',

@@ -6,7 +6,7 @@ import {
     resolveDirection,
 } from '../geometry.ts';
 import type { DirectionOption, GestureDirection } from '../geometry.ts';
-import type { MotionFrame } from '../motion_tracker.ts';
+import type { MotionFrame } from '../motion_session.ts';
 import { getDirectionTouchAction } from '../touch_action.ts';
 import { SimpleRecognizer } from './simple.ts';
 import type { SimpleRecognizerOptions } from './simple.ts';

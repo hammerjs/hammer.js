@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { normalizeAngle } from '../../src/geometry.ts';
 import { Manager } from '../../src/manager.ts';
 import type { PointerLike } from '../../src/pointer_tracker.ts';
-import type { MotionFrame } from '../../src/motion_tracker.ts';
+import type { MotionFrame } from '../../src/motion_session.ts';
 import { Tap } from '../../src/recognizers/tap.ts';
-import { MotionTracker } from '../../src/motion_tracker.ts';
+import { MotionSession } from '../../src/motion_session.ts';
 import {
     cleanupHitAreas,
     createHitArea,
@@ -20,13 +20,13 @@ describe('Input Data & Session', () => {
     let manager: Manager | null = null;
 
     function feed(
-        mgr: { element: EventTarget | null; _motion: MotionTracker | null },
+        mgr: { element: EventTarget | null; _motion: MotionSession | null },
         phase: 'start' | 'move' | 'end' | 'cancel',
         pointers: PointerLike[],
         changed?: PointerLike[] | null,
         t?: number,
     ): MotionFrame {
-        const session = (mgr._motion ||= new MotionTracker());
+        const session = (mgr._motion ||= new MotionSession());
         const inp = session.createFrame(phase, {
             pointers,
             changedPointers: changed ?? pointers,
@@ -50,12 +50,12 @@ describe('Input Data & Session', () => {
         cleanupHitAreas();
     });
 
-    it('MotionTracker resolves Shadow DOM targets via composedPath and skips it for Light DOM', () => {
+    it('MotionSession resolves Shadow DOM targets via composedPath and skips it for Light DOM', () => {
         const parent = document.createElement('div');
         const child = document.createElement('span');
         parent.appendChild(child);
         let composedCalls = 0;
-        const lightInput = new MotionTracker().createFrame('move', {
+        const lightInput = new MotionSession().createFrame('move', {
             pointers: [{ clientX: 10, clientY: 10 }],
             changedPointers: [{ clientX: 10, clientY: 10 }],
             pointerType: 'touch',
@@ -80,7 +80,7 @@ describe('Input Data & Session', () => {
         shadow.appendChild(shadowContainer);
 
         const fullPath = [shadowLeaf, shadowContainer, shadow, host, outer];
-        const inputInside = new MotionTracker().createFrame('move', {
+        const inputInside = new MotionSession().createFrame('move', {
             pointers: [{ clientX: 10, clientY: 10 }],
             changedPointers: [{ clientX: 10, clientY: 10 }],
             pointerType: 'touch',
@@ -88,7 +88,7 @@ describe('Input Data & Session', () => {
         }, shadowContainer);
         expect(inputInside.target).toBe(shadowLeaf);
 
-        const inputHost = new MotionTracker().createFrame('move', {
+        const inputHost = new MotionSession().createFrame('move', {
             pointers: [{ clientX: 10, clientY: 10 }],
             changedPointers: [{ clientX: 10, clientY: 10 }],
             pointerType: 'touch',
@@ -96,7 +96,7 @@ describe('Input Data & Session', () => {
         }, host);
         expect(inputHost.target).toBe(shadowLeaf);
 
-        const inputEmptyPath = new MotionTracker().createFrame('move', {
+        const inputEmptyPath = new MotionSession().createFrame('move', {
             pointers: [{ clientX: 10, clientY: 10 }],
             changedPointers: [{ clientX: 10, clientY: 10 }],
             pointerType: 'touch',
@@ -105,8 +105,8 @@ describe('Input Data & Session', () => {
         expect(inputEmptyPath.target).toBe(shadowLeaf);
     });
 
-    it('MotionTracker uses monotonic srcEvent.timeStamp and guards zero or backward deltaTime', () => {
-        const mgr = { element: el, _motion: new MotionTracker() };
+    it('MotionSession uses monotonic srcEvent.timeStamp and guards zero or backward deltaTime', () => {
+        const mgr = { element: el, _motion: new MotionSession() };
         const startInput = feed(mgr, 'start', [{ clientX: 10, clientY: 50 }], null, 1000);
         const moveInput = feed(mgr, 'move', [{ clientX: 60, clientY: 20 }], null, 1000);
 
@@ -124,8 +124,8 @@ describe('Input Data & Session', () => {
         expect(backwardMove.deltaTime).toBe(0);
     });
 
-    it('MotionTracker rebases deltaXY smoothly after partial INPUT_CANCEL and handles missing offsetDelta', () => {
-        const session = new MotionTracker();
+    it('MotionSession rebases deltaXY smoothly after partial INPUT_CANCEL and handles missing offsetDelta', () => {
+        const session = new MotionSession();
         const stepDelta = (phase: 'start' | 'move' | 'end' | 'cancel', x: number, y: number) => {
             const pt = [{ clientX: x, clientY: y }];
             const frame = session.createFrame(phase, {
@@ -145,7 +145,7 @@ describe('Input Data & Session', () => {
         expect(stepDelta('move', 25, 10).deltaX).toBe(20);
         expect(stepDelta('move', 30, 10).deltaX).toBe(25);
 
-        const midStream = new MotionTracker().createFrame('move', {
+        const midStream = new MotionSession().createFrame('move', {
             pointers: [{ clientX: 40, clientY: 15 }],
             changedPointers: [{ clientX: 40, clientY: 15 }],
             pointerType: 'touch',
@@ -176,7 +176,7 @@ describe('Input Data & Session', () => {
         expect(retouchOut.rotation).toBe(0);
 
         // 2. 3 fingers down, lift pointer 0 with 0px movement -> scale stays 1 and rotation stays 0
-        manager._motion = new MotionTracker();
+        manager._motion = new MotionSession();
         const p1 = { pointerId: 1, clientX: 0, clientY: 0 };
         const p2 = { pointerId: 2, clientX: 100, clientY: 0 };
         const p3 = { pointerId: 3, clientX: 0, clientY: 200 };
@@ -187,7 +187,7 @@ describe('Input Data & Session', () => {
         expect(Math.abs(afterLift.rotation)).toBeLessThan(1e-6);
 
         // 3. Lower-ID insertion while zoomed to scale=2 keeps scale smooth without jumping
-        manager._motion = new MotionTracker();
+        manager._motion = new MotionSession();
         const a = { pointerId: 2, clientX: 0, clientY: 0 };
         const b1 = { pointerId: 3, clientX: 50, clientY: 0 };
         const b2 = { pointerId: 3, clientX: 100, clientY: 0 };
@@ -281,7 +281,7 @@ describe('Input Data & Session', () => {
 
     it('re-entrant session replacement inside a listener does not overwrite the new session prevFrame, and overlapping pointers re-anchor once separated', () => {
         manager = new Manager(el, { recognizers: [new Tap()] });
-        let reentrantSession: MotionTracker | null = null;
+        let reentrantSession: MotionSession | null = null;
         manager.on('tap', () => {
             // Simulate a synchronous re-entrant pointerdown starting a brand-new session
             feedPoint(manager!, 'start', 80, 80, { target: el, timeStamp: 50 });
@@ -296,7 +296,7 @@ describe('Input Data & Session', () => {
         expect(manager._motion?.prevFrame?.center).toEqual({ x: 80, y: 80 });
 
         // Overlapping start pointers re-anchor once they separate so subsequent pinch moves scale cleanly
-        const session = new MotionTracker();
+        const session = new MotionSession();
         const overlap = [{ pointerId: 1, clientX: 50, clientY: 50 }, { pointerId: 2, clientX: 50, clientY: 50 }];
         const spread1 = [{ pointerId: 1, clientX: 20, clientY: 50 }, { pointerId: 2, clientX: 80, clientY: 50 }];
         const spread2 = [{ pointerId: 1, clientX: 0, clientY: 50 }, { pointerId: 2, clientX: 120, clientY: 50 }];

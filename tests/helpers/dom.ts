@@ -1,6 +1,6 @@
 import type { Manager } from '../../src/manager.ts';
 import type { GesturePhase, PointerLike, PointerType } from '../../src/pointer_tracker.ts';
-import type { MotionFrame } from '../../src/motion_tracker.ts';
+import type { MotionFrame } from '../../src/motion_session.ts';
 
 const POINTER_EVENT_TYPES: Record<string, string> = {
     start: 'pointerdown',

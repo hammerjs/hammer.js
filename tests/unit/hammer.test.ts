@@ -8,7 +8,7 @@ import { Press } from '../../src/recognizers/press.ts';
 import { Rotate } from '../../src/recognizers/rotate.ts';
 import { Swipe } from '../../src/recognizers/swipe.ts';
 import { Tap } from '../../src/recognizers/tap.ts';
-import { MotionTracker } from '../../src/motion_tracker.ts';
+import { MotionSession } from '../../src/motion_session.ts';
 import type { CssProps } from '../../src/inline_styles.ts';
 import type { ManagerOptions } from '../../src/manager.ts';
 import {
@@ -466,7 +466,7 @@ describe('Hammer & Manager', () => {
         hammer._recognize(baseInput);
         expect(events).toEqual(['pan1start']);
 
-        hammer._motion = new MotionTracker();
+        hammer._motion = new MotionSession();
         hammer.stop();
         expect(hammer._motion.stopped).toBe('stop');
         hammer.destroy();
@@ -611,7 +611,7 @@ describe('Hammer & Manager', () => {
         // 1. stop(true) clears session.curRecognizer
         hammer = new Manager(el, { recognizers: [new Tap()] });
         const tapRec = hammer.get('tap')!;
-        hammer._motion = new MotionTracker();
+        hammer._motion = new MotionSession();
         hammer._motion.curRecognizer = tapRec;
         hammer.stop(true);
         expect(hammer._motion.curRecognizer).toBeNull();

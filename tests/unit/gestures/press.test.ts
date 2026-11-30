@@ -3,8 +3,8 @@ import { Manager } from '../../../src/manager.ts';
 import { Pan } from '../../../src/recognizers/pan.ts';
 import { Press } from '../../../src/recognizers/press.ts';
 import { Tap } from '../../../src/recognizers/tap.ts';
-import { MotionTracker } from '../../../src/motion_tracker.ts';
-import type { MotionFrame } from '../../../src/motion_tracker.ts';
+import { MotionSession } from '../../../src/motion_session.ts';
+import type { MotionFrame } from '../../../src/motion_session.ts';
 import {
     cleanupHitAreas,
     createHitArea,
@@ -214,7 +214,7 @@ describe('Press Gesture', () => {
         press2.set({ enable: true });
         press2._recognize(makePressInput());
         pan.state = 'began';
-        manager._motion = new MotionTracker();
+        manager._motion = new MotionSession();
         manager._motion.curRecognizer = pan;
 
         vi.advanceTimersByTime(50);
@@ -324,7 +324,7 @@ describe('Press Gesture', () => {
         manager = new Manager(el, { recognizers: [] });
         const press2 = new Press({ time: 20, enable: () => enabled });
         manager.add(press2);
-        manager._motion = new MotionTracker();
+        manager._motion = new MotionSession();
         press2._recognize(makePressInput({ phase: 'start', distance: 0 }));
         press2.state = 'possible';
         manager._motion.curRecognizer = press2;
