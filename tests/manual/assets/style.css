@@ -1,8 +1,7 @@
-@import url(http://fonts.googleapis.com/css?family=Open+Sans);
+@import url(https://fonts.googleapis.com/css?family=Open+Sans);
 
 *, *:after, *:before {
     box-sizing: border-box;
-    -moz-box-sizing: border-box;
 }
 
 html, body {

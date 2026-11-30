@@ -52,7 +52,7 @@
         }
 
         function addHammer(el) {
-            var mc = new Hammer(el, { multiUser: true });
+            var mc = new Hammer(el);
             mc.get('pan').set({ direction: Hammer.DIRECTION_ALL });
             mc.get('swipe').set({ direction: Hammer.DIRECTION_ALL });
             mc.get('pinch').set({ enable: true });

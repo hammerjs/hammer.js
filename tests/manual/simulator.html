@@ -18,7 +18,7 @@
 
 </div>
 
-<script src="../../node_modules/hammer-simulator/index.js"></script>
+<script src="../simulator.js"></script>
 <script src="../../hammer.js"></script>
 <script>
 
@@ -80,11 +80,6 @@
         walkProgram(startSimulator);
     }
 
-
-    if (window.PointerEvent && Simulator.events.pointer) {
-        Simulator.setType('pointer');
-    }
-
     var el = document.querySelector('#hit');
     var log = document.querySelector('#log');
     var debug = document.querySelector('#debug');
@@ -92,7 +87,7 @@
     var mc = new Hammer(el);
     mc.get('pinch').set({ enable: true, threshold: 0.1 });
     mc.get('rotate').set({ enable: true });
-    mc.on('swipe pan multipan press pinch rotate tap doubletap', logGesture);
+    mc.on('swipe pan press pinch rotate tap doubletap', logGesture);
 
     function logGesture(ev) {
         log.textContent = toDirString(ev);

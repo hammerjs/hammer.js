@@ -13,14 +13,10 @@
         }
 
         body {
-            -webkit-perspective: 500;
-            -moz-perspective: 500;
-            perspective: 500;
+            perspective: 500px;
         }
 
         .animate {
-            -webkit-transition: all .3s;
-            -moz-transition: all .3s;
             transition: all .3s;
         }
 
@@ -108,8 +104,6 @@
 
         value = value.join(" ");
         el.textContent = value;
-        el.style.webkitTransform = value;
-        el.style.mozTransform = value;
         el.style.transform = value;
         ticking = false;
     }

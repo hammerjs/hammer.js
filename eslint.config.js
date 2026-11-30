@@ -1,6 +1,6 @@
 'use strict';
 
-var browserGlobals = {
+const browserGlobals = {
     window: 'readonly',
     self: 'readonly',
     document: 'readonly',
@@ -16,16 +16,18 @@ var browserGlobals = {
     Event: 'readonly',
     CustomEvent: 'readonly',
     MouseEvent: 'readonly',
-    PointerEvent: 'readonly'
+    PointerEvent: 'readonly',
+    FocusEvent: 'readonly'
 };
 
-var umdGlobals = Object.assign({}, browserGlobals, {
+const umdGlobals = {
+    ...browserGlobals,
     define: 'readonly',
     module: 'readonly',
     exports: 'readonly'
-});
+};
 
-var nodeGlobals = {
+const nodeGlobals = {
     module: 'readonly',
     exports: 'readonly',
     require: 'readonly',
@@ -35,10 +37,11 @@ var nodeGlobals = {
     console: 'readonly',
     Buffer: 'readonly',
     setTimeout: 'readonly',
-    clearTimeout: 'readonly'
+    clearTimeout: 'readonly',
+    global: 'readonly'
 };
 
-var commonRules = {
+const commonRules = {
     'curly': ['error', 'all'],
     'camelcase': ['error', {properties: 'never'}],
     'new-cap': ['error', {capIsNew: false}],
@@ -95,13 +98,14 @@ module.exports = [
             sourceType: 'script',
             globals: umdGlobals
         },
-        rules: Object.assign({}, commonRules, {
+        rules: {
+            ...commonRules,
             'no-undef': 'error',
             'no-unused-vars': ['error', {args: 'none', caughtErrors: 'none'}],
             'no-var': 'error',
             'prefer-const': 'error',
             'strict': ['error', 'function']
-        })
+        }
     },
     {
         files: ['src/**/*.js'],
@@ -109,27 +113,46 @@ module.exports = [
             ecmaVersion: 2022,
             sourceType: 'script'
         },
-        rules: Object.assign({}, commonRules, {
+        rules: {
+            ...commonRules,
             'eol-last': ['error', 'always'],
             'no-var': 'error',
             'prefer-const': 'error'
-        })
+        }
     },
     {
         files: ['Gruntfile.js', 'eslint.config.js', 'tests/grunt/**/*.js'],
         languageOptions: {
             ecmaVersion: 2022,
             sourceType: 'commonjs',
-            globals: Object.assign({}, nodeGlobals, {
-                global: 'readonly'
-            })
+            globals: nodeGlobals
         },
-        rules: Object.assign({}, commonRules, {
+        rules: {
+            ...commonRules,
             'eol-last': ['error', 'always'],
             'no-undef': 'error',
             'no-unused-vars': ['error', {args: 'after-used', caughtErrors: 'none'}],
+            'no-var': 'error',
+            'prefer-const': 'error',
             'strict': ['error', 'safe']
-        })
+        }
+    },
+    {
+        files: ['tests/simulator.js'],
+        languageOptions: {
+            ecmaVersion: 2022,
+            sourceType: 'script',
+            globals: browserGlobals
+        },
+        rules: {
+            ...commonRules,
+            'eol-last': ['error', 'always'],
+            'no-undef': 'error',
+            'no-unused-vars': ['error', {args: 'after-used', caughtErrors: 'none'}],
+            'no-var': 'error',
+            'prefer-const': 'error',
+            'strict': ['error', 'function']
+        }
     },
     {
         files: ['tests/unit/utils.js'],
@@ -138,10 +161,11 @@ module.exports = [
             sourceType: 'script',
             globals: browserGlobals
         },
-        rules: Object.assign({}, commonRules, {
+        rules: {
+            ...commonRules,
             'eol-last': ['error', 'always'],
             'no-undef': 'error'
-        })
+        }
     },
     {
         files: ['tests/unit/**/*.js'],
@@ -149,20 +173,20 @@ module.exports = [
         languageOptions: {
             ecmaVersion: 2022,
             sourceType: 'script',
-            globals: Object.assign({}, browserGlobals, {
+            globals: {
+                ...browserGlobals,
                 QUnit: 'readonly',
                 Hammer: 'readonly',
                 $H: 'readonly',
                 Simulator: 'readonly',
-                jQuery: 'readonly',
-                $: 'readonly',
                 utils: 'readonly'
-            })
+            }
         },
-        rules: Object.assign({}, commonRules, {
+        rules: {
+            ...commonRules,
             'eol-last': ['error', 'always'],
             'no-undef': 'error',
             'no-unused-vars': ['error', {args: 'none', caughtErrors: 'none'}]
-        })
+        }
     }
 ];
