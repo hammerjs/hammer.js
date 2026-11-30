@@ -194,5 +194,19 @@
         anyPtrPan.recognize(makePanInput({pointers: [{}, {}], deltaX: 20, distance: 20}));
         anyPtrPan.recognize(makePanInput({eventType: $H.INPUT_END, pointers: [{}, {}], deltaX: 20, distance: 20}));
         assert.equal(starts.length, 2, 'pointers: 0 recognizes 2-pointer pan');
+
+        // 4. pointers: 0 stays in STATE_CHANGED on partial liftoff (isFinal: false) and emits panend only on final liftoff
+        hammer.off('panstart');
+        var partialEvents = utils.recordEvents(hammer, 'panstart panmove panend');
+        var f1 = {pointerId: 1, clientX: 10, clientY: 10};
+        var f2 = {pointerId: 2, clientX: 50, clientY: 10};
+        var f1Moved = {pointerId: 1, clientX: 30, clientY: 10};
+        var f2Moved = {pointerId: 2, clientX: 70, clientY: 10};
+        utils.feedInput(hammer, $H.INPUT_START, [f1, f2], [f1, f2], {target: el, timeStamp: 10});
+        utils.feedInput(hammer, $H.INPUT_MOVE, [f1Moved, f2Moved], [f1Moved, f2Moved], {target: el, timeStamp: 20});
+        utils.feedInput(hammer, $H.INPUT_END, [f1Moved, f2Moved], [f2Moved], {target: el, timeStamp: 30});
+        assert.deepEqual(partialEvents, ['panstart', 'panmove'], 'partial liftoff with pointers: 0 emits panmove instead of premature panend');
+        utils.feedInput(hammer, $H.INPUT_END, [f1Moved], [f1Moved], {target: el, timeStamp: 40});
+        assert.deepEqual(partialEvents, ['panstart', 'panmove', 'panend'], 'final liftoff emits panend');
     });
 })();

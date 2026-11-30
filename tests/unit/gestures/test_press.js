@@ -261,4 +261,26 @@
             done();
         }, 40);
     });
+
+    QUnit.test('PressRecognizer guards non-finite time, nulls _timer on reset(), and does not retain _input after invalidation', function(assert) {
+        manager = new Hammer.Manager(el, {recognizers: [[Hammer.Press, {time: NaN, threshold: 9}]]});
+        var press = manager.get('press');
+        var events = utils.recordEvents(manager, 'press pressup');
+
+        // Non-finite time fails safely instead of scheduling timer or firing synchronously
+        press.recognize(makePressInput());
+        assert.deepEqual(events, [], 'time: NaN does not fire press');
+        assert.strictEqual(press._timer, null, 'time: NaN does not schedule a timer');
+
+        // reset() nulls _timer and post-invalidation move does not repopulate _input
+        press.set({time: 200});
+        press.recognize(makePressInput());
+        assert.ok(press._timer !== null, 'valid time schedules _timer');
+        press.reset();
+        assert.strictEqual(press._timer, null, 'reset() nulls _timer');
+        assert.strictEqual(press._input, null, 'reset() nulls _input');
+
+        press.recognize(makePressInput({eventType: $H.INPUT_MOVE, distance: 2}));
+        assert.strictEqual(press._input, null, 'INPUT_MOVE with no active timer does not retain _input');
+    });
 })();

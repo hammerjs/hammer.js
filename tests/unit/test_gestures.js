@@ -108,4 +108,14 @@
             }, 300);
         }, 190);
     });
+
+    QUnit.test('Simulator.gestures.doubleTap recognizes doubletap with default options', function(assert) {
+        var done = assert.async();
+        assert.expect(1);
+
+        Simulator.gestures.doubleTap(el, {}, function() {
+            assert.strictEqual(events.doubletap, true, 'Simulator.gestures.doubleTap triggers doubletap with default timing');
+            done();
+        });
+    });
 })();

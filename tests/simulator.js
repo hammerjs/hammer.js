@@ -15,11 +15,21 @@
         cubic: (p) => p ** 3
     };
 
+    let nextPointerId = 1;
+
     function toArray(value) {
         if (Array.isArray(value)) {
             return value;
         }
         return value == null ? [] : [value];
+    }
+
+    function allocatePointerIds(count) {
+        const ids = [];
+        for (let i = 0; i < count; i++) {
+            ids.push(nextPointerId++);
+        }
+        return ids;
     }
 
     function getPoints([cx, cy], elements, count, radius = 100, rotationDeg = 0) {
@@ -42,9 +52,10 @@
         return points;
     }
 
-    function trigger(points, type) {
+    function trigger(points, type, pointerIds) {
         const eventType = TYPE_MAP[type];
         const buttons = (type === 'end' || type === 'cancel') ? 0 : 1;
+        const button = type === 'move' ? -1 : 0;
 
         for (let i = 0; i < points.length; i++) {
             const point = points[i];
@@ -54,10 +65,10 @@
                 bubbles: true,
                 cancelable: true,
                 composed: true,
-                pointerId: i,
+                pointerId: pointerIds[i],
                 pointerType: 'touch',
                 isPrimary: i === 0,
-                button: 0,
+                button,
                 buttons,
                 clientX: x,
                 clientY: y,
@@ -82,30 +93,38 @@
         };
 
         const interval = 10;
-        const loops = Math.max(2, Math.ceil(options.duration / interval));
-        let loop = 1;
+        const moveSteps = Math.max(1, Math.ceil(options.duration / interval));
+        const pointerIds = allocatePointerIds(options.touches);
+        const easingFn = EASINGS[options.easing] || EASINGS.linear;
+        let loop = 0;
+        let lastPoints = null;
 
-        function step() {
-            const progress = loop / loops;
+        function computePoints(progress) {
             const radius = options.scale !== 1
                 ? options.radius - (options.radius * (1 - options.scale) * progress)
                 : options.radius;
-            const eased = EASINGS[options.easing](progress);
-            const posX = options.pos[0] + (options.deltaX * progress) * eased;
-            const posY = options.pos[1] + (options.deltaY * progress) * eased;
+            const eased = easingFn(progress);
+            const posX = options.pos[0] + (options.deltaX * eased);
+            const posY = options.pos[1] + (options.deltaY * eased);
             const rotation = options.rotation * progress;
-            const points = getPoints([posX, posY], elements, options.touches, radius, rotation);
+            return getPoints([posX, posY], elements, options.touches, radius, rotation);
+        }
 
-            if (loop === 1) {
-                trigger(points, 'start');
-            } else if (loop === loops) {
-                trigger(points, 'end');
+        function step() {
+            if (loop === 0) {
+                lastPoints = computePoints(0);
+                trigger(lastPoints, 'start', pointerIds);
+            } else if (loop <= moveSteps) {
+                const progress = loop / moveSteps;
+                lastPoints = computePoints(progress);
+                trigger(lastPoints, 'move', pointerIds);
+            } else {
+                // Release at the exact final move coordinates (no synthetic jump on pointerup)
+                trigger(lastPoints, 'end', pointerIds);
                 if (done) {
                     setTimeout(done, 25);
                 }
                 return;
-            } else {
-                trigger(points, 'move');
             }
 
             loop++;
@@ -115,14 +134,19 @@
         step();
     }
 
-    function runHold(element, defaults, opts, done) {
-        const options = {...defaults, ...opts};
-        const points = getPoints(options.pos, element, 1);
-        trigger(points, 'start');
+    function runHold(element, defaults, opts, done, settleDelay = 25) {
+        const options = {touches: 1, radius: 100, ...defaults, ...opts};
+        const pointerIds = allocatePointerIds(options.touches);
+        const points = getPoints(options.pos, element, options.touches, options.radius);
+        trigger(points, 'start', pointerIds);
         setTimeout(() => {
-            trigger(points, 'end');
+            trigger(points, 'end', pointerIds);
             if (done) {
-                setTimeout(done, 25);
+                if (settleDelay > 0) {
+                    setTimeout(done, settleDelay);
+                } else {
+                    done();
+                }
             }
         }, options.duration);
     }
@@ -134,15 +158,15 @@
                 runHold(element, {pos: [10, 10], duration: 500}, options, done);
             },
             tap(element, options, done) {
-                runHold(element, {pos: [10, 10], duration: 100}, options, done);
+                runHold(element, {pos: [10, 10], duration: 50}, options, done);
             },
             doubleTap(element, options, done) {
-                const opts = {pos: [10, 10], pos2: [11, 11], duration: 100, interval: 200, ...options};
-                window.Simulator.gestures.tap(element, opts, () => {
+                const opts = {pos: [10, 10], pos2: [11, 11], duration: 50, interval: 100, ...options};
+                runHold(element, {pos: opts.pos, duration: opts.duration}, opts, () => {
                     setTimeout(() => {
-                        window.Simulator.gestures.tap(element, {...opts, pos: opts.pos2}, done);
+                        runHold(element, {pos: opts.pos2, duration: opts.duration}, {...opts, pos: opts.pos2}, done);
                     }, opts.interval);
-                });
+                }, 0);
             },
             pan(element, options, done) {
                 runGesture(element, {pos: [10, 10], deltaX: 300, deltaY: 150, duration: 250, touches: 1, ...options}, done);

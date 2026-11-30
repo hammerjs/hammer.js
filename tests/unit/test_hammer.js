@@ -624,7 +624,7 @@
         });
         var pressEvents = utils.recordEvents(hammer, 'press');
         var f1a = {pointerId: 1, clientX: 10, clientY: 50};
-        var f1b = {pointerId: 1, clientX: 30, clientY: 50};
+        var f1b = {pointerId: 1, clientX: 16, clientY: 50};
         var f2 = {pointerId: 2, clientX: 80, clientY: 50};
         utils.feedInput(hammer, $H.INPUT_START, [f1a], [f1a], {target: el, timeStamp: 10});
         utils.feedInput(hammer, $H.INPUT_MOVE, [f1b], [f1b], {target: el, timeStamp: 20});
@@ -667,5 +667,60 @@
         assert.ok(hammer.session.prevInput !== null, 'session.prevInput updated even if listener throws');
         utils.feedPoint(hammer, $H.INPUT_MOVE, 30, 0, {target: el, timeStamp: 30});
         assert.equal(panAStarts.length, 0, 'exclusive panA stays blocked by panB after panBstart threw');
+    });
+
+    QUnit.test('toggleCssProps blocks __proto__/read-only/indexed keys and string cssProps; Manager.set and post-destroy methods guard safely', function(assert) {
+        var origProto = Object.getPrototypeOf(el.style);
+        el.style.color = 'red';
+        var hostileCss = JSON.parse('{"__proto__":{"userSelect":"text"},"length":"99","parentRule":"bad","0":"color","userSelect":"all"}');
+        hammer = new Hammer.Manager(el, {recognizers: [], cssProps: hostileCss});
+        assert.strictEqual(Object.getPrototypeOf(el.style), origProto, 'own __proto__ key does not corrupt element.style prototype');
+        assert.equal(el.style.color, 'red', 'indexed key "0" does not corrupt inline styles');
+        var userSelectProp = $H.prefixed(el.style, 'userSelect');
+        if (userSelectProp) {
+            assert.equal(el.style[userSelectProp], 'all', 'valid cssProps still applied alongside skipped hostile keys');
+        }
+        hammer.destroy();
+
+        // Non-object string cssProps is not spread into indexed characters
+        hammer = new Hammer.Manager(el, {recognizers: [], cssProps: 'none'});
+        assert.strictEqual(hammer.options.cssProps, 'none', 'string cssProps is not spread into object');
+        hammer.destroy();
+
+        // Manager.set() handles missing/null options and explicit undefined values without corrupting options
+        hammer = new Hammer.Manager(el, {recognizers: [], domEvents: true, touchAction: 'pan-y'});
+        assert.strictEqual(hammer.set(), hammer, 'set() with no args returns manager');
+        assert.strictEqual(hammer.set(null), hammer, 'set(null) returns manager');
+        hammer.set({enable: undefined, domEvents: undefined, touchAction: undefined});
+        assert.strictEqual(hammer.options.enable, true, 'set({enable: undefined}) preserves enable');
+        assert.strictEqual(hammer.options.domEvents, true, 'set({domEvents: undefined}) preserves domEvents');
+        assert.strictEqual(hammer.options.touchAction, 'pan-y', 'set({touchAction: undefined}) preserves touchAction');
+
+        // Post-destroy add() and on() do not attach recognizers or handlers; on/off guard null args
+        assert.strictEqual(hammer.on(null, function() {}), hammer, 'on(null, fn) is a safe no-op');
+        assert.strictEqual(hammer.on('tap', null), hammer, 'on("tap", null) is a safe no-op');
+        assert.strictEqual(hammer.off(null), hammer, 'off(null) is a safe no-op');
+
+        var jsCalledAfterDomDestroy = 0;
+        var onDomDestroy = function() {
+            hammer.destroy();
+        };
+        el.addEventListener('customdestroy', onDomDestroy, false);
+        try {
+            hammer.on('customdestroy', function() {
+                jsCalledAfterDomDestroy++;
+            });
+            hammer.emit('customdestroy', {target: el, srcEvent: utils.createSrcEvent()});
+            assert.equal(jsCalledAfterDomDestroy, 0, 'JS listeners do not fire when DOM listener destroys manager');
+        } finally {
+            el.removeEventListener('customdestroy', onDomDestroy, false);
+        }
+
+        var orphanRec = new Hammer.Tap();
+        hammer.add(orphanRec);
+        assert.strictEqual(orphanRec.manager, null, 'add() after destroy does not attach recognizer');
+        assert.equal(hammer.recognizers.length, 0, 'add() after destroy leaves recognizers empty');
+        hammer.on('tap', function() {});
+        assert.equal(hammer.handlers.size, 0, 'on() after destroy does not retain listeners');
     });
 })();

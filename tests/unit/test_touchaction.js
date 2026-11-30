@@ -214,4 +214,29 @@
             winMgr.destroy();
         }
     });
+
+    QUnit.test('cleanTouchActions falls back cleanly when pinch-zoom is unsupported, and SSR skips caching', function(assert) {
+        withTouchActionMap({'pinch-zoom': false}, function() {
+            assert.equal($H.cleanTouchActions('pinch-zoom manipulation'), 'manipulation', 'pinch-zoom + manipulation falls back to manipulation when pinch-zoom is unsupported (e.g. Safari)');
+            assert.equal($H.cleanTouchActions('pinch-zoom'), 'auto', 'standalone pinch-zoom falls back to auto when unsupported (e.g. Safari)');
+        });
+
+        var origCss = window.CSS;
+        var map = $H.TOUCH_ACTION_MAP;
+        var hadPanX = map.has('pan-x');
+        var prevPanX = map.get('pan-x');
+        map.delete('pan-x');
+        try {
+            Object.defineProperty(window, 'CSS', {configurable: true, value: undefined});
+            assert.strictEqual($H.supportsTouchAction('pan-x'), false, 'returns false when CSS.supports is absent (SSR)');
+            assert.strictEqual(map.has('pan-x'), false, 'does not poison TOUCH_ACTION_MAP cache when CSS.supports is absent');
+        } finally {
+            Object.defineProperty(window, 'CSS', {configurable: true, value: origCss});
+            if (hadPanX) {
+                map.set('pan-x', prevPanX);
+            } else {
+                map.delete('pan-x');
+            }
+        }
+    });
 })();

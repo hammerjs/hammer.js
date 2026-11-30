@@ -196,4 +196,34 @@
         assert.equal(outerMgr.get('pan').requireFail.length, 0, 'destroying inner manager drops dangling cross-manager requireFail from outer manager');
         assert.equal(innerPan.requireFail.length, 0, 'destroying manager clears recognizer requireFail');
     });
+
+    QUnit.test('cross-manager requireFailure does not deadlock after non-forced Manager.stop() leaves required recognizer in STATE_BEGAN', function(assert) {
+        var outerEl = utils.createHitArea();
+        var innerEl = document.createElement('div');
+        outerEl.appendChild(innerEl);
+
+        var outerMgr = track(new Hammer.Manager(outerEl, {
+            recognizers: [[Hammer.Pan, {direction: Hammer.DIRECTION_HORIZONTAL, threshold: 10}]]
+        }));
+        var innerMgr = track(new Hammer.Manager(innerEl, {
+            recognizers: [[Hammer.Pan, {direction: Hammer.DIRECTION_VERTICAL, threshold: 10}]]
+        }));
+        outerMgr.get('pan').requireFailure(innerMgr.get('pan'));
+
+        var outerStarts = utils.recordEvents(outerMgr, 'panstart');
+
+        // Inner manager starts pan, then non-forced stop() halts the session before INPUT_END
+        innerMgr.on('panstart', function() {
+            innerMgr.stop();
+        });
+        utils.feedPoint(innerMgr, $H.INPUT_START, 50, 10, {target: innerEl, timeStamp: 10});
+        utils.feedPoint(innerMgr, $H.INPUT_MOVE, 50, 40, {target: innerEl, timeStamp: 20});
+        utils.feedPoint(innerMgr, $H.INPUT_END, 50, 40, {target: innerEl, timeStamp: 30});
+
+        // Next horizontal pan on outer must not be deadlocked by stale inner STATE_BEGAN
+        utils.feedPoint(outerMgr, $H.INPUT_START, 10, 50, {target: outerEl, timeStamp: 100});
+        utils.feedPoint(outerMgr, $H.INPUT_MOVE, 60, 50, {target: outerEl, timeStamp: 120});
+        utils.feedPoint(outerMgr, $H.INPUT_END, 60, 50, {target: outerEl, timeStamp: 135});
+        assert.equal(outerStarts.length, 1, 'outer pan recognizes cleanly after non-forced stop() on inner manager');
+    });
 })();

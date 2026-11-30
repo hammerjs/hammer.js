@@ -106,4 +106,20 @@
         assert.equal(ctx.counts.doubletap, 1);
         assert.equal(ctx.counts.tap, 2, 'tap & doubleTap recognize simultaneously when configured');
     });
+
+    QUnit.test('dropRecognizeWith removes links symmetrically on both recognizers regardless of registration order', function(assert) {
+        hammer = new Hammer.Manager(el, {touchAction: 'none'});
+        var pan = hammer.add(new Hammer.Pan({threshold: 5, pointers: 2}));
+        var pinch = hammer.add(new Hammer.Pinch({threshold: 0, pointers: 2}));
+
+        pan.recognizeWith(pinch);
+        assert.strictEqual(pan.canRecognizeWith(pinch), true, 'pan can recognizeWith pinch');
+        assert.strictEqual(pinch.canRecognizeWith(pan), true, 'pinch can recognizeWith pan');
+
+        // Drop from pan (registered BEFORE pinch) — must also clear pinch.simultaneous[pan.id]
+        pan.dropRecognizeWith(pinch);
+        assert.strictEqual(pan.canRecognizeWith(pinch), false, 'pan dropped link to pinch');
+        assert.strictEqual(pinch.canRecognizeWith(pan), false, 'pinch symmetrically dropped link to pan');
+        assert.equal(Object.keys(pinch.simultaneous).length, 0, 'pinch.simultaneous has no leaked entry');
+    });
 })();

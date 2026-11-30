@@ -233,4 +233,48 @@
         assert.strictEqual(Hammer.Input.prototype.constructor, Hammer.Input, 'Input.prototype.constructor is Hammer.Input');
         assert.strictEqual(Hammer.TouchAction.prototype.constructor, Hammer.TouchAction, 'TouchAction.prototype.constructor is Hammer.TouchAction');
     });
+
+    QUnit.test('hasParent and getWindowForElement resist DOM clobbering via named form/document elements', function(assert) {
+        var container = document.createElement('div');
+        var img = document.createElement('img');
+        img.name = 'defaultView';
+        var form = document.createElement('form');
+        ['parentNode', 'assignedSlot', 'ownerDocument', 'nodeType'].forEach(function(propName) {
+            var input = document.createElement('input');
+            input.name = propName;
+            form.appendChild(input);
+        });
+        var child = document.createElement('button');
+        form.appendChild(child);
+        container.appendChild(img);
+        container.appendChild(form);
+        document.body.appendChild(container);
+        try {
+            assert.strictEqual($H.getWindowForElement(document), window, 'document with <img name="defaultView"> still resolves real window');
+            assert.strictEqual($H.getWindowForElement(form), window, 'form with clobbered ownerDocument/nodeType still resolves real window');
+            assert.strictEqual($H.hasParent(child, form), true, 'hasParent traverses inside clobbered form');
+            assert.strictEqual($H.hasParent(form, container), true, 'hasParent escapes clobbered form without infinite loop');
+            assert.strictEqual($H.hasParent(child, container), true, 'hasParent reaches container through clobbered form');
+            assert.strictEqual($H.hasParent(child, img), false, 'hasParent returns false for unrelated sibling');
+        } finally {
+            document.body.removeChild(container);
+        }
+    });
+
+    QUnit.test('Recognizer supports both ES2022 static defaults and legacy prototype.defaults subclasses', function(assert) {
+        class StaticDefaultsRecognizer extends Hammer.Recognizer {
+            static defaults = {event: 'staticcustom', threshold: 42};
+        }
+        var staticRec = new StaticDefaultsRecognizer();
+        assert.strictEqual(staticRec.options.event, 'staticcustom', 'ES2022 static defaults.event applied');
+        assert.strictEqual(staticRec.options.threshold, 42, 'ES2022 static defaults.threshold applied');
+        assert.strictEqual(StaticDefaultsRecognizer.prototype.defaults, StaticDefaultsRecognizer.defaults, 'prototype.defaults getter mirrors static defaults');
+        assert.strictEqual(Hammer.Pan.prototype.defaults, Hammer.Pan.defaults, 'built-in Pan.prototype.defaults mirrors Pan.defaults');
+
+        class LegacyDefaultsRecognizer extends Hammer.Recognizer {}
+        LegacyDefaultsRecognizer.prototype.defaults = {event: 'legacycustom', threshold: 17};
+        var legacyRec = new LegacyDefaultsRecognizer();
+        assert.strictEqual(legacyRec.options.event, 'legacycustom', 'legacy prototype.defaults.event still supported');
+        assert.strictEqual(legacyRec.options.threshold, 17, 'legacy prototype.defaults.threshold still supported');
+    });
 })();

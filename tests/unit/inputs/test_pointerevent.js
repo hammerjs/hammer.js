@@ -127,6 +127,14 @@
         assert.deepEqual(calls, [$H.INPUT_START, $H.INPUT_MOVE, $H.INPUT_END], 'mouse releasing primary button while right held converts to INPUT_END');
         assert.equal(input.store.length, 0, 'chorded mouse removed from store when primary button released');
 
+        // 3b. Chorded pen buttons: tip down (1) -> barrel also held (3) -> tip lifts while barrel still held (2)
+        calls = [];
+        input.handler(pe('pointerdown', 30, 10, 10, {pointerType: 'pen', buttons: 1}));
+        input.handler(pe('pointermove', 30, 20, 10, {pointerType: 'pen', buttons: 3}));
+        input.handler(pe('pointermove', 30, 30, 10, {pointerType: 'pen', buttons: 2}));
+        assert.deepEqual(calls, [$H.INPUT_START, $H.INPUT_MOVE, $H.INPUT_END], 'pen lifting tip while barrel button remains pressed converts to INPUT_END');
+        assert.equal(input.store.length, 0, 'chorded pen removed from store when tip contact bit clears');
+
         // 4. destroy() clears active pointers from store
         input.handler(pe('pointerdown', 4, 15, 15));
         assert.equal(input.store.length, 1, 'touch pointer stored while active');

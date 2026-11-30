@@ -171,4 +171,13 @@
         detachedPan.emit({srcEvent: utils.createSrcEvent()});
         assert.ok(true, 'calling emit() on detached Recognizer does not throw');
     });
+
+    QUnit.test('Recognizer.set guards null/missing args and preserves defaults on explicit undefined keys', function(assert) {
+        var pan = new Hammer.Pan({threshold: 15});
+        assert.strictEqual(pan.set(), pan, 'Recognizer.set() with no args returns recognizer');
+        assert.strictEqual(pan.set(null), pan, 'Recognizer.set(null) returns recognizer');
+        pan.set({threshold: undefined, enable: undefined});
+        assert.strictEqual(pan.options.threshold, 15, 'explicit threshold: undefined preserves existing threshold');
+        assert.strictEqual(pan.options.enable, true, 'explicit enable: undefined preserves enable');
+    });
 })();
