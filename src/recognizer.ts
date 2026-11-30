@@ -1,16 +1,18 @@
-import {
-    STATE_BEGAN,
-    STATE_CANCELLED,
-    STATE_CHANGED,
-    STATE_ENDED,
-    STATE_FAILED,
-    STATE_POSSIBLE,
-    STATE_RECOGNIZED,
-} from './constants.ts';
 import type { RecognizerEventExtra } from './event.ts';
 import type { Manager } from './manager.ts';
 import type { PointerFrame } from './pointer.ts';
 import { assignDefined, isEnabled } from './utils.ts';
+
+/** Lifecycle state of a recognizer. */
+export type RecognizerState =
+    | 'possible'
+    | 'pending'
+    | 'began'
+    | 'changed'
+    | 'ended'
+    | 'recognized'
+    | 'cancelled'
+    | 'failed';
 
 export type EnableOption<TContext = unknown> =
     | boolean
@@ -37,6 +39,18 @@ export type RecognizerTuple<TOptions extends RecognizerOptions = any> = [
     requireFailure?: RecognizerRef | RecognizerRef[],
 ];
 
+/** @internal */
+export function isTerminalState(state: RecognizerState): boolean {
+    return state === 'recognized' || state === 'ended' || state === 'cancelled' || state === 'failed';
+}
+
+const STATE_SUFFIX: Partial<Record<RecognizerState, string>> = {
+    began: 'start',
+    changed: 'move',
+    ended: 'end',
+    cancelled: 'cancel',
+};
+
 let nextRecognizerId = 1;
 
 /**
@@ -48,7 +62,7 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
     options: TOptions;
     id: number;
     manager: Manager | null;
-    state: number;
+    state: RecognizerState;
     simultaneous: Record<number, Recognizer>;
     requireFail: Recognizer[];
     /** @internal */
@@ -67,7 +81,7 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
             this.options.enable = true;
         }
 
-        this.state = STATE_POSSIBLE;
+        this.state = 'possible';
 
         this.simultaneous = {};
         this.requireFail = [];
@@ -85,7 +99,7 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
 
         if (options.enable !== undefined && !isEnabled(this.options.enable, this, this._input)) {
             this.reset();
-            this.state = STATE_FAILED;
+            this.state = 'failed';
             if (this.manager?.session?.curRecognizer === this) {
                 this.manager.session.curRecognizer = null;
             }
@@ -174,9 +188,10 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
         }
         const event = this.options.event!;
         const { state } = this;
+        const suffix = stateStr(state);
 
-        if (state < STATE_ENDED) {
-            manager.emit(event + stateStr(state), input, extra);
+        if (state === 'began' || state === 'changed') {
+            manager.emit(event + suffix, input, extra);
         }
 
         if (!canContinueEmit(this, manager)) {
@@ -188,8 +203,8 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
             manager.emit(additionalEvent, input, extra);
         }
 
-        if (state >= STATE_ENDED && canContinueEmit(this, manager)) {
-            manager.emit(event + stateStr(state), input, extra);
+        if ((state === 'ended' || state === 'cancelled') && canContinueEmit(this, manager)) {
+            manager.emit(event + suffix, input, extra);
         }
     }
 
@@ -202,12 +217,12 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
             return;
         }
         this.reset();
-        this.state = STATE_FAILED;
+        this.state = 'failed';
     }
 
     canEmit(): boolean {
         for (const req of this.requireFail) {
-            if (!(req.state & (STATE_FAILED | STATE_POSSIBLE))) {
+            if (req.state !== 'failed' && req.state !== 'possible') {
                 return false;
             }
         }
@@ -221,23 +236,27 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
         const { enable } = this.options;
         if (!enable) {
             this.reset();
-            this.state = STATE_FAILED;
+            this.state = 'failed';
             return;
         }
 
         if (typeof enable === 'function' && !enable.call(this, this, inputData)) {
             this.reset();
-            this.state = STATE_FAILED;
+            this.state = 'failed';
             return;
         }
 
-        if (this.state & (STATE_RECOGNIZED | STATE_CANCELLED | STATE_FAILED)) {
-            this.state = STATE_POSSIBLE;
+        if (isTerminalState(this.state)) {
+            this.state = 'possible';
         }
 
         this.state = this.process(inputData);
 
-        if (this.state & (STATE_BEGAN | STATE_CHANGED | STATE_ENDED | STATE_CANCELLED)) {
+        if (
+            this.state === 'began' || this.state === 'changed' ||
+            this.state === 'ended' || this.state === 'recognized' ||
+            this.state === 'cancelled'
+        ) {
             this.tryEmit(inputData);
         }
     }
@@ -245,8 +264,8 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
     /**
      * Process an input frame and return the next recognizer state.
      */
-    process(_inputData: PointerFrame): number {
-        return STATE_FAILED;
+    process(_inputData: PointerFrame): RecognizerState {
+        return 'failed';
     }
 
     /**
@@ -262,17 +281,8 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
     reset(_keepCount?: boolean): void {}
 }
 
-export function stateStr(state: number): string {
-    if (state & STATE_CANCELLED) {
-        return 'cancel';
-    } else if (state & STATE_ENDED) {
-        return 'end';
-    } else if (state & STATE_CHANGED) {
-        return 'move';
-    } else if (state & STATE_BEGAN) {
-        return 'start';
-    }
-    return '';
+export function stateStr(state: RecognizerState): string {
+    return STATE_SUFFIX[state] ?? '';
 }
 
 function getRecognizerByNameIfManager(
@@ -296,7 +306,7 @@ export function isRecognizerActive(recognizer: Recognizer): boolean {
     }
     const cur = manager.session?.curRecognizer ?? null;
     return !cur || cur === recognizer ||
-        Boolean(cur.state & (STATE_RECOGNIZED | STATE_CANCELLED | STATE_FAILED)) ||
+        isTerminalState(cur.state) ||
         recognizer.canRecognizeWith(cur);
 }
 
@@ -305,6 +315,6 @@ export function isRecognizerActive(recognizer: Recognizer): boolean {
  */
 export function canContinueEmit(recognizer: Recognizer, manager: Manager): boolean {
     return recognizer.manager === manager &&
-        !(recognizer.state & (STATE_FAILED | STATE_POSSIBLE)) &&
+        recognizer.state !== 'failed' && recognizer.state !== 'possible' &&
         manager.session?.stopped !== 'forced';
 }

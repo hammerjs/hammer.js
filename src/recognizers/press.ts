@@ -1,16 +1,7 @@
-import {
-    INPUT_CANCEL,
-    INPUT_END,
-    INPUT_START,
-    STATE_BEGAN,
-    STATE_CANCELLED,
-    STATE_FAILED,
-    STATE_RECOGNIZED,
-    TOUCH_ACTION_AUTO,
-} from '../constants.ts';
+import { TOUCH_ACTION_AUTO } from '../constants.ts';
 import type { PointerFrame } from '../pointer.ts';
-import { isRecognizerActive, Recognizer } from '../recognizer.ts';
-import type { RecognizerOptions } from '../recognizer.ts';
+import { isRecognizerActive, isTerminalState, Recognizer } from '../recognizer.ts';
+import type { RecognizerOptions, RecognizerState } from '../recognizer.ts';
 import { now } from '../utils.ts';
 
 export interface PressOptions extends RecognizerOptions {
@@ -57,43 +48,47 @@ export class PressRecognizer extends Recognizer<PressOptions> {
         return [TOUCH_ACTION_AUTO];
     }
 
-    override process(input: PointerFrame): number {
+    override process(input: PointerFrame): RecognizerState {
         const { options } = this;
         const validPointers = input.pointers.length === options.pointers;
         const validMovement = input.distance < options.threshold!;
 
         if (
-            !validMovement || !validPointers || (input.eventType & INPUT_CANCEL) ||
-            ((input.eventType & INPUT_END) && !this._recognized)
+            !validMovement || !validPointers || input.phase === 'cancel' ||
+            (input.phase === 'end' && !this._recognized)
         ) {
             this.reset();
-        } else if (input.eventType & INPUT_START) {
+        } else if (input.phase === 'start') {
             this.reset();
             const holdTime = options.time!;
             this._input = input;
             this._startNow = now();
             if (holdTime <= 0) {
-                return STATE_RECOGNIZED;
+                return 'recognized';
             }
             this._timer = setTimeout(() => {
                 this._timer = null;
                 if (!isRecognizerActive(this)) {
                     this.reset();
+                    this.state = 'failed';
+                    if (this.manager?.session?.curRecognizer === this) {
+                        this.manager.session.curRecognizer = null;
+                    }
                     return;
                 }
-                this.state = STATE_RECOGNIZED;
+                this.state = 'recognized';
                 this.tryEmit();
             }, holdTime);
-        } else if (input.eventType & INPUT_END) {
+        } else if (input.phase === 'end') {
             this.reset();
-            return STATE_RECOGNIZED;
+            return 'recognized';
         } else if (this._recognized) {
-            return STATE_BEGAN;
+            return 'pending';
         } else if (this._timer !== null) {
             this._input = input;
             this._startNow = now();
         }
-        return STATE_FAILED;
+        return 'failed';
     }
 
     override reset(): void {
@@ -108,24 +103,24 @@ export class PressRecognizer extends Recognizer<PressOptions> {
 
     override emit(input?: PointerFrame): void {
         if (
-            this.state !== STATE_RECOGNIZED || !this.manager ||
+            this.state !== 'recognized' || !this.manager ||
             this.manager.session?.stopped === 'forced'
         ) {
             return;
         }
 
-        if (input && (input.eventType & INPUT_END)) {
+        if (input?.phase === 'end') {
             this.manager.emit(`${this.options.event!}up`, input);
         } else if (this._input) {
             const pressInput = this._input;
             const elapsed = Math.max(0, now() - this._startNow);
             this._input = null;
             this._recognized = true;
-            this.state = STATE_BEGAN;
+            this.state = 'pending';
             const { session } = this.manager;
             if (session) {
                 const cur = session.curRecognizer;
-                if (!cur || (cur.state & (STATE_RECOGNIZED | STATE_CANCELLED | STATE_FAILED))) {
+                if (!cur || isTerminalState(cur.state)) {
                     session.curRecognizer = this;
                 }
             }

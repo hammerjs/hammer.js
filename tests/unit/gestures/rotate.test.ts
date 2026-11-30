@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { INPUT_CANCEL, INPUT_END, INPUT_MOVE, INPUT_START } from '../../../src/constants.ts';
 import { Manager } from '../../../src/manager.ts';
 import { RotateRecognizer } from '../../../src/recognizers/rotate.ts';
 import { GestureSession } from '../../../src/session.ts';
@@ -44,31 +43,31 @@ describe('Rotate Gesture', () => {
         const srcEv = createSrcEvent();
         const twoPtrs = [{ clientX: 0, clientY: 0 }, { clientX: 10, clientY: 0 }];
 
-        rotate.recognize(createInputData({ eventType: INPUT_MOVE, pointers: twoPtrs, rotation: 2, srcEvent: srcEv }));
+        rotate.recognize(createInputData({ phase: 'move', pointers: twoPtrs, rotation: 2, srcEvent: srcEv }));
         expect(events).toHaveLength(0);
 
-        rotate.recognize(createInputData({ eventType: INPUT_MOVE, pointers: twoPtrs, rotation: 15, srcEvent: srcEv }));
-        rotate.recognize(createInputData({ eventType: INPUT_MOVE, pointers: twoPtrs, rotation: 25, srcEvent: srcEv }));
-        rotate.recognize(createInputData({ eventType: INPUT_END, pointers: twoPtrs, rotation: 25, srcEvent: srcEv }));
+        rotate.recognize(createInputData({ phase: 'move', pointers: twoPtrs, rotation: 15, srcEvent: srcEv }));
+        rotate.recognize(createInputData({ phase: 'move', pointers: twoPtrs, rotation: 25, srcEvent: srcEv }));
+        rotate.recognize(createInputData({ phase: 'end', pointers: twoPtrs, rotation: 25, srcEvent: srcEv }));
         expect(events).toEqual(['rotatestart', 'rotatemove', 'rotateend']);
 
         events.length = 0;
-        rotate.recognize(createInputData({ eventType: INPUT_MOVE, pointers: twoPtrs, rotation: 15, srcEvent: srcEv }));
-        rotate.recognize(createInputData({ eventType: INPUT_CANCEL, pointers: twoPtrs, rotation: 15, srcEvent: srcEv }));
+        rotate.recognize(createInputData({ phase: 'move', pointers: twoPtrs, rotation: 15, srcEvent: srcEv }));
+        rotate.recognize(createInputData({ phase: 'cancel', pointers: twoPtrs, rotation: 15, srcEvent: srcEv }));
         expect(events).toEqual(['rotatestart', 'rotatecancel']);
 
         events.length = 0;
-        rotate.recognize(createInputData({ eventType: INPUT_MOVE, pointers: twoPtrs, rotation: 15, srcEvent: srcEv }));
-        rotate.recognize(createInputData({ eventType: INPUT_MOVE, pointers: [{ clientX: 0, clientY: 0 }], rotation: 15, srcEvent: srcEv }));
+        rotate.recognize(createInputData({ phase: 'move', pointers: twoPtrs, rotation: 15, srcEvent: srcEv }));
+        rotate.recognize(createInputData({ phase: 'move', pointers: [{ clientX: 0, clientY: 0 }], rotation: 15, srcEvent: srcEv }));
         expect(events).toEqual(['rotatestart', 'rotatecancel']);
     });
 
     it('GestureSession computes rotation angles, unwraps across +-180deg, and preserves rotation across overlapping pointers', () => {
         let session = new GestureSession();
         let t = 10;
-        const feedPair = (type: number, pair: PointerLike[]) => {
+        const feedPair = (phase: 'start' | 'move' | 'end' | 'cancel', pair: PointerLike[]) => {
             t += 10;
-            const inp = session.createFrame(type, {
+            const inp = session.createFrame(phase, {
                 pointers: pair,
                 changedPointers: pair,
                 pointerType: 'touch',
@@ -84,38 +83,38 @@ describe('Rotate Gesture', () => {
         const overlapping = [{ pointerId: 1, clientX: 50, clientY: 50 }, { pointerId: 2, clientX: 50, clientY: 50 }];
         const vertical = [{ pointerId: 1, clientX: 50, clientY: 0 }, { pointerId: 2, clientX: 50, clientY: 100 }];
 
-        expect(feedPair(INPUT_START, startVert)).toBe(0);
-        expect(feedPair(INPUT_MOVE, endCW)).toBe(45);
+        expect(feedPair('start', startVert)).toBe(0);
+        expect(feedPair('move', endCW)).toBe(45);
         session = new GestureSession();
-        expect(feedPair(INPUT_START, startVert)).toBe(0);
-        expect(feedPair(INPUT_MOVE, endCCW)).toBe(-45);
+        expect(feedPair('start', startVert)).toBe(0);
+        expect(feedPair('move', endCCW)).toBe(-45);
         session = new GestureSession();
-        expect(feedPair(INPUT_START, overlapping)).toBe(0);
-        expect(feedPair(INPUT_MOVE, vertical)).toBe(0);
+        expect(feedPair('start', overlapping)).toBe(0);
+        expect(feedPair('move', vertical)).toBe(0);
         session = new GestureSession();
-        expect(feedPair(INPUT_START, vertical)).toBe(0);
-        expect(feedPair(INPUT_MOVE, overlapping)).toBe(0);
+        expect(feedPair('start', vertical)).toBe(0);
+        expect(feedPair('move', overlapping)).toBe(0);
         session = new GestureSession();
 
-        expect(feedPair(INPUT_START, pairAtDeg(0))).toBe(0);
-        feedPair(INPUT_MOVE, pairAtDeg(90));
-        feedPair(INPUT_MOVE, pairAtDeg(170));
-        expect(feedPair(INPUT_MOVE, pairAtDeg(190))).toBe(190);
-        feedPair(INPUT_MOVE, pairAtDeg(280));
-        expect(feedPair(INPUT_MOVE, pairAtDeg(370))).toBe(370);
+        expect(feedPair('start', pairAtDeg(0))).toBe(0);
+        feedPair('move', pairAtDeg(90));
+        feedPair('move', pairAtDeg(170));
+        expect(feedPair('move', pairAtDeg(190))).toBe(190);
+        feedPair('move', pairAtDeg(280));
+        expect(feedPair('move', pairAtDeg(370))).toBe(370);
 
         session = new GestureSession();
-        expect(feedPair(INPUT_START, pairAtDeg(0))).toBe(0);
-        feedPair(INPUT_MOVE, pairAtDeg(-90));
-        feedPair(INPUT_MOVE, pairAtDeg(-170));
-        expect(feedPair(INPUT_MOVE, pairAtDeg(-190))).toBe(-190);
-        feedPair(INPUT_MOVE, pairAtDeg(-280));
-        expect(feedPair(INPUT_MOVE, pairAtDeg(-370))).toBe(-370);
+        expect(feedPair('start', pairAtDeg(0))).toBe(0);
+        feedPair('move', pairAtDeg(-90));
+        feedPair('move', pairAtDeg(-170));
+        expect(feedPair('move', pairAtDeg(-190))).toBe(-190);
+        feedPair('move', pairAtDeg(-280));
+        expect(feedPair('move', pairAtDeg(-370))).toBe(-370);
 
         session = new GestureSession();
-        feedPair(INPUT_START, pairAtDeg(0));
-        expect(feedPair(INPUT_MOVE, pairAtDeg(140))).toBe(140);
-        expect(feedPair(INPUT_MOVE, [{ pointerId: 1, clientX: 50, clientY: 50 }, { pointerId: 2, clientX: 50, clientY: 50 }])).toBe(140);
-        expect(feedPair(INPUT_MOVE, pairAtDeg(150))).toBe(150);
+        feedPair('start', pairAtDeg(0));
+        expect(feedPair('move', pairAtDeg(140))).toBe(140);
+        expect(feedPair('move', [{ pointerId: 1, clientX: 50, clientY: 50 }, { pointerId: 2, clientX: 50, clientY: 50 }])).toBe(140);
+        expect(feedPair('move', pairAtDeg(150))).toBe(150);
     });
 });

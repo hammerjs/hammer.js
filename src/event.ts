@@ -1,15 +1,8 @@
-import {
-    INPUT_CANCEL,
-    INPUT_END,
-    INPUT_START,
-} from './constants.ts';
 import { getWindowForElement } from './dom.ts';
-import { directionToName } from './geometry.ts';
 import type { GestureDirection, Point } from './geometry.ts';
-import type { PointerFrame, PointerLike, PointerType } from './pointer.ts';
+import type { GesturePhase, PointerFrame, PointerLike, PointerType } from './pointer.ts';
 
-/** Lifecycle phase of the pointer frame that triggered a gesture event. */
-export type GesturePhase = 'start' | 'move' | 'end' | 'cancel';
+export type { GesturePhase };
 
 export interface RecognizerEventExtra {
     timeStamp?: number;
@@ -35,19 +28,6 @@ const DOM_EVENT_INIT: EventInit = {
     cancelable: true,
     composed: true,
 };
-
-function gesturePhaseStr(eventType: number): GesturePhase {
-    if (eventType & INPUT_CANCEL) {
-        return 'cancel';
-    }
-    if (eventType & INPUT_END) {
-        return 'end';
-    }
-    if (eventType & INPUT_START) {
-        return 'start';
-    }
-    return 'move';
-}
 
 /**
  * Clean, immutable-per-emit gesture event delivered to listeners and composed DOM events.
@@ -99,6 +79,7 @@ export class RecognizerEvent {
         this.type = type;
         this.target = data.target;
         this.srcEvent = data.srcEvent;
+        this.phase = data.phase;
         this.timeStamp = data.timeStamp;
         this.deltaTime = data.deltaTime;
         this.pointerType = data.pointerType;
@@ -111,15 +92,10 @@ export class RecognizerEvent {
         this.velocityX = data.velocityX;
         this.velocityY = data.velocityY;
         this.speed = data.speed;
+        this.direction = data.direction;
+        this.offsetDirection = data.offsetDirection;
 
-        if ('eventType' in data) {
-            this.phase = gesturePhaseStr(data.eventType);
-            this.direction = directionToName(data.direction);
-            this.offsetDirection = directionToName(data.offsetDirection);
-        } else {
-            this.phase = data.phase;
-            this.direction = data.direction;
-            this.offsetDirection = data.offsetDirection;
+        if (data instanceof RecognizerEvent) {
             for (const [key, value] of Object.entries(data)) {
                 if (!(key in this)) {
                     (this as Record<string, unknown>)[key] = value;

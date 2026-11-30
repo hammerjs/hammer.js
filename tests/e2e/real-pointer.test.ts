@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { page } from 'vitest/browser';
-import { DIRECTION_ALL, DIRECTION_HORIZONTAL, Hammer, Manager, Pan, PointerTracker, Tap } from '../../src/index.ts';
+import { Hammer, Manager, Pan, PointerTracker, Tap } from '../../src/index.ts';
 import type { GesturePhase, RecognizerEvent } from '../../src/event.ts';
 import type { GestureDirection } from '../../src/geometry.ts';
 import {
@@ -85,7 +85,7 @@ describe('Real browser-trusted Pointer Events E2E', () => {
         root.appendChild(box);
 
         const mc = track(new Hammer(box));
-        mc.get('pan')?.set({ direction: DIRECTION_ALL });
+        mc.get('pan')?.set({ direction: 'all' });
         expect(mc.pointers).toBeInstanceOf(PointerTracker);
 
         const events: CapturedEvent[] = [];
@@ -173,7 +173,7 @@ describe('Real browser-trusted Pointer Events E2E', () => {
         const events: CapturedEvent[] = [];
         const mc = new distMod.Manager(box, {
             recognizers: [
-                [distMod.Pan, { direction: distMod.DIRECTION_ALL }],
+                [distMod.Pan, { direction: 'all' }],
                 [distMod.Tap],
             ],
         });
@@ -199,8 +199,8 @@ describe('Real browser-trusted Pointer Events E2E', () => {
             const mc = track(new Hammer(box));
             mc.get('pinch')?.set({ enable: true });
             mc.get('rotate')?.set({ enable: true });
-            mc.get('pan')?.set({ direction: DIRECTION_ALL });
-            mc.get('swipe')?.set({ direction: DIRECTION_ALL });
+            mc.get('pan')?.set({ direction: 'all' });
+            mc.get('swipe')?.set({ direction: 'all' });
             mc.get('tap')?.requireFailure('doubletap');
 
             const events: CapturedEvent[] = [];
@@ -336,7 +336,7 @@ describe('Real browser-trusted Pointer Events E2E', () => {
             root.appendChild(scroller);
 
             const smc = track(new Manager(scroller, {
-                recognizers: [[Pan, { direction: DIRECTION_HORIZONTAL }]],
+                recognizers: [[Pan, { direction: 'horizontal' }]],
             }));
             const scrollEvents: string[] = [];
             smc.on('panstart panend panright panleft', (ev) => scrollEvents.push(ev.type));
@@ -369,7 +369,7 @@ describe('Real browser-trusted Pointer Events E2E', () => {
 
             const mc = track(new Manager(box, {
                 pointerTypes: ['pen'],
-                recognizers: [[Pan, { direction: DIRECTION_ALL, threshold: 5 }], [Tap]],
+                recognizers: [[Pan, { direction: 'all', threshold: 5 }], [Tap]],
             }));
             const events: CapturedEvent[] = [];
             mc.on('tap panstart panmove panend', (ev) => events.push(summarize(ev)));

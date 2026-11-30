@@ -1,11 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-    DIRECTION_HORIZONTAL,
-    DIRECTION_VERTICAL,
-    INPUT_END,
-    INPUT_MOVE,
-    INPUT_START,
-} from '../../src/constants.ts';
 import { Hammer } from '../../src/hammer.ts';
 import { Manager } from '../../src/manager.ts';
 import { PanRecognizer } from '../../src/recognizers/pan.ts';
@@ -68,45 +61,45 @@ describe('Gesture Interactions', () => {
             }
         });
 
-        const feed = (type: number, x: number, t: number) => {
-            feedPoint(hammer, type, x, 50, { target: el, timeStamp: t });
+        const feed = (phase: 'start' | 'move' | 'end' | 'cancel', x: number, t: number) => {
+            feedPoint(hammer, phase, x, 50, { target: el, timeStamp: t });
         };
 
         // 1. Slow drag
-        feed(INPUT_START, 20, 1000);
-        feed(INPUT_MOVE, 35, 1150);
-        feed(INPUT_MOVE, 50, 1300);
-        feed(INPUT_MOVE, 65, 1450);
-        feed(INPUT_MOVE, 80, 1600);
-        feed(INPUT_END, 80, 1610);
+        feed('start', 20, 1000);
+        feed('move', 35, 1150);
+        feed('move', 50, 1300);
+        feed('move', 65, 1450);
+        feed('move', 80, 1600);
+        feed('end', 80, 1610);
         expect(new Set(events)).toEqual(new Set(['panend', 'panright', 'panstart']));
 
         // 2. Fast flick
         events.length = 0;
-        feed(INPUT_START, 20, 2000);
-        feed(INPUT_MOVE, 120, 2020);
-        feed(INPUT_MOVE, 220, 2040);
-        feed(INPUT_END, 220, 2050);
+        feed('start', 20, 2000);
+        feed('move', 120, 2020);
+        feed('move', 220, 2040);
+        feed('end', 220, 2050);
         expect(new Set(events)).toEqual(new Set(['panend', 'panright', 'panstart', 'swipe', 'swiperight']));
 
         // 3. Mid-drag reverse
         events.length = 0;
-        feed(INPUT_START, 20, 3000);
-        feed(INPUT_MOVE, 60, 3016);
-        feed(INPUT_MOVE, 120, 3032);
-        feed(INPUT_MOVE, 100, 3052);
-        feed(INPUT_MOVE, 75, 3072);
-        feed(INPUT_MOVE, 50, 3092);
-        feed(INPUT_MOVE, 40, 3112);
-        feed(INPUT_END, 40, 3120);
+        feed('start', 20, 3000);
+        feed('move', 60, 3016);
+        feed('move', 120, 3032);
+        feed('move', 100, 3052);
+        feed('move', 75, 3072);
+        feed('move', 50, 3092);
+        feed('move', 40, 3112);
+        feed('end', 40, 3120);
         expect(new Set(events)).toEqual(new Set(['panend', 'panleft', 'panright', 'panstart']));
 
         // 4. Drag then pause before lift
         events.length = 0;
-        feed(INPUT_START, 20, 4000);
-        feed(INPUT_MOVE, 70, 4016);
-        feed(INPUT_MOVE, 130, 4032);
-        feed(INPUT_END, 130, 4120);
+        feed('start', 20, 4000);
+        feed('move', 70, 4016);
+        feed('move', 130, 4032);
+        feed('end', 130, 4120);
         expect(new Set(events)).toEqual(new Set(['panend', 'panright', 'panstart']));
     });
 
@@ -187,10 +180,10 @@ describe('Gesture Interactions', () => {
         const outer = createHitArea();
         const inner = createHitArea(outer);
         const outerMgr = track(new Manager(outer, {
-            recognizers: [[PanRecognizer, { direction: DIRECTION_VERTICAL, threshold: 10 }]],
+            recognizers: [[PanRecognizer, { direction: 'vertical', threshold: 10 }]],
         }));
         const innerMgr = track(new Manager(inner, {
-            recognizers: [[PanRecognizer, { direction: DIRECTION_HORIZONTAL, threshold: 10 }]],
+            recognizers: [[PanRecognizer, { direction: 'horizontal', threshold: 10 }]],
         }));
 
         const outerEvents = recordEvents(outerMgr, 'panstart pandown panend');

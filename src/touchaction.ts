@@ -1,6 +1,4 @@
 import {
-    DIRECTION_HORIZONTAL,
-    DIRECTION_VERTICAL,
     TOUCH_ACTION_AUTO,
     TOUCH_ACTION_MANIPULATION,
     TOUCH_ACTION_NONE,
@@ -8,6 +6,7 @@ import {
     TOUCH_ACTION_PAN_Y,
     TOUCH_ACTION_PINCH_ZOOM,
 } from './constants.ts';
+import { DIR_HORIZONTAL, DIR_VERTICAL } from './geometry.ts';
 import type { Recognizer } from './recognizer.ts';
 import { isEnabled } from './utils.ts';
 
@@ -120,14 +119,14 @@ export function normalizeTouchAction(value: string): string {
 }
 
 /**
- * Derive CSS `touch-action` tokens from a directional bitmask (`Pan`, `Swipe`).
+ * Derive CSS `touch-action` tokens from an internal direction mask (`Pan`, `Swipe`).
  */
 export function getDirectionTouchAction(direction: number): string[] {
     const actions: string[] = [];
-    if (direction & DIRECTION_HORIZONTAL) {
+    if (direction & DIR_HORIZONTAL) {
         actions.push(TOUCH_ACTION_PAN_Y);
     }
-    if (direction & DIRECTION_VERTICAL) {
+    if (direction & DIR_VERTICAL) {
         actions.push(TOUCH_ACTION_PAN_X);
     }
     return actions;

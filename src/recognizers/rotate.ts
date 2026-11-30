@@ -1,4 +1,4 @@
-import { STATE_BEGAN, TOUCH_ACTION_NONE } from '../constants.ts';
+import { TOUCH_ACTION_NONE } from '../constants.ts';
 import type { RecognizerEvent } from '../event.ts';
 import type { PointerFrame } from '../pointer.ts';
 import { AttrRecognizer } from './attribute.ts';
@@ -35,7 +35,7 @@ export class RotateRecognizer extends AttrRecognizer<RotateOptions> {
 
     override attrTest(input: PointerFrame): boolean {
         return super.attrTest(input) &&
-            (Math.abs(input.rotation) > this.options.threshold! || Boolean(this.state & STATE_BEGAN));
+            (this.state === 'began' || this.state === 'changed' || Math.abs(input.rotation) > this.options.threshold!);
     }
 
     override emit(input?: PointerFrame): void {

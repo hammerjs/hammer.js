@@ -1,16 +1,4 @@
-import {
-    INPUT_CANCEL,
-    INPUT_END,
-    INPUT_START,
-    STATE_BEGAN,
-    STATE_CANCELLED,
-    STATE_CHANGED,
-    STATE_ENDED,
-    STATE_FAILED,
-    STATE_POSSIBLE,
-    STATE_RECOGNIZED,
-    TOUCH_ACTION_COMPUTE,
-} from './constants.ts';
+import { TOUCH_ACTION_COMPUTE } from './constants.ts';
 import { InlineStyles } from './css.ts';
 import type { CssProps } from './css.ts';
 import { RecognizerEvent, triggerDomEvent } from './event.ts';
@@ -20,8 +8,8 @@ import type {
     RecognizerEventListenerOptions,
 } from './event.ts';
 import { PointerTracker } from './pointer.ts';
-import type { PointerFrame, PointerType, RawPointerData } from './pointer.ts';
-import { Recognizer } from './recognizer.ts';
+import type { GesturePhase, PointerFrame, PointerType, RawPointerData } from './pointer.ts';
+import { isTerminalState, Recognizer } from './recognizer.ts';
 import type { EnableOption, RecognizerRef, RecognizerTuple } from './recognizer.ts';
 import type { PanRecognizer } from './recognizers/pan.ts';
 import type { PinchEvent, PinchRecognizer } from './recognizers/pinch.ts';
@@ -312,7 +300,7 @@ export class Manager {
         if (force) {
             for (const recognizer of this.recognizers) {
                 recognizer.reset();
-                recognizer.state = STATE_POSSIBLE;
+                recognizer.state = 'possible';
             }
         }
     }
@@ -321,7 +309,7 @@ export class Manager {
      * Process a normalized pointer update from `PointerTracker`, start a new `GestureSession`
      * on the first pointer, build the `PointerFrame`, and run recognition.
      */
-    handlePointer(eventType: number, rawInput: RawPointerData): void {
+    handlePointer(phase: GesturePhase, rawInput: RawPointerData): void {
         if (!this.element) {
             return;
         }
@@ -335,24 +323,27 @@ export class Manager {
         }
         this._wasDisabled = false;
         const allChanged = rawInput.pointers.length === rawInput.changedPointers.length;
-        const isFirst = Boolean(eventType & INPUT_START && allChanged);
-        const isFinal = Boolean(eventType & (INPUT_END | INPUT_CANCEL) && allChanged);
+        const isFirst = phase === 'start' && allChanged;
+        const isFinal = (phase === 'end' || phase === 'cancel') && allChanged;
 
         if (isFirst || !this.session) {
             if (isFirst) {
                 const stopped = Boolean(this.session?.stopped);
                 for (const recognizer of this.recognizers) {
-                    if (stopped || (recognizer.state & (STATE_BEGAN | STATE_CHANGED))) {
+                    if (
+                        stopped || recognizer.state === 'pending' ||
+                        recognizer.state === 'began' || recognizer.state === 'changed'
+                    ) {
                         recognizer.reset(!stopped);
                     }
-                    recognizer.state = STATE_POSSIBLE;
+                    recognizer.state = 'possible';
                     for (const req of recognizer.requireFail) {
                         if (
                             req.manager && req.manager !== this &&
                             !req.manager.session?.prevFrame &&
-                            (req.state & (STATE_RECOGNIZED | STATE_CANCELLED | STATE_BEGAN | STATE_CHANGED))
+                            req.state !== 'possible' && req.state !== 'failed'
                         ) {
-                            req.state = STATE_POSSIBLE;
+                            req.state = 'possible';
                         }
                     }
                 }
@@ -361,7 +352,7 @@ export class Manager {
         }
 
         const session = this.session;
-        const frame = session.createFrame(eventType, rawInput, this.element);
+        const frame = session.createFrame(phase, rawInput, this.element);
 
         try {
             this.recognize(frame);
@@ -385,11 +376,11 @@ export class Manager {
             return;
         }
 
-        // Holds the recognizer that is currently recognized (BEGAN, CHANGED, ENDED or RECOGNIZED)
+        // Holds the recognizer that is currently active or recognized in this frame
         let curRecognizer = session.curRecognizer ?? null;
 
-        // Reset when the last recognizer is recognized, cancelled, or failed, or in a new session
-        if (!curRecognizer || (curRecognizer.state & (STATE_RECOGNIZED | STATE_CANCELLED | STATE_FAILED))) {
+        // Reset when the last recognizer is completed, cancelled, or failed
+        if (!curRecognizer || isTerminalState(curRecognizer.state)) {
             curRecognizer = session.curRecognizer = null;
         }
 
@@ -409,18 +400,18 @@ export class Manager {
             ) {
                 recognizer.recognize(inputData);
                 curRecognizer = session.curRecognizer ?? null;
-                if (curRecognizer === recognizer && (recognizer.state & (STATE_CANCELLED | STATE_FAILED))) {
+                if (curRecognizer === recognizer && (recognizer.state === 'cancelled' || recognizer.state === 'failed')) {
                     curRecognizer = session.curRecognizer = null;
                 } else if (
                     !curRecognizer && recognizer.manager === this &&
-                    (recognizer.state & (STATE_BEGAN | STATE_CHANGED | STATE_ENDED)) &&
-                    !(recognizer.state & STATE_CANCELLED)
+                    (recognizer.state === 'began' || recognizer.state === 'changed' ||
+                        recognizer.state === 'ended' || recognizer.state === 'recognized')
                 ) {
                     curRecognizer = session.curRecognizer = recognizer;
                 }
             } else {
                 recognizer.reset();
-                recognizer.state = STATE_POSSIBLE;
+                recognizer.state = 'possible';
             }
         }
     }
@@ -503,7 +494,7 @@ export class Manager {
                     }
                     detachRecognizerLinks(target);
                     target.reset();
-                    target.state = STATE_POSSIBLE;
+                    target.state = 'possible';
                     target.manager = null;
                     removed = true;
                 }

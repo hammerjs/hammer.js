@@ -1,12 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-    INPUT_CANCEL,
-    INPUT_END,
-    INPUT_MOVE,
-    INPUT_START,
-    INPUT_TYPE_PEN,
-    INPUT_TYPE_TOUCH,
-} from '../../../src/constants.ts';
 import { Hammer } from '../../../src/hammer.ts';
 import { Manager } from '../../../src/manager.ts';
 import { PointerTracker } from '../../../src/pointer.ts';
@@ -54,7 +46,7 @@ describe('PointerTracker: lifecycle & edge cases', () => {
     });
 
     it('handles lifecycle, multi-pointer, cancel, secondary buttons, and unmapped events', () => {
-        let calls: Array<{ type: number; pointerType: string; pointerCount: number; changedId?: number }> = [];
+        let calls: Array<{ type: string; pointerType: string; pointerCount: number; changedId?: number }> = [];
         input = new PointerTracker(el, (type, data) => {
             calls.push({
                 type,
@@ -83,22 +75,22 @@ describe('PointerTracker: lifecycle & edge cases', () => {
 
         input.handler(pe('pointermove', 1, 25, 25, { pointerType: 'mouse' }));
         input.handler(pe('pointerup', 1, 25, 25, { pointerType: 'mouse' }));
-        expect(calls.map((c) => c.type)).toEqual([INPUT_START, INPUT_MOVE, INPUT_END]);
+        expect(calls.map((c) => c.type)).toEqual(['start', 'move', 'end']);
         expect(input.store).toHaveLength(0);
 
         calls = [];
         input.handler(pe('pointerdown', 10, 10, 10, { pointerType: 'touch', button: -1 }));
         input.handler(pe('pointerdown', 11, 50, 50, { pointerType: 'pen' }));
         expect(input.store).toHaveLength(2);
-        expect(calls[0].pointerType).toBe(INPUT_TYPE_TOUCH);
-        expect(calls[1].pointerType).toBe(INPUT_TYPE_PEN);
+        expect(calls[0].pointerType).toBe('touch');
+        expect(calls[1].pointerType).toBe('pen');
 
         input.handler(pe('pointercancel', 10, 10, 10, { pointerType: 'touch' }));
-        expect(calls[2].type).toBe(INPUT_CANCEL);
+        expect(calls[2].type).toBe('cancel');
         expect(input.store).toHaveLength(1);
 
         input.handler(pe('pointercancel', 11, 50, 50, { pointerType: 'pen' }));
-        expect(calls[3].type).toBe(INPUT_CANCEL);
+        expect(calls[3].type).toBe('cancel');
         expect(input.store).toHaveLength(0);
 
         calls = [];
@@ -108,7 +100,7 @@ describe('PointerTracker: lifecycle & edge cases', () => {
     });
 
     it('ends stuck mouse, hovering pen, chorded mouse, and chorded pen on lost primary button, and clears store on destroy', () => {
-        let calls: number[] = [];
+        let calls: string[] = [];
         input = new PointerTracker(el, (type) => {
             calls.push(type);
         });
@@ -118,7 +110,7 @@ describe('PointerTracker: lifecycle & edge cases', () => {
         input.handler(pe('pointermove', 1, 25, 10, { pointerType: 'mouse', buttons: 1 }));
         input.handler(pe('pointermove', 1, 40, 10, { pointerType: 'mouse', buttons: 0 }));
         input.handler(pe('pointermove', 1, 60, 10, { pointerType: 'mouse', buttons: 0 }));
-        expect(calls).toEqual([INPUT_START, INPUT_MOVE, INPUT_END]);
+        expect(calls).toEqual(['start', 'move', 'end']);
         expect(input.store).toHaveLength(0);
 
         // 2. Hovering pen (buttons === 0)
@@ -126,7 +118,7 @@ describe('PointerTracker: lifecycle & edge cases', () => {
         input.handler(pe('pointerdown', 2, 10, 10, { pointerType: 'pen', buttons: 1 }));
         input.handler(pe('pointermove', 2, 25, 10, { pointerType: 'pen', buttons: 1 }));
         input.handler(pe('pointermove', 2, 40, 10, { pointerType: 'pen', buttons: 0 }));
-        expect(calls).toEqual([INPUT_START, INPUT_MOVE, INPUT_END]);
+        expect(calls).toEqual(['start', 'move', 'end']);
         expect(input.store).toHaveLength(0);
 
         // 3. Chorded mouse buttons (1 -> 3 -> 2)
@@ -134,7 +126,7 @@ describe('PointerTracker: lifecycle & edge cases', () => {
         input.handler(pe('pointerdown', 3, 10, 10, { pointerType: 'mouse', buttons: 1 }));
         input.handler(pe('pointermove', 3, 25, 10, { pointerType: 'mouse', buttons: 3 }));
         input.handler(pe('pointermove', 3, 40, 10, { pointerType: 'mouse', buttons: 2 }));
-        expect(calls).toEqual([INPUT_START, INPUT_MOVE, INPUT_END]);
+        expect(calls).toEqual(['start', 'move', 'end']);
         expect(input.store).toHaveLength(0);
 
         // 3b. Chorded pen buttons (1 -> 3 -> 2)
@@ -142,7 +134,7 @@ describe('PointerTracker: lifecycle & edge cases', () => {
         input.handler(pe('pointerdown', 30, 10, 10, { pointerType: 'pen', buttons: 1 }));
         input.handler(pe('pointermove', 30, 20, 10, { pointerType: 'pen', buttons: 3 }));
         input.handler(pe('pointermove', 30, 30, 10, { pointerType: 'pen', buttons: 2 }));
-        expect(calls).toEqual([INPUT_START, INPUT_MOVE, INPUT_END]);
+        expect(calls).toEqual(['start', 'move', 'end']);
         expect(input.store).toHaveLength(0);
 
         // 4. destroy() clears active pointers from store
@@ -182,7 +174,7 @@ describe('PointerTracker: lifecycle & edge cases', () => {
     });
 
     it('prunes leaked pointers on primary pointerdown and cancels on blur', () => {
-        let calls: Array<{ type: number; pointerType: string; pointersLen: number; changedLen: number; x: number }> = [];
+        let calls: Array<{ type: string; pointerType: string; pointersLen: number; changedLen: number; x: number }> = [];
         input = new PointerTracker(el, (type, data) => {
             calls.push({
                 type,
@@ -212,7 +204,7 @@ describe('PointerTracker: lifecycle & edge cases', () => {
         input.handler({ type: 'blur' } as FocusEvent);
         expect(input.store).toHaveLength(0);
         expect(calls).toHaveLength(1);
-        expect(calls[0]).toMatchObject({ type: INPUT_CANCEL, pointersLen: 3, changedLen: 3, x: 50 });
+        expect(calls[0]).toMatchObject({ type: 'cancel', pointersLen: 3, changedLen: 3, x: 50 });
 
         calls = [];
         input.handler({ type: 'blur' } as FocusEvent);

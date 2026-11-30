@@ -1,11 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-    DIRECTION_UP,
-    INPUT_MOVE,
-    INPUT_START,
-    STATE_FAILED,
-    STATE_POSSIBLE,
-} from '../../src/constants.ts';
 import { Hammer } from '../../src/hammer.ts';
 import { Manager } from '../../src/manager.ts';
 import { PanRecognizer } from '../../src/recognizers/pan.ts';
@@ -139,12 +132,12 @@ describe('Hammer & Manager', () => {
                 [SwipeRecognizer],
                 [PinchRecognizer],
                 [RotateRecognizer],
-                [PanRecognizer, { direction: DIRECTION_UP }, ['swipe', 'pinch'], ['rotate']],
+                [PanRecognizer, { direction: 'up' }, ['swipe', 'pinch'], ['rotate']],
             ],
         });
         expect(hammer.recognizers).toHaveLength(4);
         const pan = hammer.get('pan')!;
-        expect(pan.options.direction).toBe(DIRECTION_UP);
+        expect(pan.options.direction).toBe('up');
         expect(Object.keys(pan.simultaneous)).toHaveLength(2);
         expect(pan.requireFail).toHaveLength(1);
         hammer.destroy();
@@ -443,8 +436,8 @@ describe('Hammer & Manager', () => {
                 hammer!.get('pan')?.set({ enable: false });
             }
         });
-        feedPoint(hammer, INPUT_START, 0, 0, { target: el, timeStamp: 10 });
-        feedPoint(hammer, INPUT_MOVE, 20, 0, { target: el, timeStamp: 20 });
+        feedPoint(hammer, 'start', 0, 0, { target: el, timeStamp: 10 });
+        feedPoint(hammer, 'move', 20, 0, { target: el, timeStamp: 20 });
         expect(emitted).toEqual(['panstart']);
     });
 
@@ -474,7 +467,7 @@ describe('Hammer & Manager', () => {
 
         hammer.recognize(baseInput);
         expect(events).toEqual(['pan1start']);
-        expect(hammer.get('pan1')?.state).toBe(STATE_POSSIBLE);
+        expect(hammer.get('pan1')?.state).toBe('possible');
 
         hammer.recognize(baseInput);
         expect(events).toEqual(['pan1start']);
@@ -497,8 +490,8 @@ describe('Hammer & Manager', () => {
         hammer.on('pan panright', (ev) => {
             seen.push(ev.type);
         });
-        feedPoint(hammer, INPUT_START, 0, 0, { target: el, timeStamp: 10 });
-        feedPoint(hammer, INPUT_MOVE, 20, 0, { target: el, timeStamp: 20 });
+        feedPoint(hammer, 'start', 0, 0, { target: el, timeStamp: 10 });
+        feedPoint(hammer, 'move', 20, 0, { target: el, timeStamp: 20 });
         expect(hammer.session?.stopped).toBe('forced');
         expect(seen).toEqual(['panstart-1', 'panstart-2']);
     });
@@ -527,7 +520,7 @@ describe('Hammer & Manager', () => {
 
         pan1Enabled = false;
         movePan(35);
-        expect(hammer.get('pan1')?.state).toBe(STATE_FAILED);
+        expect(hammer.get('pan1')?.state).toBe('failed');
 
         movePan(50);
         expect(pan2Events).toEqual(['pan2start']);
@@ -544,9 +537,9 @@ describe('Hammer & Manager', () => {
         const f1a = { pointerId: 1, clientX: 10, clientY: 50 };
         const f1b = { pointerId: 1, clientX: 16, clientY: 50 };
         const f2 = { pointerId: 2, clientX: 80, clientY: 50 };
-        feedInput(hammer, INPUT_START, [f1a], [f1a], { target: el, timeStamp: 10 });
-        feedInput(hammer, INPUT_MOVE, [f1b], [f1b], { target: el, timeStamp: 20 });
-        feedInput(hammer, INPUT_START, [f1b, f2], [f2], { target: el, timeStamp: 30 });
+        feedInput(hammer, 'start', [f1a], [f1a], { target: el, timeStamp: 10 });
+        feedInput(hammer, 'move', [f1b], [f1b], { target: el, timeStamp: 20 });
+        feedInput(hammer, 'start', [f1b, f2], [f2], { target: el, timeStamp: 30 });
         expect(pressEvents).toHaveLength(1);
         hammer.destroy();
 
@@ -558,16 +551,16 @@ describe('Hammer & Manager', () => {
             ],
         });
         const panStarts = recordEvents(hammer, 'panstart');
-        feedInput(hammer, INPUT_START, [f1a, f2], [f1a, f2], { target: el, timeStamp: 10 });
+        feedInput(hammer, 'start', [f1a, f2], [f1a, f2], { target: el, timeStamp: 10 });
         feedInput(
             hammer,
-            INPUT_MOVE,
+            'move',
             [{ pointerId: 1, clientX: 10, clientY: 40 }, { pointerId: 2, clientX: 110, clientY: 60 }],
             [{ pointerId: 2, clientX: 110, clientY: 60 }],
             { target: el, timeStamp: 20 },
         );
         hammer.get('rotate')?.set({ enable: false });
-        feedPoint(hammer, INPUT_MOVE, 40, 40, { target: el, timeStamp: 30 });
+        feedPoint(hammer, 'move', 40, 40, { target: el, timeStamp: 30 });
         expect(panStarts).toHaveLength(1);
     });
 
@@ -648,11 +641,11 @@ describe('Hammer & Manager', () => {
             ],
         });
         const pan2 = hammer.get('pan2')!;
-        pan2.state = STATE_FAILED;
-        feedPoint(hammer, INPUT_START, 0, 0, { target: el, timeStamp: 10 });
-        feedPoint(hammer, INPUT_MOVE, 20, 0, { target: el, timeStamp: 20 });
+        pan2.state = 'failed';
+        feedPoint(hammer, 'start', 0, 0, { target: el, timeStamp: 10 });
+        feedPoint(hammer, 'move', 20, 0, { target: el, timeStamp: 20 });
         expect(hammer.session?.curRecognizer?.options.event).toBe('pan1');
-        expect(pan2.state).toBe(STATE_POSSIBLE);
+        expect(pan2.state).toBe('possible');
         hammer.destroy();
 
         // 4. LIFO destroy() restores touchAction before cssProps
@@ -692,7 +685,7 @@ describe('Hammer & Manager', () => {
         });
         hammer.on('p3', () => fired.push('p3'));
 
-        feedPoint(hammer, INPUT_START, 10, 10, { target: el, timeStamp: 100 });
+        feedPoint(hammer, 'start', 10, 10, { target: el, timeStamp: 100 });
         expect(fired).toEqual(['p0', 'p1', 'p2', 'p3']);
         expect(hammer.get(r0)).toBeNull();
         expect(hammer.get(r1)).toBeNull();

@@ -1,12 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-    DIRECTION_HORIZONTAL,
-    DIRECTION_VERTICAL,
-    INPUT_END,
-    INPUT_MOVE,
-    INPUT_START,
-    STATE_POSSIBLE,
-} from '../../src/constants.ts';
 import { Hammer } from '../../src/hammer.ts';
 import { Manager } from '../../src/manager.ts';
 import type { Recognizer } from '../../src/recognizer.ts';
@@ -70,11 +62,11 @@ describe('Require Failure', () => {
         const blockPressUp = recordEvents(blockRig.hammer, 'pressup');
 
         dispatchPointerEvent(allowRig.el, 'start', 50, 50, 10);
-        feedPoint(blockRig.hammer, INPUT_START, 50, 50, { target: blockRig.el, timeStamp: 10 });
+        feedPoint(blockRig.hammer, 'start', 50, 50, { target: blockRig.el, timeStamp: 10 });
 
         vi.advanceTimersByTime(pressPeriod + 40);
-        feedPoint(blockRig.hammer, INPUT_MOVE, 58, 50, { target: blockRig.el, timeStamp: 60 });
-        feedPoint(blockRig.hammer, INPUT_END, 65, 50, { target: blockRig.el, timeStamp: 68 });
+        feedPoint(blockRig.hammer, 'move', 58, 50, { target: blockRig.el, timeStamp: 60 });
+        feedPoint(blockRig.hammer, 'end', 65, 50, { target: blockRig.el, timeStamp: 68 });
 
         expect(allowRig.pressEvents).toHaveLength(1);
         expect(blockRig.pressEvents).toHaveLength(1);
@@ -124,7 +116,7 @@ describe('Require Failure', () => {
         dispatchPointerEvent(localEl, 'move', 30, 10);
         mgr.remove('pan');
 
-        expect(pan.state).toBe(STATE_POSSIBLE);
+        expect(pan.state).toBe('possible');
         expect(pan.requireFail).toHaveLength(0);
         expect(Object.keys(pan.simultaneous)).toHaveLength(0);
         expect(tap.requireFail).toHaveLength(0);
@@ -178,35 +170,35 @@ describe('Require Failure', () => {
         outerEl.appendChild(innerEl);
 
         const outerMgr = track(new Manager(outerEl, {
-            recognizers: [[PanRecognizer, { direction: DIRECTION_HORIZONTAL, threshold: 10 }]],
+            recognizers: [[PanRecognizer, { direction: 'horizontal', threshold: 10 }]],
         }));
         const innerMgr = track(new Manager(innerEl, {
-            recognizers: [[PanRecognizer, { direction: DIRECTION_VERTICAL, threshold: 10 }]],
+            recognizers: [[PanRecognizer, { direction: 'vertical', threshold: 10 }]],
         }));
         outerMgr.get('pan')?.requireFailure(innerMgr.get('pan')!);
 
         const outerStarts = recordEvents(outerMgr, 'panstart');
 
-        feedPoint(innerMgr, INPUT_START, 50, 10, { target: innerEl, timeStamp: 10 });
-        feedPoint(innerMgr, INPUT_MOVE, 50, 60, { target: innerEl, timeStamp: 25 });
-        feedPoint(innerMgr, INPUT_END, 50, 60, { target: innerEl, timeStamp: 40 });
+        feedPoint(innerMgr, 'start', 50, 10, { target: innerEl, timeStamp: 10 });
+        feedPoint(innerMgr, 'move', 50, 60, { target: innerEl, timeStamp: 25 });
+        feedPoint(innerMgr, 'end', 50, 60, { target: innerEl, timeStamp: 40 });
 
-        feedPoint(outerMgr, INPUT_START, 10, 50, { target: outerEl, timeStamp: 100 });
-        feedPoint(outerMgr, INPUT_MOVE, 60, 50, { target: outerEl, timeStamp: 120 });
-        feedPoint(outerMgr, INPUT_END, 60, 50, { target: outerEl, timeStamp: 135 });
+        feedPoint(outerMgr, 'start', 10, 50, { target: outerEl, timeStamp: 100 });
+        feedPoint(outerMgr, 'move', 60, 50, { target: outerEl, timeStamp: 120 });
+        feedPoint(outerMgr, 'end', 60, 50, { target: outerEl, timeStamp: 135 });
         expect(outerStarts).toHaveLength(1);
 
         // Non-forced stop() on innerMgr leaving inner pan in STATE_BEGAN
         innerMgr.on('panstart', () => {
             innerMgr.stop();
         });
-        feedPoint(innerMgr, INPUT_START, 50, 10, { target: innerEl, timeStamp: 200 });
-        feedPoint(innerMgr, INPUT_MOVE, 50, 40, { target: innerEl, timeStamp: 210 });
-        feedPoint(innerMgr, INPUT_END, 50, 40, { target: innerEl, timeStamp: 220 });
+        feedPoint(innerMgr, 'start', 50, 10, { target: innerEl, timeStamp: 200 });
+        feedPoint(innerMgr, 'move', 50, 40, { target: innerEl, timeStamp: 210 });
+        feedPoint(innerMgr, 'end', 50, 40, { target: innerEl, timeStamp: 220 });
 
-        feedPoint(outerMgr, INPUT_START, 10, 50, { target: outerEl, timeStamp: 300 });
-        feedPoint(outerMgr, INPUT_MOVE, 60, 50, { target: outerEl, timeStamp: 320 });
-        feedPoint(outerMgr, INPUT_END, 60, 50, { target: outerEl, timeStamp: 335 });
+        feedPoint(outerMgr, 'start', 10, 50, { target: outerEl, timeStamp: 300 });
+        feedPoint(outerMgr, 'move', 60, 50, { target: outerEl, timeStamp: 320 });
+        feedPoint(outerMgr, 'end', 60, 50, { target: outerEl, timeStamp: 335 });
         expect(outerStarts).toHaveLength(2);
 
         const innerPan = innerMgr.get('pan')!;

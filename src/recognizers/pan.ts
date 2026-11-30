@@ -1,16 +1,12 @@
 import {
-    DIRECTION_ALL,
-    DIRECTION_DOWN,
-    DIRECTION_HORIZONTAL,
-    DIRECTION_LEFT,
-    DIRECTION_NONE,
-    DIRECTION_RIGHT,
-    DIRECTION_UP,
-    DIRECTION_VERTICAL,
-    STATE_BEGAN,
-} from '../constants.ts';
-import { directionToName, getDirection, resolveDirection } from '../geometry.ts';
-import type { DirectionOption } from '../geometry.ts';
+    DIR_ALL,
+    DIR_HORIZONTAL,
+    DIR_VERTICAL,
+    getDirection,
+    matchesDirection,
+    resolveDirection,
+} from '../geometry.ts';
+import type { DirectionOption, GestureDirection } from '../geometry.ts';
 import type { PointerFrame } from '../pointer.ts';
 import { getDirectionTouchAction } from '../touchaction.ts';
 import { AttrRecognizer } from './attribute.ts';
@@ -23,12 +19,12 @@ export interface PanOptions extends AttrRecognizerOptions {
     threshold?: number;
     /** Required number of pointers (`0` matches any count). @default 1 */
     pointers?: number;
-    /** Allowed pan directions (readable string or `DIRECTION_*` bitmask). @default DIRECTION_ALL */
+    /** Allowed pan directions (`'all'`, `'horizontal'`, `'vertical'`, `'left'`, `'right'`, `'up'`, `'down'`, or array). @default 'all' */
     direction?: DirectionOption;
 }
 
-function getAxisDirection(value: number, negDir: number, posDir: number): number {
-    return !value ? DIRECTION_NONE : (value < 0 ? negDir : posDir);
+function getAxisDirection(value: number, negDir: GestureDirection, posDir: GestureDirection): GestureDirection {
+    return !value ? 'none' : (value < 0 ? negDir : posDir);
 }
 
 /**
@@ -39,11 +35,11 @@ export class PanRecognizer extends AttrRecognizer<PanOptions> {
         event: 'pan',
         threshold: 10,
         pointers: 1,
-        direction: DIRECTION_ALL,
+        direction: 'all',
     };
 
     /** @internal */
-    private _startDirection: number | null = null;
+    private _startDirection: GestureDirection | null = null;
     /** @internal */
     private _direction: number;
 
@@ -66,34 +62,34 @@ export class PanRecognizer extends AttrRecognizer<PanOptions> {
     directionTest(input: PointerFrame): boolean {
         const { options } = this;
         const optDirection = this._direction;
-        if (!(optDirection & DIRECTION_ALL)) {
+        if (!(optDirection & DIR_ALL)) {
             this._startDirection = null;
             return false;
         }
         let { distance, direction } = input;
         const x = input.deltaX;
         const y = input.deltaY;
-        const isHorizontal = Boolean(optDirection & DIRECTION_HORIZONTAL);
-        const isVertical = Boolean(optDirection & DIRECTION_VERTICAL);
+        const isHorizontal = Boolean(optDirection & DIR_HORIZONTAL);
+        const isVertical = Boolean(optDirection & DIR_VERTICAL);
 
         if (isHorizontal && !isVertical) {
             distance = Math.abs(x);
-            direction = getAxisDirection(x, DIRECTION_LEFT, DIRECTION_RIGHT);
+            direction = getAxisDirection(x, 'left', 'right');
         } else if (isVertical && !isHorizontal) {
             distance = Math.abs(y);
-            direction = getAxisDirection(y, DIRECTION_UP, DIRECTION_DOWN);
-        } else if (optDirection !== DIRECTION_ALL || !(direction & optDirection)) {
+            direction = getAxisDirection(y, 'up', 'down');
+        } else if (optDirection !== DIR_ALL || !matchesDirection(optDirection, direction)) {
             direction = getDirection(x, y);
         }
 
-        const matched = distance > options.threshold! && Boolean(direction & optDirection);
+        const matched = distance > options.threshold! && matchesDirection(optDirection, direction);
         this._startDirection = matched ? direction : null;
         return matched;
     }
 
     override attrTest(input: PointerFrame): boolean {
         return super.attrTest(input) &&
-            (Boolean(this.state & STATE_BEGAN) || this.directionTest(input));
+            (this.state === 'began' || this.state === 'changed' || this.directionTest(input));
     }
 
     override reset(): void {
@@ -104,22 +100,21 @@ export class PanRecognizer extends AttrRecognizer<PanOptions> {
         if (!input) {
             return;
         }
-        let dir = this._startDirection ?? input.direction;
+        let direction: GestureDirection = this._startDirection ?? input.direction;
         this._startDirection = null;
         const optDirection = this._direction;
         if (
-            !(optDirection & DIRECTION_VERTICAL) && (optDirection & DIRECTION_HORIZONTAL) &&
-            (dir & DIRECTION_VERTICAL)
+            !(optDirection & DIR_VERTICAL) && (optDirection & DIR_HORIZONTAL) &&
+            (direction === 'up' || direction === 'down')
         ) {
-            dir = getAxisDirection(input.velocityX || input.deltaX, DIRECTION_LEFT, DIRECTION_RIGHT);
+            direction = getAxisDirection(input.velocityX || input.deltaX, 'left', 'right');
         } else if (
-            !(optDirection & DIRECTION_HORIZONTAL) && (optDirection & DIRECTION_VERTICAL) &&
-            (dir & DIRECTION_HORIZONTAL)
+            !(optDirection & DIR_HORIZONTAL) && (optDirection & DIR_VERTICAL) &&
+            (direction === 'left' || direction === 'right')
         ) {
-            dir = getAxisDirection(input.velocityY || input.deltaY, DIRECTION_UP, DIRECTION_DOWN);
+            direction = getAxisDirection(input.velocityY || input.deltaY, 'up', 'down');
         }
 
-        const direction = directionToName(dir);
         const additionalEvent = direction !== 'none' ? this.options.event! + direction : undefined;
         super.emit(input, additionalEvent, { direction });
     }

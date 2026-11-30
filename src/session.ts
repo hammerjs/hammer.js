@@ -1,10 +1,3 @@
-import {
-    DIRECTION_NONE,
-    INPUT_CANCEL,
-    INPUT_END,
-    INPUT_MOVE,
-    INPUT_START,
-} from './constants.ts';
 import { hasParent } from './dom.ts';
 import {
     getCenter,
@@ -13,8 +6,8 @@ import {
     pointerAngle,
     pointerDistance,
 } from './geometry.ts';
-import type { Point } from './geometry.ts';
-import type { PointerFrame, PointerLike, RawPointerData } from './pointer.ts';
+import type { GestureDirection, Point } from './geometry.ts';
+import type { GesturePhase, PointerFrame, PointerLike, RawPointerData } from './pointer.ts';
 import type { Recognizer } from './recognizer.ts';
 import { now } from './utils.ts';
 import {
@@ -83,7 +76,7 @@ export class GestureSession {
      * Update session tracking state and return an immutable `PointerFrame` snapshot for recognizers.
      */
     createFrame(
-        eventType: number,
+        phase: GesturePhase,
         rawInput: RawPointerData,
         managerElement: EventTarget,
     ): PointerFrame {
@@ -96,13 +89,13 @@ export class GestureSession {
 
         const center = getCenter(pointers);
         const deltaTime = Math.max(0, timeStamp - this.startTime);
-        const delta = this._computeDeltaXY(eventType, center);
-        const transform = this._computeScaleAndRotation(eventType, pointers, changedPointers);
+        const delta = this._computeDeltaXY(phase, center);
+        const transform = this._computeScaleAndRotation(phase, pointers, changedPointers);
 
         this.maxPointers = Math.max(this.maxPointers, pointers.length);
 
         const interval = this._computeVelocityAndDirection(
-            eventType,
+            phase,
             timeStamp,
             delta.x,
             delta.y,
@@ -115,7 +108,7 @@ export class GestureSession {
             changedPointers,
             pointerType,
             srcEvent,
-            eventType,
+            phase,
             center,
             timeStamp,
             deltaTime,
@@ -139,13 +132,13 @@ export class GestureSession {
      * Compute cumulative `(deltaX, deltaY)` across pointer-count changes without jumps.
      * @internal
      */
-    private _computeDeltaXY(eventType: number, center: Point): Point {
+    private _computeDeltaXY(phase: GesturePhase, center: Point): Point {
         const prevFrame = this.prevFrame;
 
         let offset = this.offsetDelta;
         let prevDelta = this.prevDelta;
 
-        if (!offset || eventType === INPUT_START || (prevFrame && (prevFrame.eventType & (INPUT_END | INPUT_CANCEL)))) {
+        if (!offset || phase === 'start' || (prevFrame && (prevFrame.phase === 'end' || prevFrame.phase === 'cancel'))) {
             prevDelta = this.prevDelta = {
                 x: prevFrame ? prevFrame.deltaX : 0,
                 y: prevFrame ? prevFrame.deltaY : 0,
@@ -168,7 +161,7 @@ export class GestureSession {
      * @internal
      */
     private _computeScaleAndRotation(
-        eventType: number,
+        phase: GesturePhase,
         pointers: PointerLike[],
         changedPointers: PointerLike[],
     ): { scale: number; rotation: number } {
@@ -227,7 +220,7 @@ export class GestureSession {
             }
         }
 
-        if ((eventType & (INPUT_END | INPUT_CANCEL)) && (pointersLength - changedPointers.length) < 2) {
+        if ((phase === 'end' || phase === 'cancel') && (pointersLength - changedPointers.length) < 2) {
             this._multiActive = false;
         }
 
@@ -239,30 +232,30 @@ export class GestureSession {
      * @internal
      */
     private _computeVelocityAndDirection(
-        eventType: number,
+        phase: GesturePhase,
         timeStamp: number,
         x: number,
         y: number,
         pointers: PointerLike[],
         srcEvent: PointerEvent | FocusEvent,
-    ): VelocityEstimate & { direction: number } {
+    ): VelocityEstimate & { direction: GestureDirection } {
         const tracker = (this.velocityTracker ||= new VelocityTracker());
 
-        if (eventType === INPUT_CANCEL) {
+        if (phase === 'cancel') {
             tracker.reset();
             return {
                 velocityX: 0,
                 velocityY: 0,
                 speed: 0,
-                direction: this.prevFrame?.direction || DIRECTION_NONE,
+                direction: this.prevFrame?.direction ?? 'none',
             };
         }
 
-        if (eventType === INPUT_END) {
+        if (phase === 'end') {
             tracker.endSample(timeStamp, x, y);
         } else {
-            const capturedByCoalesced = eventType === INPUT_MOVE &&
-                !(this.prevFrame && (this.prevFrame.eventType & (INPUT_END | INPUT_CANCEL))) &&
+            const capturedByCoalesced = phase === 'move' &&
+                !(this.prevFrame && (this.prevFrame.phase === 'end' || this.prevFrame.phase === 'cancel')) &&
                 this._ingestCoalescedSamples(tracker, pointers, srcEvent, timeStamp, x, y);
             if (!capturedByCoalesced) {
                 tracker.addSample(timeStamp, x, y);
@@ -272,10 +265,10 @@ export class GestureSession {
         const { velocityX, velocityY, speed } = tracker.compute();
         let direction = getDirection(velocityX, velocityY);
 
-        if (eventType === INPUT_MOVE && direction === DIRECTION_NONE && this.prevFrame) {
+        if (phase === 'move' && direction === 'none' && this.prevFrame) {
             const prev = this.prevFrame;
             const moveDir = getDirection(x - prev.deltaX, y - prev.deltaY);
-            direction = (moveDir !== DIRECTION_NONE) ? moveDir : (prev.direction || DIRECTION_NONE);
+            direction = moveDir !== 'none' ? moveDir : prev.direction;
         }
 
         return { velocityX, velocityY, speed, direction };

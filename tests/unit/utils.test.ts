@@ -1,12 +1,4 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import {
-    DIRECTION_DOWN,
-    DIRECTION_LEFT,
-    DIRECTION_NONE,
-    DIRECTION_RIGHT,
-    DIRECTION_UP,
-    INPUT_START,
-} from '../../src/constants.ts';
 import { getWindowForElement, hasParent } from '../../src/dom.ts';
 import { getCenter, getDirection } from '../../src/geometry.ts';
 import { Hammer } from '../../src/hammer.ts';
@@ -234,13 +226,13 @@ describe('utils', () => {
     });
 
     it('getDirection handles cardinal, diagonal, and zero inputs', () => {
-        expect(getDirection(0, 0)).toBe(DIRECTION_NONE);
-        expect(getDirection(50, 50)).toBe(DIRECTION_RIGHT);
-        expect(getDirection(-50, -50)).toBe(DIRECTION_LEFT);
-        expect(getDirection(50, -50)).toBe(DIRECTION_RIGHT);
-        expect(getDirection(-50, 50)).toBe(DIRECTION_LEFT);
-        expect(getDirection(10, 50)).toBe(DIRECTION_DOWN);
-        expect(getDirection(10, -50)).toBe(DIRECTION_UP);
+        expect(getDirection(0, 0)).toBe('none');
+        expect(getDirection(50, 50)).toBe('right');
+        expect(getDirection(-50, -50)).toBe('left');
+        expect(getDirection(50, -50)).toBe('right');
+        expect(getDirection(-50, 50)).toBe('left');
+        expect(getDirection(10, 50)).toBe('down');
+        expect(getDirection(10, -50)).toBe('up');
     });
 
     it('getCenter and GestureSession.createFrame preserve sub-pixel precision and handle empty pointers', () => {
@@ -261,7 +253,7 @@ describe('utils', () => {
 
         const session = new GestureSession();
         const pt = [{ clientX: 12.4, clientY: 34.6 }];
-        const frame = session.createFrame(INPUT_START, {
+        const frame = session.createFrame('start', {
             pointers: pt,
             changedPointers: pt,
             pointerType: 'touch',

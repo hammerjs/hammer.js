@@ -1,18 +1,8 @@
-import {
-    DIRECTION_DOWN,
-    DIRECTION_HORIZONTAL,
-    DIRECTION_LEFT,
-    DIRECTION_RIGHT,
-    DIRECTION_UP,
-    DIRECTION_VERTICAL,
-    INPUT_END,
-    STATE_FAILED,
-    STATE_RECOGNIZED,
-} from '../constants.ts';
-import { directionToName, resolveDirection } from '../geometry.ts';
+import { matchesDirection, resolveDirection } from '../geometry.ts';
 import type { DirectionOption } from '../geometry.ts';
 import type { PointerFrame } from '../pointer.ts';
 import { canContinueEmit } from '../recognizer.ts';
+import type { RecognizerState } from '../recognizer.ts';
 import { getDirectionTouchAction } from '../touchaction.ts';
 import { AttrRecognizer } from './attribute.ts';
 import type { AttrRecognizerOptions } from './attribute.ts';
@@ -26,7 +16,7 @@ export interface SwipeOptions extends AttrRecognizerOptions {
     velocity?: number;
     /** Maximum velocity cap in `px/ms` to reject hardware glitches (`0` disables cap). @default 80 */
     maxVelocity?: number;
-    /** Allowed swipe directions (readable string or `DIRECTION_*` bitmask). @default DIRECTION_HORIZONTAL | DIRECTION_VERTICAL */
+    /** Allowed swipe directions (`'all'`, `'horizontal'`, `'vertical'`, `'left'`, `'right'`, `'up'`, `'down'`, or array). @default 'all' */
     direction?: DirectionOption;
     /** Required number of pointers (`0` matches any count). @default 1 */
     pointers?: number;
@@ -41,7 +31,7 @@ export class SwipeRecognizer extends AttrRecognizer<SwipeOptions> {
         threshold: 30,
         velocity: 0.3,
         maxVelocity: 80,
-        direction: DIRECTION_HORIZONTAL | DIRECTION_VERTICAL,
+        direction: 'all',
         pointers: 1,
     };
 
@@ -65,7 +55,7 @@ export class SwipeRecognizer extends AttrRecognizer<SwipeOptions> {
     }
 
     override attrTest(input: PointerFrame): boolean {
-        if (!(input.eventType & INPUT_END)) {
+        if (input.phase !== 'end') {
             return false;
         }
         const direction = this._direction;
@@ -73,20 +63,20 @@ export class SwipeRecognizer extends AttrRecognizer<SwipeOptions> {
         const { offsetDirection } = input;
         let velocity: number;
 
-        if (offsetDirection === DIRECTION_LEFT) {
+        if (offsetDirection === 'left') {
             velocity = -input.velocityX;
-        } else if (offsetDirection === DIRECTION_RIGHT) {
+        } else if (offsetDirection === 'right') {
             velocity = input.velocityX;
-        } else if (offsetDirection === DIRECTION_UP) {
+        } else if (offsetDirection === 'up') {
             velocity = -input.velocityY;
-        } else if (offsetDirection === DIRECTION_DOWN) {
+        } else if (offsetDirection === 'down') {
             velocity = input.velocityY;
         } else {
             velocity = 0;
         }
 
         return super.attrTest(input) &&
-            Boolean(direction & offsetDirection) &&
+            matchesDirection(direction, offsetDirection) &&
             input.distance > this.options.threshold! &&
             (this.options.pointers === 0
                 ? input.pointers.length === input.changedPointers.length
@@ -96,15 +86,15 @@ export class SwipeRecognizer extends AttrRecognizer<SwipeOptions> {
     }
 
     override recognize(inputData: PointerFrame): void {
-        if (typeof this.options.enable !== 'function' && !(inputData.eventType & INPUT_END)) {
-            this.state = STATE_FAILED;
+        if (typeof this.options.enable !== 'function' && inputData.phase !== 'end') {
+            this.state = 'failed';
             return;
         }
         super.recognize(inputData);
     }
 
-    override process(input: PointerFrame): number {
-        return this.attrTest(input) ? STATE_RECOGNIZED : STATE_FAILED;
+    override process(input: PointerFrame): RecognizerState {
+        return this.attrTest(input) ? 'recognized' : 'failed';
     }
 
     override emit(input?: PointerFrame): void {
@@ -112,7 +102,7 @@ export class SwipeRecognizer extends AttrRecognizer<SwipeOptions> {
         if (!manager || manager.session?.stopped === 'forced' || !input) {
             return;
         }
-        const direction = directionToName(input.offsetDirection);
+        const direction = input.offsetDirection;
         if (direction !== 'none') {
             manager.emit(this.options.event! + direction, input);
         }

@@ -85,8 +85,8 @@ function createHammer(): HammerStatic {
         // RecognizerClass, options, [recognizeWith, ...], [requireFailure, ...]
         [RotateRecognizer, { enable: false }],
         [PinchRecognizer, { enable: false }, ['rotate']],
-        [SwipeRecognizer, { direction: DIRECTION_HORIZONTAL }],
-        [PanRecognizer, { direction: DIRECTION_HORIZONTAL }, ['swipe']],
+        [SwipeRecognizer, { direction: 'horizontal' }],
+        [PanRecognizer, { direction: 'horizontal' }, ['swipe']],
         [TapRecognizer],
         [TapRecognizer, { event: 'doubletap', taps: 2 }, ['tap']],
         [PressRecognizer],

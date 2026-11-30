@@ -1,14 +1,3 @@
-import {
-    DIRECTION_ALL,
-    DIRECTION_DOWN,
-    DIRECTION_HORIZONTAL,
-    DIRECTION_LEFT,
-    DIRECTION_NONE,
-    DIRECTION_RIGHT,
-    DIRECTION_UP,
-    DIRECTION_VERTICAL,
-} from './constants.ts';
-
 export interface Point {
     x: number;
     y: number;
@@ -17,18 +6,48 @@ export interface Point {
 /** Cardinal direction reported on emitted gesture events. */
 export type GestureDirection = 'none' | 'left' | 'right' | 'up' | 'down';
 
-/** Direction option accepting either a readable string (`'horizontal'`, `'all'`, ...) or a `DIRECTION_*` bitmask. */
-export type DirectionOption = GestureDirection | 'horizontal' | 'vertical' | 'all' | number;
+/** Direction option accepting a readable string (`'horizontal'`, `'all'`, ...) or array of directions. */
+export type DirectionOption =
+    | GestureDirection
+    | 'horizontal'
+    | 'vertical'
+    | 'all'
+    | readonly GestureDirection[];
+
+/** @internal */
+export const DIR_NONE = 0;
+/** @internal */
+export const DIR_LEFT = 1;
+/** @internal */
+export const DIR_RIGHT = 2;
+/** @internal */
+export const DIR_UP = 4;
+/** @internal */
+export const DIR_DOWN = 8;
+/** @internal */
+export const DIR_HORIZONTAL = DIR_LEFT | DIR_RIGHT;
+/** @internal */
+export const DIR_VERTICAL = DIR_UP | DIR_DOWN;
+/** @internal */
+export const DIR_ALL = DIR_HORIZONTAL | DIR_VERTICAL;
+
+const DIRECTION_BITS: Record<GestureDirection, number> = {
+    none: DIR_NONE,
+    left: DIR_LEFT,
+    right: DIR_RIGHT,
+    up: DIR_UP,
+    down: DIR_DOWN,
+};
 
 const DIRECTION_OPTION_MAP: Record<string, number> = {
-    none: DIRECTION_NONE,
-    left: DIRECTION_LEFT,
-    right: DIRECTION_RIGHT,
-    up: DIRECTION_UP,
-    down: DIRECTION_DOWN,
-    horizontal: DIRECTION_HORIZONTAL,
-    vertical: DIRECTION_VERTICAL,
-    all: DIRECTION_ALL,
+    none: DIR_NONE,
+    left: DIR_LEFT,
+    right: DIR_RIGHT,
+    up: DIR_UP,
+    down: DIR_DOWN,
+    horizontal: DIR_HORIZONTAL,
+    vertical: DIR_VERTICAL,
+    all: DIR_ALL,
 };
 
 export function getCenter(pointers: readonly { clientX: number; clientY: number }[]): Point {
@@ -58,15 +77,15 @@ export function getCenter(pointers: readonly { clientX: number; clientY: number 
     };
 }
 
-export function getDirection(x: number, y: number): number {
+export function getDirection(x: number, y: number): GestureDirection {
     if (x === 0 && y === 0) {
-        return DIRECTION_NONE;
+        return 'none';
     }
 
     if (Math.abs(x) >= Math.abs(y)) {
-        return x < 0 ? DIRECTION_LEFT : DIRECTION_RIGHT;
+        return x < 0 ? 'left' : 'right';
     }
-    return y < 0 ? DIRECTION_UP : DIRECTION_DOWN;
+    return y < 0 ? 'up' : 'down';
 }
 
 export function pointDistance(p1: Point, p2: Point): number {
@@ -97,29 +116,28 @@ export function normalizeAngle(angle: number): number {
     return angle || 0;
 }
 
-export function directionToName(direction: number): GestureDirection {
-    if (direction === DIRECTION_DOWN) {
-        return 'down';
-    }
-    if (direction === DIRECTION_UP) {
-        return 'up';
-    }
-    if (direction === DIRECTION_LEFT) {
-        return 'left';
-    }
-    if (direction === DIRECTION_RIGHT) {
-        return 'right';
-    }
-    return 'none';
+/** @internal */
+export function matchesDirection(mask: number, direction: GestureDirection): boolean {
+    return Boolean(mask & DIRECTION_BITS[direction]);
 }
 
+/** @internal */
 export function resolveDirection(direction: DirectionOption | undefined): number {
-    if (typeof direction === 'number') {
-        return direction;
+    if (Array.isArray(direction)) {
+        let mask = DIR_NONE;
+        for (const item of direction) {
+            if (typeof item === 'string') {
+                const key = item.toLowerCase().trim();
+                if (Object.hasOwn(DIRECTION_OPTION_MAP, key)) {
+                    mask |= DIRECTION_OPTION_MAP[key];
+                }
+            }
+        }
+        return mask;
     }
     if (typeof direction === 'string') {
         const key = direction.toLowerCase().trim();
-        return Object.hasOwn(DIRECTION_OPTION_MAP, key) ? DIRECTION_OPTION_MAP[key] : DIRECTION_NONE;
+        return Object.hasOwn(DIRECTION_OPTION_MAP, key) ? DIRECTION_OPTION_MAP[key] : DIR_NONE;
     }
-    return DIRECTION_NONE;
+    return DIR_NONE;
 }

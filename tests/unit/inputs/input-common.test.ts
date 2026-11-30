@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { INPUT_TYPE_PEN } from '../../../src/constants.ts';
 import { Hammer } from '../../../src/hammer.ts';
 import { Manager } from '../../../src/manager.ts';
 import { PointerTracker } from '../../../src/pointer.ts';
@@ -106,14 +105,14 @@ describe('Input: Common (pointerTypes, lifecycle & inputTarget)', () => {
     });
 
     it('Manager options.pointerTypes filters disallowed pointer types and resets active state mid-gesture', () => {
-        let calls: Array<{ type: number; pointerType: PointerType }> = [];
+        let calls: Array<{ phase: string; pointerType: PointerType }> = [];
         manager = new Manager(el, {
             recognizers: [],
             pointerTypes: ['touch'],
         });
 
-        const pe = new PointerTracker(el, (type, data) => {
-            calls.push({ type, pointerType: data.pointerType });
+        const pe = new PointerTracker(el, (phase, data) => {
+            calls.push({ phase, pointerType: data.pointerType });
         }, ['touch']);
 
         try {
@@ -133,7 +132,7 @@ describe('Input: Common (pointerTypes, lifecycle & inputTarget)', () => {
             pe.handler({ type: 'pointerdown', pointerId: 4, pointerType: 'mouse', button: 0, buttons: 1, clientX: 10, clientY: 10 } as unknown as PointerEvent);
             pe.handler({ type: 'pointerdown', pointerId: 5, pointerType: '', button: 0, buttons: 1, clientX: 10, clientY: 10 } as unknown as PointerEvent);
             expect(calls).toHaveLength(2);
-            expect(calls[0].pointerType).toBe(INPUT_TYPE_PEN);
+            expect(calls[0].pointerType).toBe('pen');
 
             manager.add(new TapRecognizer());
             manager.set({ pointerTypes: ['mouse'] });

@@ -1,24 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import {
-    DIRECTION_DOWN,
-    DIRECTION_HORIZONTAL,
-    DIRECTION_LEFT,
-    DIRECTION_NONE,
-    DIRECTION_RIGHT,
-    DIRECTION_UP,
-    INPUT_CANCEL,
-    INPUT_END,
-    INPUT_MOVE,
-    INPUT_START,
-    STATE_BEGAN,
-    STATE_CANCELLED,
-    STATE_CHANGED,
-    STATE_ENDED,
-    STATE_FAILED,
-    STATE_POSSIBLE,
-    STATE_RECOGNIZED,
-} from '../../src/constants.ts';
-import { directionToName } from '../../src/geometry.ts';
 import { Manager } from '../../src/manager.ts';
 import { stateStr } from '../../src/recognizer.ts';
 import { PanRecognizer } from '../../src/recognizers/pan.ts';
@@ -54,7 +34,7 @@ describe('Recognizer & AttrRecognizer', () => {
         cleanupHitAreas();
     });
 
-    it('Recognizer linking (attached/unattached), set(), stateStr, and directionToName', () => {
+    it('Recognizer linking (attached/unattached), set(), and stateStr', () => {
         const orphanTap = new TapRecognizer({ event: 'tap' });
         const orphanDouble = new TapRecognizer({ event: 'doubletap', taps: 2 });
         const orphanPan = new PanRecognizer();
@@ -96,17 +76,14 @@ describe('Recognizer & AttrRecognizer', () => {
         expect(tap.canRecognizeWith(doubletap)).toBe(false);
         expect(tap.canRecognizeWith(press)).toBe(false);
 
-        expect(stateStr(STATE_CANCELLED)).toBe('cancel');
-        expect(stateStr(STATE_ENDED)).toBe('end');
-        expect(stateStr(STATE_CHANGED)).toBe('move');
-        expect(stateStr(STATE_BEGAN)).toBe('start');
-        expect(stateStr(STATE_POSSIBLE)).toBe('');
-
-        expect(directionToName(DIRECTION_DOWN)).toBe('down');
-        expect(directionToName(DIRECTION_UP)).toBe('up');
-        expect(directionToName(DIRECTION_LEFT)).toBe('left');
-        expect(directionToName(DIRECTION_RIGHT)).toBe('right');
-        expect(directionToName(DIRECTION_NONE)).toBe('none');
+        expect(stateStr('cancelled')).toBe('cancel');
+        expect(stateStr('ended')).toBe('end');
+        expect(stateStr('changed')).toBe('move');
+        expect(stateStr('began')).toBe('start');
+        expect(stateStr('possible')).toBe('');
+        expect(stateStr('pending')).toBe('');
+        expect(stateStr('recognized')).toBe('');
+        expect(stateStr('failed')).toBe('');
     });
 
     it('AttrRecognizer handles INPUT_CANCEL before and after recognition', () => {
@@ -114,12 +91,12 @@ describe('Recognizer & AttrRecognizer', () => {
         const pan = manager.add(new PanRecognizer({ threshold: 1 }));
         const emitted = recordEvents(manager, 'panstart panmove panend pancancel');
 
-        pan.recognize(createInputData({ eventType: INPUT_CANCEL, distance: 20, deltaX: 20 }));
+        pan.recognize(createInputData({ phase: 'cancel', distance: 20, deltaX: 20 }));
         expect(emitted).toEqual([]);
-        expect(pan.state).toBe(STATE_FAILED);
+        expect(pan.state).toBe('failed');
 
-        pan.recognize(createInputData({ eventType: INPUT_MOVE, distance: 15, deltaX: 15 }));
-        pan.recognize(createInputData({ eventType: INPUT_CANCEL, distance: 15, deltaX: 15 }));
+        pan.recognize(createInputData({ phase: 'move', distance: 15, deltaX: 15 }));
+        pan.recognize(createInputData({ phase: 'cancel', distance: 15, deltaX: 15 }));
         expect(emitted).toEqual(['panstart', 'pancancel']);
     });
 
@@ -129,7 +106,7 @@ describe('Recognizer & AttrRecognizer', () => {
                 [PanRecognizer, { threshold: 10 }],
                 [PinchRecognizer, { enable: true, threshold: 0.1 }],
                 [RotateRecognizer, { enable: true, threshold: 5 }],
-                [SwipeRecognizer, { direction: DIRECTION_HORIZONTAL, threshold: 10, velocity: 0.3 }, ['pan']],
+                [SwipeRecognizer, { direction: 'horizontal', threshold: 10, velocity: 0.3 }, ['pan']],
             ],
         });
 
@@ -140,15 +117,15 @@ describe('Recognizer & AttrRecognizer', () => {
         const srcEv = createSrcEvent({ target: el });
 
         manager.recognize(createInputData({
-            eventType: INPUT_START,
-            direction: DIRECTION_NONE,
+            phase: 'start',
+            direction: 'none',
             speed: 0,
             velocityX: 0,
             velocityY: 0,
             srcEvent: srcEv,
         }));
         manager.recognize(createInputData({
-            eventType: INPUT_END,
+            phase: 'end',
             pointers: [{ clientX: 30, clientY: 0 }],
             distance: 30,
             deltaX: 30,
@@ -161,13 +138,13 @@ describe('Recognizer & AttrRecognizer', () => {
         expect(swipeEvents).toEqual(['swiperight', 'swipe']);
 
         manager.get('pinch')?.recognize(createInputData({
-            eventType: INPUT_END,
+            phase: 'end',
             pointers: [{ clientX: 0, clientY: 0 }, { clientX: 10, clientY: 0 }],
             scale: 2.0,
             srcEvent: srcEv,
         }));
         manager.get('rotate')?.recognize(createInputData({
-            eventType: INPUT_END,
+            phase: 'end',
             pointers: [{ clientX: 0, clientY: 0 }, { clientX: 10, clientY: 0 }],
             rotation: 45,
             srcEvent: srcEv,
@@ -199,18 +176,18 @@ describe('Recognizer & AttrRecognizer', () => {
         events = [];
         manager.session!.stopped = null;
         const swipe = manager.get('swipe')!;
-        swipe.state = STATE_RECOGNIZED;
-        swipe.emit(createInputData({ offsetDirection: DIRECTION_RIGHT, srcEvent: createSrcEvent() }));
+        swipe.state = 'recognized';
+        swipe.emit(createInputData({ offsetDirection: 'right', srcEvent: createSrcEvent() }));
         expect(events).toEqual(['swiperight']);
 
         events = [];
         const pan = manager.get('pan')!;
-        pan.state = STATE_BEGAN;
+        pan.state = 'began';
         pan.emit(createInputData({ srcEvent: createSrcEvent() }));
         expect(events).toEqual([]);
 
         const detachedPan = new PanRecognizer();
-        detachedPan.state = STATE_BEGAN;
+        detachedPan.state = 'began';
         expect(() => detachedPan.emit(createInputData({ srcEvent: createSrcEvent() }))).not.toThrow();
     });
 

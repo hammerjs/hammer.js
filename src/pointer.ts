@@ -1,14 +1,8 @@
-import {
-    INPUT_CANCEL,
-    INPUT_END,
-    INPUT_MOVE,
-    INPUT_START,
-    INPUT_TYPE_MOUSE,
-    INPUT_TYPE_PEN,
-    INPUT_TYPE_TOUCH,
-} from './constants.ts';
 import { getWindowForElement } from './dom.ts';
-import type { Point } from './geometry.ts';
+import type { GestureDirection, Point } from './geometry.ts';
+
+/** Lifecycle phase of a pointer frame or emitted gesture event. */
+export type GesturePhase = 'start' | 'move' | 'end' | 'cancel';
 
 export type PointerType = 'touch' | 'pen' | 'mouse' | (string & {});
 
@@ -31,13 +25,13 @@ export interface RawPointerData {
  * Immutable per-frame pointer geometry and motion snapshot passed to `Recognizer` instances.
  */
 export interface PointerFrame extends RawPointerData {
-    readonly eventType: number;
+    readonly phase: GesturePhase;
     readonly center: Point;
     readonly timeStamp: number;
     readonly deltaTime: number;
     readonly deltaX: number;
     readonly deltaY: number;
-    readonly offsetDirection: number;
+    readonly offsetDirection: GestureDirection;
     readonly angle: number;
     readonly distance: number;
     readonly scale: number;
@@ -47,16 +41,16 @@ export interface PointerFrame extends RawPointerData {
     readonly velocityX: number;
     readonly velocityY: number;
     readonly speed: number;
-    readonly direction: number;
+    readonly direction: GestureDirection;
 }
 
-export type PointerTrackerHandler = (eventType: number, raw: RawPointerData) => void;
+export type PointerTrackerHandler = (phase: GesturePhase, raw: RawPointerData) => void;
 
-const POINTER_INPUT_MAP: Map<string, number> = new Map([
-    ['pointerdown', INPUT_START],
-    ['pointermove', INPUT_MOVE],
-    ['pointerup', INPUT_END],
-    ['pointercancel', INPUT_CANCEL],
+const POINTER_PHASE_MAP: Map<string, GesturePhase> = new Map([
+    ['pointerdown', 'start'],
+    ['pointermove', 'move'],
+    ['pointerup', 'end'],
+    ['pointercancel', 'cancel'],
 ]);
 
 const POINTER_WINDOW_EVENTS = ['pointermove', 'pointerup', 'pointercancel', 'blur'] as const;
@@ -148,7 +142,7 @@ export class PointerTracker {
                 const cancelled = store.slice();
                 store.length = 0;
                 this._unbindWindowEvents();
-                this.callback(INPUT_CANCEL, {
+                this.callback('cancel', {
                     pointers: cancelled,
                     changedPointers: cancelled,
                     pointerType: cancelled[0].pointerType,
@@ -159,8 +153,8 @@ export class PointerTracker {
         }
 
         const pe = ev as PointerEvent;
-        let eventType = POINTER_INPUT_MAP.get(pe.type);
-        if (!eventType || (!(eventType & INPUT_START) && !store.length)) {
+        let phase = POINTER_PHASE_MAP.get(pe.type);
+        if (!phase || (phase !== 'start' && !store.length)) {
             return;
         }
         const { pointerType } = pe;
@@ -170,9 +164,9 @@ export class PointerTracker {
         }
 
         let storeIndex: number;
-        if (eventType & INPUT_START) {
+        if (phase === 'start') {
             // Non-touch pointers must start with primary button / stylus tip contact (button === 0).
-            if (pe.button !== 0 && pointerType !== INPUT_TYPE_TOUCH) {
+            if (pe.button !== 0 && pointerType !== 'touch') {
                 return;
             }
             // Per W3C Pointer Events, a primary pointerdown only occurs when no other
@@ -194,14 +188,14 @@ export class PointerTracker {
             if (storeIndex < 0) {
                 return;
             }
-            if (eventType & (INPUT_END | INPUT_CANCEL)) {
+            if (phase === 'end' || phase === 'cancel') {
                 removePointer = true;
             } else if (
-                eventType & INPUT_MOVE &&
-                (pointerType === INPUT_TYPE_MOUSE || pointerType === INPUT_TYPE_PEN) &&
+                phase === 'move' &&
+                (pointerType === 'mouse' || pointerType === 'pen') &&
                 !(pe.buttons & 1)
             ) {
-                eventType = INPUT_END;
+                phase = 'end';
                 removePointer = true;
             }
         }
@@ -220,7 +214,7 @@ export class PointerTracker {
             this._unbindWindowEvents();
         }
 
-        this.callback(eventType, {
+        this.callback(phase, {
             pointers,
             changedPointers: changed,
             pointerType,

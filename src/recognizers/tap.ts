@@ -1,18 +1,10 @@
-import {
-    INPUT_CANCEL,
-    INPUT_END,
-    INPUT_MOVE,
-    STATE_BEGAN,
-    STATE_FAILED,
-    STATE_RECOGNIZED,
-    TOUCH_ACTION_MANIPULATION,
-} from '../constants.ts';
+import { TOUCH_ACTION_MANIPULATION } from '../constants.ts';
 import type { RecognizerEvent } from '../event.ts';
 import { pointDistance } from '../geometry.ts';
 import type { Point } from '../geometry.ts';
 import type { PointerFrame } from '../pointer.ts';
 import { isRecognizerActive, Recognizer } from '../recognizer.ts';
-import type { RecognizerOptions } from '../recognizer.ts';
+import type { RecognizerOptions, RecognizerState } from '../recognizer.ts';
 
 /** Event payload emitted by `Tap` (`tap`, `doubletap`). */
 export interface TapEvent extends RecognizerEvent {
@@ -76,7 +68,7 @@ export class TapRecognizer extends Recognizer<TapOptions> {
         return [TOUCH_ACTION_MANIPULATION];
     }
 
-    override process(input: PointerFrame): number {
+    override process(input: PointerFrame): RecognizerState {
         const { options } = this;
 
         const validPointers = input.pointers.length === options.pointers &&
@@ -86,20 +78,20 @@ export class TapRecognizer extends Recognizer<TapOptions> {
 
         // Trailing finger move/liftoff after a multi-pointer tap already matched
         if (
-            options.pointers! > 1 && (input.eventType & (INPUT_MOVE | INPUT_END)) &&
+            options.pointers! > 1 && (input.phase === 'move' || input.phase === 'end') &&
             input.pointers.length < options.pointers! && input.maxPointers === options.pointers
         ) {
             const validTrailingMove = validTouchTime && Math.hypot(input.deltaX, input.deltaY) < options.threshold!;
             if (validTrailingMove) {
-                return this.state === STATE_BEGAN ? STATE_BEGAN : STATE_FAILED;
+                return this.state === 'pending' ? 'pending' : 'failed';
             }
             this.reset();
-            return STATE_FAILED;
+            return 'failed';
         }
 
         this.reset(true);
 
-        if (input.eventType === INPUT_END && validMovement && validTouchTime && validPointers) {
+        if (input.phase === 'end' && validMovement && validTouchTime && validPointers) {
             const validInterval = this.pTime !== null ? (input.timeStamp - this.pTime < options.interval!) : true;
             const validMultiTap = !this.pCenter || pointDistance(this.pCenter, input.center) < options.posThreshold!;
 
@@ -112,31 +104,35 @@ export class TapRecognizer extends Recognizer<TapOptions> {
             if (tapCount === 0) {
                 this._input = input;
                 if (!this.hasRequireFailures()) {
-                    return STATE_RECOGNIZED;
+                    return 'recognized';
+                }
+                if (!this.canEmit()) {
+                    this.reset();
+                    return 'failed';
                 }
                 this._timer = setTimeout(() => {
                     this._timer = null;
                     if (!isRecognizerActive(this)) {
                         this.reset();
-                        this.state = STATE_FAILED;
+                        this.state = 'failed';
                         if (this.manager?.session?.curRecognizer === this) {
                             this.manager.session.curRecognizer = null;
                         }
                         return;
                     }
-                    this.state = STATE_RECOGNIZED;
+                    this.state = 'recognized';
                     this.tryEmit();
                 }, options.interval);
-                return STATE_BEGAN;
+                return 'pending';
             }
         } else if (
             !validMovement || input.pointers.length > options.pointers! ||
             input.maxPointers > options.pointers! ||
-            (input.eventType & (INPUT_END | INPUT_CANCEL))
+            input.phase === 'end' || input.phase === 'cancel'
         ) {
             this.reset();
         }
-        return STATE_FAILED;
+        return 'failed';
     }
 
     override reset(keepCount?: boolean): void {
@@ -154,7 +150,7 @@ export class TapRecognizer extends Recognizer<TapOptions> {
 
     override emit(): void {
         if (
-            this.state === STATE_RECOGNIZED && this.manager &&
+            this.state === 'recognized' && this.manager &&
             this.manager.session?.stopped !== 'forced' && this._input
         ) {
             const input = this._input;

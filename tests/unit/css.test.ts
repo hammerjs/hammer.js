@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { DIRECTION_ALL } from '../../src/constants.ts';
 import { InlineStyles } from '../../src/css.ts';
 import type { CssProps } from '../../src/css.ts';
 import { Manager } from '../../src/manager.ts';
@@ -134,7 +133,7 @@ describe('InlineStyles (src/css.ts)', () => {
         el.style.userSelect = 'text';
 
         const mc = new Manager(el, {
-            recognizers: [[PanRecognizer, { direction: DIRECTION_ALL }]],
+            recognizers: [[PanRecognizer, { direction: 'all' }]],
         });
         expect(el.style.touchAction).toBe('none');
 

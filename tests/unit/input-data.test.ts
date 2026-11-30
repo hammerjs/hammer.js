@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { INPUT_CANCEL, INPUT_END, INPUT_MOVE, INPUT_START } from '../../src/constants.ts';
 import { normalizeAngle } from '../../src/geometry.ts';
 import { Manager } from '../../src/manager.ts';
 import type { PointerFrame, PointerLike } from '../../src/pointer.ts';
@@ -21,13 +20,13 @@ describe('Input Data & Session', () => {
 
     function feed(
         mgr: { element: EventTarget | null; session: GestureSession | null },
-        type: number,
+        phase: 'start' | 'move' | 'end' | 'cancel',
         pointers: PointerLike[],
         changed?: PointerLike[] | null,
         t?: number,
     ): PointerFrame {
         const session = (mgr.session ||= new GestureSession());
-        const inp = session.createFrame(type, {
+        const inp = session.createFrame(phase, {
             pointers,
             changedPointers: changed ?? pointers,
             pointerType: 'touch',
@@ -55,7 +54,7 @@ describe('Input Data & Session', () => {
         const child = document.createElement('span');
         parent.appendChild(child);
         let composedCalls = 0;
-        const lightInput = new GestureSession().createFrame(INPUT_MOVE, {
+        const lightInput = new GestureSession().createFrame('move', {
             pointers: [{ clientX: 10, clientY: 10 }],
             changedPointers: [{ clientX: 10, clientY: 10 }],
             pointerType: 'touch',
@@ -80,7 +79,7 @@ describe('Input Data & Session', () => {
         shadow.appendChild(shadowContainer);
 
         const fullPath = [shadowLeaf, shadowContainer, shadow, host, outer];
-        const inputInside = new GestureSession().createFrame(INPUT_MOVE, {
+        const inputInside = new GestureSession().createFrame('move', {
             pointers: [{ clientX: 10, clientY: 10 }],
             changedPointers: [{ clientX: 10, clientY: 10 }],
             pointerType: 'touch',
@@ -88,7 +87,7 @@ describe('Input Data & Session', () => {
         }, shadowContainer);
         expect(inputInside.target).toBe(shadowLeaf);
 
-        const inputHost = new GestureSession().createFrame(INPUT_MOVE, {
+        const inputHost = new GestureSession().createFrame('move', {
             pointers: [{ clientX: 10, clientY: 10 }],
             changedPointers: [{ clientX: 10, clientY: 10 }],
             pointerType: 'touch',
@@ -96,7 +95,7 @@ describe('Input Data & Session', () => {
         }, host);
         expect(inputHost.target).toBe(shadowLeaf);
 
-        const inputEmptyPath = new GestureSession().createFrame(INPUT_MOVE, {
+        const inputEmptyPath = new GestureSession().createFrame('move', {
             pointers: [{ clientX: 10, clientY: 10 }],
             changedPointers: [{ clientX: 10, clientY: 10 }],
             pointerType: 'touch',
@@ -107,8 +106,8 @@ describe('Input Data & Session', () => {
 
     it('GestureSession uses monotonic srcEvent.timeStamp and guards zero or backward deltaTime', () => {
         const mgr = { element: el, session: new GestureSession() };
-        const startInput = feed(mgr, INPUT_START, [{ clientX: 10, clientY: 50 }], null, 1000);
-        const moveInput = feed(mgr, INPUT_MOVE, [{ clientX: 60, clientY: 20 }], null, 1000);
+        const startInput = feed(mgr, 'start', [{ clientX: 10, clientY: 50 }], null, 1000);
+        const moveInput = feed(mgr, 'move', [{ clientX: 60, clientY: 20 }], null, 1000);
 
         expect(startInput.timeStamp).toBe(1000);
         expect(moveInput.timeStamp).toBe(1000);
@@ -117,18 +116,18 @@ describe('Input Data & Session', () => {
         expect(moveInput.velocityY).toBe(0);
         expect(moveInput.speed).toBe(0);
 
-        const forwardMove = feed(mgr, INPUT_MOVE, [{ clientX: 80, clientY: 20 }], null, 1025.5);
+        const forwardMove = feed(mgr, 'move', [{ clientX: 80, clientY: 20 }], null, 1025.5);
         expect(forwardMove.deltaTime).toBe(25.5);
 
-        const backwardMove = feed(mgr, INPUT_MOVE, [{ clientX: 90, clientY: 20 }], null, 990);
+        const backwardMove = feed(mgr, 'move', [{ clientX: 90, clientY: 20 }], null, 990);
         expect(backwardMove.deltaTime).toBe(0);
     });
 
     it('GestureSession rebases deltaXY smoothly after partial INPUT_CANCEL and handles missing offsetDelta', () => {
         const session = new GestureSession();
-        const stepDelta = (type: number, x: number, y: number) => {
+        const stepDelta = (phase: 'start' | 'move' | 'end' | 'cancel', x: number, y: number) => {
             const pt = [{ clientX: x, clientY: y }];
-            const frame = session.createFrame(type, {
+            const frame = session.createFrame(phase, {
                 pointers: pt,
                 changedPointers: pt,
                 pointerType: 'touch',
@@ -138,14 +137,14 @@ describe('Input Data & Session', () => {
             return frame;
         };
 
-        stepDelta(INPUT_START, 50, 10);
-        expect(stepDelta(INPUT_MOVE, 70, 10).deltaX).toBe(20);
+        stepDelta('start', 50, 10);
+        expect(stepDelta('move', 70, 10).deltaX).toBe(20);
 
-        stepDelta(INPUT_CANCEL, 70, 10);
-        expect(stepDelta(INPUT_MOVE, 25, 10).deltaX).toBe(20);
-        expect(stepDelta(INPUT_MOVE, 30, 10).deltaX).toBe(25);
+        stepDelta('cancel', 70, 10);
+        expect(stepDelta('move', 25, 10).deltaX).toBe(20);
+        expect(stepDelta('move', 30, 10).deltaX).toBe(25);
 
-        const midStream = new GestureSession().createFrame(INPUT_MOVE, {
+        const midStream = new GestureSession().createFrame('move', {
             pointers: [{ clientX: 40, clientY: 15 }],
             changedPointers: [{ clientX: 40, clientY: 15 }],
             pointerType: 'touch',
@@ -163,15 +162,15 @@ describe('Input Data & Session', () => {
         const f2Start = { pointerId: 2, clientX: 100, clientY: 0 };
         const f2Moved = { pointerId: 2, clientX: 0, clientY: 200 };
         const f3 = { pointerId: 3, clientX: 0, clientY: 200 };
-        feed(manager, INPUT_START, [f1], [f1], 10);
-        feed(manager, INPUT_START, [f1, f2Start], [f2Start], 20);
-        feed(manager, INPUT_MOVE, [f1, f2Moved], [f2Moved], 30);
+        feed(manager, 'start', [f1], [f1], 10);
+        feed(manager, 'start', [f1, f2Start], [f2Start], 20);
+        feed(manager, 'move', [f1, f2Moved], [f2Moved], 30);
 
-        const liftOut = feed(manager, INPUT_END, [f1, f2Moved], [f2Moved], 40);
+        const liftOut = feed(manager, 'end', [f1, f2Moved], [f2Moved], 40);
         expect(liftOut.scale).toBe(2);
         expect(Math.round(liftOut.rotation)).toBe(90);
 
-        const retouchOut = feed(manager, INPUT_START, [f1, f3], [f3], 50);
+        const retouchOut = feed(manager, 'start', [f1, f3], [f3], 50);
         expect(retouchOut.scale).toBe(1);
         expect(retouchOut.rotation).toBe(0);
 
@@ -180,9 +179,9 @@ describe('Input Data & Session', () => {
         const p1 = { pointerId: 1, clientX: 0, clientY: 0 };
         const p2 = { pointerId: 2, clientX: 100, clientY: 0 };
         const p3 = { pointerId: 3, clientX: 0, clientY: 200 };
-        feed(manager, INPUT_START, [p1, p2, p3], [p1, p2, p3], 10);
-        feed(manager, INPUT_END, [p1, p2, p3], [p1], 20);
-        const afterLift = feed(manager, INPUT_MOVE, [p2, p3], [p2], 30);
+        feed(manager, 'start', [p1, p2, p3], [p1, p2, p3], 10);
+        feed(manager, 'end', [p1, p2, p3], [p1], 20);
+        const afterLift = feed(manager, 'move', [p2, p3], [p2], 30);
         expect(Math.abs(afterLift.scale - 1)).toBeLessThan(1e-6);
         expect(Math.abs(afterLift.rotation)).toBeLessThan(1e-6);
 
@@ -192,15 +191,15 @@ describe('Input Data & Session', () => {
         const b1 = { pointerId: 3, clientX: 50, clientY: 0 };
         const b2 = { pointerId: 3, clientX: 100, clientY: 0 };
         const low = { pointerId: 1, clientX: 0, clientY: 200 };
-        feed(manager, INPUT_START, [a, b1], [a, b1], 10);
-        const zoomed = feed(manager, INPUT_MOVE, [a, b2], [b2], 20);
+        feed(manager, 'start', [a, b1], [a, b1], 10);
+        const zoomed = feed(manager, 'move', [a, b2], [b2], 20);
         expect(Math.abs(zoomed.scale - 2)).toBeLessThan(1e-6);
-        const inserted = feed(manager, INPUT_START, [low, a, b2], [low], 30);
+        const inserted = feed(manager, 'start', [low, a, b2], [low], 30);
         expect(Math.abs(inserted.scale - 2)).toBeLessThan(1e-6);
         expect(Math.abs(inserted.rotation)).toBeLessThan(1e-6);
 
         // 4. Empty pointers array does not throw when firstMultiple was active
-        const emptyOut = feed(manager, INPUT_CANCEL, [], [], 40);
+        const emptyOut = feed(manager, 'cancel', [], [], 40);
         expect(emptyOut.scale).toBe(1);
 
         // 5. normalizeAngle(-0) returns +0
@@ -225,17 +224,17 @@ describe('Input Data & Session', () => {
 
         const f1 = { pointerId: 1, clientX: 10, clientY: 50 };
         const f2 = { pointerId: 2, clientX: 200, clientY: 50 };
-        feed(manager, INPUT_START, [f1, f2], [f1, f2], 10);
-        feed(manager, INPUT_END, [f1, f2], [f1], 20);
+        feed(manager, 'start', [f1, f2], [f1, f2], 10);
+        feed(manager, 'end', [f1, f2], [f1], 20);
 
-        const twitch = feed(manager, INPUT_MOVE, [{ pointerId: 2, clientX: 200.5, clientY: 50 }], null, 30);
+        const twitch = feed(manager, 'move', [{ pointerId: 2, clientX: 200.5, clientY: 50 }], null, 30);
         expect(twitch.deltaX).toBe(0);
         expect(twitch.distance).toBe(0);
 
-        const smallMove = feed(manager, INPUT_MOVE, [{ pointerId: 2, clientX: 201, clientY: 50 }], null, 40);
+        const smallMove = feed(manager, 'move', [{ pointerId: 2, clientX: 201, clientY: 50 }], null, 40);
         expect(Math.abs(smallMove.distance - 0.5)).toBeLessThan(1e-6);
 
-        const backMove = feed(manager, INPUT_MOVE, [{ pointerId: 2, clientX: 100.5, clientY: 50 }], null, 50);
+        const backMove = feed(manager, 'move', [{ pointerId: 2, clientX: 100.5, clientY: 50 }], null, 50);
         expect(Math.abs(backMove.distance - 100)).toBeLessThan(1e-6);
         expect(Math.round(backMove.angle)).toBe(180);
     });
@@ -247,11 +246,11 @@ describe('Input Data & Session', () => {
         const p1 = { pointerId: 1, clientX: 0, clientY: 50 };
         const p2 = { pointerId: 2, clientX: 100, clientY: 50 };
         const p3 = { pointerId: 3, clientX: 200, clientY: 50 };
-        feedInput(manager, INPUT_START, [p1], [p1], { target: el, timeStamp: 10 });
-        feedInput(manager, INPUT_START, [p1, p2], [p2], { target: el, timeStamp: 15 });
-        feedInput(manager, INPUT_START, [p1, p2, p3], [p3], { target: el, timeStamp: 20 });
+        feedInput(manager, 'start', [p1], [p1], { target: el, timeStamp: 10 });
+        feedInput(manager, 'start', [p1, p2], [p2], { target: el, timeStamp: 15 });
+        feedInput(manager, 'start', [p1, p2, p3], [p3], { target: el, timeStamp: 20 });
         expect(manager.session?.prevFrame?.distance).toBe(0);
-        feedInput(manager, INPUT_END, [p1, p2, p3], [p1, p2, p3], { target: el, timeStamp: 40 });
+        feedInput(manager, 'end', [p1, p2, p3], [p1, p2, p3], { target: el, timeStamp: 40 });
         expect(taps).toHaveLength(1);
         manager.destroy();
 
@@ -261,10 +260,10 @@ describe('Input Data & Session', () => {
         const b1 = { pointerId: 2, clientX: 50, clientY: 0 };
         const b2 = { pointerId: 2, clientX: 100, clientY: 0 };
         const c = { pointerId: 3, clientX: 0, clientY: 200 };
-        feed(manager, INPUT_START, [a, b1], [a, b1], 10);
-        const zoomed = feed(manager, INPUT_MOVE, [a, b2], [b2], 20);
+        feed(manager, 'start', [a, b1], [a, b1], 10);
+        const zoomed = feed(manager, 'move', [a, b2], [b2], 20);
         expect(Math.abs(zoomed.scale - 2)).toBeLessThan(1e-6);
-        const replaced = feed(manager, INPUT_MOVE, [a, c], [c], 30);
+        const replaced = feed(manager, 'move', [a, c], [c], 30);
         expect(Math.abs(replaced.scale - 2)).toBeLessThan(1e-6);
         expect(Math.abs(replaced.rotation)).toBeLessThan(1e-6);
 
@@ -274,8 +273,8 @@ describe('Input Data & Session', () => {
         manager.on('tap', () => {
             throw new Error('tap boom');
         });
-        feedPoint(manager, INPUT_START, 10, 10, { target: el, timeStamp: 10 });
-        expect(() => feedPoint(manager!, INPUT_END, 10, 10, { target: el, timeStamp: 20 })).toThrow('tap boom');
+        feedPoint(manager, 'start', 10, 10, { target: el, timeStamp: 10 });
+        expect(() => feedPoint(manager!, 'end', 10, 10, { target: el, timeStamp: 20 })).toThrow('tap boom');
         expect(manager.session?.prevFrame).toBeNull();
     });
 
@@ -284,12 +283,12 @@ describe('Input Data & Session', () => {
         let reentrantSession: GestureSession | null = null;
         manager.on('tap', () => {
             // Simulate a synchronous re-entrant pointerdown starting a brand-new session
-            feedPoint(manager!, INPUT_START, 80, 80, { target: el, timeStamp: 50 });
+            feedPoint(manager!, 'start', 80, 80, { target: el, timeStamp: 50 });
             reentrantSession = manager!.session;
         });
 
-        feedPoint(manager, INPUT_START, 10, 10, { target: el, timeStamp: 10 });
-        feedPoint(manager, INPUT_END, 10, 10, { target: el, timeStamp: 20 });
+        feedPoint(manager, 'start', 10, 10, { target: el, timeStamp: 10 });
+        feedPoint(manager, 'end', 10, 10, { target: el, timeStamp: 20 });
 
         expect(reentrantSession).not.toBeNull();
         expect(manager.session).toBe(reentrantSession);
@@ -301,16 +300,16 @@ describe('Input Data & Session', () => {
         const spread1 = [{ pointerId: 1, clientX: 20, clientY: 50 }, { pointerId: 2, clientX: 80, clientY: 50 }];
         const spread2 = [{ pointerId: 1, clientX: 0, clientY: 50 }, { pointerId: 2, clientX: 120, clientY: 50 }];
 
-        session.prevFrame = session.createFrame(INPUT_START, {
+        session.prevFrame = session.createFrame('start', {
             pointers: overlap, changedPointers: overlap, pointerType: 'touch', srcEvent: createSrcEvent({ timeStamp: 10 }),
         }, el);
-        const f1 = session.createFrame(INPUT_MOVE, {
+        const f1 = session.createFrame('move', {
             pointers: spread1, changedPointers: spread1, pointerType: 'touch', srcEvent: createSrcEvent({ timeStamp: 20 }),
         }, el);
         session.prevFrame = f1;
         expect(f1.scale).toBe(1);
 
-        const f2 = session.createFrame(INPUT_MOVE, {
+        const f2 = session.createFrame('move', {
             pointers: spread2, changedPointers: spread2, pointerType: 'touch', srcEvent: createSrcEvent({ timeStamp: 30 }),
         }, el);
         expect(f2.scale).toBe(2);

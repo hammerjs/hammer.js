@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { DIRECTION_ALL, INPUT_CANCEL, INPUT_END, INPUT_MOVE, INPUT_START } from '../../src/constants.ts';
 import { RecognizerEvent } from '../../src/event.ts';
 import type { GestureDomEvent } from '../../src/event.ts';
 import { Hammer } from '../../src/hammer.ts';
@@ -210,8 +209,8 @@ describe('EventEmitter & DOM Events', () => {
             target: host,
             composedPath: () => [shadowLeaf, shadow, host, outer],
         };
-        feedPoint(shadowMgr, INPUT_START, 20, 20, shadowExtra);
-        feedPoint(shadowMgr, INPUT_END, 20, 20, shadowExtra);
+        feedPoint(shadowMgr, 'start', 20, 20, shadowExtra);
+        feedPoint(shadowMgr, 'end', 20, 20, shadowExtra);
 
         expect(hostEvents).toHaveLength(1);
         expect(outerEvents).toHaveLength(1);
@@ -292,16 +291,16 @@ describe('EventEmitter & DOM Events', () => {
         // 1. Pan: distinct objects per emit in the same frame (no ev.type clobbering) + clean base keys
         const panMgr = track(new Manager(el, {
             recognizers: [
-                [PanRecognizer, { direction: DIRECTION_ALL, threshold: 5 }],
-                [SwipeRecognizer, { direction: DIRECTION_ALL, threshold: 10, velocity: 0.3 }, ['pan']],
+                [PanRecognizer, { direction: 'all', threshold: 5 }],
+                [SwipeRecognizer, { direction: 'all', threshold: 10, velocity: 0.3 }, ['pan']],
             ],
         }));
         const panCaptured: RecognizerEvent[] = [];
         panMgr.on('panstart pan panright panend', (ev) => panCaptured.push(ev));
 
-        feedPoint(panMgr, INPUT_START, 10, 50, { target: el, timeStamp: 1000 });
-        feedPoint(panMgr, INPUT_MOVE, 40, 50, { target: el, timeStamp: 1016 });
-        feedPoint(panMgr, INPUT_END, 80, 50, { target: el, timeStamp: 1032 });
+        feedPoint(panMgr, 'start', 10, 50, { target: el, timeStamp: 1000 });
+        feedPoint(panMgr, 'move', 40, 50, { target: el, timeStamp: 1016 });
+        feedPoint(panMgr, 'end', 80, 50, { target: el, timeStamp: 1032 });
 
         expect(panCaptured.map((ev) => ev.type)).toEqual(['panstart', 'pan', 'panright', 'pan', 'panright', 'panend']);
         expect(new Set(panCaptured).size).toBe(panCaptured.length);
@@ -330,8 +329,8 @@ describe('EventEmitter & DOM Events', () => {
             expect(ev.tapCount).toBe(1);
             tapEv = ev;
         });
-        feedPoint(tapMgr, INPUT_START, 20, 20, { target: el, timeStamp: 2000 });
-        feedPoint(tapMgr, INPUT_END, 20, 20, { target: el, timeStamp: 2020 });
+        feedPoint(tapMgr, 'start', 20, 20, { target: el, timeStamp: 2000 });
+        feedPoint(tapMgr, 'end', 20, 20, { target: el, timeStamp: 2020 });
         expect(tapEv).not.toBeNull();
         expect(tapEv!.phase).toBe('end');
         expect(tapEv!.direction).toBe('none');
@@ -345,15 +344,15 @@ describe('EventEmitter & DOM Events', () => {
             const p = ev as RecognizerEvent & { scale: number };
             pinchEvents.push({ type: p.type, scale: p.scale, keys: new Set(Object.keys(p)) });
         });
-        feedInput(pinchMgr, INPUT_START, [
+        feedInput(pinchMgr, 'start', [
             { pointerId: 1, clientX: 50, clientY: 100 },
             { pointerId: 2, clientX: 150, clientY: 100 },
         ], undefined, { target: el, timeStamp: 3000 });
-        feedInput(pinchMgr, INPUT_MOVE, [
+        feedInput(pinchMgr, 'move', [
             { pointerId: 1, clientX: 0, clientY: 100 },
             { pointerId: 2, clientX: 200, clientY: 100 },
         ], undefined, { target: el, timeStamp: 3020 });
-        feedInput(pinchMgr, INPUT_END, [
+        feedInput(pinchMgr, 'end', [
             { pointerId: 1, clientX: 0, clientY: 100 },
             { pointerId: 2, clientX: 200, clientY: 100 },
         ], undefined, { target: el, timeStamp: 3040 });
@@ -371,15 +370,15 @@ describe('EventEmitter & DOM Events', () => {
             const r = ev as RecognizerEvent & { rotation: number };
             rotEvents.push({ type: r.type, rotation: r.rotation, keys: new Set(Object.keys(r)) });
         });
-        feedInput(rotMgr, INPUT_START, [
+        feedInput(rotMgr, 'start', [
             { pointerId: 1, clientX: 100, clientY: 100 },
             { pointerId: 2, clientX: 200, clientY: 100 },
         ], undefined, { target: el, timeStamp: 4000 });
-        feedInput(rotMgr, INPUT_MOVE, [
+        feedInput(rotMgr, 'move', [
             { pointerId: 1, clientX: 100, clientY: 100 },
             { pointerId: 2, clientX: 100, clientY: 200 },
         ], undefined, { target: el, timeStamp: 4020 });
-        feedInput(rotMgr, INPUT_CANCEL, [
+        feedInput(rotMgr, 'cancel', [
             { pointerId: 1, clientX: 100, clientY: 100 },
             { pointerId: 2, clientX: 100, clientY: 200 },
         ], undefined, { target: el, timeStamp: 4040 });
@@ -396,7 +395,7 @@ describe('EventEmitter & DOM Events', () => {
         pressMgr.on('press', (ev) => {
             pressEv = ev;
         });
-        feedPoint(pressMgr, INPUT_START, 30, 30, { target: el, timeStamp: 5000 });
+        feedPoint(pressMgr, 'start', 30, 30, { target: el, timeStamp: 5000 });
         expect(pressEv).not.toBeNull();
         expect(pressEv!.phase).toBe('start');
         expect(new Set(Object.keys(pressEv!))).toEqual(baseKeySet);

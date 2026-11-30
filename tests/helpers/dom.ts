@@ -1,6 +1,5 @@
-import { DIRECTION_RIGHT, INPUT_MOVE } from '../../src/constants.ts';
 import type { Manager } from '../../src/manager.ts';
-import type { PointerFrame, PointerLike, PointerType } from '../../src/pointer.ts';
+import type { GesturePhase, PointerFrame, PointerLike, PointerType } from '../../src/pointer.ts';
 
 const POINTER_EVENT_TYPES: Record<string, string> = {
     start: 'pointerdown',
@@ -49,7 +48,7 @@ export function createSrcEvent(extra?: Record<string, unknown>): PointerEvent & 
 export function createInputData(overrides?: Partial<PointerFrame>): PointerFrame {
     const pointers = overrides?.pointers ?? [{ clientX: 0, clientY: 0 }];
     return {
-        eventType: INPUT_MOVE,
+        phase: 'move',
         pointers,
         changedPointers: overrides?.changedPointers ?? pointers,
         pointerType: 'touch',
@@ -58,13 +57,13 @@ export function createInputData(overrides?: Partial<PointerFrame>): PointerFrame
         deltaTime: 10,
         deltaX: 0,
         deltaY: 0,
-        offsetDirection: DIRECTION_RIGHT,
+        offsetDirection: 'right',
         angle: 0,
         distance: 0,
         velocityX: 0,
         velocityY: 0,
         speed: 0,
-        direction: DIRECTION_RIGHT,
+        direction: 'right',
         scale: 1,
         rotation: 0,
         maxPointers: 1,
@@ -84,13 +83,13 @@ export function recordEvents(manager: Manager, eventTypes: string): string[] {
 
 export function feedInput(
     manager: Manager,
-    eventType: number,
+    phase: GesturePhase,
     pointers: PointerLike[],
     changedPointers?: PointerLike[],
     extra?: { pointerType?: PointerType; target?: EventTarget | null; timeStamp?: number; composedPath?: () => EventTarget[] },
 ): void {
     const srcEvent = createSrcEvent(extra);
-    manager.handlePointer(eventType, {
+    manager.handlePointer(phase, {
         pointers,
         changedPointers: changedPointers ?? pointers,
         pointerType: extra?.pointerType ?? 'touch',
@@ -100,13 +99,13 @@ export function feedInput(
 
 export function feedPoint(
     manager: Manager,
-    eventType: number,
+    phase: GesturePhase,
     x: number,
     y: number,
     extra?: { pointerType?: PointerType; target?: EventTarget | null; timeStamp?: number; composedPath?: () => EventTarget[] },
 ): void {
     const pt: PointerLike = { pointerId: 1, clientX: x, clientY: y };
-    feedInput(manager, eventType, [pt], [pt], extra);
+    feedInput(manager, phase, [pt], [pt], extra);
 }
 
 export function createPointerEvent(

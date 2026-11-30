@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { STATE_FAILED } from '../../src/constants.ts';
 import { Manager } from '../../src/manager.ts';
 import { PanRecognizer } from '../../src/recognizers/pan.ts';
 import { PressRecognizer } from '../../src/recognizers/press.ts';
@@ -145,7 +144,7 @@ describe('Recognizer & Manager enable', () => {
         hammer.add(pan);
         pan.recognize(input);
 
-        expect(pan.state).toBe(STATE_FAILED);
+        expect(pan.state).toBe('failed');
         expect(getterReads).toBe(0);
     });
 

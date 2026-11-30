@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DIRECTION_HORIZONTAL } from '../../src/constants.ts';
 import { Manager } from '../../src/manager.ts';
 import type { Recognizer } from '../../src/recognizer.ts';
 import { PanRecognizer } from '../../src/recognizers/pan.ts';
@@ -47,8 +46,8 @@ describe('Nested gesture recognizers', () => {
     });
 
     it('Tap Child + Pan/Swipe Parent: tap fires only on child; pan/swipe fires only on parent', async () => {
-        const pan = new PanRecognizer({ direction: DIRECTION_HORIZONTAL, threshold: 5, pointers: 1 });
-        const swipe = new SwipeRecognizer({ direction: DIRECTION_HORIZONTAL, threshold: 20, velocity: 0.3 });
+        const pan = new PanRecognizer({ direction: 'horizontal', threshold: 5, pointers: 1 });
+        const swipe = new SwipeRecognizer({ direction: 'horizontal', threshold: 20, velocity: 0.3 });
         swipe.recognizeWith(pan);
         const rig = createNestedPair(new TapRecognizer(), [pan, swipe]);
 

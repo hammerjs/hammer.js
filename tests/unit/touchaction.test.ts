@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DIRECTION_ALL, DIRECTION_HORIZONTAL, DIRECTION_VERTICAL } from '../../src/constants.ts';
 import { Hammer } from '../../src/hammer.ts';
 import { Manager } from '../../src/manager.ts';
 import { PanRecognizer } from '../../src/recognizers/pan.ts';
@@ -82,13 +81,13 @@ describe('TouchAction', () => {
         manager = new Manager(el, { recognizers: [] });
         expect(manager.touchAction).toBe('auto');
 
-        manager.add(new PanRecognizer({ direction: DIRECTION_HORIZONTAL }));
+        manager.add(new PanRecognizer({ direction: 'horizontal' }));
         expect(manager.touchAction).toBe(expectedPanY);
 
-        manager.add(new PanRecognizer({ direction: DIRECTION_VERTICAL }));
+        manager.add(new PanRecognizer({ direction: 'vertical' }));
         expect(manager.touchAction).toBe(expectedPanX);
 
-        manager.add(new SwipeRecognizer({ direction: DIRECTION_HORIZONTAL }));
+        manager.add(new SwipeRecognizer({ direction: 'horizontal' }));
         expect(manager.touchAction).toBe('none');
 
         manager.remove('pan');
@@ -121,7 +120,7 @@ describe('TouchAction', () => {
 
         el.style.touchAction = 'manipulation';
         manager = new Manager(el, {
-            recognizers: [[PanRecognizer, { direction: DIRECTION_ALL }]],
+            recognizers: [[PanRecognizer, { direction: 'all' }]],
         });
         expect(el.style.touchAction).toBe('none');
         manager.destroy();
@@ -133,7 +132,7 @@ describe('TouchAction', () => {
         expect(normalizeTouchAction('  PAN-Y   PINCH-ZOOM ')).toBe('pan-y pinch-zoom');
 
         manager = new Manager(el, {
-            recognizers: [[PanRecognizer, { direction: DIRECTION_HORIZONTAL }]],
+            recognizers: [[PanRecognizer, { direction: 'horizontal' }]],
             touchAction: ' COMPUTE ',
         });
         expect(manager.touchAction).toBe(expectedPanAction('pan-y'));

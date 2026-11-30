@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { DIRECTION_HORIZONTAL, INPUT_MOVE, INPUT_START } from '../../src/constants.ts';
 import { Manager } from '../../src/manager.ts';
 import { PanRecognizer } from '../../src/recognizers/pan.ts';
 import { PinchRecognizer } from '../../src/recognizers/pinch.ts';
@@ -133,7 +132,7 @@ describe('Simultaneous recognition', () => {
 
     it('simultaneous Pan + Rotate never leaks Pan directional events or clamped direction onto Rotate', () => {
         hammer = new Manager(el, { touchAction: 'none' });
-        const pan = hammer.add(new PanRecognizer({ direction: DIRECTION_HORIZONTAL, threshold: 5, pointers: 2 }));
+        const pan = hammer.add(new PanRecognizer({ direction: 'horizontal', threshold: 5, pointers: 2 }));
         const rotate = hammer.add(new RotateRecognizer({ threshold: 0, pointers: 2 }));
         rotate.recognizeWith(pan);
 
@@ -146,13 +145,13 @@ describe('Simultaneous recognition', () => {
         hammer.on('rotatemove', (ev) => rotateDirections.push(ev.direction));
 
         // Start two fingers horizontally separated
-        feedInput(hammer, INPUT_START, [
+        feedInput(hammer, 'start', [
             { pointerId: 1, clientX: 100, clientY: 100 },
             { pointerId: 2, clientX: 200, clientY: 100 },
         ], undefined, { target: el, timeStamp: 1000 });
 
         // Move right + rotate slightly to start both Pan (horizontal) and Rotate
-        feedInput(hammer, INPUT_MOVE, [
+        feedInput(hammer, 'move', [
             { pointerId: 1, clientX: 120, clientY: 100 },
             { pointerId: 2, clientX: 220, clientY: 120 },
         ], undefined, { target: el, timeStamp: 1016 });
@@ -160,7 +159,7 @@ describe('Simultaneous recognition', () => {
         // Now move predominantly downward while rotating: horizontal Pan clamps direction to 'right',
         // whereas simultaneous Rotate must still observe raw 'down' direction and emit no extra panright!
         panRightEvents.length = 0;
-        feedInput(hammer, INPUT_MOVE, [
+        feedInput(hammer, 'move', [
             { pointerId: 1, clientX: 125, clientY: 160 },
             { pointerId: 2, clientX: 215, clientY: 200 },
         ], undefined, { target: el, timeStamp: 1032 });

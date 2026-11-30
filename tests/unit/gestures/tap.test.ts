@@ -1,13 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-    INPUT_CANCEL,
-    INPUT_END,
-    INPUT_MOVE,
-    INPUT_START,
-    STATE_BEGAN,
-    STATE_FAILED,
-    STATE_RECOGNIZED,
-} from '../../../src/constants.ts';
 import { Hammer } from '../../../src/hammer.ts';
 import { Manager } from '../../../src/manager.ts';
 import type { Recognizer } from '../../../src/recognizer.ts';
@@ -100,11 +91,11 @@ describe('Tap Gesture', () => {
             return origReset.apply(this, args);
         };
         dispatchTap(rig.el, 50, 50);
-        expect(tap.state).toBe(STATE_FAILED);
+        expect(tap.state).toBe('failed');
         expect(resetCalls).toBeGreaterThanOrEqual(3);
 
         const detachedTap = new TapRecognizer();
-        detachedTap.state = STATE_RECOGNIZED;
+        detachedTap.state = 'recognized';
         expect(() => detachedTap.emit()).not.toThrow();
     });
 
@@ -113,26 +104,26 @@ describe('Tap Gesture', () => {
 
         const localEl = createHitArea();
         const feedTap = (mgr: Manager, x: number, y: number, t: number) => {
-            feedPoint(mgr, INPUT_START, x, y, { target: localEl, timeStamp: t });
-            feedPoint(mgr, INPUT_END, x, y, { target: localEl, timeStamp: t + 10 });
+            feedPoint(mgr, 'start', x, y, { target: localEl, timeStamp: t });
+            feedPoint(mgr, 'end', x, y, { target: localEl, timeStamp: t + 10 });
         };
 
         const f1 = { pointerId: 1, clientX: 50, clientY: 50 };
         const f2 = { pointerId: 2, clientX: 80, clientY: 50 };
         const mgr0 = track(new Manager(localEl, { recognizers: [[TapRecognizer, { pointers: 1 }]] }));
         const taps0 = recordEvents(mgr0, 'tap');
-        feedInput(mgr0, INPUT_START, [f1], undefined, { target: localEl, timeStamp: 10 });
-        feedInput(mgr0, INPUT_START, [f1, f2], [f2], { target: localEl, timeStamp: 15 });
-        feedInput(mgr0, INPUT_END, [f1, f2], [f2], { target: localEl, timeStamp: 25 });
-        feedInput(mgr0, INPUT_END, [f1], undefined, { target: localEl, timeStamp: 35 });
+        feedInput(mgr0, 'start', [f1], undefined, { target: localEl, timeStamp: 10 });
+        feedInput(mgr0, 'start', [f1, f2], [f2], { target: localEl, timeStamp: 15 });
+        feedInput(mgr0, 'end', [f1, f2], [f2], { target: localEl, timeStamp: 25 });
+        feedInput(mgr0, 'end', [f1], undefined, { target: localEl, timeStamp: 35 });
         expect(taps0).toHaveLength(0);
 
         const runTapPanTap = (mgr: Manager) => {
             const doubles = recordEvents(track(mgr), 'doubletap');
             feedTap(mgr, 50, 50, 100);
-            feedPoint(mgr, INPUT_START, 50, 50, { target: localEl, timeStamp: 130 });
-            feedPoint(mgr, INPUT_MOVE, 150, 50, { target: localEl, timeStamp: 150 });
-            feedPoint(mgr, INPUT_END, 150, 50, { target: localEl, timeStamp: 160 });
+            feedPoint(mgr, 'start', 50, 50, { target: localEl, timeStamp: 130 });
+            feedPoint(mgr, 'move', 150, 50, { target: localEl, timeStamp: 150 });
+            feedPoint(mgr, 'end', 150, 50, { target: localEl, timeStamp: 160 });
             feedTap(mgr, 50, 50, 180);
             return doubles.length;
         };
@@ -166,9 +157,9 @@ describe('Tap Gesture', () => {
 
         const panned = createTapReqFail(new PanRecognizer({ threshold: 10 }));
         feedTap(panned.mgr, 50, 50, 10);
-        feedPoint(panned.mgr, INPUT_START, 50, 50, { target: localEl, timeStamp: 30 });
-        feedPoint(panned.mgr, INPUT_MOVE, 150, 50, { target: localEl, timeStamp: 40 });
-        feedPoint(panned.mgr, INPUT_END, 150, 50, { target: localEl, timeStamp: 50 });
+        feedPoint(panned.mgr, 'start', 50, 50, { target: localEl, timeStamp: 30 });
+        feedPoint(panned.mgr, 'move', 150, 50, { target: localEl, timeStamp: 40 });
+        feedPoint(panned.mgr, 'end', 150, 50, { target: localEl, timeStamp: 50 });
         feedTap(panned.mgr, 50, 50, 60);
 
         vi.advanceTimersByTime(90);
@@ -184,8 +175,8 @@ describe('Tap Gesture', () => {
         const f1 = { pointerId: 1, clientX: 50, clientY: 50 };
         const f2 = { pointerId: 2, clientX: 80, clientY: 50 };
 
-        const feed = (mgr: Manager, type: number, pointers: PointerLike[], changed: PointerLike[], t: number) => {
-            feedInput(mgr, type, pointers, changed, { target: localEl, timeStamp: t });
+        const feed = (mgr: Manager, phase: 'start' | 'move' | 'end' | 'cancel', pointers: PointerLike[], changed: PointerLike[], t: number) => {
+            feedInput(mgr, phase, pointers, changed, { target: localEl, timeStamp: t });
         };
 
         const feedTwoFingerTap = (
@@ -196,18 +187,18 @@ describe('Tap Gesture', () => {
             trailingCancel: boolean,
         ) => {
             const secondLift = firstLift === f1 ? f2 : f1;
-            feed(mgr, INPUT_START, [f1], [f1], t0);
-            feed(mgr, INPUT_START, [f1, f2], [f2], t0 + 5);
-            feed(mgr, INPUT_END, [f1, f2], [firstLift], t0 + 15);
+            feed(mgr, 'start', [f1], [f1], t0);
+            feed(mgr, 'start', [f1, f2], [f2], t0 + 5);
+            feed(mgr, 'end', [f1, f2], [firstLift], t0 + 15);
             if (trailingMove) {
-                feed(mgr, INPUT_MOVE, [secondLift], [secondLift], t0 + 20);
+                feed(mgr, 'move', [secondLift], [secondLift], t0 + 20);
             }
-            feed(mgr, trailingCancel ? INPUT_CANCEL : INPUT_END, [secondLift], [secondLift], t0 + 25);
+            feed(mgr, trailingCancel ? 'cancel' : 'end', [secondLift], [secondLift], t0 + 25);
         };
 
         const mgr0 = track(new Hammer(localEl));
-        feed(mgr0, INPUT_START, [f1], [f1], 10);
-        feed(mgr0, INPUT_END, [f1], [f1], 20);
+        feed(mgr0, 'start', [f1], [f1], 10);
+        feed(mgr0, 'end', [f1], [f1], 20);
         expect((mgr0.get('doubletap') as TapRecognizer)._input).toBeNull();
 
         const mgr1 = track(new Manager(localEl, { recognizers: [[TapRecognizer, { event: 'twofingerdouble', pointers: 2, taps: 2 }]] }));
@@ -254,11 +245,11 @@ describe('Tap Gesture', () => {
         const pairD = createTwoFingerPair(true);
         const tapsD = recordEvents(pairD.mgr, 'tap');
         const pansD = recordEvents(pairD.mgr, 'panstart');
-        feed(pairD.mgr, INPUT_START, [f1], [f1], 10);
-        feed(pairD.mgr, INPUT_START, [f1, f2], [f2], 15);
-        feed(pairD.mgr, INPUT_END, [f1, f2], [f2], 25);
-        feedPoint(pairD.mgr, INPUT_MOVE, 100, 50, { target: localEl, timeStamp: 35 });
-        feedPoint(pairD.mgr, INPUT_MOVE, 200, 50, { target: localEl, timeStamp: 45 });
+        feed(pairD.mgr, 'start', [f1], [f1], 10);
+        feed(pairD.mgr, 'start', [f1, f2], [f2], 15);
+        feed(pairD.mgr, 'end', [f1, f2], [f2], 25);
+        feedPoint(pairD.mgr, 'move', 100, 50, { target: localEl, timeStamp: 35 });
+        feedPoint(pairD.mgr, 'move', 200, 50, { target: localEl, timeStamp: 45 });
 
         vi.advanceTimersByTime(80);
         expect(countsA).toEqual([1]);
@@ -278,8 +269,8 @@ describe('Tap Gesture', () => {
         const doubles = recordEvents(mgr, 'doubletap');
 
         const tapAt = (x: number, y: number, t: number) => {
-            feedPoint(mgr, INPUT_START, x, y, { target: localEl, timeStamp: t });
-            feedPoint(mgr, INPUT_END, x, y, { target: localEl, timeStamp: t + 10 });
+            feedPoint(mgr, 'start', x, y, { target: localEl, timeStamp: t });
+            feedPoint(mgr, 'end', x, y, { target: localEl, timeStamp: t + 10 });
         };
 
         tapAt(50, 50, 100);
@@ -317,14 +308,67 @@ describe('Tap Gesture', () => {
         st2.requireFailure(dt2);
         const fired2 = recordEvents(mgr2, 'tap');
         dispatchTap(localEl2, 50, 50);
-        pan2.state = STATE_BEGAN;
+        pan2.state = 'began';
         mgr2.session!.curRecognizer = pan2;
 
         vi.advanceTimersByTime(60);
         expect(fired1).toHaveLength(0);
         expect(st1._input).toBeNull();
-        expect(st1.state).toBe(STATE_FAILED);
+        expect(st1.state).toBe('failed');
         expect(mgr1.session?.curRecognizer).toBeNull();
         expect(fired2).toHaveLength(0);
+    });
+
+    it('multi-pointer TapRecognizer preserves its pending timer on valid trailing moves even when a required recognizer is not yet failed', () => {
+        vi.useFakeTimers();
+
+        const localEl = createHitArea();
+        const mgr = track(new Manager(localEl, { recognizers: [] }));
+        const dt = mgr.add(new TapRecognizer({ event: 'doubletap', pointers: 2, taps: 2, interval: 40 }));
+        const st = mgr.add(new TapRecognizer({ event: 'tap', pointers: 2, taps: 1, interval: 40 }));
+        st.recognizeWith(dt);
+        st.requireFailure(dt);
+        const taps = recordEvents(mgr, 'tap');
+
+        const f1 = { pointerId: 1, clientX: 50, clientY: 50 };
+        const f2 = { pointerId: 2, clientX: 80, clientY: 50 };
+        feedInput(mgr, 'start', [f1], [f1], { target: localEl, timeStamp: 10 });
+        feedInput(mgr, 'start', [f1, f2], [f2], { target: localEl, timeStamp: 15 });
+        feedInput(mgr, 'end', [f1, f2], [f2], { target: localEl, timeStamp: 25 });
+        expect(st.state).toBe('pending');
+        expect(st._timer).not.toBeNull();
+
+        // Simulate required recognizer temporarily non-failed during a valid trailing move
+        dt.state = 'began';
+        st.recognize({
+            phase: 'move',
+            pointers: [f1],
+            changedPointers: [f1],
+            pointerType: 'touch',
+            center: { x: 51, y: 50 },
+            timeStamp: 30,
+            deltaTime: 20,
+            deltaX: 1,
+            deltaY: 0,
+            offsetDirection: 'right',
+            angle: 0,
+            distance: 1,
+            scale: 1,
+            rotation: 0,
+            maxPointers: 2,
+            target: localEl,
+            velocityX: 0,
+            velocityY: 0,
+            speed: 0,
+            direction: 'right',
+            srcEvent: new PointerEvent('pointermove'),
+        });
+        expect(st.state).toBe('pending');
+        expect(st._timer).not.toBeNull();
+
+        dt.state = 'failed';
+        feedInput(mgr, 'end', [f1], [f1], { target: localEl, timeStamp: 35 });
+        vi.advanceTimersByTime(60);
+        expect(taps).toEqual(['tap']);
     });
 });
