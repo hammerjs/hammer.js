@@ -16,7 +16,6 @@ export interface PointerLike {
 export interface PointerSnapshot {
     pointers: PointerLike[];
     changedPointers: PointerLike[];
-    pointerType: PointerType;
     srcEvent: PointerEvent | FocusEvent;
 }
 
@@ -114,7 +113,6 @@ export class PointerTracker {
                 this._callback('cancel', {
                     pointers: cancelled,
                     changedPointers: cancelled,
-                    pointerType: cancelled[0].pointerType,
                     srcEvent: ev,
                 });
             }
@@ -156,7 +154,6 @@ export class PointerTracker {
                     this._callback('cancel', {
                         pointers: prevPointers,
                         changedPointers: purged,
-                        pointerType,
                         srcEvent: pe,
                     });
                     if (
@@ -215,7 +212,6 @@ export class PointerTracker {
         this._callback(phase, {
             pointers,
             changedPointers: changed,
-            pointerType,
             srcEvent: pe,
         });
     }

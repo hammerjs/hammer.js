@@ -22,7 +22,6 @@ function feedInterval(
     const frame = session.createFrame(phase, {
         pointers,
         changedPointers: pointers,
-        pointerType: 'touch',
         srcEvent: createSrcEvent({ timeStamp: timeStamp + 1000, clientX: deltaX, clientY: deltaY }),
     }, document.body);
     session.prevFrame = frame;
@@ -53,7 +52,6 @@ function feedFrame(
     const frame = session.createFrame(phase, {
         pointers: activePointers,
         changedPointers: activePointers,
-        pointerType: 'touch',
         srcEvent: createSrcEvent(srcExtra),
     }, document.body);
     session.prevFrame = frame;

@@ -354,7 +354,6 @@ describe('Tap Gesture', () => {
             phase: 'move',
             pointers: [f1],
             changedPointers: [f1],
-            pointerType: 'touch',
             center: { x: 51, y: 50 },
             timeStamp: 30,
             deltaTime: 20,

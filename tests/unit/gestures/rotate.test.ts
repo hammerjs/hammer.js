@@ -71,7 +71,6 @@ describe('Rotate Gesture', () => {
             const inp = session.createFrame(phase, {
                 pointers: pair,
                 changedPointers: pair,
-                pointerType: 'touch',
                 srcEvent: createSrcEvent({ target: el, timeStamp: t }),
             }, el);
             session.prevFrame = inp;

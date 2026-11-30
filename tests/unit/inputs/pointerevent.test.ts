@@ -50,7 +50,7 @@ describe('PointerTracker: lifecycle & edge cases', () => {
         input = new PointerTracker(el, (type, data) => {
             calls.push({
                 type,
-                pointerType: data.pointerType,
+                pointerType: data.changedPointers[0]?.pointerType ?? '',
                 pointerCount: data.pointers.length,
                 changedId: data.changedPointers[0]?.pointerId,
             });
@@ -178,7 +178,7 @@ describe('PointerTracker: lifecycle & edge cases', () => {
         input = new PointerTracker(el, (type, data) => {
             calls.push({
                 type,
-                pointerType: data.pointerType,
+                pointerType: data.changedPointers[0]?.pointerType ?? '',
                 pointersLen: data.pointers.length,
                 changedLen: data.changedPointers.length,
                 x: data.pointers[0].clientX,

@@ -30,7 +30,6 @@ describe('Input Data & Session', () => {
         const inp = session.createFrame(phase, {
             pointers,
             changedPointers: changed ?? pointers,
-            pointerType: 'touch',
             srcEvent: createSrcEvent({ target: el, timeStamp: t }),
         }, mgr.element!);
         session.prevFrame = inp;
@@ -58,7 +57,6 @@ describe('Input Data & Session', () => {
         const lightInput = new GestureSession().createFrame('move', {
             pointers: [{ clientX: 10, clientY: 10 }],
             changedPointers: [{ clientX: 10, clientY: 10 }],
-            pointerType: 'touch',
             srcEvent: createSrcEvent({
                 target: child,
                 composedPath: () => {
@@ -83,7 +81,6 @@ describe('Input Data & Session', () => {
         const inputInside = new GestureSession().createFrame('move', {
             pointers: [{ clientX: 10, clientY: 10 }],
             changedPointers: [{ clientX: 10, clientY: 10 }],
-            pointerType: 'touch',
             srcEvent: createSrcEvent({ target: host, composedPath: () => fullPath }),
         }, shadowContainer);
         expect(inputInside.target).toBe(shadowLeaf);
@@ -91,7 +88,6 @@ describe('Input Data & Session', () => {
         const inputHost = new GestureSession().createFrame('move', {
             pointers: [{ clientX: 10, clientY: 10 }],
             changedPointers: [{ clientX: 10, clientY: 10 }],
-            pointerType: 'touch',
             srcEvent: createSrcEvent({ target: host, composedPath: () => fullPath }),
         }, host);
         expect(inputHost.target).toBe(shadowLeaf);
@@ -99,7 +95,6 @@ describe('Input Data & Session', () => {
         const inputEmptyPath = new GestureSession().createFrame('move', {
             pointers: [{ clientX: 10, clientY: 10 }],
             changedPointers: [{ clientX: 10, clientY: 10 }],
-            pointerType: 'touch',
             srcEvent: createSrcEvent({ target: shadowLeaf, composedPath: () => [] }),
         }, shadowContainer);
         expect(inputEmptyPath.target).toBe(shadowLeaf);
@@ -131,7 +126,6 @@ describe('Input Data & Session', () => {
             const frame = session.createFrame(phase, {
                 pointers: pt,
                 changedPointers: pt,
-                pointerType: 'touch',
                 srcEvent: createSrcEvent({ timeStamp: 100 }),
             }, el);
             session.prevFrame = frame;
@@ -148,7 +142,6 @@ describe('Input Data & Session', () => {
         const midStream = new GestureSession().createFrame('move', {
             pointers: [{ clientX: 40, clientY: 15 }],
             changedPointers: [{ clientX: 40, clientY: 15 }],
-            pointerType: 'touch',
             srcEvent: createSrcEvent({ timeStamp: 100 }),
         }, el);
         expect(midStream.deltaX).toBe(0);
@@ -302,16 +295,16 @@ describe('Input Data & Session', () => {
         const spread2 = [{ pointerId: 1, clientX: 0, clientY: 50 }, { pointerId: 2, clientX: 120, clientY: 50 }];
 
         session.prevFrame = session.createFrame('start', {
-            pointers: overlap, changedPointers: overlap, pointerType: 'touch', srcEvent: createSrcEvent({ timeStamp: 10 }),
+            pointers: overlap, changedPointers: overlap, srcEvent: createSrcEvent({ timeStamp: 10 }),
         }, el);
         const f1 = session.createFrame('move', {
-            pointers: spread1, changedPointers: spread1, pointerType: 'touch', srcEvent: createSrcEvent({ timeStamp: 20 }),
+            pointers: spread1, changedPointers: spread1, srcEvent: createSrcEvent({ timeStamp: 20 }),
         }, el);
         session.prevFrame = f1;
         expect(f1.scale).toBe(1);
 
         const f2 = session.createFrame('move', {
-            pointers: spread2, changedPointers: spread2, pointerType: 'touch', srcEvent: createSrcEvent({ timeStamp: 30 }),
+            pointers: spread2, changedPointers: spread2, srcEvent: createSrcEvent({ timeStamp: 30 }),
         }, el);
         expect(f2.scale).toBe(2);
     });

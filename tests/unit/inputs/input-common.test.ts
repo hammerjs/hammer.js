@@ -112,7 +112,7 @@ describe('Input: Common (pointerTypes, lifecycle & inputTarget)', () => {
         });
 
         const pe = new PointerTracker(el, (phase, data) => {
-            calls.push({ phase, pointerType: data.pointerType });
+            calls.push({ phase, pointerType: data.changedPointers[0]?.pointerType ?? '' });
         }, ['touch']);
 
         try {

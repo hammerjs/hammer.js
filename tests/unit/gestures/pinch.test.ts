@@ -58,7 +58,6 @@ describe('Pinch Gesture', () => {
         const startOverlap = session.createFrame('start', {
             pointers: overlapping,
             changedPointers: overlapping,
-            pointerType: 'touch',
             srcEvent: createSrcEvent({ target: el, timeStamp: 10 }),
         }, el);
         session.prevFrame = startOverlap;
@@ -67,7 +66,6 @@ describe('Pinch Gesture', () => {
         const moveFromOverlap = session.createFrame('move', {
             pointers: spread,
             changedPointers: spread,
-            pointerType: 'touch',
             srcEvent: createSrcEvent({ target: el, timeStamp: 20 }),
         }, el);
         expect(moveFromOverlap.scale).toBe(1);
@@ -78,7 +76,6 @@ describe('Pinch Gesture', () => {
         const startNormal = session.createFrame('start', {
             pointers: startPair,
             changedPointers: startPair,
-            pointerType: 'touch',
             srcEvent: createSrcEvent({ target: el, timeStamp: 30 }),
         }, el);
         session.prevFrame = startNormal;
@@ -86,7 +83,6 @@ describe('Pinch Gesture', () => {
         const moveDoubled = session.createFrame('move', {
             pointers: doubledPair,
             changedPointers: doubledPair,
-            pointerType: 'touch',
             srcEvent: createSrcEvent({ target: el, timeStamp: 40 }),
         }, el);
         expect(moveDoubled.scale).toBe(2);

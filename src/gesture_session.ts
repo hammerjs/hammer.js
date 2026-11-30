@@ -8,7 +8,7 @@ import {
     RAD_TO_DEG,
 } from './geometry.ts';
 import type { GestureDirection, Point } from './geometry.ts';
-import type { GesturePhase, PointerLike, PointerType, PointerSnapshot } from './pointer_tracker.ts';
+import type { GesturePhase, PointerLike, PointerSnapshot } from './pointer_tracker.ts';
 import type { Recognizer } from './recognizer.ts';
 import { VelocityTracker } from './velocity_tracker.ts';
 
@@ -18,7 +18,6 @@ import { VelocityTracker } from './velocity_tracker.ts';
 export interface GestureFrame {
     readonly pointers: readonly PointerLike[];
     readonly changedPointers: readonly PointerLike[];
-    readonly pointerType: PointerType;
     readonly srcEvent: PointerEvent | FocusEvent;
     readonly phase: GesturePhase;
     readonly center: Readonly<Point>;
@@ -95,7 +94,7 @@ export class GestureSession {
         rawInput: PointerSnapshot,
         managerElement: EventTarget,
     ): GestureFrame {
-        const { pointers, changedPointers, pointerType, srcEvent } = rawInput;
+        const { pointers, changedPointers, srcEvent } = rawInput;
         const timeStamp = srcEvent.timeStamp > 0 ? srcEvent.timeStamp : performance.now();
 
         if (this._startTime === null) {
@@ -155,7 +154,6 @@ export class GestureSession {
         const frame: GestureFrame = {
             pointers,
             changedPointers,
-            pointerType,
             srcEvent,
             phase,
             center,

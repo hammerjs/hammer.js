@@ -52,7 +52,6 @@ export function createInputData(overrides?: Partial<GestureFrame>): GestureFrame
         phase: 'move',
         pointers,
         changedPointers: overrides?.changedPointers ?? pointers,
-        pointerType: 'touch',
         center: { x: 0, y: 0 },
         timeStamp: Date.now(),
         deltaTime: 10,
@@ -89,11 +88,10 @@ export function feedInput(
     changedPointers?: PointerLike[],
     extra?: { pointerType?: PointerType; target?: EventTarget | null; timeStamp?: number; composedPath?: () => EventTarget[] },
 ): void {
-    const srcEvent = createSrcEvent(extra);
+    const srcEvent = createSrcEvent({ pointerType: 'touch', ...extra });
     manager._handlePointer(phase, {
         pointers,
         changedPointers: changedPointers ?? pointers,
-        pointerType: extra?.pointerType ?? 'touch',
         srcEvent,
     });
 }

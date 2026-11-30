@@ -87,7 +87,7 @@ export function createRecognizerEvent(
         phase: frame.phase,
         timeStamp: extra?.timeStamp ?? frame.timeStamp,
         deltaTime: extra?.deltaTime ?? frame.deltaTime,
-        pointerType: frame.pointerType,
+        pointerType: frame.changedPointers[0]?.pointerType ?? frame.pointers[0]?.pointerType ?? (frame.srcEvent as PointerEvent).pointerType ?? '',
         pointers: frame.pointers,
         center: frame.center,
         deltaX: frame.deltaX,
