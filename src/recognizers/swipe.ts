@@ -23,7 +23,7 @@ export interface SwipeOptions extends RecognizerOptions {
 /**
  * Recognized when the pointer moves fast enough over a minimum distance in an allowed direction.
  */
-export class SwipeRecognizer extends Recognizer<SwipeOptions> {
+export class Swipe extends Recognizer<SwipeOptions> {
     static override defaults: SwipeOptions = {
         event: 'swipe',
         threshold: 30,

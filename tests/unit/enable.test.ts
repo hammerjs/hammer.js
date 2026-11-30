@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Manager } from '../../src/manager.ts';
-import { PanRecognizer } from '../../src/recognizers/pan.ts';
-import { PressRecognizer } from '../../src/recognizers/press.ts';
-import { TapRecognizer } from '../../src/recognizers/tap.ts';
+import { Pan } from '../../src/recognizers/pan.ts';
+import { Press } from '../../src/recognizers/press.ts';
+import { Tap } from '../../src/recognizers/tap.ts';
 import type { PointerFrame } from '../../src/pointer.ts';
 import {
     cleanupHitAreas,
@@ -42,7 +42,7 @@ describe('Recognizer & Manager enable', () => {
             count++;
         });
 
-        hammer.add(new TapRecognizer({ enable: false }));
+        hammer.add(new Tap({ enable: false }));
         dispatchTap(el, 50, 50);
         expect(count).toBe(0);
 
@@ -74,7 +74,7 @@ describe('Recognizer & Manager enable', () => {
         const seenCalls: Array<{ recognizer: unknown; input: PointerFrame | null | undefined }> = [];
         let count = 0;
 
-        const tap = new TapRecognizer({
+        const tap = new Tap({
             enable(recognizer, input) {
                 seenCalls.push({ recognizer, input });
                 return canRecognize;
@@ -103,7 +103,7 @@ describe('Recognizer & Manager enable', () => {
     it('disabling manager mid-gesture cancels pending timers and resets active recognizers', () => {
         vi.useFakeTimers();
 
-        hammer.add(new PanRecognizer({ threshold: 5 }), new PressRecognizer({ time: 30 }));
+        hammer.add(new Pan({ threshold: 5 }), new Press({ time: 30 }));
         const pressEvents = recordEvents(hammer, 'press');
         const panEvents = recordEvents(hammer, 'panstart panmove panend');
 
@@ -140,7 +140,7 @@ describe('Recognizer & Manager enable', () => {
             },
         });
 
-        const pan = new PanRecognizer({ enable: false });
+        const pan = new Pan({ enable: false });
         hammer.add(pan);
         pan.recognize(input);
 
@@ -154,7 +154,7 @@ describe('Recognizer & Manager enable', () => {
         let enabled = true;
         const mgr1 = track(new Manager(el, {
             enable: () => enabled,
-            recognizers: [[PressRecognizer, { time: 20 }]],
+            recognizers: [new Press({ time: 20 })],
         }));
         const pressEvents = recordEvents(mgr1, 'press');
         mgr1.pointers!.handler({
@@ -171,17 +171,17 @@ describe('Recognizer & Manager enable', () => {
         const elPress = createHitArea();
         const elTap = createHitArea();
         const mgr2Press = track(new Manager(elPress, {
-            recognizers: [[PressRecognizer, { time: 20 }]],
+            recognizers: [new Press({ time: 20 })],
         }));
         const stopPressEvents = recordEvents(mgr2Press, 'press');
         dispatchPointerEvent(elPress, 'start', 20, 20);
         mgr2Press.stop(true);
 
+        const doubleTap = new Tap({ event: 'doubletap', taps: 2, interval: 30 });
+        const singleTap = new Tap({ event: 'tap', interval: 30 });
+        singleTap.recognizeWith(doubleTap).requireFailure(doubleTap);
         const mgr2Tap = track(new Manager(elTap, {
-            recognizers: [
-                [TapRecognizer, { event: 'doubletap', taps: 2, interval: 30 }],
-                [TapRecognizer, { event: 'tap', interval: 30 }, ['doubletap'], ['doubletap']],
-            ],
+            recognizers: [doubleTap, singleTap],
         }));
         const stopTapEvents = recordEvents(mgr2Tap, 'tap');
         dispatchTap(elTap, 20, 20);
@@ -198,7 +198,7 @@ describe('Recognizer & Manager enable', () => {
         let stopCalls = 0;
         const mgr = track(new Manager(el, {
             enable: () => enabled,
-            recognizers: [[TapRecognizer], [PanRecognizer]],
+            recognizers: [new Tap(), new Pan()],
         }));
         const tapEvents = recordEvents(mgr, 'tap');
 

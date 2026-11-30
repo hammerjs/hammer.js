@@ -4,12 +4,12 @@ import type { GestureDomEvent } from '../../src/event.ts';
 import { Hammer } from '../../src/hammer.ts';
 import { Manager } from '../../src/manager.ts';
 import type { PointerFrame } from '../../src/pointer.ts';
-import { PanRecognizer } from '../../src/recognizers/pan.ts';
-import { PinchRecognizer } from '../../src/recognizers/pinch.ts';
-import { PressRecognizer } from '../../src/recognizers/press.ts';
-import { RotateRecognizer } from '../../src/recognizers/rotate.ts';
-import { SwipeRecognizer } from '../../src/recognizers/swipe.ts';
-import { TapRecognizer } from '../../src/recognizers/tap.ts';
+import { Pan } from '../../src/recognizers/pan.ts';
+import { Pinch } from '../../src/recognizers/pinch.ts';
+import { Press } from '../../src/recognizers/press.ts';
+import { Rotate } from '../../src/recognizers/rotate.ts';
+import { Swipe } from '../../src/recognizers/swipe.ts';
+import { Tap } from '../../src/recognizers/tap.ts';
 import {
     cleanupHitAreas,
     createHitArea,
@@ -193,7 +193,7 @@ describe('EventEmitter & DOM Events', () => {
 
         const shadowMgr = track(new Manager(outer, {
             domEvents: true,
-            recognizers: [[TapRecognizer]],
+            recognizers: [new Tap()],
         }));
 
         const hostEvents: Array<{ composed: boolean; target?: EventTarget }> = [];
@@ -289,11 +289,11 @@ describe('EventEmitter & DOM Events', () => {
         const baseKeySet = new Set(baseKeys);
 
         // 1. Pan: distinct objects per emit in the same frame (no ev.type clobbering) + clean base keys
+        const pan = new Pan({ direction: 'all', threshold: 5 });
+        const swipe = new Swipe({ direction: 'all', threshold: 10, velocity: 0.3 });
+        swipe.recognizeWith(pan);
         const panMgr = track(new Manager(el, {
-            recognizers: [
-                [PanRecognizer, { direction: 'all', threshold: 5 }],
-                [SwipeRecognizer, { direction: 'all', threshold: 10, velocity: 0.3 }, ['pan']],
-            ],
+            recognizers: [pan, swipe],
         }));
         const panCaptured: RecognizerEvent[] = [];
         panMgr.on('panstart pan panright panend', (ev) => panCaptured.push(ev));
@@ -323,7 +323,7 @@ describe('EventEmitter & DOM Events', () => {
         }
 
         // 2. Tap: includes tapCount, excludes scale and rotation
-        const tapMgr = track(new Manager(el, { recognizers: [[TapRecognizer]] }));
+        const tapMgr = track(new Manager(el, { recognizers: [new Tap()] }));
         let tapEv: RecognizerEvent | null = null;
         tapMgr.on('tap', (ev) => {
             expect(ev.tapCount).toBe(1);
@@ -338,7 +338,7 @@ describe('EventEmitter & DOM Events', () => {
         expect(new Set(Object.keys(tapEv!))).toEqual(new Set([...baseKeys, 'tapCount']));
 
         // 3. Pinch: includes scale, excludes rotation and tapCount
-        const pinchMgr = track(new Manager(el, { recognizers: [[PinchRecognizer, { threshold: 0 }]] }));
+        const pinchMgr = track(new Manager(el, { recognizers: [new Pinch({ threshold: 0 })] }));
         const pinchEvents: Array<{ type: string; scale: number; keys: Set<string> }> = [];
         pinchMgr.on('pinchstart pinch pinchout pinchend', (ev) => {
             const p = ev as RecognizerEvent & { scale: number };
@@ -364,7 +364,7 @@ describe('EventEmitter & DOM Events', () => {
         }
 
         // 4. Rotate: includes rotation, excludes scale and tapCount
-        const rotMgr = track(new Manager(el, { recognizers: [[RotateRecognizer, { threshold: 0 }]] }));
+        const rotMgr = track(new Manager(el, { recognizers: [new Rotate({ threshold: 0 })] }));
         const rotEvents: Array<{ type: string; rotation: number; keys: Set<string> }> = [];
         rotMgr.on('rotatestart rotate rotatecancel', (ev) => {
             const r = ev as RecognizerEvent & { rotation: number };
@@ -390,7 +390,7 @@ describe('EventEmitter & DOM Events', () => {
         }
 
         // 5. Press: clean base keys only
-        const pressMgr = track(new Manager(el, { recognizers: [[PressRecognizer, { time: 0 }]] }));
+        const pressMgr = track(new Manager(el, { recognizers: [new Press({ time: 0 })] }));
         let pressEv: RecognizerEvent | null = null;
         pressMgr.on('press', (ev) => {
             pressEv = ev;

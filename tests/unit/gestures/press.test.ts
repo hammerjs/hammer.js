@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Manager } from '../../../src/manager.ts';
-import { PanRecognizer } from '../../../src/recognizers/pan.ts';
-import { PressRecognizer } from '../../../src/recognizers/press.ts';
-import { TapRecognizer } from '../../../src/recognizers/tap.ts';
+import { Pan } from '../../../src/recognizers/pan.ts';
+import { Press } from '../../../src/recognizers/press.ts';
+import { Tap } from '../../../src/recognizers/tap.ts';
 import { GestureSession } from '../../../src/session.ts';
 import type { PointerFrame } from '../../../src/pointer.ts';
 import {
@@ -44,11 +44,12 @@ describe('Press Gesture', () => {
         cleanupHitAreas();
     });
 
-    it('PressRecognizer clears timer on END/CANCEL, guards emit, and ignores movement or 2nd-pointer invalidation', () => {
+    it('Press clears timer on END/CANCEL, guards emit, and ignores movement or 2nd-pointer invalidation', () => {
         vi.useFakeTimers();
 
         manager = new Manager(el, { recognizers: [] });
-        const press = manager.add(new PressRecognizer({ time: 20, threshold: 9 }));
+        const press = new Press({ time: 20, threshold: 9 });
+        manager.add(press);
         const events = recordEvents(manager, 'press pressup');
 
         press.state = 'failed';
@@ -88,8 +89,8 @@ describe('Press Gesture', () => {
         expect(events).toEqual([]);
     });
 
-    it('PressRecognizer with time: 0 fires synchronously, enforces threshold and pointers: 2, and respects non-zero time', () => {
-        manager = new Manager(el, { recognizers: [[PressRecognizer, { time: 0 }]] });
+    it('Press with time: 0 fires synchronously, enforces threshold and pointers: 2, and respects non-zero time', () => {
+        manager = new Manager(el, { recognizers: [new Press({ time: 0 })] });
         const events = recordEvents(manager, 'press pressup');
 
         manager.recognize(makePressInput({ pointers: [{ clientX: 20, clientY: 20 }] }));
@@ -107,7 +108,7 @@ describe('Press Gesture', () => {
         expect(events).toEqual(['press']);
 
         events.length = 0;
-        manager.add(new PressRecognizer({ pointers: 2, time: 0 }));
+        manager.add(new Press({ pointers: 2, time: 0 }));
         manager.recognize(makePressInput());
         expect(events).toEqual([]);
         const twoPtrs = [{ clientX: 0, clientY: 0 }, { clientX: 10, clientY: 0 }];
@@ -116,19 +117,21 @@ describe('Press Gesture', () => {
         expect(events).toEqual(['press', 'pressup']);
 
         events.length = 0;
-        manager.add(new PressRecognizer({ time: 251 }));
+        manager.add(new Press({ time: 251 }));
         manager.recognize(makePressInput({ pointers: [{ clientX: 20, clientY: 20 }] }));
         expect(events).toEqual([]);
     });
 
-    it('PressRecognizer respects requireFailure, stays active across sub-threshold jitter, and updates deltaTime on timer fire', () => {
+    it('Press respects requireFailure, stays active across sub-threshold jitter, and updates deltaTime on timer fire', () => {
         vi.useFakeTimers();
 
         manager = new Manager(el, { recognizers: [] });
-        const pan = manager.add(new PanRecognizer({ threshold: 5 }));
+        const pan = new Pan({ threshold: 5 });
+        manager.add(pan);
         const events = recordEvents(manager, 'press pressup');
 
-        const pressZero = manager.add(new PressRecognizer({ event: 'press', time: 0, threshold: 9 }));
+        const pressZero = new Press({ event: 'press', time: 0, threshold: 9 });
+        manager.add(pressZero);
         pressZero.requireFailure(pan);
         pan.state = 'began';
         pressZero.recognize(makePressInput());
@@ -136,7 +139,8 @@ describe('Press Gesture', () => {
         pressZero.recognize(makePressInput({ phase: 'end', deltaTime: 10 }));
         expect(events).toEqual([]);
 
-        const pressTimed = manager.add(new PressRecognizer({ event: 'press', time: 20, threshold: 9 }));
+        const pressTimed = new Press({ event: 'press', time: 20, threshold: 9 });
+        manager.add(pressTimed);
         pressTimed.requireFailure(pan);
         pan.state = 'began';
         pressTimed.recognize(makePressInput());
@@ -144,8 +148,10 @@ describe('Press Gesture', () => {
         const el2 = createHitArea();
         const mgr2 = new Manager(el2, { recognizers: [] });
         try {
-            const tap2 = mgr2.add(new TapRecognizer({ time: 250, interval: 30 }));
-            const press2 = mgr2.add(new PressRecognizer({ time: 25, threshold: 9 }));
+            const tap2 = new Tap({ time: 250, interval: 30 });
+            mgr2.add(tap2);
+            const press2 = new Press({ time: 25, threshold: 9 });
+            mgr2.add(press2);
             tap2.recognizeWith(press2);
             tap2.requireFailure(press2);
             const events2: string[] = [];
@@ -179,24 +185,25 @@ describe('Press Gesture', () => {
         }
     });
 
-    it('PressRecognizer timer respects dynamic enable, exclusive curRecognizer, set({enable: false}), and clears _input', () => {
+    it('Press timer respects dynamic enable, exclusive curRecognizer, set({enable: false}), and clears _input', () => {
         vi.useFakeTimers();
 
         let pressAllowed = true;
         manager = new Manager(el, {
             recognizers: [
-                [PressRecognizer, { time: 20, enable: () => pressAllowed }],
-                [PanRecognizer, { threshold: 5 }],
+                new Press({ time: 20, enable: () => pressAllowed }),
+                new Pan({ threshold: 5 }),
             ],
         });
         const events = recordEvents(manager, 'press press2');
         const pan = manager.get('pan')!;
-        const press = manager.get('press') as PressRecognizer;
+        const press = manager.get('press') as Press;
 
         press.recognize(makePressInput());
         pressAllowed = false;
 
-        const press2 = manager.add(new PressRecognizer({ event: 'press2', time: 20 }));
+        const press2 = new Press({ event: 'press2', time: 20 });
+        manager.add(press2);
         press2.recognize(makePressInput());
         expect(press2._input).not.toBeNull();
         press2.set({ enable: false });
@@ -223,13 +230,13 @@ describe('Press Gesture', () => {
         expect(() => press2.emit()).not.toThrow();
     });
 
-    it('PressRecognizer claims curRecognizer on emit so Tap is blocked and moving past threshold releases Pan', () => {
+    it('Press claims curRecognizer on emit so Tap is blocked and moving past threshold releases Pan', () => {
         vi.useFakeTimers();
 
         manager = new Manager(el, {
             recognizers: [
-                [TapRecognizer, { time: 250 }],
-                [PressRecognizer, { time: 0, threshold: 9 }],
+                new Tap({ time: 250 }),
+                new Press({ time: 0, threshold: 9 }),
             ],
         });
         let events = recordEvents(manager, 'press pressup tap');
@@ -240,8 +247,8 @@ describe('Press Gesture', () => {
 
         manager = new Manager(el, {
             recognizers: [
-                [PanRecognizer, { threshold: 5 }],
-                [PressRecognizer, { time: 0, threshold: 9 }],
+                new Pan({ threshold: 5 }),
+                new Press({ time: 0, threshold: 9 }),
             ],
         });
         events = recordEvents(manager, 'press pressup panstart panend');
@@ -254,8 +261,8 @@ describe('Press Gesture', () => {
 
         manager = new Manager(el, {
             recognizers: [
-                [TapRecognizer, { time: 250 }],
-                [PressRecognizer, { time: 20, threshold: 9 }],
+                new Tap({ time: 250 }),
+                new Press({ time: 20, threshold: 9 }),
             ],
         });
         events = recordEvents(manager, 'press pressup tap');
@@ -265,9 +272,9 @@ describe('Press Gesture', () => {
         expect(events).toEqual(['press', 'pressup']);
     });
 
-    it('PressRecognizer nulls _timer on reset() and does not retain _input after invalidation', () => {
-        manager = new Manager(el, { recognizers: [[PressRecognizer, { time: 200, threshold: 9 }]] });
-        const press = manager.get('press') as PressRecognizer;
+    it('Press nulls _timer on reset() and does not retain _input after invalidation', () => {
+        manager = new Manager(el, { recognizers: [new Press({ time: 200, threshold: 9 })] });
+        const press = manager.get('press') as Press;
 
         press.recognize(makePressInput());
         expect(press._timer).not.toBeNull();
@@ -279,13 +286,15 @@ describe('Press Gesture', () => {
         expect(press._input).toBeNull();
     });
 
-    it('PressRecognizer preserves pressup across held pointermove with requireFailure and sets failed/clears curRecognizer on inactive timer', () => {
+    it('Press preserves pressup across held pointermove with requireFailure and sets failed/clears curRecognizer on inactive timer', () => {
         vi.useFakeTimers();
 
         // 1. Held pointermove does not call tryEmit() and kill pressup if a required recognizer is temporarily non-failed
         manager = new Manager(el, { recognizers: [] });
-        const blocker = manager.add(new PanRecognizer({ threshold: 100 }));
-        const press = manager.add(new PressRecognizer({ time: 20, threshold: 20 }));
+        const blocker = new Pan({ threshold: 100 });
+        manager.add(blocker);
+        const press = new Press({ time: 20, threshold: 20 });
+        manager.add(press);
         press.recognizeWith(blocker);
         press.requireFailure(blocker);
         const events = recordEvents(manager, 'press pressup');
@@ -307,7 +316,8 @@ describe('Press Gesture', () => {
         // 2. Inactive timer fire transitions Press to 'failed' and clears session.curRecognizer
         let enabled = true;
         manager = new Manager(el, { recognizers: [] });
-        const press2 = manager.add(new PressRecognizer({ time: 20, enable: () => enabled }));
+        const press2 = new Press({ time: 20, enable: () => enabled });
+        manager.add(press2);
         manager.session = new GestureSession();
         press2.recognize(makePressInput({ phase: 'start', distance: 0 }));
         press2.state = 'possible';

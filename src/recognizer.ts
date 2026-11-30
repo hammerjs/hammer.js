@@ -27,18 +27,6 @@ export interface RecognizerOptions {
 
 export type RecognizerRef = Recognizer | string;
 
-export type RecognizerConstructor<TOptions extends RecognizerOptions = RecognizerOptions> = {
-    new (options?: TOptions): Recognizer;
-    defaults?: TOptions;
-};
-
-export type RecognizerTuple<TOptions extends RecognizerOptions = any> = [
-    RecognizerClass: RecognizerConstructor<TOptions>,
-    options?: TOptions,
-    recognizeWith?: RecognizerRef | RecognizerRef[],
-    requireFailure?: RecognizerRef | RecognizerRef[],
-];
-
 /** @internal */
 export function isTerminalState(state: RecognizerState): boolean {
     return state === 'recognized' || state === 'ended' || state === 'cancelled' || state === 'failed';
@@ -60,7 +48,9 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
     options: TOptions;
     manager: Manager | null;
     state: RecognizerState;
+    /** @internal */
     simultaneous: Set<Recognizer>;
+    /** @internal */
     requireFail: Recognizer[];
     /** @internal */
     _requiredBy: Set<Recognizer>;
@@ -277,6 +267,7 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
     reset(): void {}
 }
 
+/** @internal */
 export function stateStr(state: RecognizerState): string {
     return STATE_SUFFIX[state] ?? '';
 }

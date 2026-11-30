@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { page } from 'vitest/browser';
-import { Hammer, Manager, Pan, PointerTracker, Tap } from '../../src/index.ts';
+import { Hammer, Manager, Pan, Tap, VERSION } from '../../src/index.ts';
 import type { GesturePhase, RecognizerEvent } from '../../src/event.ts';
 import type { GestureDirection } from '../../src/geometry.ts';
+import { PointerTracker } from '../../src/pointer.ts';
 import {
     isChromium,
     realMouseClick,
@@ -166,15 +167,14 @@ describe('Real browser-trusted Pointer Events E2E', () => {
 
         const distMod = await import('../../dist/index.js');
         expect('Hammer' in window).toBe(false);
-        expect(distMod.VERSION).toBe(Hammer.VERSION);
-        expect(distMod.default.VERSION).toBe(Hammer.VERSION);
-        expect(distMod.Manager).toBe(distMod.default.Manager);
+        expect(distMod.VERSION).toBe(VERSION);
+        expect(distMod.default).toBe(distMod.Hammer);
 
         const events: CapturedEvent[] = [];
         const mc = new distMod.Manager(box, {
             recognizers: [
-                [distMod.Pan, { direction: 'all' }],
-                [distMod.Tap],
+                new distMod.Pan({ direction: 'all' }),
+                new distMod.Tap(),
             ],
         });
         try {
@@ -309,7 +309,7 @@ describe('Real browser-trusted Pointer Events E2E', () => {
             const tap3Box = document.createElement('div');
             tap3Box.style.cssText = 'width:360px;height:160px;background:#ddd;margin:16px;';
             root.appendChild(tap3Box);
-            const tap3Mgr = track(new Manager(tap3Box, { recognizers: [[Tap, { pointers: 3 }]] }));
+            const tap3Mgr = track(new Manager(tap3Box, { recognizers: [new Tap({ pointers: 3 })] }));
             const tap3Events: CapturedEvent[] = [];
             tap3Mgr.on('tap', (ev) => tap3Events.push(summarize(ev)));
 
@@ -336,7 +336,7 @@ describe('Real browser-trusted Pointer Events E2E', () => {
             root.appendChild(scroller);
 
             const smc = track(new Manager(scroller, {
-                recognizers: [[Pan, { direction: 'horizontal' }]],
+                recognizers: [new Pan({ direction: 'horizontal' })],
             }));
             const scrollEvents: string[] = [];
             smc.on('panstart panend panright panleft', (ev) => scrollEvents.push(ev.type));
@@ -369,7 +369,7 @@ describe('Real browser-trusted Pointer Events E2E', () => {
 
             const mc = track(new Manager(box, {
                 pointerTypes: ['pen'],
-                recognizers: [[Pan, { direction: 'all', threshold: 5 }], [Tap]],
+                recognizers: [new Pan({ direction: 'all', threshold: 5 }), new Tap()],
             }));
             const events: CapturedEvent[] = [];
             mc.on('tap panstart panmove panend', (ev) => events.push(summarize(ev)));

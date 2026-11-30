@@ -1,148 +1,16 @@
-import {
-    DIRECTION_ALL,
-    DIRECTION_DOWN,
-    DIRECTION_HORIZONTAL,
-    DIRECTION_LEFT,
-    DIRECTION_NONE,
-    DIRECTION_RIGHT,
-    DIRECTION_UP,
-    DIRECTION_VERTICAL,
-    INPUT_CANCEL,
-    INPUT_END,
-    INPUT_MOVE,
-    INPUT_START,
-    STATE_BEGAN,
-    STATE_CANCELLED,
-    STATE_CHANGED,
-    STATE_ENDED,
-    STATE_FAILED,
-    STATE_POSSIBLE,
-    STATE_RECOGNIZED,
-} from './constants.ts';
-import { RecognizerEvent } from './event.ts';
-import { HAMMER_DEFAULTS, Manager } from './manager.ts';
-import type { HammerDefaults, ManagerOptions } from './manager.ts';
-import { PointerTracker } from './pointer.ts';
-import { Recognizer } from './recognizer.ts';
-import type { RecognizerTuple } from './recognizer.ts';
-import { AttrRecognizer } from './recognizers/attribute.ts';
-import { PanRecognizer } from './recognizers/pan.ts';
-import { PinchRecognizer } from './recognizers/pinch.ts';
-import { PressRecognizer } from './recognizers/press.ts';
-import { RotateRecognizer } from './recognizers/rotate.ts';
-import { SwipeRecognizer } from './recognizers/swipe.ts';
-import { TapRecognizer } from './recognizers/tap.ts';
-import { GestureSession } from './session.ts';
-import { VelocityTracker } from './velocity.ts';
+import { Manager } from './manager.ts';
+import type { ManagerOptions } from './manager.ts';
+import type { Recognizer } from './recognizer.ts';
+import { Pan } from './recognizers/pan.ts';
+import { Pinch } from './recognizers/pinch.ts';
+import { Press } from './recognizers/press.ts';
+import { Rotate } from './recognizers/rotate.ts';
+import { Swipe } from './recognizers/swipe.ts';
+import { Tap } from './recognizers/tap.ts';
 
-export interface HammerStatic {
+export interface HammerFactory {
     (element: EventTarget, options?: ManagerOptions): Manager;
     new (element: EventTarget, options?: ManagerOptions): Manager;
-
-    VERSION: string;
-    defaults: HammerDefaults;
-
-    INPUT_START: number;
-    INPUT_MOVE: number;
-    INPUT_END: number;
-    INPUT_CANCEL: number;
-
-    STATE_POSSIBLE: number;
-    STATE_BEGAN: number;
-    STATE_CHANGED: number;
-    STATE_ENDED: number;
-    STATE_RECOGNIZED: number;
-    STATE_CANCELLED: number;
-    STATE_FAILED: number;
-
-    DIRECTION_NONE: number;
-    DIRECTION_LEFT: number;
-    DIRECTION_RIGHT: number;
-    DIRECTION_UP: number;
-    DIRECTION_DOWN: number;
-    DIRECTION_HORIZONTAL: number;
-    DIRECTION_VERTICAL: number;
-    DIRECTION_ALL: number;
-
-    Manager: typeof Manager;
-    GestureSession: typeof GestureSession;
-    RecognizerEvent: typeof RecognizerEvent;
-    PointerTracker: typeof PointerTracker;
-    VelocityTracker: typeof VelocityTracker;
-
-    Recognizer: typeof Recognizer;
-    AttrRecognizer: typeof AttrRecognizer;
-    Tap: typeof TapRecognizer;
-    Pan: typeof PanRecognizer;
-    Swipe: typeof SwipeRecognizer;
-    Pinch: typeof PinchRecognizer;
-    Rotate: typeof RotateRecognizer;
-    Press: typeof PressRecognizer;
-}
-
-function createHammer(): HammerStatic {
-    const preset: RecognizerTuple[] = [
-        // RecognizerClass, options, [recognizeWith, ...], [requireFailure, ...]
-        [RotateRecognizer, { enable: false }],
-        [PinchRecognizer, { enable: false }, ['rotate']],
-        [SwipeRecognizer, { direction: 'horizontal' }],
-        [PanRecognizer, { direction: 'horizontal' }, ['swipe']],
-        [TapRecognizer],
-        [TapRecognizer, { event: 'doubletap', taps: 2 }, ['tap']],
-        [PressRecognizer],
-    ];
-
-    HAMMER_DEFAULTS.preset = preset;
-
-    const HammerFn = function HammerCtor(element: EventTarget, options?: ManagerOptions): Manager {
-        const opts: ManagerOptions = { ...options };
-        if (opts.recognizers === undefined) {
-            opts.recognizers = HammerFn.defaults.preset;
-        }
-        return new Manager(element, opts);
-    } as unknown as HammerStatic;
-
-    return Object.assign(HammerFn, {
-        VERSION: __PKG_VERSION__,
-        defaults: HAMMER_DEFAULTS,
-
-        INPUT_START,
-        INPUT_MOVE,
-        INPUT_END,
-        INPUT_CANCEL,
-
-        STATE_POSSIBLE,
-        STATE_BEGAN,
-        STATE_CHANGED,
-        STATE_ENDED,
-        STATE_RECOGNIZED,
-        STATE_CANCELLED,
-        STATE_FAILED,
-
-        DIRECTION_NONE,
-        DIRECTION_LEFT,
-        DIRECTION_RIGHT,
-        DIRECTION_UP,
-        DIRECTION_DOWN,
-        DIRECTION_HORIZONTAL,
-        DIRECTION_VERTICAL,
-        DIRECTION_ALL,
-
-        Manager,
-        GestureSession,
-        RecognizerEvent,
-        PointerTracker,
-        VelocityTracker,
-
-        Recognizer,
-        AttrRecognizer,
-        Tap: TapRecognizer,
-        Pan: PanRecognizer,
-        Swipe: SwipeRecognizer,
-        Pinch: PinchRecognizer,
-        Rotate: RotateRecognizer,
-        Press: PressRecognizer,
-    });
 }
 
 /**
@@ -150,8 +18,34 @@ function createHammer(): HammerStatic {
  */
 export type Hammer = Manager;
 
+function createDefaultRecognizers(): Recognizer[] {
+    const rotate = new Rotate({ enable: false });
+    const pinch = new Pinch({ enable: false });
+    const swipe = new Swipe({ direction: 'horizontal' });
+    const pan = new Pan({ direction: 'horizontal' });
+    const tap = new Tap();
+    const doubletap = new Tap({ event: 'doubletap', taps: 2 });
+    const press = new Press();
+
+    pinch.recognizeWith(rotate);
+    pan.recognizeWith(swipe);
+    doubletap.recognizeWith(tap);
+
+    return [rotate, pinch, swipe, pan, tap, doubletap, press];
+}
+
 /**
- * Simple way to create a `Manager` with a default set of recognizers.
+ * Create a `Manager` pre-configured with the default gesture preset
+ * (`Rotate`, `Pinch`, `Swipe`, `Pan`, `Tap`, `doubletap`, `Press`).
  * Callable both with and without `new`.
  */
-export const Hammer: HammerStatic = /*#__PURE__*/ createHammer();
+export const Hammer: HammerFactory = (function (
+    element: EventTarget,
+    options?: ManagerOptions,
+): Manager {
+    const opts: ManagerOptions = options ? { ...options } : {};
+    if (opts.recognizers === undefined) {
+        opts.recognizers = createDefaultRecognizers();
+    }
+    return new Manager(element, opts);
+}) as unknown as HammerFactory;

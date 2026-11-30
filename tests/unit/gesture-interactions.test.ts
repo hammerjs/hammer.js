@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Hammer } from '../../src/hammer.ts';
 import { Manager } from '../../src/manager.ts';
-import { PanRecognizer } from '../../src/recognizers/pan.ts';
-import { PinchRecognizer } from '../../src/recognizers/pinch.ts';
-import { PressRecognizer } from '../../src/recognizers/press.ts';
-import { RotateRecognizer } from '../../src/recognizers/rotate.ts';
-import { TapRecognizer } from '../../src/recognizers/tap.ts';
+import { Pan } from '../../src/recognizers/pan.ts';
+import { Pinch } from '../../src/recognizers/pinch.ts';
+import { Press } from '../../src/recognizers/press.ts';
+import { Rotate } from '../../src/recognizers/rotate.ts';
+import { Tap } from '../../src/recognizers/tap.ts';
 import type { PointerType } from '../../src/pointer.ts';
 import {
     cleanupHitAreas,
@@ -105,9 +105,12 @@ describe('Gesture Interactions', () => {
 
     it('simultaneous pan, pinch, and rotate in a single 2-finger map/photo viewer gesture', () => {
         const hammer = track(new Manager(el, { touchAction: 'none' }));
-        const pan = hammer.add(new PanRecognizer({ pointers: 0, threshold: 5 }));
-        const pinch = hammer.add(new PinchRecognizer({ enable: true, threshold: 0.1 }));
-        const rotate = hammer.add(new RotateRecognizer({ enable: true, threshold: 5 }));
+        const pan = new Pan({ pointers: 0, threshold: 5 });
+        hammer.add(pan);
+        const pinch = new Pinch({ enable: true, threshold: 0.1 });
+        hammer.add(pinch);
+        const rotate = new Rotate({ enable: true, threshold: 5 });
+        hammer.add(rotate);
 
         pan.recognizeWith(pinch, rotate);
         pinch.recognizeWith(rotate);
@@ -162,8 +165,8 @@ describe('Gesture Interactions', () => {
 
         const hammer = track(new Manager(el, {
             recognizers: [
-                [PressRecognizer, { time: 30, threshold: 9 }],
-                [PanRecognizer, { threshold: 5 }],
+                new Press({ time: 30, threshold: 9 }),
+                new Pan({ threshold: 5 }),
             ],
         }));
         const events = recordEvents(hammer, 'press pressup panstart panend');
@@ -180,10 +183,10 @@ describe('Gesture Interactions', () => {
         const outer = createHitArea();
         const inner = createHitArea(outer);
         const outerMgr = track(new Manager(outer, {
-            recognizers: [[PanRecognizer, { direction: 'vertical', threshold: 10 }]],
+            recognizers: [new Pan({ direction: 'vertical', threshold: 10 })],
         }));
         const innerMgr = track(new Manager(inner, {
-            recognizers: [[PanRecognizer, { direction: 'horizontal', threshold: 10 }]],
+            recognizers: [new Pan({ direction: 'horizontal', threshold: 10 })],
         }));
 
         const outerEvents = recordEvents(outerMgr, 'panstart pandown panend');
@@ -207,8 +210,8 @@ describe('Gesture Interactions', () => {
     it('Pointer Events input end-to-end handles mouse tap and mouse pan', () => {
         const hammer = track(new Manager(el, {
             recognizers: [
-                [PanRecognizer, { threshold: 5 }],
-                [TapRecognizer],
+                new Pan({ threshold: 5 }),
+                new Tap(),
             ],
         }));
         const log: string[] = [];
@@ -230,7 +233,7 @@ describe('Gesture Interactions', () => {
     it('sequential diverse gestures (tap -> pan -> pinch -> tap) and 2-finger tap coexist cleanly', () => {
         const hammer = track(new Hammer(el));
         hammer.get('pinch')?.set({ enable: true, threshold: 0.1 });
-        hammer.add(new TapRecognizer({ event: 'twofingertap', pointers: 2 }));
+        hammer.add(new Tap({ event: 'twofingertap', pointers: 2 }));
 
         const log = recordEvents(hammer, 'tap twofingertap panstart panend pinchstart pinchout pinchend');
 
@@ -268,8 +271,8 @@ describe('Gesture Interactions', () => {
     it('dual-thumb simultaneous gestures on independent sibling elements do not interfere', () => {
         const leftPad = createHitArea();
         const rightPad = createHitArea();
-        const leftMgr = track(new Manager(leftPad, { recognizers: [[PanRecognizer, { threshold: 5 }]] }));
-        const rightMgr = track(new Manager(rightPad, { recognizers: [[PanRecognizer, { threshold: 5 }]] }));
+        const leftMgr = track(new Manager(leftPad, { recognizers: [new Pan({ threshold: 5 })] }));
+        const rightMgr = track(new Manager(rightPad, { recognizers: [new Pan({ threshold: 5 })] }));
 
         const leftEvents = recordEvents(leftMgr, 'panstart panend');
         const rightEvents = recordEvents(rightMgr, 'panstart panend');
@@ -295,9 +298,9 @@ describe('Gesture Interactions', () => {
 
         const hammer = track(new Manager(el, {
             recognizers: [
-                [PanRecognizer, { threshold: 5 }],
-                [PressRecognizer, { time: 30 }],
-                [TapRecognizer],
+                new Pan({ threshold: 5 }),
+                new Press({ time: 30 }),
+                new Tap(),
             ],
         }));
 

@@ -3,8 +3,8 @@ import { Hammer } from '../../../src/hammer.ts';
 import { Manager } from '../../../src/manager.ts';
 import { PointerTracker } from '../../../src/pointer.ts';
 import type { PointerType } from '../../../src/pointer.ts';
-import { PanRecognizer } from '../../../src/recognizers/pan.ts';
-import { TapRecognizer } from '../../../src/recognizers/tap.ts';
+import { Pan } from '../../../src/recognizers/pan.ts';
+import { Tap } from '../../../src/recognizers/tap.ts';
 import { cleanupHitAreas, createHitArea, createPointerEvent, recordEvents } from '../../helpers/dom.ts';
 
 function makeIframeTarget() {
@@ -58,7 +58,7 @@ describe('Input: Common (pointerTypes, lifecycle & inputTarget)', () => {
 
         manager = new Manager(el, {
             domEvents: true,
-            recognizers: [[TapRecognizer]],
+            recognizers: [new Tap()],
         });
         const tracker = manager.pointers!;
         tracker.handler(createPointerEvent('start', 10, 10, 1));
@@ -86,7 +86,7 @@ describe('Input: Common (pointerTypes, lifecycle & inputTarget)', () => {
 
         manager = new Manager(el, {
             inputTarget: targetA,
-            recognizers: [[TapRecognizer]],
+            recognizers: [new Tap()],
         });
         manager.on('tap', () => {
             tapCount++;
@@ -134,7 +134,7 @@ describe('Input: Common (pointerTypes, lifecycle & inputTarget)', () => {
             expect(calls).toHaveLength(2);
             expect(calls[0].pointerType).toBe('pen');
 
-            manager.add(new TapRecognizer());
+            manager.add(new Tap());
             manager.set({ pointerTypes: ['mouse'] });
             const taps = recordEvents(manager, 'tap');
             manager.pointers!.handler(createPointerEvent('start', 10, 10, 5, { pointerType: 'touch' }));
@@ -147,7 +147,7 @@ describe('Input: Common (pointerTypes, lifecycle & inputTarget)', () => {
         manager.destroy();
         let penTaps = 0;
         manager = new Manager(el, {
-            recognizers: [[TapRecognizer], [PanRecognizer, { threshold: 5 }]],
+            recognizers: [new Tap(), new Pan({ threshold: 5 })],
         });
         manager.on('tap', (ev) => {
             if (ev.pointerType === 'pen') {

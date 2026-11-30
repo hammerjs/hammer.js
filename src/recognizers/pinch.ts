@@ -1,4 +1,3 @@
-import { TOUCH_ACTION_NONE } from '../constants.ts';
 import type { RecognizerEvent } from '../event.ts';
 import type { PointerFrame } from '../pointer.ts';
 import { AttrRecognizer } from './attribute.ts';
@@ -22,7 +21,7 @@ export interface PinchOptions extends AttrRecognizerOptions {
 /**
  * Recognized when two or more pointers move toward (zoom-in) or away from each other (zoom-out).
  */
-export class PinchRecognizer extends AttrRecognizer<PinchOptions> {
+export class Pinch extends AttrRecognizer<PinchOptions> {
     static override defaults: PinchOptions = {
         event: 'pinch',
         threshold: 0,
@@ -30,7 +29,7 @@ export class PinchRecognizer extends AttrRecognizer<PinchOptions> {
     };
 
     override getTouchAction(): string[] {
-        return [TOUCH_ACTION_NONE];
+        return ['none'];
     }
 
     override attrTest(input: PointerFrame): boolean {

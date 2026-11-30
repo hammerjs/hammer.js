@@ -61,7 +61,7 @@ describe('utils', () => {
         }
 
         const hit = createHitArea();
-        const mgr = new Manager(hit, { recognizers: [[CustomRecognizer]] });
+        const mgr = new Manager(hit, { recognizers: [new CustomRecognizer()] });
         try {
             const rec = mgr.get('custom') as CustomRecognizer | null;
             expect(rec).toBeInstanceOf(AttrRecognizer);
@@ -197,16 +197,17 @@ describe('utils', () => {
         }
     });
 
-    it('public Hammer namespace omits removed legacy input drivers and internal utilities', () => {
+    it('ESM Hammer factory stays lean with no legacy static namespace properties', () => {
         const hammerRecord = Hammer as unknown as Record<string, unknown>;
-        const removedExports = [
+        const omittedKeys = [
             'PointerEventInput', 'TouchInput', 'MouseInput', 'TouchMouseInput', 'SingleTouchInput',
+            'PointerTracker', 'TouchAction', 'GestureSession', 'VelocityTracker',
+            'DIRECTION_ALL', 'INPUT_START', 'STATE_BEGAN',
             'on', 'off', 'each', 'merge', 'extend', 'assign', 'inherit', 'bindFn', 'prefixed',
         ];
-        for (const name of removedExports) {
+        for (const name of omittedKeys) {
             expect(hammerRecord[name]).toBeUndefined();
         }
-        expect(typeof Hammer.PointerTracker).toBe('function');
     });
 
     it('getDirection handles cardinal, diagonal, and zero inputs', () => {
@@ -251,9 +252,8 @@ describe('utils', () => {
     });
 
     it('base prototypes preserve their own constructor property', () => {
-        expect(Hammer.Recognizer.prototype.constructor).toBe(Hammer.Recognizer);
-        expect(new Hammer.Recognizer().constructor).toBe(Hammer.Recognizer);
-        expect(Hammer.Manager.prototype.constructor).toBe(Hammer.Manager);
-        expect(Hammer.PointerTracker.prototype.constructor).toBe(Hammer.PointerTracker);
+        expect(Recognizer.prototype.constructor).toBe(Recognizer);
+        expect(new Recognizer().constructor).toBe(Recognizer);
+        expect(Manager.prototype.constructor).toBe(Manager);
     });
 });

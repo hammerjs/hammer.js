@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Manager } from '../../src/manager.ts';
 import type { Recognizer } from '../../src/recognizer.ts';
-import { PanRecognizer } from '../../src/recognizers/pan.ts';
-import { PressRecognizer } from '../../src/recognizers/press.ts';
-import { SwipeRecognizer } from '../../src/recognizers/swipe.ts';
-import { TapRecognizer } from '../../src/recognizers/tap.ts';
+import { Pan } from '../../src/recognizers/pan.ts';
+import { Press } from '../../src/recognizers/press.ts';
+import { Swipe } from '../../src/recognizers/swipe.ts';
+import { Tap } from '../../src/recognizers/tap.ts';
 import {
     cleanupHitAreas,
     createHitArea,
@@ -46,10 +46,10 @@ describe('Nested gesture recognizers', () => {
     });
 
     it('Tap Child + Pan/Swipe Parent: tap fires only on child; pan/swipe fires only on parent', async () => {
-        const pan = new PanRecognizer({ direction: 'horizontal', threshold: 5, pointers: 1 });
-        const swipe = new SwipeRecognizer({ direction: 'horizontal', threshold: 20, velocity: 0.3 });
+        const pan = new Pan({ direction: 'horizontal', threshold: 5, pointers: 1 });
+        const swipe = new Swipe({ direction: 'horizontal', threshold: 20, velocity: 0.3 });
         swipe.recognizeWith(pan);
-        const rig = createNestedPair(new TapRecognizer(), [pan, swipe]);
+        const rig = createNestedPair(new Tap(), [pan, swipe]);
 
         const childTaps = recordEvents(rig.hammerChild, 'tap');
         const parentEvents = recordEvents(rig.hammerParent, 'tap panstart panleft panend swipe swipeleft');
@@ -69,12 +69,12 @@ describe('Nested gesture recognizers', () => {
 
         const period = 40;
         const pressOnly = createNestedPair(
-            new PressRecognizer({ time: period }),
-            [new PanRecognizer({ threshold: 5, pointers: 1 })],
+            new Press({ time: period }),
+            [new Pan({ threshold: 5, pointers: 1 })],
         );
         const pressAndPan = createNestedPair(
-            new PressRecognizer({ time: period }),
-            [new PanRecognizer({ threshold: 5, pointers: 1 })],
+            new Press({ time: period }),
+            [new Pan({ threshold: 5, pointers: 1 })],
         );
 
         const childPress1 = recordEvents(pressOnly.hammerChild, 'press');

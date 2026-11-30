@@ -1,4 +1,3 @@
-import { TOUCH_ACTION_COMPUTE } from './constants.ts';
 import { InlineStyles } from './css.ts';
 import type { CssProps } from './css.ts';
 import { RecognizerEvent, triggerDomEvent } from './event.ts';
@@ -10,13 +9,13 @@ import type {
 import { PointerTracker } from './pointer.ts';
 import type { GesturePhase, PointerFrame, PointerType, RawPointerData } from './pointer.ts';
 import { isTerminalState, Recognizer } from './recognizer.ts';
-import type { EnableOption, RecognizerRef, RecognizerTuple } from './recognizer.ts';
-import type { PanRecognizer } from './recognizers/pan.ts';
-import type { PinchEvent, PinchRecognizer } from './recognizers/pinch.ts';
-import type { PressRecognizer } from './recognizers/press.ts';
-import type { RotateEvent, RotateRecognizer } from './recognizers/rotate.ts';
-import type { SwipeRecognizer } from './recognizers/swipe.ts';
-import type { TapEvent, TapRecognizer } from './recognizers/tap.ts';
+import type { EnableOption, RecognizerRef } from './recognizer.ts';
+import type { Pan } from './recognizers/pan.ts';
+import type { Pinch, PinchEvent } from './recognizers/pinch.ts';
+import type { Press } from './recognizers/press.ts';
+import type { Rotate, RotateEvent } from './recognizers/rotate.ts';
+import type { Swipe } from './recognizers/swipe.ts';
+import type { Tap, TapEvent } from './recognizers/tap.ts';
 import { GestureSession } from './session.ts';
 import { computeTouchAction, normalizeTouchAction, supportsTouchAction } from './touchaction.ts';
 import { assignDefined, isEnabled } from './utils.ts';
@@ -80,13 +79,13 @@ export type RecognizerEventFor<S extends string> =
 
 /** Map of built-in recognizer event names to their recognizer classes for typed `Manager.get()`. */
 export interface BuiltinRecognizerMap {
-    pan: PanRecognizer;
-    pinch: PinchRecognizer;
-    press: PressRecognizer;
-    rotate: RotateRecognizer;
-    swipe: SwipeRecognizer;
-    tap: TapRecognizer;
-    doubletap: TapRecognizer;
+    pan: Pan;
+    pinch: Pinch;
+    press: Press;
+    rotate: Rotate;
+    swipe: Swipe;
+    tap: Tap;
+    doubletap: Tap;
 }
 
 export interface ManagerOptions {
@@ -100,15 +99,10 @@ export interface ManagerOptions {
     pointerTypes?: PointerType[] | null;
     /** Alternate `EventTarget` to listen for `pointerdown` events on (defaults to `element`). @default null */
     inputTarget?: EventTarget | null;
-    /** Initial recognizer tuples `[RecognizerClass, options?, recognizeWith?, requireFailure?]`, or `false` for none. */
-    recognizers?: RecognizerTuple[] | false;
+    /** Initial recognizer instances to attach to this manager. */
+    recognizers?: Recognizer[];
     /** Inline CSS properties applied while active and restored on `destroy()`, or `false` to disable. */
     cssProps?: CssProps | false;
-}
-
-export interface HammerDefaults extends Required<Omit<ManagerOptions, 'recognizers' | 'cssProps'>> {
-    cssProps: CssProps;
-    preset?: RecognizerTuple[];
 }
 
 const DEFAULT_CSS_PROPS: CssProps = {
@@ -128,19 +122,6 @@ const DEFAULT_CSS_PROPS: CssProps = {
     tapHighlightColor: 'rgba(0,0,0,0)',
 };
 
-/**
- * Default settings shared by `Manager` and `Hammer` (preset recognizers are attached by `hammer.ts`
- * so importing `Manager` directly stays tree-shakeable).
- */
-export const HAMMER_DEFAULTS: HammerDefaults = {
-    domEvents: false,
-    touchAction: TOUCH_ACTION_COMPUTE,
-    enable: true,
-    pointerTypes: null,
-    inputTarget: null,
-    cssProps: DEFAULT_CSS_PROPS,
-};
-
 function splitStr(str: string): string[] {
     const trimmed = str.trim();
     return trimmed ? trimmed.split(/\s+/) : [];
@@ -150,8 +131,10 @@ function splitStr(str: string): string[] {
  * Manager
  */
 export class Manager {
-    options: Required<Omit<ManagerOptions, 'recognizers'>> & Pick<ManagerOptions, 'recognizers'>;
+    options: Required<Omit<ManagerOptions, 'recognizers'>>;
+    /** @internal */
     handlers: Map<string, Map<RecognizerEventListener, boolean>>;
+    /** @internal */
     session: GestureSession | null;
     recognizers: Recognizer[];
     /** @internal */
@@ -159,21 +142,21 @@ export class Manager {
     /** @internal */
     private _wasDisabled = false;
     element: EventTarget | null;
+    /** @internal */
     pointers: PointerTracker | null;
     touchAction = '';
 
     constructor(element: EventTarget, options?: ManagerOptions) {
         const opts: Manager['options'] = {
-            domEvents: HAMMER_DEFAULTS.domEvents,
-            touchAction: HAMMER_DEFAULTS.touchAction,
-            enable: HAMMER_DEFAULTS.enable,
-            pointerTypes: HAMMER_DEFAULTS.pointerTypes,
-            inputTarget: HAMMER_DEFAULTS.inputTarget,
-            cssProps: HAMMER_DEFAULTS.cssProps,
+            domEvents: false,
+            touchAction: 'compute',
+            enable: true,
+            pointerTypes: null,
+            inputTarget: null,
+            cssProps: DEFAULT_CSS_PROPS,
         };
-        if (options) {
-            assignDefined(opts, options);
-        }
+        const { recognizers, ...restOptions } = options ?? {};
+        assignDefined(opts, restOptions);
         if (opts.cssProps) {
             opts.cssProps = { ...opts.cssProps };
         }
@@ -192,43 +175,28 @@ export class Manager {
             this._styles.apply(this.options.cssProps);
         }
 
-        const recognizers = this.options.recognizers;
-        if (recognizers && recognizers.length) {
-            const addedRecognizers: Recognizer[] = [];
-            for (const item of recognizers) {
-                addedRecognizers.push(this.add(new item[0](item[1])));
-            }
-            for (let i = 0; i < recognizers.length; i++) {
-                const item = recognizers[i];
-                const recognizer = addedRecognizers[i];
-                if (recognizer.manager === this) {
-                    if (item[2]) {
-                        recognizer.recognizeWith(...(Array.isArray(item[2]) ? item[2] : [item[2]]));
-                    }
-                    if (item[3]) {
-                        recognizer.requireFailure(...(Array.isArray(item[3]) ? item[3] : [item[3]]));
-                    }
-                }
-            }
+        if (recognizers?.length) {
+            this.add(...recognizers);
         }
 
         this.updateTouchAction();
         this.pointers = new PointerTracker(
             this.options.inputTarget || element,
-            (eventType, raw) => this.handlePointer(eventType, raw),
+            (phase, raw) => this.handlePointer(phase, raw),
             this.options.pointerTypes,
         );
     }
 
     /**
      * Recompute and apply the CSS `touch-action` style for the current options and recognizers.
+     * @internal
      */
     updateTouchAction(): void {
         if (!this.element) {
             return;
         }
         const normalized = normalizeTouchAction(this.options.touchAction);
-        const action = normalized === TOUCH_ACTION_COMPUTE
+        const action = normalized === 'compute'
             ? computeTouchAction(this.recognizers)
             : normalized;
         this.touchAction = action;
@@ -308,6 +276,7 @@ export class Manager {
     /**
      * Process a normalized pointer update from `PointerTracker`, start a new `GestureSession`
      * on the first pointer, build the `PointerFrame`, and run recognition.
+     * @internal
      */
     handlePointer(phase: GesturePhase, rawInput: RawPointerData): void {
         if (!this.element) {
@@ -363,6 +332,7 @@ export class Manager {
 
     /**
      * Run the recognizers for the current pointer frame.
+     * @internal
      */
     recognize(inputData: PointerFrame): void {
         if (!this.element) {
@@ -435,14 +405,10 @@ export class Manager {
     /**
      * Add one or more recognizers to the manager.
      * Existing recognizers with the same event name are replaced.
-     * Returns the added recognizer when called with a single argument, or `this` for multiple.
      */
-    add<T extends Recognizer>(recognizer: T): T;
-    add(first: Recognizer, second: Recognizer, ...rest: Recognizer[]): this;
-    add(...recognizers: Recognizer[]): Recognizer | this;
-    add(...recognizers: Recognizer[]): Recognizer | this {
+    add(...recognizers: Recognizer[]): this {
         if (!this.element || !recognizers.length) {
-            return recognizers.length === 1 ? recognizers[0] : this;
+            return this;
         }
 
         let added = false;
@@ -472,7 +438,7 @@ export class Manager {
         if (added) {
             this.updateTouchAction();
         }
-        return recognizers.length === 1 ? recognizers[0] : this;
+        return this;
     }
 
     /**

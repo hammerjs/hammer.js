@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Manager } from '../../src/manager.ts';
 import { stateStr } from '../../src/recognizer.ts';
-import { PanRecognizer } from '../../src/recognizers/pan.ts';
-import { PinchRecognizer } from '../../src/recognizers/pinch.ts';
-import { PressRecognizer } from '../../src/recognizers/press.ts';
-import { RotateRecognizer } from '../../src/recognizers/rotate.ts';
-import { SwipeRecognizer } from '../../src/recognizers/swipe.ts';
-import { TapRecognizer } from '../../src/recognizers/tap.ts';
+import { Pan } from '../../src/recognizers/pan.ts';
+import { Pinch } from '../../src/recognizers/pinch.ts';
+import { Press } from '../../src/recognizers/press.ts';
+import { Rotate } from '../../src/recognizers/rotate.ts';
+import { Swipe } from '../../src/recognizers/swipe.ts';
+import { Tap } from '../../src/recognizers/tap.ts';
 import type { PanOptions } from '../../src/recognizers/pan.ts';
 import {
     cleanupHitAreas,
@@ -35,9 +35,9 @@ describe('Recognizer & AttrRecognizer', () => {
     });
 
     it('Recognizer linking (attached/unattached), set(), and stateStr', () => {
-        const orphanTap = new TapRecognizer({ event: 'tap' });
-        const orphanDouble = new TapRecognizer({ event: 'doubletap', taps: 2 });
-        const orphanPan = new PanRecognizer();
+        const orphanTap = new Tap({ event: 'tap' });
+        const orphanDouble = new Tap({ event: 'doubletap', taps: 2 });
+        const orphanPan = new Pan();
 
         orphanTap.recognizeWith(orphanPan);
         orphanTap.requireFailure(orphanDouble);
@@ -46,16 +46,19 @@ describe('Recognizer & AttrRecognizer', () => {
         expect(orphanTap.hasRequireFailures()).toBe(true);
         expect(orphanTap.requireFail[0]).toBe(orphanDouble);
 
-        const orphan = new TapRecognizer();
+        const orphan = new Tap();
         orphan.recognizeWith('pan');
         orphan.requireFailure('press');
         expect(orphan.simultaneous.size).toBe(0);
         expect(orphan.requireFail).toHaveLength(0);
 
         manager = new Manager(el, { recognizers: [] });
-        const tap = manager.add(new TapRecognizer({ event: 'tap' }));
-        const doubletap = manager.add(new TapRecognizer({ event: 'doubletap', taps: 2 }));
-        const press = manager.add(new PressRecognizer());
+        const tap = new Tap({ event: 'tap' });
+        manager.add(tap);
+        const doubletap = new Tap({ event: 'doubletap', taps: 2 });
+        manager.add(doubletap);
+        const press = new Press();
+        manager.add(press);
 
         expect(tap.set()).toBe(tap);
 
@@ -88,7 +91,8 @@ describe('Recognizer & AttrRecognizer', () => {
 
     it('AttrRecognizer handles INPUT_CANCEL before and after recognition', () => {
         manager = new Manager(el, { recognizers: [] });
-        const pan = manager.add(new PanRecognizer({ threshold: 1 }));
+        const pan = new Pan({ threshold: 1 });
+        manager.add(pan);
         const emitted = recordEvents(manager, 'panstart panmove panend pancancel');
 
         pan.recognize(createInputData({ phase: 'cancel', distance: 20, deltaX: 20 }));
@@ -101,12 +105,15 @@ describe('Recognizer & AttrRecognizer', () => {
     });
 
     it('AttrRecognizer does not emit orphan end events on 1-frame gestures while Swipe still recognizes on INPUT_END', () => {
+        const pan = new Pan({ threshold: 10 });
+        const swipe = new Swipe({ direction: 'horizontal', threshold: 10, velocity: 0.3 });
+        swipe.recognizeWith(pan);
         manager = new Manager(el, {
             recognizers: [
-                [PanRecognizer, { threshold: 10 }],
-                [PinchRecognizer, { enable: true, threshold: 0.1 }],
-                [RotateRecognizer, { enable: true, threshold: 5 }],
-                [SwipeRecognizer, { direction: 'horizontal', threshold: 10, velocity: 0.3 }, ['pan']],
+                pan,
+                new Pinch({ enable: true, threshold: 0.1 }),
+                new Rotate({ enable: true, threshold: 5 }),
+                swipe,
             ],
         });
 
@@ -153,12 +160,12 @@ describe('Recognizer & AttrRecognizer', () => {
         expect(rotateEvents).toEqual([]);
     });
 
-    it('Recognizer.emit and SwipeRecognizer.emit abort remaining emits on manager.stop(true)', () => {
+    it('Recognizer.emit and Swipe.emit abort remaining emits on manager.stop(true)', () => {
         let events: string[] = [];
         manager = new Manager(el, {
             recognizers: [
-                [PanRecognizer, { threshold: 5 }],
-                [SwipeRecognizer, { threshold: 5, velocity: 0.1 }],
+                new Pan({ threshold: 5 }),
+                new Swipe({ threshold: 5, velocity: 0.1 }),
             ],
         });
 
@@ -186,13 +193,13 @@ describe('Recognizer & AttrRecognizer', () => {
         pan.emit(createInputData({ srcEvent: createSrcEvent() }));
         expect(events).toEqual([]);
 
-        const detachedPan = new PanRecognizer();
+        const detachedPan = new Pan();
         detachedPan.state = 'began';
         expect(() => detachedPan.emit(createInputData({ srcEvent: createSrcEvent() }))).not.toThrow();
     });
 
     it('Recognizer.set guards null/missing args and preserves defaults on explicit undefined keys', () => {
-        const pan = new PanRecognizer({ threshold: 15 });
+        const pan = new Pan({ threshold: 15 });
         expect(pan.set()).toBe(pan);
         expect(pan.set(null as unknown as Partial<PanOptions>)).toBe(pan);
         pan.set({ threshold: undefined, enable: undefined });

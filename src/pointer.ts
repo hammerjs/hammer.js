@@ -14,6 +14,7 @@ export interface PointerLike {
     target?: EventTarget | null;
 }
 
+/** @internal */
 export interface RawPointerData {
     pointers: PointerLike[];
     changedPointers: PointerLike[];
@@ -24,7 +25,11 @@ export interface RawPointerData {
 /**
  * Immutable per-frame pointer geometry and motion snapshot passed to `Recognizer` instances.
  */
-export interface PointerFrame extends RawPointerData {
+export interface PointerFrame {
+    readonly pointers: PointerLike[];
+    readonly changedPointers: PointerLike[];
+    readonly pointerType: PointerType;
+    readonly srcEvent: PointerEvent | FocusEvent;
     readonly phase: GesturePhase;
     readonly center: Point;
     readonly timeStamp: number;

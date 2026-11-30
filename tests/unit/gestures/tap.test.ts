@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Hammer } from '../../../src/hammer.ts';
 import { Manager } from '../../../src/manager.ts';
 import type { Recognizer } from '../../../src/recognizer.ts';
-import { PanRecognizer } from '../../../src/recognizers/pan.ts';
-import { SwipeRecognizer } from '../../../src/recognizers/swipe.ts';
-import { TapRecognizer } from '../../../src/recognizers/tap.ts';
+import { Pan } from '../../../src/recognizers/pan.ts';
+import { Swipe } from '../../../src/recognizers/swipe.ts';
+import { Tap } from '../../../src/recognizers/tap.ts';
 import type { PointerLike } from '../../../src/pointer.ts';
 import {
     cleanupHitAreas,
@@ -27,9 +27,9 @@ describe('Tap Gesture', () => {
     function createTripleTapRig() {
         const el = createHitArea();
         const hm = track(new Hammer(el, { recognizers: [] }));
-        const tap = new TapRecognizer({ interval: 60 });
-        const doubleTap = new TapRecognizer({ event: 'doubleTap', taps: 2, interval: 60 });
-        const tripleTap = new TapRecognizer({ event: 'tripleTap', taps: 3, interval: 60 });
+        const tap = new Tap({ interval: 60 });
+        const doubleTap = new Tap({ event: 'doubleTap', taps: 2, interval: 60 });
+        const tripleTap = new Tap({ event: 'tripleTap', taps: 3, interval: 60 });
 
         hm.add(tripleTap, doubleTap, tap);
         tripleTap.recognizeWith(doubleTap, tap);
@@ -73,9 +73,9 @@ describe('Tap Gesture', () => {
         expect(r1.counts).toEqual({ tap: 1, doubleTap: 0, tripleTap: 0 });
     });
 
-    it('TapRecognizer does not arm timer on start/move, resets timer on blocked tryEmit, and guards detached emit', () => {
+    it('Tap does not arm timer on start/move, resets timer on blocked tryEmit, and guards detached emit', () => {
         const rig = createTripleTapRig();
-        const tap = rig.hammer.get('tap') as TapRecognizer;
+        const tap = rig.hammer.get('tap') as Tap;
 
         expect(tap._timer).toBeNull();
         dispatchPointerEvent(rig.el, 'start', 50, 50);
@@ -95,12 +95,12 @@ describe('Tap Gesture', () => {
         expect(tap._timer).toBeNull();
         expect(resetCalls).toBe(1);
 
-        const detachedTap = new TapRecognizer();
+        const detachedTap = new Tap();
         detachedTap.state = 'recognized';
         expect(() => detachedTap.emit()).not.toThrow();
     });
 
-    it('TapRecognizer checks maxPointers, preserves tapCount with requireFailure, and resets on stop or intervening Pan', () => {
+    it('Tap checks maxPointers, preserves tapCount with requireFailure, and resets on stop or intervening Pan', () => {
         vi.useFakeTimers();
 
         const localEl = createHitArea();
@@ -111,7 +111,7 @@ describe('Tap Gesture', () => {
 
         const f1 = { pointerId: 1, clientX: 50, clientY: 50 };
         const f2 = { pointerId: 2, clientX: 80, clientY: 50 };
-        const mgr0 = track(new Manager(localEl, { recognizers: [[TapRecognizer, { pointers: 1 }]] }));
+        const mgr0 = track(new Manager(localEl, { recognizers: [new Tap({ pointers: 1 })] }));
         const taps0 = recordEvents(mgr0, 'tap');
         feedInput(mgr0, 'start', [f1], undefined, { target: localEl, timeStamp: 10 });
         feedInput(mgr0, 'start', [f1, f2], [f2], { target: localEl, timeStamp: 15 });
@@ -131,14 +131,16 @@ describe('Tap Gesture', () => {
         expect(runTapPanTap(new Hammer(localEl))).toBe(0);
         expect(
             runTapPanTap(new Manager(localEl, {
-                recognizers: [[TapRecognizer, { event: 'doubletap', taps: 2 }], [PanRecognizer, { threshold: 10 }]],
+                recognizers: [new Tap({ event: 'doubletap', taps: 2 }), new Pan({ threshold: 10 })],
             })),
         ).toBe(0);
 
         const createTapReqFail = (blocker: Recognizer) => {
             const mgr = track(new Manager(localEl, { recognizers: [] }));
-            const b = mgr.add(blocker);
-            const tap = mgr.add(new TapRecognizer({ interval: 40 }));
+            const b = blocker;
+            mgr.add(b);
+            const tap = new Tap({ interval: 40 });
+            mgr.add(tap);
             tap.requireFailure(b);
             const counts: Array<number | undefined> = [];
             mgr.on('tap', (ev) => {
@@ -147,16 +149,16 @@ describe('Tap Gesture', () => {
             return { mgr, counts };
         };
 
-        const rapid = createTapReqFail(new SwipeRecognizer());
+        const rapid = createTapReqFail(new Swipe());
         feedTap(rapid.mgr, 50, 50, 10);
         feedTap(rapid.mgr, 50, 50, 30);
 
-        const stopped = createTapReqFail(new SwipeRecognizer());
+        const stopped = createTapReqFail(new Swipe());
         feedTap(stopped.mgr, 50, 50, 10);
         stopped.mgr.stop();
         feedTap(stopped.mgr, 50, 50, 30);
 
-        const panned = createTapReqFail(new PanRecognizer({ threshold: 10 }));
+        const panned = createTapReqFail(new Pan({ threshold: 10 }));
         feedTap(panned.mgr, 50, 50, 10);
         feedPoint(panned.mgr, 'start', 50, 50, { target: localEl, timeStamp: 30 });
         feedPoint(panned.mgr, 'move', 150, 50, { target: localEl, timeStamp: 40 });
@@ -169,7 +171,7 @@ describe('Tap Gesture', () => {
         expect(panned.counts).toEqual([1]);
     });
 
-    it('Multi-pointer TapRecognizer handles sequential liftoff, trailing move/cancel/drag, and clears _input', () => {
+    it('Multi-pointer Tap handles sequential liftoff, trailing move/cancel/drag, and clears _input', () => {
         vi.useFakeTimers();
 
         const localEl = createHitArea();
@@ -200,28 +202,30 @@ describe('Tap Gesture', () => {
         const mgr0 = track(new Hammer(localEl));
         feed(mgr0, 'start', [f1], [f1], 10);
         feed(mgr0, 'end', [f1], [f1], 20);
-        expect((mgr0.get('doubletap') as TapRecognizer)._input).toBeNull();
+        expect((mgr0.get('doubletap') as Tap)._input).toBeNull();
 
-        const mgr1 = track(new Manager(localEl, { recognizers: [[TapRecognizer, { event: 'twofingerdouble', pointers: 2, taps: 2 }]] }));
+        const mgr1 = track(new Manager(localEl, { recognizers: [new Tap({ event: 'twofingerdouble', pointers: 2, taps: 2 })] }));
         const d1 = recordEvents(mgr1, 'twofingerdouble');
         feedTwoFingerTap(mgr1, 10, f2, false, false);
         feedTwoFingerTap(mgr1, 110, f2, false, false);
         expect(d1).toHaveLength(1);
-        expect((mgr1.get('twofingerdouble') as TapRecognizer)._input).toBeNull();
+        expect((mgr1.get('twofingerdouble') as Tap)._input).toBeNull();
 
-        const mgr2 = track(new Manager(localEl, { recognizers: [[TapRecognizer, { event: 'twofingerdouble', pointers: 2, taps: 2 }]] }));
+        const mgr2 = track(new Manager(localEl, { recognizers: [new Tap({ event: 'twofingerdouble', pointers: 2, taps: 2 })] }));
         const d2 = recordEvents(mgr2, 'twofingerdouble');
         feedTwoFingerTap(mgr2, 10, f1, false, false);
-        expect((mgr2.get('twofingerdouble') as TapRecognizer)._input).toBeNull();
+        expect((mgr2.get('twofingerdouble') as Tap)._input).toBeNull();
         feedTwoFingerTap(mgr2, 110, f1, false, false);
         expect(d2).toHaveLength(1);
 
         const createTwoFingerPair = (withPan: boolean) => {
             const mgr = track(new Manager(localEl, { recognizers: [] }));
-            const dt = mgr.add(new TapRecognizer({ event: 'doubletap', pointers: 2, taps: 2, interval: 40 }));
-            const st = mgr.add(new TapRecognizer({ event: 'tap', pointers: 2, taps: 1, interval: 40 }));
+            const dt = new Tap({ event: 'doubletap', pointers: 2, taps: 2, interval: 40 });
+            mgr.add(dt);
+            const st = new Tap({ event: 'tap', pointers: 2, taps: 1, interval: 40 });
+            mgr.add(st);
             if (withPan) {
-                mgr.add(new PanRecognizer({ pointers: 1, threshold: 10 }));
+                mgr.add(new Pan({ pointers: 1, threshold: 10 }));
                 st.recognizeWith(dt);
             }
             st.requireFailure(dt);
@@ -262,10 +266,10 @@ describe('Tap Gesture', () => {
         expect(pairD.dt.count).toBe(0);
     });
 
-    it('TapRecognizer resets multi-tap count when exceeding posThreshold or interval', () => {
+    it('Tap resets multi-tap count when exceeding posThreshold or interval', () => {
         const localEl = createHitArea();
         const mgr = track(new Manager(localEl, {
-            recognizers: [[TapRecognizer, { event: 'doubletap', taps: 2, posThreshold: 10, interval: 100 }]],
+            recognizers: [new Tap({ event: 'doubletap', taps: 2, posThreshold: 10, interval: 100 })],
         }));
         const doubles = recordEvents(mgr, 'doubletap');
 
@@ -277,7 +281,7 @@ describe('Tap Gesture', () => {
         tapAt(50, 50, 100);
         tapAt(100, 50, 130);
         expect(doubles).toHaveLength(0);
-        const dt = mgr.get('doubletap') as TapRecognizer;
+        const dt = mgr.get('doubletap') as Tap;
         expect(dt.count).toBe(1);
 
         dt.pTime = (dt.pTime ?? Date.now()) - 200;
@@ -288,14 +292,16 @@ describe('Tap Gesture', () => {
         expect(doubles).toHaveLength(1);
     });
 
-    it('delayed TapRecognizer timer aborts when disabled or blocked by exclusive curRecognizer', () => {
+    it('delayed Tap timer aborts when disabled or blocked by exclusive curRecognizer', () => {
         vi.useFakeTimers();
 
         const localEl = createHitArea();
         let tapEnabled = true;
         const mgr1 = track(new Manager(localEl, { recognizers: [] }));
-        const dt1 = mgr1.add(new TapRecognizer({ event: 'doubletap', taps: 2, interval: 25 }));
-        const st1 = mgr1.add(new TapRecognizer({ event: 'tap', interval: 25, enable: () => tapEnabled }));
+        const dt1 = new Tap({ event: 'doubletap', taps: 2, interval: 25 });
+        mgr1.add(dt1);
+        const st1 = new Tap({ event: 'tap', interval: 25, enable: () => tapEnabled });
+        mgr1.add(st1);
         st1.requireFailure(dt1);
         const fired1 = recordEvents(mgr1, 'tap');
         dispatchTap(localEl, 50, 50);
@@ -303,9 +309,12 @@ describe('Tap Gesture', () => {
 
         const localEl2 = createHitArea();
         const mgr2 = track(new Manager(localEl2, { recognizers: [] }));
-        const pan2 = mgr2.add(new PanRecognizer({ threshold: 5 }));
-        const dt2 = mgr2.add(new TapRecognizer({ event: 'doubletap', taps: 2, interval: 25 }));
-        const st2 = mgr2.add(new TapRecognizer({ event: 'tap', interval: 25 }));
+        const pan2 = new Pan({ threshold: 5 });
+        mgr2.add(pan2);
+        const dt2 = new Tap({ event: 'doubletap', taps: 2, interval: 25 });
+        mgr2.add(dt2);
+        const st2 = new Tap({ event: 'tap', interval: 25 });
+        mgr2.add(st2);
         st2.requireFailure(dt2);
         const fired2 = recordEvents(mgr2, 'tap');
         dispatchTap(localEl2, 50, 50);
@@ -320,13 +329,15 @@ describe('Tap Gesture', () => {
         expect(fired2).toHaveLength(0);
     });
 
-    it('multi-pointer TapRecognizer preserves its pending timer on valid trailing moves even when a required recognizer is not yet failed', () => {
+    it('multi-pointer Tap preserves its pending timer on valid trailing moves even when a required recognizer is not yet failed', () => {
         vi.useFakeTimers();
 
         const localEl = createHitArea();
         const mgr = track(new Manager(localEl, { recognizers: [] }));
-        const dt = mgr.add(new TapRecognizer({ event: 'doubletap', pointers: 2, taps: 2, interval: 40 }));
-        const st = mgr.add(new TapRecognizer({ event: 'tap', pointers: 2, taps: 1, interval: 40 }));
+        const dt = new Tap({ event: 'doubletap', pointers: 2, taps: 2, interval: 40 });
+        mgr.add(dt);
+        const st = new Tap({ event: 'tap', pointers: 2, taps: 1, interval: 40 });
+        mgr.add(st);
         st.recognizeWith(dt);
         st.requireFailure(dt);
         const taps = recordEvents(mgr, 'tap');

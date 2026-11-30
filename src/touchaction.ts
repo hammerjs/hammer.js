@@ -1,11 +1,3 @@
-import {
-    TOUCH_ACTION_AUTO,
-    TOUCH_ACTION_MANIPULATION,
-    TOUCH_ACTION_NONE,
-    TOUCH_ACTION_PAN_X,
-    TOUCH_ACTION_PAN_Y,
-    TOUCH_ACTION_PINCH_ZOOM,
-} from './constants.ts';
 import { DIR_HORIZONTAL, DIR_VERTICAL } from './geometry.ts';
 import type { Recognizer } from './recognizer.ts';
 import { isEnabled } from './utils.ts';
@@ -28,42 +20,42 @@ export function computeTouchAction(recognizers: readonly Recognizer[]): string {
             continue;
         }
         for (const token of actions) {
-            if (token === TOUCH_ACTION_NONE) {
-                return TOUCH_ACTION_NONE;
+            if (token === 'none') {
+                return 'none';
             }
-            if (token === TOUCH_ACTION_PAN_X) {
+            if (token === 'pan-x') {
                 hasPanX = true;
-            } else if (token === TOUCH_ACTION_PAN_Y) {
+            } else if (token === 'pan-y') {
                 hasPanY = true;
-            } else if (token === TOUCH_ACTION_PINCH_ZOOM) {
+            } else if (token === 'pinch-zoom') {
                 hasPinchZoom = true;
-            } else if (token === TOUCH_ACTION_MANIPULATION) {
+            } else if (token === 'manipulation') {
                 hasManipulation = true;
             }
         }
     }
 
     if (hasPanX && hasPanY) {
-        return TOUCH_ACTION_NONE;
+        return 'none';
     }
 
     // pan-x OR pan-y (preserve native pinch-zoom when supported and no multi-touch recognizer blocked it)
     if (hasPanX || hasPanY) {
-        const panAction = hasPanX ? TOUCH_ACTION_PAN_X : TOUCH_ACTION_PAN_Y;
-        const withPinchZoom = `${panAction} ${TOUCH_ACTION_PINCH_ZOOM}`;
+        const panAction = hasPanX ? 'pan-x' : 'pan-y';
+        const withPinchZoom = `${panAction} pinch-zoom`;
         return supportsTouchAction(withPinchZoom) ? withPinchZoom : panAction;
     }
 
     // pinch-zoom (more restrictive than manipulation; falls through when unsupported, e.g. Safari)
-    if (hasPinchZoom && supportsTouchAction(TOUCH_ACTION_PINCH_ZOOM)) {
-        return TOUCH_ACTION_PINCH_ZOOM;
+    if (hasPinchZoom && supportsTouchAction('pinch-zoom')) {
+        return 'pinch-zoom';
     }
 
     if (hasManipulation) {
-        return TOUCH_ACTION_MANIPULATION;
+        return 'manipulation';
     }
 
-    return TOUCH_ACTION_AUTO;
+    return 'auto';
 }
 
 export function supportsTouchAction(value: string): boolean {
@@ -87,10 +79,10 @@ export function normalizeTouchAction(value: string): string {
 export function getDirectionTouchAction(direction: number): string[] {
     const actions: string[] = [];
     if (direction & DIR_HORIZONTAL) {
-        actions.push(TOUCH_ACTION_PAN_Y);
+        actions.push('pan-y');
     }
     if (direction & DIR_VERTICAL) {
-        actions.push(TOUCH_ACTION_PAN_X);
+        actions.push('pan-x');
     }
     return actions;
 }

@@ -8,7 +8,9 @@ export interface RecognizerEventExtra {
     timeStamp?: number;
     deltaTime?: number;
     direction?: GestureDirection;
-    [key: string]: unknown;
+    tapCount?: number;
+    scale?: number;
+    rotation?: number;
 }
 
 /** Options accepted by `Manager.on()`. */
@@ -80,8 +82,8 @@ export class RecognizerEvent {
         this.target = data.target;
         this.srcEvent = data.srcEvent;
         this.phase = data.phase;
-        this.timeStamp = data.timeStamp;
-        this.deltaTime = data.deltaTime;
+        this.timeStamp = extra?.timeStamp ?? data.timeStamp;
+        this.deltaTime = extra?.deltaTime ?? data.deltaTime;
         this.pointerType = data.pointerType;
         this.pointers = data.pointers;
         this.center = data.center;
@@ -92,20 +94,23 @@ export class RecognizerEvent {
         this.velocityX = data.velocityX;
         this.velocityY = data.velocityY;
         this.speed = data.speed;
-        this.direction = data.direction;
+        this.direction = extra?.direction ?? data.direction;
         this.offsetDirection = data.offsetDirection;
 
-        if (data instanceof RecognizerEvent) {
-            for (const [key, value] of Object.entries(data)) {
-                if (!(key in this)) {
-                    (this as Record<string, unknown>)[key] = value;
-                }
-            }
+        if (extra?.tapCount !== undefined) {
+            (this as { tapCount?: number }).tapCount = extra.tapCount;
+        } else if (data instanceof RecognizerEvent && 'tapCount' in data) {
+            (this as { tapCount?: number }).tapCount = (data as { tapCount: number }).tapCount;
         }
-
-        if (extra) {
-            Object.assign(this, extra);
-            (this as { type: string }).type = type;
+        if (extra?.scale !== undefined) {
+            (this as { scale?: number }).scale = extra.scale;
+        } else if (data instanceof RecognizerEvent && 'scale' in data) {
+            (this as { scale?: number }).scale = (data as { scale: number }).scale;
+        }
+        if (extra?.rotation !== undefined) {
+            (this as { rotation?: number }).rotation = extra.rotation;
+        } else if (data instanceof RecognizerEvent && 'rotation' in data) {
+            (this as { rotation?: number }).rotation = (data as { rotation: number }).rotation;
         }
     }
 

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Hammer } from '../../../src/hammer.ts';
 import type { Manager } from '../../../src/manager.ts';
-import { SwipeRecognizer } from '../../../src/recognizers/swipe.ts';
+import { Swipe } from '../../../src/recognizers/swipe.ts';
 import type { PointerFrame } from '../../../src/pointer.ts';
 import {
     cleanupHitAreas,
@@ -47,7 +47,7 @@ describe('Swipe Gesture', () => {
     });
 
     it('swipe can be recognized in all four directions', () => {
-        hammer.add(new SwipeRecognizer({ direction: 'all', threshold: 10, velocity: 0.3 }));
+        hammer.add(new Swipe({ direction: 'all', threshold: 10, velocity: 0.3 }));
         const swipeEvents = recordEvents(hammer, 'swipeup swipedown swipeleft swiperight');
 
         for (const dir of ['up', 'down', 'left', 'right'] as const) {
@@ -65,7 +65,7 @@ describe('Swipe Gesture', () => {
     });
 
     it('checks axis-specific weighted velocity, triggers on late flick, and rejects drag-then-pause', () => {
-        hammer.add(new SwipeRecognizer({ direction: 'horizontal', threshold: 10, velocity: 0.3 }));
+        hammer.add(new Swipe({ direction: 'horizontal', threshold: 10, velocity: 0.3 }));
         hammer.on('swipe', () => {
             swipeCount++;
         });
@@ -82,7 +82,7 @@ describe('Swipe Gesture', () => {
         recognizeSwipe({ distance: 100, speed: 0, velocityX: 0, velocityY: 0 });
         expect(swipeCount).toBe(2);
 
-        hammer.add(new SwipeRecognizer({ direction: 'vertical', threshold: 10, velocity: 0.3 }));
+        hammer.add(new Swipe({ direction: 'vertical', threshold: 10, velocity: 0.3 }));
         recognizeSwipe({ distance: 20, offsetDirection: 'down', speed: Math.hypot(0.9, 0.1), velocityX: 0.9, velocityY: 0.1 });
         expect(swipeCount).toBe(2);
 
@@ -91,7 +91,7 @@ describe('Swipe Gesture', () => {
     });
 
     it('rejects reverse flicks and cross-axis velocity while accepting curved/diagonal swipes in offsetDirection', () => {
-        hammer.add(new SwipeRecognizer({ direction: 'horizontal', threshold: 10, velocity: 0.3 }));
+        hammer.add(new Swipe({ direction: 'horizontal', threshold: 10, velocity: 0.3 }));
         const events = recordEvents(hammer, 'swipeleft swiperight swipeup swipedown');
 
         recognizeSwipe({ distance: 60, offsetDirection: 'right', direction: 'left', speed: 1.2, velocityX: -1.2, velocityY: 0 });
@@ -115,7 +115,7 @@ describe('Swipe Gesture', () => {
         expect(events).toEqual(['swiperight']);
 
         events.length = 0;
-        hammer.add(new SwipeRecognizer({ direction: 'all', threshold: 10, velocity: 0.3 }));
+        hammer.add(new Swipe({ direction: 'all', threshold: 10, velocity: 0.3 }));
         recognizeSwipe(curved);
         expect(events).toEqual(['swiperight']);
 
@@ -125,7 +125,7 @@ describe('Swipe Gesture', () => {
     });
 
     it('enforces default threshold 30 and maxVelocity 80 with custom or disabled maxVelocity', () => {
-        const swipe = new SwipeRecognizer();
+        const swipe = new Swipe();
         expect(swipe.options.threshold).toBe(30);
         expect(swipe.options.maxVelocity).toBe(80);
 
@@ -176,7 +176,7 @@ describe('Swipe Gesture', () => {
     });
 
     it('enforces pointers: 0/2, staggered multi-finger liftoff, and detached/FORCED_STOP emit guards', () => {
-        hammer.add(new SwipeRecognizer({ pointers: 0, threshold: 30, velocity: 0.3 }));
+        hammer.add(new Swipe({ pointers: 0, threshold: 30, velocity: 0.3 }));
         const events = recordEvents(hammer, 'swipe swiperight');
 
         recognizeSwipe({ maxPointers: 1 });
@@ -198,7 +198,8 @@ describe('Swipe Gesture', () => {
         expect(events).toEqual(['swiperight', 'swipe']);
 
         events.length = 0;
-        const swipe = hammer.add(new SwipeRecognizer({ pointers: 2, threshold: 10, velocity: 0.3 }));
+        const swipe = new Swipe({ pointers: 2, threshold: 10, velocity: 0.3 });
+        hammer.add(swipe);
         recognizeSwipe({ maxPointers: 1 });
         expect(events).toHaveLength(0);
 
@@ -211,13 +212,14 @@ describe('Swipe Gesture', () => {
         swipe.emit(createInputData({ offsetDirection: 'right', srcEvent: createSrcEvent() }));
         expect(events).toHaveLength(0);
 
-        const detachedSwipe = new SwipeRecognizer();
+        const detachedSwipe = new Swipe();
         detachedSwipe.state = 'recognized';
         expect(() => detachedSwipe.emit(createInputData({ offsetDirection: 'right', srcEvent: createSrcEvent() }))).not.toThrow();
     });
 
-    it('SwipeRecognizer accepts readable string direction options alongside numeric bitmasks', () => {
-        const swipe = hammer.add(new SwipeRecognizer({ direction: 'horizontal', threshold: 10, velocity: 0.3 }));
+    it('Swipe accepts readable string direction options alongside numeric bitmasks', () => {
+        const swipe = new Swipe({ direction: 'horizontal', threshold: 10, velocity: 0.3 });
+        hammer.add(swipe);
         expect(swipe.getTouchAction()).toEqual(['pan-y']);
         const events = recordEvents(hammer, 'swipeleft swiperight swipeup swipedown');
 

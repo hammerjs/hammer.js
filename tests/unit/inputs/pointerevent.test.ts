@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Hammer } from '../../../src/hammer.ts';
 import { Manager } from '../../../src/manager.ts';
 import { PointerTracker } from '../../../src/pointer.ts';
-import { PanRecognizer } from '../../../src/recognizers/pan.ts';
-import { PressRecognizer } from '../../../src/recognizers/press.ts';
-import { TapRecognizer } from '../../../src/recognizers/tap.ts';
+import { Pan } from '../../../src/recognizers/pan.ts';
+import { Press } from '../../../src/recognizers/press.ts';
+import { Tap } from '../../../src/recognizers/tap.ts';
 import type { PointerLike } from '../../../src/pointer.ts';
 import { cleanupHitAreas, createHitArea, createPointerEvent } from '../../helpers/dom.ts';
 
@@ -218,9 +218,9 @@ describe('PointerTracker: lifecycle & edge cases', () => {
         let pressCount = 0;
         manager = new Manager(el, {
             recognizers: [
-                [PanRecognizer, { threshold: 5 }],
-                [PressRecognizer, { time: 30 }],
-                [TapRecognizer],
+                new Pan({ threshold: 5 }),
+                new Press({ time: 30 }),
+                new Tap(),
             ],
         });
         manager.on('panstart panmove panend pancancel tap', (ev) => {

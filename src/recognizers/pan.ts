@@ -30,7 +30,7 @@ function getAxisDirection(value: number, negDir: GestureDirection, posDir: Gestu
 /**
  * Recognized when the pointer is down and moved in the allowed direction.
  */
-export class PanRecognizer extends AttrRecognizer<PanOptions> {
+export class Pan extends AttrRecognizer<PanOptions> {
     static override defaults: PanOptions = {
         event: 'pan',
         threshold: 10,

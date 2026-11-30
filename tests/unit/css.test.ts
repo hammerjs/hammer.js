@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { InlineStyles } from '../../src/css.ts';
 import type { CssProps } from '../../src/css.ts';
 import { Manager } from '../../src/manager.ts';
-import { PanRecognizer } from '../../src/recognizers/pan.ts';
+import { Pan } from '../../src/recognizers/pan.ts';
 import { cleanupHitAreas, createHitArea } from '../helpers/dom.ts';
 
 describe('InlineStyles (src/css.ts)', () => {
@@ -133,7 +133,7 @@ describe('InlineStyles (src/css.ts)', () => {
         el.style.userSelect = 'text';
 
         const mc = new Manager(el, {
-            recognizers: [[PanRecognizer, { direction: 'all' }]],
+            recognizers: [new Pan({ direction: 'all' })],
         });
         expect(el.style.touchAction).toBe('none');
 

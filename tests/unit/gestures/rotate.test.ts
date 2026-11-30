@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Manager } from '../../../src/manager.ts';
-import { RotateRecognizer } from '../../../src/recognizers/rotate.ts';
+import { Rotate } from '../../../src/recognizers/rotate.ts';
 import { GestureSession } from '../../../src/session.ts';
 import type { PointerLike } from '../../../src/pointer.ts';
 import {
@@ -36,9 +36,10 @@ describe('Rotate Gesture', () => {
         cleanupHitAreas();
     });
 
-    it('RotateRecognizer enforces threshold and emits start, move, end, and cancel', () => {
+    it('Rotate enforces threshold and emits start, move, end, and cancel', () => {
         manager = new Manager(el, { recognizers: [] });
-        const rotate = manager.add(new RotateRecognizer({ enable: true, threshold: 5 }));
+        const rotate = new Rotate({ enable: true, threshold: 5 });
+        manager.add(rotate);
         const events = recordEvents(manager, 'rotatestart rotatemove rotateend rotatecancel');
         const srcEv = createSrcEvent();
         const twoPtrs = [{ clientX: 0, clientY: 0 }, { clientX: 10, clientY: 0 }];

@@ -77,42 +77,24 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
 
     it('loads dist/index.js cleanly in Node SSR without polluting globalThis.Hammer', async () => {
         const esmMod = await import('../../dist/index.js');
-        const esmRecord = esmMod as unknown as Record<string, unknown>;
         const hammerRecord = esmMod.Hammer as unknown as Record<string, unknown>;
 
         expect('Hammer' in globalThis).toBe(false);
         expect(typeof esmMod.default).toBe('function');
         expect(esmMod.default).toBe(esmMod.Hammer);
         expect(esmMod.VERSION).toBe(pkg.version);
-        expect(esmMod.Hammer.VERSION).toBe(pkg.version);
+
+        // ESM Hammer is a lean factory without a static namespace
+        expect(hammerRecord.VERSION).toBeUndefined();
+        expect(hammerRecord.Manager).toBeUndefined();
+        expect(hammerRecord.Pan).toBeUndefined();
 
         const expectedNamedExports = [
+            'default',
             'Hammer',
             'VERSION',
-            'INPUT_START',
-            'INPUT_MOVE',
-            'INPUT_END',
-            'INPUT_CANCEL',
-            'STATE_POSSIBLE',
-            'STATE_BEGAN',
-            'STATE_CHANGED',
-            'STATE_ENDED',
-            'STATE_RECOGNIZED',
-            'STATE_CANCELLED',
-            'STATE_FAILED',
-            'DIRECTION_NONE',
-            'DIRECTION_LEFT',
-            'DIRECTION_RIGHT',
-            'DIRECTION_UP',
-            'DIRECTION_DOWN',
-            'DIRECTION_HORIZONTAL',
-            'DIRECTION_VERTICAL',
-            'DIRECTION_ALL',
             'Manager',
-            'GestureSession',
             'RecognizerEvent',
-            'PointerTracker',
-            'VelocityTracker',
             'Recognizer',
             'AttrRecognizer',
             'Tap',
@@ -122,11 +104,18 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
             'Rotate',
             'Press',
         ];
-        for (const name of expectedNamedExports) {
-            expect(name in esmMod).toBe(true);
-            if (name !== 'Hammer' && name !== 'VERSION') {
-                expect(esmRecord[name]).toBe(hammerRecord[name]);
-            }
+        expect(new Set(Object.keys(esmMod))).toEqual(new Set(expectedNamedExports));
+
+        for (const removed of [
+            'GestureSession',
+            'PointerTracker',
+            'VelocityTracker',
+            'TouchAction',
+            'DIRECTION_ALL',
+            'INPUT_START',
+            'STATE_POSSIBLE',
+        ]) {
+            expect(removed in esmMod).toBe(false);
         }
 
         expect(() => (esmMod.Recognizer as unknown as () => unknown)()).toThrow(TypeError);
@@ -147,10 +136,23 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
             const winSandbox: Record<string, unknown> = { console };
             winSandbox.window = winSandbox;
             vm.runInNewContext(code, winSandbox, { filename: label });
-            const winHammer = winSandbox.Hammer as { VERSION: string; Manager: unknown };
+            const winHammer = winSandbox.Hammer as Record<string, unknown>;
             expect(typeof winHammer).toBe('function');
             expect(winHammer.VERSION).toBe(pkg.version);
-            expect(typeof winHammer.Manager).toBe('function');
+            for (const key of [
+                'Manager',
+                'RecognizerEvent',
+                'Recognizer',
+                'AttrRecognizer',
+                'Pan',
+                'Pinch',
+                'Press',
+                'Rotate',
+                'Swipe',
+                'Tap',
+            ]) {
+                expect(typeof winHammer[key]).toBe('function');
+            }
 
             // Web Worker self (no window)
             const workerSandbox: Record<string, unknown> = { console };
@@ -188,9 +190,9 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
                 load(id) {
                     if (id === virtualEntry) {
                         return `
-                            import { Manager, Pan, DIRECTION_HORIZONTAL } from 'hammerjs';
+                            import { Manager, Pan } from 'hammerjs';
                             export function attach(el) {
-                                const mc = new Manager(el, { recognizers: [[Pan, { direction: DIRECTION_HORIZONTAL }]] });
+                                const mc = new Manager(el, { recognizers: [new Pan({ direction: 'horizontal' })] });
                                 mc.on('pan', console.log);
                                 return mc;
                             }
@@ -207,7 +209,7 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
             const globalMinCode = readFileSync(path.join(distDir, 'hammer.global.min.js'), 'utf8');
 
             expect(shakenCode.includes('panstart') || shakenCode.includes('pan')).toBe(true);
-            for (const forbidden of ['pinchin', 'pinchout', 'rotate', 'doubletap', 'pressup', 'tapCount', 'swipe']) {
+            for (const forbidden of ['pinchin', 'pinchout', 'rotate', 'doubletap', 'pressup', 'posThreshold', 'swipe']) {
                 expect(shakenCode.includes(forbidden)).toBe(false);
             }
             expect(gzipSync(shakenCode).length).toBeLessThan(gzipSync(globalMinCode).length);
@@ -226,7 +228,7 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
             writeFileSync(
                 path.join(tmpDir, 'esm.ts'),
                 [
-                    "import Hammer, { AttrRecognizer, DIRECTION_ALL, GestureSession, Manager, Pan, Pinch, PointerTracker, RecognizerEvent, Rotate, Swipe, Tap, VERSION, type AttrRecognizerOptions, type GestureDirection, type GesturePhase, type PanOptions, type PinchEvent, type PointerFrame, type RecognizerEventListener, type RecognizerEventListenerOptions, type RotateEvent, type TapEvent } from 'hammerjs';",
+                    "import Hammer, { AttrRecognizer, Manager, Pan, Pinch, Press, RecognizerEvent, Rotate, Swipe, Tap, VERSION, type AttrRecognizerOptions, type DirectionOption, type GestureDirection, type GesturePhase, type PanOptions, type PinchEvent, type PointerFrame, type RecognizerEventListener, type RecognizerEventListenerOptions, type RecognizerState, type RotateEvent, type TapEvent } from 'hammerjs';",
                     '',
                     'interface CustomOptions extends AttrRecognizerOptions {',
                     '    threshold?: number;',
@@ -241,9 +243,12 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
                     '',
                     'export function setup(el: HTMLElement): Hammer {',
                     '    const mc: Hammer = new Hammer(el);',
-                    '    const hasTracker: boolean = mc.pointers instanceof PointerTracker && mc.session instanceof GestureSession;',
-                    '    void hasTracker;',
-                    '    mc.get("pan")?.set({ direction: "horizontal", threshold: 5 });',
+                    '    const pan: Pan | null = mc.get("pan");',
+                    '    pan?.set({ direction: "horizontal", threshold: 5 });',
+                    '    const dirs: DirectionOption = ["left", "right"];',
+                    '    pan?.set({ direction: dirs });',
+                    '    const state: RecognizerState | undefined = pan?.state;',
+                    '    void state;',
                     '    mc.get("swipe")?.set({ direction: "all" });',
                     '    mc.get("tap")?.set({ taps: 2 });',
                     '    // @ts-expect-error taps is not a valid PanOptions property',
@@ -251,8 +256,11 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
                     '    // @ts-expect-error typo in PanOptions must be caught at compile time',
                     '    new Pan({ thresold: 5 });',
                     '    const panOpts: PanOptions = { direction: "all", threshold: 5 };',
-                    '    void DIRECTION_ALL;',
-                    '    const custom = new Manager(el, { recognizers: [[Pan, panOpts], [Swipe, { direction: "vertical" }], [Pinch], [Rotate], [Tap], [CustomRecognizer]] });',
+                    '    const custom = new Manager(el, {',
+                    '        recognizers: [new Pan(panOpts), new Swipe({ direction: "vertical" }), new Pinch(), new Rotate(), new Press(), new Tap(), new CustomRecognizer()],',
+                    '    });',
+                    '    const chained: Manager = custom.add(new Pan()).add(new Tap());',
+                    '    void chained;',
                     '    const onceOpts: RecognizerEventListenerOptions = { once: true };',
                     '    const onPan: RecognizerEventListener = (ev: RecognizerEvent) => {',
                     '        const isInstance: boolean = ev instanceof RecognizerEvent;',
@@ -287,7 +295,19 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
                     '        void rot;',
                     '    });',
                     '    // @ts-expect-error internal fields must not leak onto Manager public types',
-                    '    void custom._recognizing;',
+                    '    void custom.session;',
+                    '    // @ts-expect-error internal fields must not leak onto Manager public types',
+                    '    void custom.pointers;',
+                    '    // @ts-expect-error internal fields must not leak onto Manager public types',
+                    '    void custom.handlers;',
+                    '    // @ts-expect-error internal methods must not leak onto Manager public types',
+                    '    void custom.handlePointer;',
+                    '    // @ts-expect-error internal methods must not leak onto Manager public types',
+                    '    void custom.recognize;',
+                    '    // @ts-expect-error internal fields must not leak onto Recognizer public types',
+                    '    void pan?.simultaneous;',
+                    '    // @ts-expect-error recognizers is not accepted by Manager.set()',
+                    '    custom.set({ recognizers: [] });',
                     '    // @ts-expect-error default ESM import must not pollute global window.Hammer',
                     '    void window.Hammer;',
                     '    custom.destroy();',
@@ -304,6 +324,8 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
                     '',
                     'export function setupGlobal(el: HTMLElement): string {',
                     '    const mc = new window.Hammer(el);',
+                    '    const custom = new Hammer.Manager(el, { recognizers: [new Hammer.Pan({ direction: "horizontal" })] });',
+                    '    custom.destroy();',
                     '    mc.on("tap", (ev) => void [ev instanceof Hammer.RecognizerEvent, ev.tapCount]);',
                     '    mc.on("pan", (ev) => void [ev.phase, ev.direction, ev.speed]);',
                     '    return Hammer.VERSION;',

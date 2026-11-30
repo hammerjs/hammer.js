@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { normalizeAngle } from '../../src/geometry.ts';
 import { Manager } from '../../src/manager.ts';
 import type { PointerFrame, PointerLike } from '../../src/pointer.ts';
-import { TapRecognizer } from '../../src/recognizers/tap.ts';
+import { Tap } from '../../src/recognizers/tap.ts';
 import { GestureSession } from '../../src/session.ts';
 import {
     cleanupHitAreas,
@@ -241,7 +241,7 @@ describe('Input Data & Session', () => {
 
     it('3-finger Tap recognizes without distance jump; pointers[1] replacement rebases scale; non-finite coords and throwing gesture listeners are guarded', () => {
         // 1. 3-finger Tap with sequential touchdowns
-        manager = new Manager(el, { recognizers: [[TapRecognizer, { pointers: 3 }]] });
+        manager = new Manager(el, { recognizers: [new Tap({ pointers: 3 })] });
         const taps = recordEvents(manager, 'tap');
         const p1 = { pointerId: 1, clientX: 0, clientY: 50 };
         const p2 = { pointerId: 2, clientX: 100, clientY: 50 };
@@ -269,7 +269,7 @@ describe('Input Data & Session', () => {
 
         // 3. Throwing gesture listener still clears session.prevFrame on end phase
         manager.destroy();
-        manager = new Manager(el, { recognizers: [[TapRecognizer]] });
+        manager = new Manager(el, { recognizers: [new Tap()] });
         manager.on('tap', () => {
             throw new Error('tap boom');
         });
@@ -279,7 +279,7 @@ describe('Input Data & Session', () => {
     });
 
     it('re-entrant session replacement inside a listener does not overwrite the new session prevFrame, and overlapping pointers re-anchor once separated', () => {
-        manager = new Manager(el, { recognizers: [[TapRecognizer]] });
+        manager = new Manager(el, { recognizers: [new Tap()] });
         let reentrantSession: GestureSession | null = null;
         manager.on('tap', () => {
             // Simulate a synchronous re-entrant pointerdown starting a brand-new session

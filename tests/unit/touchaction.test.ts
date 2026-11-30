@@ -2,11 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Hammer } from '../../src/hammer.ts';
 import { Manager } from '../../src/manager.ts';
 import { Recognizer } from '../../src/recognizer.ts';
-import { PanRecognizer } from '../../src/recognizers/pan.ts';
-import { PinchRecognizer } from '../../src/recognizers/pinch.ts';
-import { PressRecognizer } from '../../src/recognizers/press.ts';
-import { RotateRecognizer } from '../../src/recognizers/rotate.ts';
-import { SwipeRecognizer } from '../../src/recognizers/swipe.ts';
+import { Pan } from '../../src/recognizers/pan.ts';
+import { Pinch } from '../../src/recognizers/pinch.ts';
+import { Press } from '../../src/recognizers/press.ts';
+import { Rotate } from '../../src/recognizers/rotate.ts';
+import { Swipe } from '../../src/recognizers/swipe.ts';
 import {
     computeTouchAction,
     normalizeTouchAction,
@@ -92,30 +92,30 @@ describe('TouchAction', () => {
         manager = new Manager(el, { recognizers: [] });
         expect(manager.touchAction).toBe('auto');
 
-        manager.add(new PanRecognizer({ direction: 'horizontal' }));
+        manager.add(new Pan({ direction: 'horizontal' }));
         expect(manager.touchAction).toBe(expectedPanY);
 
-        manager.add(new PanRecognizer({ direction: 'vertical' }));
+        manager.add(new Pan({ direction: 'vertical' }));
         expect(manager.touchAction).toBe(expectedPanX);
 
-        manager.add(new SwipeRecognizer({ direction: 'horizontal' }));
+        manager.add(new Swipe({ direction: 'horizontal' }));
         expect(manager.touchAction).toBe('none');
 
         manager.remove('pan');
         expect(manager.touchAction).toBe(expectedPanY);
 
         manager.remove('swipe');
-        manager.add(new PressRecognizer());
+        manager.add(new Press());
         expect(manager.touchAction).toBe('auto');
 
-        manager.add(new RotateRecognizer({ enable: false }));
+        manager.add(new Rotate({ enable: false }));
         expect(manager.touchAction).toBe('auto');
 
         manager.get('rotate')?.set({ enable: true });
         expect(manager.touchAction).toBe('none');
 
         manager.remove('rotate');
-        manager.add(new PinchRecognizer({ enable: true }));
+        manager.add(new Pinch({ enable: true }));
         expect(manager.touchAction).toBe('none');
     });
 
@@ -131,7 +131,7 @@ describe('TouchAction', () => {
 
         el.style.touchAction = 'manipulation';
         manager = new Manager(el, {
-            recognizers: [[PanRecognizer, { direction: 'all' }]],
+            recognizers: [new Pan({ direction: 'all' })],
         });
         expect(el.style.touchAction).toBe('none');
         manager.destroy();
@@ -143,7 +143,7 @@ describe('TouchAction', () => {
         expect(normalizeTouchAction('  PAN-Y   PINCH-ZOOM ')).toBe('pan-y pinch-zoom');
 
         manager = new Manager(el, {
-            recognizers: [[PanRecognizer, { direction: 'horizontal' }]],
+            recognizers: [new Pan({ direction: 'horizontal' })],
             touchAction: ' COMPUTE ',
         });
         expect(manager.touchAction).toBe(expectedPanAction('pan-y'));

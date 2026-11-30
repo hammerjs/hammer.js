@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Hammer } from '../../src/hammer.ts';
 import { Manager } from '../../src/manager.ts';
 import type { Recognizer } from '../../src/recognizer.ts';
-import { PanRecognizer } from '../../src/recognizers/pan.ts';
-import { PressRecognizer } from '../../src/recognizers/press.ts';
-import { SwipeRecognizer } from '../../src/recognizers/swipe.ts';
-import { TapRecognizer } from '../../src/recognizers/tap.ts';
+import { Pan } from '../../src/recognizers/pan.ts';
+import { Press } from '../../src/recognizers/press.ts';
+import { Swipe } from '../../src/recognizers/swipe.ts';
+import { Tap } from '../../src/recognizers/tap.ts';
 import {
     cleanupHitAreas,
     createHitArea,
@@ -28,7 +28,7 @@ describe('Require Failure', () => {
     function createPressPair(blocker: Recognizer, blockerEvent: string) {
         const area = createHitArea();
         const mgr = track(new Hammer(area, { recognizers: [] }));
-        const press = new PressRecognizer({ time: pressPeriod, threshold: pressThreshold });
+        const press = new Press({ time: pressPeriod, threshold: pressThreshold });
 
         mgr.add(blocker, press);
         blocker.recognizeWith(press);
@@ -57,8 +57,8 @@ describe('Require Failure', () => {
     it('Swipe & Press: press fires when swipe fails, pressup blocked when swipe recognizes', () => {
         vi.useFakeTimers();
 
-        const allowRig = createPressPair(new SwipeRecognizer({ threshold: 1 }), 'swipe');
-        const blockRig = createPressPair(new SwipeRecognizer({ threshold: 1 }), 'swipe');
+        const allowRig = createPressPair(new Swipe({ threshold: 1 }), 'swipe');
+        const blockRig = createPressPair(new Swipe({ threshold: 1 }), 'swipe');
         const blockPressUp = recordEvents(blockRig.hammer, 'pressup');
 
         dispatchPointerEvent(allowRig.el, 'start', 50, 50, 10);
@@ -77,8 +77,8 @@ describe('Require Failure', () => {
     it('Pan & Press: press fires when pan fails, blocked when pan recognizes', () => {
         vi.useFakeTimers();
 
-        const allowRig = createPressPair(new PanRecognizer({ threshold: 1 }), 'panstart');
-        const blockRig = createPressPair(new PanRecognizer({ threshold: 1 }), 'panstart');
+        const allowRig = createPressPair(new Pan({ threshold: 1 }), 'panstart');
+        const blockRig = createPressPair(new Pan({ threshold: 1 }), 'panstart');
 
         dispatchPointerEvent(allowRig.el, 'start', 50, 50, 10);
         dispatchPointerEvent(blockRig.el, 'start', 50, 50, 20);
@@ -93,9 +93,12 @@ describe('Require Failure', () => {
     it('recognizeWith and requireFailure ignore unknown names and Manager.remove cleans up links', () => {
         const localEl = createHitArea();
         const mgr = track(new Manager(localEl, { recognizers: [] }));
-        const swipe = mgr.add(new SwipeRecognizer());
-        const pan = mgr.add(new PanRecognizer({ threshold: 5 }));
-        const tap = mgr.add(new TapRecognizer({ event: 'tap' }));
+        const swipe = new Swipe();
+        mgr.add(swipe);
+        const pan = new Pan({ threshold: 5 });
+        mgr.add(pan);
+        const tap = new Tap({ event: 'tap' });
+        mgr.add(tap);
         tap.requireFailure(pan);
         pan.requireFailure(swipe);
         tap.recognizeWith(pan);
@@ -152,8 +155,10 @@ describe('Require Failure', () => {
 
         const localEl2 = createHitArea();
         const mc2 = track(new Manager(localEl2, { recognizers: [] }));
-        const dt2 = mc2.add(new TapRecognizer({ event: 'doubletap', taps: 2, interval: 40 }));
-        const st2 = mc2.add(new TapRecognizer({ event: 'tap', taps: 1, interval: 40 }));
+        const dt2 = new Tap({ event: 'doubletap', taps: 2, interval: 40 });
+        mc2.add(dt2);
+        const st2 = new Tap({ event: 'tap', taps: 1, interval: 40 });
+        mc2.add(st2);
         st2.recognizeWith(dt2);
         st2.requireFailure(dt2);
         const dt2Events = recordEvents(mc2, 'doubletap');
@@ -170,10 +175,10 @@ describe('Require Failure', () => {
         outerEl.appendChild(innerEl);
 
         const outerMgr = track(new Manager(outerEl, {
-            recognizers: [[PanRecognizer, { direction: 'horizontal', threshold: 10 }]],
+            recognizers: [new Pan({ direction: 'horizontal', threshold: 10 })],
         }));
         const innerMgr = track(new Manager(innerEl, {
-            recognizers: [[PanRecognizer, { direction: 'vertical', threshold: 10 }]],
+            recognizers: [new Pan({ direction: 'vertical', threshold: 10 })],
         }));
         outerMgr.get('pan')?.requireFailure(innerMgr.get('pan')!);
 

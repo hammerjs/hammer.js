@@ -1,4 +1,3 @@
-import { TOUCH_ACTION_MANIPULATION } from '../constants.ts';
 import type { RecognizerEvent } from '../event.ts';
 import { pointDistance } from '../geometry.ts';
 import type { Point } from '../geometry.ts';
@@ -32,7 +31,7 @@ export interface TapOptions extends RecognizerOptions {
 /**
  * Recognized when the pointer performs one or more short taps within `time`, `threshold`, and `interval`.
  */
-export class TapRecognizer extends Recognizer<TapOptions> {
+export class Tap extends Recognizer<TapOptions> {
     static override defaults: TapOptions = {
         event: 'tap',
         pointers: 1,
@@ -65,7 +64,7 @@ export class TapRecognizer extends Recognizer<TapOptions> {
     }
 
     override getTouchAction(): string[] {
-        return [TOUCH_ACTION_MANIPULATION];
+        return ['manipulation'];
     }
 
     /** @internal */

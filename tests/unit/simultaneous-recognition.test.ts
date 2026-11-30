@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Manager } from '../../src/manager.ts';
-import { PanRecognizer } from '../../src/recognizers/pan.ts';
-import { PinchRecognizer } from '../../src/recognizers/pinch.ts';
-import { RotateRecognizer } from '../../src/recognizers/rotate.ts';
-import { TapRecognizer } from '../../src/recognizers/tap.ts';
+import { Pan } from '../../src/recognizers/pan.ts';
+import { Pinch } from '../../src/recognizers/pinch.ts';
+import { Rotate } from '../../src/recognizers/rotate.ts';
+import { Tap } from '../../src/recognizers/tap.ts';
 import {
     cleanupHitAreas,
     createHitArea,
@@ -24,8 +24,8 @@ describe('Simultaneous recognition', () => {
         const counts: Record<string, number> = { tap: 0, doubletap: 0 };
         hammer = new Manager(el, { touchAction: 'none' });
 
-        const tap = new TapRecognizer();
-        const doubleTap = new TapRecognizer({ event: 'doubletap', taps: 2 });
+        const tap = new Tap();
+        const doubleTap = new Tap({ event: 'doubletap', taps: 2 });
 
         hammer.add(...(doubleTapFirst ? [doubleTap, tap] : [tap, doubleTap]));
         hammer.on('tap doubletap', (ev) => {
@@ -50,9 +50,10 @@ describe('Simultaneous recognition', () => {
 
     it('should recognize pinch and pan simultaneously when enabled and stop after dropRecognizeWith', () => {
         hammer = new Manager(el, { touchAction: 'none' });
-        hammer.add(new PanRecognizer({ threshold: 5, pointers: 2 }));
+        hammer.add(new Pan({ threshold: 5, pointers: 2 }));
 
-        const pinch = hammer.add(new PinchRecognizer({ threshold: 0, pointers: 2 }));
+        const pinch = new Pinch({ threshold: 0, pointers: 2 });
+        hammer.add(pinch);
         pinch.recognizeWith(hammer.get('pan')!);
 
         const panEnds = recordEvents(hammer, 'panend');
@@ -117,8 +118,10 @@ describe('Simultaneous recognition', () => {
 
     it('dropRecognizeWith removes links symmetrically on both recognizers regardless of registration order', () => {
         hammer = new Manager(el, { touchAction: 'none' });
-        const pan = hammer.add(new PanRecognizer({ threshold: 5, pointers: 2 }));
-        const pinch = hammer.add(new PinchRecognizer({ threshold: 0, pointers: 2 }));
+        const pan = new Pan({ threshold: 5, pointers: 2 });
+        hammer.add(pan);
+        const pinch = new Pinch({ threshold: 0, pointers: 2 });
+        hammer.add(pinch);
 
         pan.recognizeWith(pinch);
         expect(pan.canRecognizeWith(pinch)).toBe(true);
@@ -132,8 +135,10 @@ describe('Simultaneous recognition', () => {
 
     it('simultaneous Pan + Rotate never leaks Pan directional events or clamped direction onto Rotate', () => {
         hammer = new Manager(el, { touchAction: 'none' });
-        const pan = hammer.add(new PanRecognizer({ direction: 'horizontal', threshold: 5, pointers: 2 }));
-        const rotate = hammer.add(new RotateRecognizer({ threshold: 0, pointers: 2 }));
+        const pan = new Pan({ direction: 'horizontal', threshold: 5, pointers: 2 });
+        hammer.add(pan);
+        const rotate = new Rotate({ threshold: 0, pointers: 2 });
+        hammer.add(rotate);
         rotate.recognizeWith(pan);
 
         const panRightEvents: string[] = [];

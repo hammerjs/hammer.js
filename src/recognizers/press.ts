@@ -1,4 +1,3 @@
-import { TOUCH_ACTION_AUTO } from '../constants.ts';
 import type { PointerFrame } from '../pointer.ts';
 import { Recognizer } from '../recognizer.ts';
 import type { RecognizerOptions, RecognizerState } from '../recognizer.ts';
@@ -17,7 +16,7 @@ export interface PressOptions extends RecognizerOptions {
 /**
  * Recognized when the pointer is held down for `time` ms without moving past `threshold`.
  */
-export class PressRecognizer extends Recognizer<PressOptions> {
+export class Press extends Recognizer<PressOptions> {
     static override defaults: PressOptions = {
         event: 'press',
         pointers: 1,
@@ -44,7 +43,7 @@ export class PressRecognizer extends Recognizer<PressOptions> {
     }
 
     override getTouchAction(): string[] {
-        return [TOUCH_ACTION_AUTO];
+        return ['auto'];
     }
 
     override process(input: PointerFrame): RecognizerState {
