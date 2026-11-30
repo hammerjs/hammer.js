@@ -1,6 +1,6 @@
 import { matchesDirection, resolveDirection } from '../geometry.ts';
 import type { DirectionOption } from '../geometry.ts';
-import type { PointerFrame } from '../pointer.ts';
+import type { PointerFrame } from '../session.ts';
 import { Recognizer } from '../recognizer.ts';
 import type { RecognizerOptions, RecognizerState } from '../recognizer.ts';
 import { getDirectionTouchAction } from '../touchaction.ts';

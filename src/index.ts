@@ -19,7 +19,8 @@ export type {
     RecognizerEventFor,
     RecognizerEventMap,
 } from './manager.ts';
-export type { GesturePhase, PointerFrame, PointerLike, PointerType } from './pointer.ts';
+export type { GesturePhase, PointerLike, PointerType } from './pointer.ts';
+export type { PointerFrame } from './session.ts';
 export { Recognizer } from './recognizer.ts';
 export type {
     EnableOption,

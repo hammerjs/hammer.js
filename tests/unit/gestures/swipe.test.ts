@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Hammer } from '../../../src/hammer.ts';
 import type { Manager } from '../../../src/manager.ts';
 import { Swipe } from '../../../src/recognizers/swipe.ts';
-import type { PointerFrame } from '../../../src/pointer.ts';
+import type { PointerFrame } from '../../../src/session.ts';
 import {
     cleanupHitAreas,
     createHitArea,

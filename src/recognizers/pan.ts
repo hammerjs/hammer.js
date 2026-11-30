@@ -6,7 +6,7 @@ import {
     resolveDirection,
 } from '../geometry.ts';
 import type { DirectionOption, GestureDirection } from '../geometry.ts';
-import type { PointerFrame } from '../pointer.ts';
+import type { PointerFrame } from '../session.ts';
 import { getDirectionTouchAction } from '../touchaction.ts';
 import { AttrRecognizer } from './attribute.ts';
 import type { AttrRecognizerOptions } from './attribute.ts';

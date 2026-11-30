@@ -1,5 +1,5 @@
 import type { RecognizerEvent } from '../event.ts';
-import type { PointerFrame } from '../pointer.ts';
+import type { PointerFrame } from '../session.ts';
 import { AttrRecognizer } from './attribute.ts';
 import type { AttrRecognizerOptions } from './attribute.ts';
 

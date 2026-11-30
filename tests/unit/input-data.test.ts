@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { normalizeAngle } from '../../src/geometry.ts';
 import { Manager } from '../../src/manager.ts';
-import type { PointerFrame, PointerLike } from '../../src/pointer.ts';
+import type { PointerLike } from '../../src/pointer.ts';
+import type { PointerFrame } from '../../src/session.ts';
 import { Tap } from '../../src/recognizers/tap.ts';
 import { GestureSession } from '../../src/session.ts';
 import {

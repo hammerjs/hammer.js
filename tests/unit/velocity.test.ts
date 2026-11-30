@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { GesturePhase, PointerFrame, PointerLike } from '../../src/pointer.ts';
+import type { GesturePhase, PointerLike } from '../../src/pointer.ts';
+import type { PointerFrame } from '../../src/session.ts';
 import { GestureSession } from '../../src/session.ts';
 import { VelocityTracker } from '../../src/velocity.ts';
 import { createSrcEvent } from '../helpers/dom.ts';

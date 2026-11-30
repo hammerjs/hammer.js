@@ -4,7 +4,7 @@ import { Pan } from '../../../src/recognizers/pan.ts';
 import { Press } from '../../../src/recognizers/press.ts';
 import { Tap } from '../../../src/recognizers/tap.ts';
 import { GestureSession } from '../../../src/session.ts';
-import type { PointerFrame } from '../../../src/pointer.ts';
+import type { PointerFrame } from '../../../src/session.ts';
 import {
     cleanupHitAreas,
     createHitArea,

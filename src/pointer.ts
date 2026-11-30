@@ -1,5 +1,4 @@
 import { getWindowForElement } from './dom.ts';
-import type { GestureDirection, Point } from './geometry.ts';
 
 /** Lifecycle phase of a pointer frame or emitted gesture event. */
 export type GesturePhase = 'start' | 'move' | 'end' | 'cancel';
@@ -19,33 +18,6 @@ export interface RawPointerData {
     changedPointers: PointerLike[];
     pointerType: PointerType;
     srcEvent: PointerEvent | FocusEvent;
-}
-
-/**
- * Immutable per-frame pointer geometry and motion snapshot passed to `Recognizer` instances.
- */
-export interface PointerFrame {
-    readonly pointers: readonly PointerLike[];
-    readonly changedPointers: readonly PointerLike[];
-    readonly pointerType: PointerType;
-    readonly srcEvent: PointerEvent | FocusEvent;
-    readonly phase: GesturePhase;
-    readonly center: Readonly<Point>;
-    readonly timeStamp: number;
-    readonly deltaTime: number;
-    readonly deltaX: number;
-    readonly deltaY: number;
-    readonly offsetDirection: GestureDirection;
-    readonly angle: number;
-    readonly distance: number;
-    readonly scale: number;
-    readonly rotation: number;
-    readonly maxPointers: number;
-    readonly target: EventTarget;
-    readonly velocityX: number;
-    readonly velocityY: number;
-    readonly speed: number;
-    readonly direction: GestureDirection;
 }
 
 export type PointerTrackerHandler = (phase: GesturePhase, raw: RawPointerData) => void;

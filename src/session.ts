@@ -7,10 +7,37 @@ import {
     pointerDistance,
     RAD_TO_DEG,
 } from './geometry.ts';
-import type { GestureDirection } from './geometry.ts';
-import type { GesturePhase, PointerFrame, PointerLike, RawPointerData } from './pointer.ts';
+import type { GestureDirection, Point } from './geometry.ts';
+import type { GesturePhase, PointerLike, PointerType, RawPointerData } from './pointer.ts';
 import type { Recognizer } from './recognizer.ts';
 import { VelocityTracker } from './velocity.ts';
+
+/**
+ * Immutable per-frame pointer geometry and motion snapshot passed to `Recognizer` instances.
+ */
+export interface PointerFrame {
+    readonly pointers: readonly PointerLike[];
+    readonly changedPointers: readonly PointerLike[];
+    readonly pointerType: PointerType;
+    readonly srcEvent: PointerEvent | FocusEvent;
+    readonly phase: GesturePhase;
+    readonly center: Readonly<Point>;
+    readonly timeStamp: number;
+    readonly deltaTime: number;
+    readonly deltaX: number;
+    readonly deltaY: number;
+    readonly offsetDirection: GestureDirection;
+    readonly angle: number;
+    readonly distance: number;
+    readonly scale: number;
+    readonly rotation: number;
+    readonly maxPointers: number;
+    readonly target: EventTarget;
+    readonly velocityX: number;
+    readonly velocityY: number;
+    readonly speed: number;
+    readonly direction: GestureDirection;
+}
 
 /**
  * Resolve the deepest DOM target within `managerElement`, supporting Shadow DOM retargeting and slots.

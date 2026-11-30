@@ -1,7 +1,7 @@
 import { createRecognizerEvent } from './event.ts';
 import type { RecognizerEventExtra } from './event.ts';
 import type { Manager } from './manager.ts';
-import type { PointerFrame } from './pointer.ts';
+import type { PointerFrame } from './session.ts';
 import { assignDefined, isEnabled } from './utils.ts';
 
 /** Lifecycle state of a recognizer. */

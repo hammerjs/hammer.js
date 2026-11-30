@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { getDirection } from '../../../src/geometry.ts';
 import { Hammer } from '../../../src/hammer.ts';
 import type { Manager } from '../../../src/manager.ts';
-import type { PointerFrame } from '../../../src/pointer.ts';
+import type { PointerFrame } from '../../../src/session.ts';
 import { AttrRecognizer } from '../../../src/recognizers/attribute.ts';
 import { Pan } from '../../../src/recognizers/pan.ts';
 import {

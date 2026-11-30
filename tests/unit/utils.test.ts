@@ -3,7 +3,7 @@ import { getWindowForElement, hasParent } from '../../src/dom.ts';
 import { getCenter, getDirection } from '../../src/geometry.ts';
 import { Hammer } from '../../src/hammer.ts';
 import { Manager } from '../../src/manager.ts';
-import type { PointerFrame } from '../../src/pointer.ts';
+import type { PointerFrame } from '../../src/session.ts';
 import { Recognizer } from '../../src/recognizer.ts';
 import { AttrRecognizer } from '../../src/recognizers/attribute.ts';
 import type { AttrRecognizerOptions } from '../../src/recognizers/attribute.ts';

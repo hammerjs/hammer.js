@@ -7,7 +7,7 @@ import type {
     RecognizerEventListenerOptions,
 } from './event.ts';
 import { PointerTracker } from './pointer.ts';
-import type { GesturePhase, PointerFrame, PointerType, RawPointerData } from './pointer.ts';
+import type { GesturePhase, PointerType, RawPointerData } from './pointer.ts';
 import { isTerminalState, Recognizer } from './recognizer.ts';
 import type { RecognizerRef } from './recognizer.ts';
 import type { Pan } from './recognizers/pan.ts';
@@ -17,6 +17,7 @@ import type { Rotate, RotateEvent } from './recognizers/rotate.ts';
 import type { Swipe } from './recognizers/swipe.ts';
 import type { Tap, TapEvent } from './recognizers/tap.ts';
 import { GestureSession } from './session.ts';
+import type { PointerFrame } from './session.ts';
 import { computeTouchAction } from './touchaction.ts';
 import { assignDefined, isEnabled } from './utils.ts';
 

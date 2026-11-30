@@ -3,7 +3,7 @@ import { Manager } from '../../src/manager.ts';
 import { Pan } from '../../src/recognizers/pan.ts';
 import { Press } from '../../src/recognizers/press.ts';
 import { Tap } from '../../src/recognizers/tap.ts';
-import type { PointerFrame } from '../../src/pointer.ts';
+import type { PointerFrame } from '../../src/session.ts';
 import {
     cleanupHitAreas,
     createHitArea,
