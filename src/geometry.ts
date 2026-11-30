@@ -19,11 +19,8 @@ const DIR_LEFT = 1;
 const DIR_RIGHT = 2;
 const DIR_UP = 4;
 const DIR_DOWN = 8;
-/** @internal */
 export const DIR_HORIZONTAL = DIR_LEFT | DIR_RIGHT;
-/** @internal */
 export const DIR_VERTICAL = DIR_UP | DIR_DOWN;
-/** @internal */
 export const DIR_ALL = DIR_HORIZONTAL | DIR_VERTICAL;
 
 const DIRECTION_MASK: Record<string, number> = {
@@ -84,7 +81,6 @@ export function pointerDistance(
     return Math.sqrt(dx * dx + dy * dy);
 }
 
-/** @internal */
 export const RAD_TO_DEG = 180 / Math.PI;
 
 export function pointerAngle(
@@ -104,12 +100,10 @@ export function normalizeAngle(angle: number): number {
     return angle || 0;
 }
 
-/** @internal */
 export function matchesDirection(mask: number, direction: GestureDirection): boolean {
     return Boolean(mask & DIRECTION_MASK[direction]);
 }
 
-/** @internal */
 export function resolveDirection(direction: DirectionOption | undefined): number {
     if (!direction) {
         return DIR_NONE;

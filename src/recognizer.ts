@@ -27,7 +27,6 @@ export interface RecognizerOptions {
 
 export type RecognizerRef = Recognizer | string;
 
-/** @internal */
 export function isTerminalState(state: RecognizerState): boolean {
     return state === 'recognized' || state === 'ended' || state === 'cancelled' || state === 'failed';
 }

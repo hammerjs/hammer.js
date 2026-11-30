@@ -14,7 +14,6 @@ export interface PointerLike {
     target?: EventTarget | null;
 }
 
-/** @internal */
 export interface RawPointerData {
     pointers: PointerLike[];
     changedPointers: PointerLike[];
