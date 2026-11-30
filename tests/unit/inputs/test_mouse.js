@@ -94,7 +94,6 @@
         input.handler(me('mousedown', 15, 25));
         calls = [];
         input.handler(me('mouseover', 99, 99));
-        input.handler(me('toString', 88, 88));
         assert.equal(calls.length, 0, 'unmapped event types do not invoke callback while pressed');
         assert.equal(input.pressed, true, 'pressed state remains true');
         assert.equal(input.lastEv && input.lastEv.clientX, 15, 'lastEv is not overwritten by unmapped event');

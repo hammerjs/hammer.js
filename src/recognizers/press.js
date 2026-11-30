@@ -43,6 +43,7 @@ inherit(PressRecognizer, Recognizer, {
                 return STATE_RECOGNIZED;
             }
             this._timer = setTimeoutContext(function() {
+                this._timer = null;
                 if (!isRecognizerActive(this)) {
                     this.reset();
                     return;
@@ -55,7 +56,7 @@ inherit(PressRecognizer, Recognizer, {
             return STATE_RECOGNIZED;
         } else if (this._recognized) {
             return STATE_BEGAN;
-        } else {
+        } else if (this._timer) {
             this._input = input;
         }
         return STATE_FAILED;
@@ -63,6 +64,7 @@ inherit(PressRecognizer, Recognizer, {
 
     reset: function() {
         clearTimeout(this._timer);
+        this._timer = null;
         this._recognized = false;
         this._input = null;
     },
@@ -86,9 +88,7 @@ inherit(PressRecognizer, Recognizer, {
             }
             var prevTimeStamp = pressInput.timeStamp;
             pressInput.timeStamp = now();
-            if (typeof prevTimeStamp === 'number' && typeof pressInput.deltaTime === 'number') {
-                pressInput.deltaTime += pressInput.timeStamp - prevTimeStamp;
-            }
+            pressInput.deltaTime += pressInput.timeStamp - prevTimeStamp;
             this.manager.emit(this.options.event, pressInput);
         }
     }

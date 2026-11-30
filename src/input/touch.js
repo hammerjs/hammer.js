@@ -1,10 +1,3 @@
-var TOUCH_INPUT_MAP = createMap({
-    touchstart: INPUT_START,
-    touchmove: INPUT_MOVE,
-    touchend: INPUT_END,
-    touchcancel: INPUT_CANCEL
-});
-
 var TOUCH_TARGET_EVENTS = 'touchstart touchmove touchend touchcancel';
 
 /**
@@ -14,7 +7,7 @@ var TOUCH_TARGET_EVENTS = 'touchstart touchmove touchend touchcancel';
  */
 function TouchInput() {
     this.evTarget = TOUCH_TARGET_EVENTS;
-    this.targetIds = createMap();
+    this.targetIds = {};
 
     Input.apply(this, arguments);
 }
@@ -42,7 +35,7 @@ inherit(TouchInput, Input, {
     },
 
     reset: function() {
-        this.targetIds = createMap();
+        this.targetIds = {};
     }
 });
 
@@ -65,7 +58,7 @@ function getTouches(ev, type) {
             if (!hasParent(singleTouch.target || ev.target, target)) {
                 return;
             }
-            targetIds = this.targetIds = createMap();
+            targetIds = this.targetIds = {};
             targetIds[singleTouch.identifier] = true;
             var startArr = [singleTouch];
             return [startArr, startArr];
@@ -76,15 +69,29 @@ function getTouches(ev, type) {
         }
     }
 
-    // simultaneous fresh multi-touch start: purge leaked targetIds from earlier dropped touches
-    if (type === INPUT_START && rawTouches.length === rawChangedTouches.length) {
-        targetIds = this.targetIds = createMap();
+    var i, touch, id;
+
+    // purge leaked targetIds from earlier dropped touches
+    if (type === INPUT_START) {
+        if (rawTouches.length === rawChangedTouches.length) {
+            targetIds = this.targetIds = {};
+        } else {
+            var activeIds = {};
+            for (i = 0; i < rawTouches.length; i++) {
+                activeIds[rawTouches[i].identifier] = true;
+            }
+            var trackedKeys = Object.keys(targetIds);
+            for (i = 0; i < trackedKeys.length; i++) {
+                if (!activeIds[trackedKeys[i]]) {
+                    delete targetIds[trackedKeys[i]];
+                }
+            }
+        }
     }
 
-    var i, touch, id,
-        targetTouches = [],
+    var targetTouches = [],
         changedTargetTouches = [],
-        seenIds = createMap();
+        seenIds = {};
 
     // enroll newly started touches on this target only from changedTouches
     if (type === INPUT_START) {

@@ -667,5 +667,46 @@
         assert.ok(hammer.session.prevInput !== null, 'session.prevInput updated even if listener throws');
         utils.feedPoint(hammer, $H.INPUT_MOVE, 30, 0, {target: el, timeStamp: 30});
         assert.equal(panAStarts.length, 0, 'exclusive panA stays blocked by panB after panBstart threw');
+        hammer.destroy();
+
+        // 5. Blocked recognizer resets state to STATE_POSSIBLE so requireFailure dependents are not wedged
+        hammer = new Hammer.Manager(el, {
+            recognizers: [
+                [Hammer.Pan, {event: 'panA', threshold: 20}],
+                [Hammer.Pan, {event: 'panB', threshold: 5}],
+                [Hammer.Pan, {event: 'panC', threshold: 5}, ['panB']],
+                [Hammer.Pan, {event: 'dep', threshold: 20}, ['panA'], ['panC']]
+            ]
+        });
+        utils.feedPoint(hammer, $H.INPUT_START, 0, 0, {target: el, timeStamp: 10});
+        utils.feedPoint(hammer, $H.INPUT_MOVE, 10, 0, {target: el, timeStamp: 20});
+        hammer.get('panB').set({enable: false});
+        utils.feedPoint(hammer, $H.INPUT_MOVE, 30, 0, {target: el, timeStamp: 30});
+        assert.equal(hammer.get('panC').state, $H.STATE_POSSIBLE, 'blocked recognizer resets state to STATE_POSSIBLE');
+        assert.equal(hammer.get('dep').state, $H.STATE_BEGAN, 'requireFailure dependent unblocks after blocked recognizer resets');
+        hammer.stop(true);
+        assert.strictEqual(hammer.session.curRecognizer, null, 'stop(true) clears session.curRecognizer');
+        assert.strictEqual(hammer.set(null), hammer, 'Manager.set(null) is a safe no-op');
+        hammer.destroy();
+
+        // 6. Moving recognizer to another manager mid-emit halts secondary emits on old manager
+        var el2 = utils.createHitArea();
+        var mgr2 = new Hammer.Manager(el2, {recognizers: []});
+        try {
+            hammer = new Hammer.Manager(el, {recognizers: [[Hammer.Pan, {threshold: 5}]]});
+            var pan = hammer.get('pan');
+            var oldEvents = [];
+            hammer.on('panstart pan panright', function(ev) {
+                oldEvents.push(ev.type);
+                if (ev.type === 'panstart') {
+                    mgr2.add(pan);
+                }
+            });
+            utils.feedPoint(hammer, $H.INPUT_START, 0, 0, {target: el, timeStamp: 10});
+            utils.feedPoint(hammer, $H.INPUT_MOVE, 20, 0, {target: el, timeStamp: 20});
+            assert.deepEqual(oldEvents, ['panstart'], 'cross-manager move mid-emit stops emitting secondary events on old manager');
+        } finally {
+            mgr2.destroy();
+        }
     });
 })();

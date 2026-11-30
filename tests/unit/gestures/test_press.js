@@ -7,6 +7,7 @@
             pointers: [{}],
             distance: 0,
             deltaTime: 0,
+            timeStamp: Date.now(),
             srcEvent: utils.createSrcEvent({target: el})
         }, overrides);
     }

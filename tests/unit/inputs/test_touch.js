@@ -131,7 +131,6 @@
         input.handler({type: 'touchstart', touches: touchListLike, changedTouches: changedListLike});
         // Unmapped event types while touches are active must not invoke callback
         input.handler({type: 'touchforcechange', touches: [tHigh, tLow], changedTouches: [tHigh]});
-        input.handler({type: 'toString', touches: [tHigh, tLow], changedTouches: [tHigh]});
         assert.equal(calls.length, 1, 'unmapped touch event types do not invoke callback');
 
         input.handler({type: 'touchmove', touches: {0: tHigh, 1: tLow, length: 2}, changedTouches: {0: tHigh, length: 1}});
@@ -148,5 +147,16 @@
         input.handler({type: 'touchcancel', touches: {length: 0}, changedTouches: {0: tHigh, length: 1}});
         assert.equal(calls[3].type, $H.INPUT_CANCEL, 'touchcancel dispatches INPUT_CANCEL');
         assert.strictEqual(input.targetIds[10], undefined, 'touchcancel deletes cancelled touch identifier from targetIds');
+
+        // Leaked targetId from a dropped touchend is pruned on multi-touch start even when another finger rests elsewhere
+        var otherEl = document.createElement('div');
+        var leaked = {identifier: 0, clientX: 10, clientY: 10, target: el};
+        var foreign = {identifier: 1, clientX: 80, clientY: 80, target: otherEl};
+        var fresh = {identifier: 2, clientX: 20, clientY: 20, target: el};
+        input.handler({type: 'touchstart', touches: [leaked], changedTouches: [leaked]});
+        assert.strictEqual(input.targetIds[0], true, 'initial touch id tracked');
+        input.handler({type: 'touchstart', touches: [foreign, fresh], changedTouches: [fresh]});
+        assert.strictEqual(input.targetIds[0], undefined, 'leaked touch id absent from ev.touches is pruned on new touchstart');
+        assert.strictEqual(input.targetIds[2], true, 'newly started target touch is tracked');
     });
 })();

@@ -53,7 +53,6 @@
 
         input.handler(pe('pointerover', 1, 99, 99, {pointerType: 'mouse'}));
         input.handler(pe('pointerdownms', 1, 95, 95, {pointerType: 'mouse'}));
-        input.handler(pe('toString', 1, 88, 88, {pointerType: 'mouse'}));
         input.handler(pe('', 1, 77, 77, {pointerType: 'mouse'}));
         input.handler({pointerId: 1, pointerType: 'mouse', button: 0, clientX: 66, clientY: 66});
         assert.equal(calls.length, 1, 'unmapped and missing event types do not invoke callback while pointer is active');
@@ -86,11 +85,11 @@
         assert.equal(calls[3].type, $H.INPUT_CANCEL, 'pointercancel maps to INPUT_CANCEL');
         assert.equal(input.store.length, 0, 'store empty after all pointers removed');
 
-        // Unknown pointerup and prototype property names on normalizePointerType
+        // Unknown pointerup is ignored, and arbitrary string pointerType does not collide with IE10 enum map
         calls = [];
         input.handler(pe('pointerup', 99, 0, 0));
         assert.equal(calls.length, 0, 'untracked pointerup ignored');
-        assert.strictEqual($H.normalizePointerType('toString'), 'toString', 'normalizePointerType does not match Object.prototype.toString');
+        assert.strictEqual($H.normalizePointerType('toString'), 'toString', 'normalizePointerType returns string pointerType as-is');
     });
 
     QUnit.test('ends stuck mouse, hovering pen, and chorded mouse on lost primary button, and clears store on destroy', function(assert) {

@@ -44,19 +44,13 @@ inherit(AttrRecognizer, Recognizer, {
         var isRecognized = state & (STATE_BEGAN | STATE_CHANGED);
         var isValid = this.attrTest(input);
 
-        // on cancel input and we've recognized before, return STATE_CANCELLED
-        if (isRecognized && (eventType & INPUT_CANCEL || !isValid)) {
-            return state | STATE_CANCELLED;
-        } else if (eventType & INPUT_CANCEL) {
-            return STATE_FAILED;
-        } else if (isRecognized || isValid) {
-            if (eventType & INPUT_END) {
-                return isRecognized ? (state | STATE_ENDED) : STATE_FAILED;
-            } else if (!(state & STATE_BEGAN)) {
-                return STATE_BEGAN;
-            }
-            return state | STATE_CHANGED;
+        // on cancel or invalid input, cancel if already recognized, otherwise fail
+        if (eventType & INPUT_CANCEL || !isValid) {
+            return isRecognized ? (state | STATE_CANCELLED) : STATE_FAILED;
         }
-        return STATE_FAILED;
+        if (eventType & INPUT_END) {
+            return isRecognized ? (state | STATE_ENDED) : STATE_FAILED;
+        }
+        return (state & STATE_BEGAN) ? (state | STATE_CHANGED) : STATE_BEGAN;
     }
 });

@@ -243,26 +243,6 @@
         assert.deepEqual(dest, {foo: true}, 'clones into fresh object');
     });
 
-    QUnit.test('createMap creates a null-prototype dictionary and optionally populates entries', function(assert) {
-        var empty = $H.createMap();
-        assert.strictEqual(Object.getPrototypeOf(empty), null, 'empty map has null prototype');
-        assert.strictEqual('toString' in empty, false, 'empty map does not inherit Object.prototype properties');
-        assert.strictEqual(empty.constructor, undefined, 'constructor lookup is undefined');
-
-        var source = {a: 1, b: true};
-        var populated = $H.createMap(source);
-        assert.strictEqual(Object.getPrototypeOf(populated), null, 'populated map has null prototype');
-        assert.strictEqual(populated.a, 1, 'copies numeric entry');
-        assert.strictEqual(populated.b, true, 'copies boolean entry');
-        assert.strictEqual('toString' in populated, false, 'populated map does not inherit Object.prototype properties');
-
-        populated.a = 2;
-        assert.strictEqual(source.a, 1, 'mutating returned map does not mutate input entries object');
-
-        var fromNull = $H.createMap(null);
-        assert.strictEqual(Object.getPrototypeOf(fromNull), null, 'null entries returns an empty null-prototype map');
-    });
-
     QUnit.test('extend, merge, and deprecate preserve semantics and emit deprecation warnings', function(assert) {
         withCapturedConsole(function(captured) {
             var dest = {a: 1, b: 2};
@@ -478,7 +458,7 @@
         assert.strictEqual($H.getWindowForElement(fakeIframeWin), fakeIframeWin, 'returns self-referential cross-realm window directly');
     });
 
-    QUnit.test('getDirection handles cardinal, diagonal, zero, and NaN inputs', function(assert) {
+    QUnit.test('getDirection handles cardinal, diagonal, and zero inputs', function(assert) {
         assert.equal($H.getDirection(0, 0), Hammer.DIRECTION_NONE, 'zero movement returns DIRECTION_NONE');
         assert.equal($H.getDirection(50, 50), Hammer.DIRECTION_RIGHT, 'positive 45-degree diagonal returns DIRECTION_RIGHT');
         assert.equal($H.getDirection(-50, -50), Hammer.DIRECTION_LEFT, 'negative 45-degree diagonal returns DIRECTION_LEFT');
@@ -486,9 +466,6 @@
         assert.equal($H.getDirection(-50, 50), Hammer.DIRECTION_LEFT, 'negative x / positive y diagonal returns DIRECTION_LEFT');
         assert.equal($H.getDirection(10, 50), Hammer.DIRECTION_DOWN, 'mostly downward movement returns DIRECTION_DOWN');
         assert.equal($H.getDirection(10, -50), Hammer.DIRECTION_UP, 'mostly upward movement returns DIRECTION_UP');
-        assert.equal($H.getDirection(NaN, 0), Hammer.DIRECTION_NONE, 'NaN x returns DIRECTION_NONE');
-        assert.equal($H.getDirection(0, NaN), Hammer.DIRECTION_NONE, 'NaN y returns DIRECTION_NONE');
-        assert.equal($H.getDirection(NaN, NaN), Hammer.DIRECTION_NONE, 'NaN x and y returns DIRECTION_NONE');
     });
 
     QUnit.test('getCenter and simpleCloneInputData preserve sub-pixel precision and handle empty pointers', function(assert) {

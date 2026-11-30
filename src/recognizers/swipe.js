@@ -55,6 +55,14 @@ inherit(SwipeRecognizer, AttrRecognizer, {
             (!(maxVelocity > 0) || velocity <= maxVelocity);
     },
 
+    recognize: function(inputData) {
+        if (typeof this.options.enable !== TYPE_FUNCTION && !(inputData.eventType & INPUT_END)) {
+            this.state = STATE_FAILED;
+            return;
+        }
+        this._super.recognize.call(this, inputData);
+    },
+
     process: function(input) {
         return this.attrTest(input) ? STATE_RECOGNIZED : STATE_FAILED;
     },
@@ -69,7 +77,7 @@ inherit(SwipeRecognizer, AttrRecognizer, {
             manager.emit(this.options.event + direction, input);
         }
 
-        if (canContinueEmit(this)) {
+        if (canContinueEmit(this, manager)) {
             manager.emit(this.options.event, input);
         }
     }

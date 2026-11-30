@@ -15,6 +15,7 @@ function TouchMouseInput() {
     this.lastTouches = [];
     this._activeMouse = false;
     this._touchActive = false;
+    this._touchActiveAt = 0;
 
     Input.apply(this, arguments);
 
@@ -44,11 +45,18 @@ inherit(TouchMouseInput, Input, {
             var isFinalTouch = !!(inputEvent & (INPUT_END | INPUT_CANCEL)) &&
                 (inputData.pointers.length - inputData.changedPointers.length <= 0);
             this._touchActive = !isFinalTouch;
+            this._touchActiveAt = isFinalTouch ? 0 : now();
             if (this._activeMouse || this.mouse.pressed) {
                 this.mouse.reset();
                 this._activeMouse = false;
             }
         } else if (isMouse) {
+            // Self-heal if an earlier touchend/touchcancel was dropped by the browser/OS
+            if (this._touchActive && (now() - this._touchActiveAt) > DEDUP_TIMEOUT) {
+                this._touchActive = false;
+                this._touchActiveAt = 0;
+                this.touch.reset();
+            }
             var isActiveMouseContinuation = this._activeMouse && !(inputEvent & INPUT_START);
             var isFromTouch = !isActiveMouseContinuation &&
                 ((inputData.srcEvent && inputData.srcEvent.sourceCapabilities &&
@@ -89,6 +97,7 @@ inherit(TouchMouseInput, Input, {
     reset: function reset() {
         this._activeMouse = false;
         this._touchActive = false;
+        this._touchActiveAt = 0;
         this.touch.reset();
         this.mouse.reset();
     },
@@ -99,6 +108,7 @@ inherit(TouchMouseInput, Input, {
     destroy: function destroy() {
         this._activeMouse = false;
         this._touchActive = false;
+        this._touchActiveAt = 0;
         this.lastTouches.length = 0;
         this.touch.destroy();
         this.mouse.destroy();

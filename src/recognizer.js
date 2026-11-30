@@ -40,7 +40,7 @@ var STATE_FAILED = 32;
  * @param {Object} [options]
  */
 function Recognizer(options) {
-    this.options = assign({}, this.defaults, options || {});
+    this.options = assign({}, this.defaults, options);
 
     this.id = uniqueId();
 
@@ -51,7 +51,7 @@ function Recognizer(options) {
 
     this.state = STATE_POSSIBLE;
 
-    this.simultaneous = createMap();
+    this.simultaneous = {};
     this.requireFail = [];
     this._requiredBy = [];
 }
@@ -202,17 +202,17 @@ Recognizer.prototype = {
             manager.emit(event + stateStr(state), input);
         }
 
-        if (!canContinueEmit(this)) {
+        if (!canContinueEmit(this, manager)) {
             return;
         }
         manager.emit(event, input); // simple 'eventName' events
 
-        if (input.additionalEvent && canContinueEmit(this)) { // additional event(panleft, panright, pinchin, pinchout...)
+        if (input.additionalEvent && canContinueEmit(this, manager)) { // additional event(panleft, panright, pinchin, pinchout...)
             manager.emit(input.additionalEvent, input);
         }
 
         // panend and pancancel
-        if (state >= STATE_ENDED && canContinueEmit(this)) {
+        if (state >= STATE_ENDED && canContinueEmit(this, manager)) {
             manager.emit(event + stateStr(state), input);
         }
     },
@@ -380,9 +380,10 @@ function isRecognizerActive(recognizer) {
 /**
  * check whether a recognizer may continue emitting secondary events in the current cycle
  * @param {Recognizer} recognizer
+ * @param {Manager} manager
  * @returns {Boolean}
  */
-function canContinueEmit(recognizer) {
-    return !!(recognizer.manager && recognizer.state !== STATE_FAILED &&
-        recognizer.manager.session.stopped !== FORCED_STOP);
+function canContinueEmit(recognizer, manager) {
+    return !!(recognizer.manager === manager && recognizer.state !== STATE_FAILED &&
+        manager.session.stopped !== FORCED_STOP);
 }

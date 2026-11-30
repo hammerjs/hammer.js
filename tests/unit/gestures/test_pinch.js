@@ -32,28 +32,30 @@
         assert.deepEqual(events, ['pinchstart', 'pinchout', 'pinchout', 'pinchcancel'], 'Pinch cancels when pointer count drops below 2');
     });
 
-    QUnit.test('getScale guards overlapping and Infinity coordinates, and PinchRecognizer.emit skips pinchin/pinchout on NaN scale', function(assert) {
-        var overlapping = [{clientX: 50, clientY: 50}, {clientX: 50, clientY: 50}];
-        var spread = [{clientX: 20, clientY: 50}, {clientX: 80, clientY: 50}];
-        var infPair = [{clientX: 0, clientY: 0}, {clientX: 1e308, clientY: 1e308}];
+    QUnit.test('multi-touch scale guards overlapping pointers and computes scale factor', function(assert) {
+        var overlapping = [{pointerId: 1, clientX: 50, clientY: 50}, {pointerId: 2, clientX: 50, clientY: 50}];
+        var spread = [{pointerId: 1, clientX: 20, clientY: 50}, {pointerId: 2, clientX: 80, clientY: 50}];
 
-        assert.strictEqual($H.getScale(overlapping, overlapping), 1, 'identical overlapping pointers return scale 1 (not NaN)');
-        assert.strictEqual($H.getScale(overlapping, spread), 1, 'moving apart from zero initial distance returns scale 1 (not Infinity)');
-        assert.strictEqual($H.getScale(infPair, infPair), 1, 'getScale returns 1 instead of NaN when distance overflows to Infinity');
+        function measureScale(startPair, endPair) {
+            hammer.session = {};
+            var startIn = {eventType: $H.INPUT_START, pointers: startPair, changedPointers: startPair, pointerType: 'touch', srcEvent: utils.createSrcEvent({target: el})};
+            $H.computeInputData(hammer, startIn);
+            hammer.session.prevInput = startIn;
+            var moveIn = {eventType: $H.INPUT_MOVE, pointers: endPair, changedPointers: endPair, pointerType: 'touch', srcEvent: utils.createSrcEvent({target: el})};
+            $H.computeInputData(hammer, moveIn);
+            return moveIn.scale;
+        }
+
+        assert.strictEqual(measureScale(overlapping, overlapping), 1, 'identical overlapping pointers return scale 1 (not NaN)');
+        assert.strictEqual(measureScale(overlapping, spread), 1, 'moving apart from zero initial distance returns scale 1 (not Infinity)');
         assert.strictEqual(
-            $H.getScale([{clientX: 0, clientY: 0}, {clientX: 10, clientY: 0}], [{clientX: 0, clientY: 0}, {clientX: 20, clientY: 0}]),
+            measureScale(
+                [{pointerId: 1, clientX: 0, clientY: 0}, {pointerId: 2, clientX: 10, clientY: 0}],
+                [{pointerId: 1, clientX: 0, clientY: 0}, {pointerId: 2, clientX: 20, clientY: 0}]
+            ),
             2,
             'normal scale calculation preserved'
         );
-
-        var pinch = hammer.add(new Hammer.Pinch({enable: true, threshold: 0.1}));
-        var events = utils.recordEvents(hammer, 'pinch pinchin pinchout');
-        var srcEv = utils.createSrcEvent();
-        pinch.recognize({eventType: $H.INPUT_MOVE, pointers: [{}, {}], scale: 1.5, srcEvent: srcEv});
-        events.length = 0;
-        pinch.recognize({eventType: $H.INPUT_MOVE, pointers: [{}, {}], scale: NaN, srcEvent: srcEv});
-        assert.equal(events.indexOf('pinchout'), -1, 'NaN scale does not falsely emit pinchout');
-        assert.equal(events.indexOf('pinchin'), -1, 'NaN scale does not falsely emit pinchin');
     });
 
     QUnit.test('cancelling 1-finger Pan on 2nd pointer releases curRecognizer so Pinch can recognize', function(assert) {

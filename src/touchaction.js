@@ -9,7 +9,7 @@ var TOUCH_ACTION_NONE = 'none';
 var TOUCH_ACTION_PAN_X = 'pan-x';
 var TOUCH_ACTION_PAN_Y = 'pan-y';
 var TOUCH_ACTION_PINCH_ZOOM = 'pinch-zoom';
-var VALID_TOUCH_ACTION_TOKENS = createMap({
+var VALID_TOUCH_ACTION_TOKENS = {
     auto: true,
     none: true,
     manipulation: true,
@@ -20,7 +20,7 @@ var VALID_TOUCH_ACTION_TOKENS = createMap({
     'pan-up': true,
     'pan-down': true,
     'pinch-zoom': true
-});
+};
 var TOUCH_ACTION_MAP = getTouchActionProps();
 
 /**
@@ -34,6 +34,10 @@ function TouchAction(manager, value) {
     this.manager = manager;
     this.actions = '';
     this.appliedNative = false;
+    this._hasNone = false;
+    this._hasPanX = false;
+    this._hasPanY = false;
+    this._hasPinchZoom = false;
     this.set(value);
 }
 
@@ -73,6 +77,10 @@ TouchAction.prototype = {
             this.appliedNative = false;
         }
         this.actions = value;
+        this._hasNone = hasTouchActionToken(value, TOUCH_ACTION_NONE);
+        this._hasPanX = hasTouchActionToken(value, TOUCH_ACTION_PAN_X);
+        this._hasPanY = hasTouchActionToken(value, TOUCH_ACTION_PAN_Y);
+        this._hasPinchZoom = hasTouchActionToken(value, TOUCH_ACTION_PINCH_ZOOM);
         syncTouchListeners(this.manager);
     },
 
@@ -126,16 +134,15 @@ TouchAction.prototype = {
             return;
         }
 
-        var actions = this.actions;
-        if (this.appliedNative && supportsTouchAction(actions)) {
+        if (this.appliedNative && supportsTouchAction(this.actions)) {
             return;
         }
 
         var direction = input.offsetDirection;
-        var hasNone = hasTouchActionToken(actions, TOUCH_ACTION_NONE);
-        var hasPanY = hasTouchActionToken(actions, TOUCH_ACTION_PAN_Y);
-        var hasPanX = hasTouchActionToken(actions, TOUCH_ACTION_PAN_X);
-        var hasPinchZoom = hasTouchActionToken(actions, TOUCH_ACTION_PINCH_ZOOM);
+        var hasNone = this._hasNone;
+        var hasPanY = this._hasPanY;
+        var hasPanX = this._hasPanX;
+        var hasPinchZoom = this._hasPinchZoom;
 
         var blocksSinglePointerPan = hasNone || (hasPinchZoom && !hasPanX && !hasPanY && input.pointers.length === 1);
         if (blocksSinglePointerPan) {
@@ -228,7 +235,7 @@ function cleanTouchActions(actions) {
 }
 
 function isValidTouchActionValue(value) {
-    if (typeof value !== 'string' || !value) {
+    if (!value) {
         return false;
     }
     var tokens = splitStr(value);
@@ -236,7 +243,7 @@ function isValidTouchActionValue(value) {
         return false;
     }
     for (var i = 0; i < tokens.length; i++) {
-        if (!VALID_TOUCH_ACTION_TOKENS[tokens[i]]) {
+        if (!hasOwn.call(VALID_TOUCH_ACTION_TOKENS, tokens[i])) {
             return false;
         }
     }
@@ -244,7 +251,7 @@ function isValidTouchActionValue(value) {
 }
 
 function supportsTouchAction(value) {
-    if (!TOUCH_ACTION_MAP || typeof value !== 'string' || !value) {
+    if (!TOUCH_ACTION_MAP || !value) {
         return false;
     }
     if (hasOwn.call(TOUCH_ACTION_MAP, value)) {
@@ -260,18 +267,18 @@ function supportsTouchAction(value) {
 
 /**
  * normalize a touch-action option string
- * @param {*} value
+ * @param {String} value
  * @returns {String}
  */
 function normalizeTouchAction(value) {
-    return typeof value === 'string' ? value.toLowerCase().trim().replace(/\s+/g, ' ') : '';
+    return value.toLowerCase().trim().replace(/\s+/g, ' ');
 }
 
 function getTouchActionProps() {
     if (!NATIVE_TOUCH_ACTION) {
         return false;
     }
-    var touchMap = createMap();
+    var touchMap = {};
     var cssSupports = window.CSS && typeof window.CSS.supports === TYPE_FUNCTION;
     ['auto', 'manipulation', 'pan-y', 'pan-x', 'pan-x pan-y', 'none'].forEach(function(val) {
 

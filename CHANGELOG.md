@@ -38,7 +38,7 @@
 
 ##### Touch-action
 - Fast-path `TouchAction.preventDefaults()` when native `touch-action` is applied and restore the element's original inline `touch-action` on `destroy()`
-- Validate `touch-action` tokens against an allowlist and store internal lookup maps in prototype-less `createMap()` dictionaries
+- Validate `touch-action` tokens against an allowlist
 
 ##### Packaging, Build, Tests & CI
 - Move UMD export wrapper to `src/hammer.suffix.js`, check CommonJS before AMD for CJS+AMD coexistence, guard frozen globals, support Web Worker `self`, and set `"sideEffects": true` and `engines.node >= 14.0.0`

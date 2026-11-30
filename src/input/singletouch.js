@@ -1,10 +1,3 @@
-var SINGLE_TOUCH_INPUT_MAP = createMap({
-    touchstart: INPUT_START,
-    touchmove: INPUT_MOVE,
-    touchend: INPUT_END,
-    touchcancel: INPUT_CANCEL
-});
-
 var SINGLE_TOUCH_TARGET_EVENTS = 'touchstart';
 var SINGLE_TOUCH_WINDOW_EVENTS = 'touchstart touchmove touchend touchcancel';
 
@@ -27,7 +20,7 @@ inherit(SingleTouchInput, Input, {
         if (!isAllowedPointerType(this.manager, INPUT_TYPE_TOUCH)) {
             return;
         }
-        var type = SINGLE_TOUCH_INPUT_MAP[ev.type];
+        var type = TOUCH_INPUT_MAP[ev.type];
         if (!type) {
             return;
         }

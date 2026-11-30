@@ -85,6 +85,7 @@ inherit(TapRecognizer, Recognizer, {
                     return STATE_RECOGNIZED;
                 }
                 this._timer = setTimeoutContext(function() {
+                    this._timer = null;
                     if (!isRecognizerActive(this)) {
                         this.reset();
                         this.state = STATE_FAILED;
@@ -108,6 +109,7 @@ inherit(TapRecognizer, Recognizer, {
 
     reset: function(keepCount) {
         clearTimeout(this._timer);
+        this._timer = null;
         this._input = null;
         if (!keepCount) {
             this.count = 0;

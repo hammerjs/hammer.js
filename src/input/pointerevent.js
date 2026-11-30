@@ -1,4 +1,4 @@
-var POINTER_INPUT_MAP = createMap({
+var POINTER_INPUT_MAP = {
     pointerdown: INPUT_START,
     pointermove: INPUT_MOVE,
     pointerup: INPUT_END,
@@ -7,15 +7,15 @@ var POINTER_INPUT_MAP = createMap({
     MSPointerMove: INPUT_MOVE,
     MSPointerUp: INPUT_END,
     MSPointerCancel: INPUT_CANCEL
-});
+};
 
 // in IE10 the pointer types is defined as an enum
-var IE10_POINTER_TYPE_ENUM = createMap({
+var IE10_POINTER_TYPE_ENUM = {
     2: INPUT_TYPE_TOUCH,
     3: INPUT_TYPE_PEN,
     4: INPUT_TYPE_MOUSE,
     5: INPUT_TYPE_KINECT // see https://twitter.com/jacobrossi/status/480596438489890816
-});
+};
 
 var POINTER_ELEMENT_EVENTS = 'pointerdown';
 var POINTER_WINDOW_EVENTS = 'pointermove pointerup pointercancel blur';
@@ -27,7 +27,7 @@ if (window.MSPointerEvent && !window.PointerEvent) {
 }
 
 function normalizePointerType(pointerType) {
-    return IE10_POINTER_TYPE_ENUM[pointerType] || pointerType;
+    return typeof pointerType === 'number' ? (IE10_POINTER_TYPE_ENUM[pointerType] || pointerType) : pointerType;
 }
 
 /**
@@ -114,7 +114,8 @@ inherit(PointerEventInput, Input, {
 
         // update the event in the store
         store[storeIndex] = ev;
-        var pointers = store.slice();
+        var changed = [ev];
+        var pointers = store.length === 1 ? changed : store.slice();
 
         if (removePointer) {
             // remove from the store
@@ -123,7 +124,7 @@ inherit(PointerEventInput, Input, {
 
         this.callback(this.manager, eventType, {
             pointers: pointers,
-            changedPointers: [ev],
+            changedPointers: changed,
             pointerType: pointerType,
             srcEvent: ev
         });

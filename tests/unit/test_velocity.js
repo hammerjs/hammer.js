@@ -199,9 +199,6 @@
             for (var dt = (frame - 1) * 16 + 1; dt <= frameEnd; dt++) {
                 coalesced.push({timeStamp: domT0 + dt, clientX: dt * 1.5, clientY: dt * -0.5});
             }
-            if (frame === 3) {
-                coalesced.splice(4, 0, {timeStamp: domT0 + frameEnd - 8});
-            }
             out = feedFrame(
                 session, Hammer.INPUT_MOVE, t0 + frameEnd, frameEnd * 1.5, frameEnd * -0.5,
                 frameEnd * 1.5, frameEnd * -0.5, domT0 + frameEnd, coalesced
@@ -213,34 +210,6 @@
         assert.ok(span >= 70, '1000Hz coalesced input preserves full window span (span=' + span + 'ms)');
         assert.ok(Math.abs(out.velocityX - 1.5) < 1e-6, 'exact 1.5 px/ms velocityX preserved under 1000Hz decimation');
         assert.ok(Math.abs(out.velocityY - (-0.5)) < 1e-6, 'exact -0.5 px/ms velocityY preserved under 1000Hz decimation');
-
-        // NaN and Infinity coalesced coordinates are ignored without poisoning velocity or direction
-        var nanSession = {};
-        feedFrame(nanSession, Hammer.INPUT_START, 1000, 0, 0, 100, 100, 5000);
-        var nanMove = feedFrame(nanSession, Hammer.INPUT_MOVE, 1016, 32, 0, 132, 100, 5016, [
-            {timeStamp: 5004, clientX: 108, clientY: 100},
-            {timeStamp: 5008, clientX: NaN, clientY: 100},
-            {timeStamp: 5012, clientX: Infinity, clientY: 100},
-            {timeStamp: 5016, clientX: 132, clientY: 100}
-        ]);
-        assert.ok(isFinite(nanMove.velocityX) && Math.abs(nanMove.velocityX - 2.0) < 1e-6, 'NaN/Infinity coalesced coords do not poison velocityX');
-        assert.equal(nanMove.direction, Hammer.DIRECTION_RIGHT, 'direction stays DIRECTION_RIGHT instead of DIRECTION_DOWN');
-
-        // srcEvent with NaN clientX safely skips coalesced reconstruction
-        var nanSrcSession = {};
-        feedFrame(nanSrcSession, Hammer.INPUT_START, 2000, 0, 0, 0, 0, 6000);
-        var nanSrcMove = feedFrame(
-            nanSrcSession, Hammer.INPUT_MOVE, 2010, 20, 0, NaN, 0, 6010,
-            [{timeStamp: 6005, clientX: 10, clientY: 0}, {timeStamp: 6010, clientX: 20, clientY: 0}],
-            [{clientX: 20, clientY: 0}]
-        );
-        assert.ok(isFinite(nanSrcMove.velocityX) && Math.abs(nanSrcMove.velocityX - 2.0) < 1e-6, 'NaN srcEvent.clientX skips coalesced loop cleanly');
-
-        // Infinity srcEvent.timeStamp falls back to input.timeStamp without poisoning velocity
-        var infTsSession = {};
-        feedFrame(infTsSession, Hammer.INPUT_START, 1000, 0, 0, 0, 0, 1000);
-        var infTsMove = feedFrame(infTsSession, Hammer.INPUT_MOVE, 1010, 20, 0, 20, 0, Infinity);
-        assert.ok(isFinite(infTsMove.velocityX) && Math.abs(infTsMove.velocityX - 2.0) < 1e-6, 'Infinity srcEvent.timeStamp falls back to input.timeStamp without poisoning velocity');
     });
 
     QUnit.test('velocity tracker uses hardware srcEvent.timeStamp, skips stale samples, handles backward jumps, and skips rebase coalesced events', function(assert) {

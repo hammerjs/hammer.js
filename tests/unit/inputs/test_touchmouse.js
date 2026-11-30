@@ -236,5 +236,17 @@
         manager.input.mouse.handler({type: 'mousedown', button: 0, buttons: 1, which: 1, clientX: 300, clientY: 300, target: el});
         manager.input.mouse.handler({type: 'mouseup', button: 0, buttons: 0, which: 1, clientX: 300, clientY: 300, target: el});
         assert.deepEqual(events, ['mouse'], 'subsequent mouse input is not permanently blocked after passive flip mid-touch');
+
+        // 4. Dropped touchend/touchcancel expires stale _touchActive after DEDUP_TIMEOUT so mouse recovers
+        events.length = 0;
+        var leakedTouch = {identifier: 11, clientX: 60, clientY: 60, target: el};
+        manager.input.touch.handler({type: 'touchstart', touches: [leakedTouch], changedTouches: [leakedTouch], target: el});
+        assert.strictEqual(manager.input._touchActive, true, '_touchActive set on touchstart');
+        manager.input._touchActiveAt = Date.now() - 3000;
+        manager.input.lastTouches.forEach(function(entry) { entry.t = Date.now() - 3000; });
+        manager.input.mouse.handler({type: 'mousedown', button: 0, buttons: 1, which: 1, clientX: 250, clientY: 250, target: el});
+        manager.input.mouse.handler({type: 'mouseup', button: 0, buttons: 0, which: 1, clientX: 250, clientY: 250, target: el});
+        assert.strictEqual(manager.input._touchActive, false, 'stale _touchActive expires after DEDUP_TIMEOUT');
+        assert.deepEqual(events, ['mouse'], 'genuine mouse tap succeeds after dropped touchend expires');
     });
 })();

@@ -46,27 +46,7 @@
         assert.deepEqual(events, ['rotatestart', 'rotatecancel'], 'Rotate cancels when pointer count drops below 2');
     });
 
-    QUnit.test('getRotation computes angles, unwraps across +-180deg, and preserves rotation across overlapping pointers', function(assert) {
-        var startDiag = [{clientX: 0, clientY: 0}, {clientX: 100, clientY: 100}];
-        var startVert = [{clientX: 0, clientY: 0}, {clientX: 0, clientY: -100}];
-        var endCW = [{clientX: 0, clientY: 0}, {clientX: 100, clientY: -100}];
-        var endCCW = [{clientX: 0, clientY: 0}, {clientX: -100, clientY: -100}];
-        var overlapping = [{clientX: 50, clientY: 50}, {clientX: 50, clientY: 50}];
-        var vertical = [{clientX: 50, clientY: 0}, {clientX: 50, clientY: 100}];
-
-        assert.equal($H.getRotation(startDiag, startDiag), 0, 'stationary diagonal pointers have 0 rotation');
-        assert.equal(Math.round($H.getRotation(startVert, endCW)), 45, 'clockwise 45-degree rotation returns 45');
-        assert.equal(Math.round($H.getRotation(startVert, endCCW)), -45, 'counter-clockwise 45-degree rotation returns -45');
-        assert.strictEqual($H.getRotation(overlapping, vertical), 0, 'getRotation returns 0 when start pointers overlap');
-        assert.strictEqual($H.getRotation(vertical, overlapping), 0, 'getRotation returns 0 when end pointers overlap');
-
-        // Horizontal start puts getAngle(p1, p0) right on +180deg; rotating 10deg CW crosses to -170deg
-        var startHoriz = [{clientX: 0, clientY: 0}, {clientX: 100, clientY: 0}];
-        var cwSmall = [{clientX: 100 - 100 * Math.cos(10 * Math.PI / 180), clientY: -100 * Math.sin(10 * Math.PI / 180)}, {clientX: 100, clientY: 0}];
-        var ccwSmall = [{clientX: 100 - 100 * Math.cos(10 * Math.PI / 180), clientY: 100 * Math.sin(10 * Math.PI / 180)}, {clientX: 100, clientY: 0}];
-        assert.equal(Math.round($H.getRotation(startHoriz, cwSmall)), 10, 'small CW turn across +180deg returns +10 instead of -350');
-        assert.equal(Math.round($H.getRotation(startHoriz, ccwSmall)), -10, 'small CCW turn across +180deg returns -10');
-
+    QUnit.test('multi-touch rotation computes angles, unwraps across +-180deg, and preserves rotation across overlapping pointers', function(assert) {
         manager = new Hammer.Manager(el, {recognizers: []});
         var t = 10;
         function feedPair(type, pair) {
@@ -82,6 +62,33 @@
             manager.session.prevInput = inp;
             return Math.round(inp.rotation);
         }
+        function measureRotation(startPair, endPair) {
+            manager.session = {};
+            feedPair($H.INPUT_START, startPair);
+            return feedPair($H.INPUT_MOVE, endPair);
+        }
+
+        var startDiag = [{pointerId: 1, clientX: 0, clientY: 0}, {pointerId: 2, clientX: 100, clientY: 100}];
+        var startVert = [{pointerId: 1, clientX: 0, clientY: 0}, {pointerId: 2, clientX: 0, clientY: -100}];
+        var endCW = [{pointerId: 1, clientX: 0, clientY: 0}, {pointerId: 2, clientX: 100, clientY: -100}];
+        var endCCW = [{pointerId: 1, clientX: 0, clientY: 0}, {pointerId: 2, clientX: -100, clientY: -100}];
+        var overlapping = [{pointerId: 1, clientX: 50, clientY: 50}, {pointerId: 2, clientX: 50, clientY: 50}];
+        var vertical = [{pointerId: 1, clientX: 50, clientY: 0}, {pointerId: 2, clientX: 50, clientY: 100}];
+
+        assert.equal(measureRotation(startDiag, startDiag), 0, 'stationary diagonal pointers have 0 rotation');
+        assert.equal(measureRotation(startVert, endCW), 45, 'clockwise 45-degree rotation returns 45');
+        assert.equal(measureRotation(startVert, endCCW), -45, 'counter-clockwise 45-degree rotation returns -45');
+        assert.strictEqual(measureRotation(overlapping, vertical), 0, 'returns 0 when start pointers overlap');
+        assert.strictEqual(measureRotation(vertical, overlapping), 0, 'returns 0 when end pointers overlap');
+
+        // Horizontal start puts getAngle(p1, p0) right on +180deg; rotating 10deg CW crosses to -170deg
+        var startHoriz = [{pointerId: 1, clientX: 0, clientY: 0}, {pointerId: 2, clientX: 100, clientY: 0}];
+        var cwSmall = [{pointerId: 1, clientX: 100 - 100 * Math.cos(10 * Math.PI / 180), clientY: -100 * Math.sin(10 * Math.PI / 180)}, {pointerId: 2, clientX: 100, clientY: 0}];
+        var ccwSmall = [{pointerId: 1, clientX: 100 - 100 * Math.cos(10 * Math.PI / 180), clientY: 100 * Math.sin(10 * Math.PI / 180)}, {pointerId: 2, clientX: 100, clientY: 0}];
+        assert.equal(measureRotation(startHoriz, cwSmall), 10, 'small CW turn across +180deg returns +10 instead of -350');
+        assert.equal(measureRotation(startHoriz, ccwSmall), -10, 'small CCW turn across +180deg returns -10');
+
+        manager.session = {};
 
         // Continuous CW unwrap past +180deg and +360deg
         assert.equal(feedPair($H.INPUT_START, pairAtDeg(0)), 0, 'initial rotation is 0');
