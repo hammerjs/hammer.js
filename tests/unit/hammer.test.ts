@@ -16,7 +16,8 @@ import { PressRecognizer } from '../../src/recognizers/press.ts';
 import { RotateRecognizer } from '../../src/recognizers/rotate.ts';
 import { SwipeRecognizer } from '../../src/recognizers/swipe.ts';
 import { TapRecognizer } from '../../src/recognizers/tap.ts';
-import type { CssProps, ManagerOptions } from '../../src/types.ts';
+import type { CssProps } from '../../src/css.ts';
+import type { ManagerOptions } from '../../src/manager.ts';
 import {
     cleanupHitAreas,
     createHitArea,

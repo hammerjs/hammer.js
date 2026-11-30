@@ -14,7 +14,7 @@ import type { Recognizer } from '../../../src/recognizer.ts';
 import { PanRecognizer } from '../../../src/recognizers/pan.ts';
 import { SwipeRecognizer } from '../../../src/recognizers/swipe.ts';
 import { TapRecognizer } from '../../../src/recognizers/tap.ts';
-import type { PointerLike } from '../../../src/types.ts';
+import type { PointerLike } from '../../../src/pointer.ts';
 import {
     cleanupHitAreas,
     createHitArea,

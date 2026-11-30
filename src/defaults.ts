@@ -1,5 +1,18 @@
 import { TOUCH_ACTION_COMPUTE } from './constants.ts';
-import type { CssProps, HammerDefaults } from './types.ts';
+import type { CssProps } from './css.ts';
+import type { Manager } from './manager.ts';
+import type { PointerType } from './pointer.ts';
+import type { EnableOption, RecognizerTuple } from './recognizer.ts';
+
+export interface HammerDefaults {
+    domEvents: boolean;
+    touchAction: string;
+    enable: EnableOption<Manager>;
+    pointerTypes: PointerType[] | null;
+    inputTarget: EventTarget | null;
+    cssProps: CssProps;
+    preset?: RecognizerTuple[];
+}
 
 const DEFAULT_CSS_PROPS: CssProps = {
     /**

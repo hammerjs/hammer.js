@@ -12,9 +12,22 @@ import {
     TOUCH_ACTION_PAN_Y,
 } from '../constants.ts';
 import { getDirection } from '../event.ts';
+import type { PointerFrame } from '../event.ts';
 import { directionStr, directionToName, resolveDirection } from '../recognizer.ts';
-import type { PointerFrame, PanOptions } from '../types.ts';
+import type { DirectionOption } from '../recognizer.ts';
 import { AttrRecognizer } from './attribute.ts';
+import type { AttrRecognizerOptions } from './attribute.ts';
+
+export interface PanOptions extends AttrRecognizerOptions {
+    /** Base event name. @default 'pan' */
+    event?: string;
+    /** Minimum movement distance in pixels (`px`) before recognition starts. @default 10 */
+    threshold?: number;
+    /** Required number of pointers (`0` matches any count). @default 1 */
+    pointers?: number;
+    /** Allowed pan directions (readable string or `DIRECTION_*` bitmask). @default DIRECTION_ALL */
+    direction?: DirectionOption;
+}
 
 function getAxisDirection(value: number, negDir: number, posDir: number): number {
     return !value ? DIRECTION_NONE : (value < 0 ? negDir : posDir);

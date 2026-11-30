@@ -10,23 +10,47 @@ import {
     INPUT_START,
 } from './constants.ts';
 import { getWindowForElement, hasParent } from './dom.ts';
-import type { Manager } from './manager.ts';
+import type { HammerSession, Manager } from './manager.ts';
+import type { PointerLike, PointerType, RawPointerData } from './pointer.ts';
 import { directionToName } from './recognizer.ts';
-import type {
-    GestureDirection,
-    GestureDomEvent,
-    GesturePhase,
-    RecognizerEventExtra,
-    HammerSession,
-    Point,
-    PointerLike,
-    PointerType,
-    RawPointerData,
-    SessionAnchor,
-    VelocityEstimate,
-} from './types.ts';
 import { now } from './utils.ts';
 import { VelocityTracker } from './velocity.ts';
+import type { VelocityEstimate } from './velocity.ts';
+
+export interface Point {
+    x: number;
+    y: number;
+}
+
+/** Cardinal direction reported on emitted gesture events. */
+export type GestureDirection = 'none' | 'left' | 'right' | 'up' | 'down';
+
+/** Lifecycle phase of the pointer frame that triggered a gesture event. */
+export type GesturePhase = 'start' | 'move' | 'end' | 'cancel';
+
+export interface SessionAnchor {
+    timeStamp: number;
+    pointers: Array<{ clientX: number; clientY: number; pointerId?: number }>;
+    center: Point;
+    baseScale?: number;
+    baseRotation?: number;
+    startDist?: number;
+    startAngle?: number;
+}
+
+export interface RecognizerEventExtra {
+    timeStamp?: number;
+    deltaTime?: number;
+    direction?: GestureDirection;
+    tapCount?: number;
+    scale?: number;
+    rotation?: number;
+    [key: string]: unknown;
+}
+
+export interface GestureDomEvent<TEvent extends RecognizerEvent = RecognizerEvent> extends Event {
+    gesture: TEvent;
+}
 
 const PROPS_XY = ['x', 'y'] as const;
 const PROPS_CLIENT_XY = ['clientX', 'clientY'] as const;

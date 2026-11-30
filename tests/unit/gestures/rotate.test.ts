@@ -3,7 +3,7 @@ import { INPUT_CANCEL, INPUT_END, INPUT_MOVE, INPUT_START } from '../../../src/c
 import { PointerFrame } from '../../../src/event.ts';
 import { Manager } from '../../../src/manager.ts';
 import { RotateRecognizer } from '../../../src/recognizers/rotate.ts';
-import type { PointerLike } from '../../../src/types.ts';
+import type { PointerLike } from '../../../src/pointer.ts';
 import {
     cleanupHitAreas,
     createHitArea,

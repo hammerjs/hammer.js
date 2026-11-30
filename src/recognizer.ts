@@ -16,16 +16,40 @@ import {
     STATE_POSSIBLE,
     STATE_RECOGNIZED,
 } from './constants.ts';
+import type { GestureDirection, PointerFrame, RecognizerEventExtra } from './event.ts';
 import type { Manager } from './manager.ts';
-import type {
-    DirectionOption,
-    GestureDirection,
-    RecognizerEventExtra,
-    PointerFrame,
-    RecognizerOptions,
-    RecognizerRef,
-} from './types.ts';
 import { boolOrFn, filterUndefined } from './utils.ts';
+
+/** Readable direction option accepted by `Pan` and `Swipe` recognizers. */
+export type DirectionName = GestureDirection | 'horizontal' | 'vertical' | 'all';
+
+/** Direction option accepting either a readable string (`'horizontal'`, `'all'`, ...) or a `DIRECTION_*` bitmask. */
+export type DirectionOption = DirectionName | number;
+
+export type EnableOption<TContext = unknown> =
+    | boolean
+    | ((context: TContext, frame?: PointerFrame | null) => boolean);
+
+export interface RecognizerOptions {
+    /** Base event name emitted by this recognizer. */
+    event?: string;
+    /** Enable or disable recognition (boolean or dynamic callback). @default true */
+    enable?: EnableOption<Recognizer>;
+}
+
+export type RecognizerRef = Recognizer | string;
+
+export type RecognizerConstructor<TOptions extends RecognizerOptions = RecognizerOptions> = {
+    new (options?: TOptions): Recognizer;
+    defaults?: TOptions;
+};
+
+export type RecognizerTuple<TOptions extends RecognizerOptions = any> = [
+    RecognizerClass: RecognizerConstructor<TOptions>,
+    options?: TOptions,
+    recognizeWith?: RecognizerRef | RecognizerRef[],
+    requireFailure?: RecognizerRef | RecognizerRef[],
+];
 
 let nextRecognizerId = 1;
 

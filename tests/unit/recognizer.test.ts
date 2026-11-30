@@ -26,7 +26,7 @@ import { PressRecognizer } from '../../src/recognizers/press.ts';
 import { RotateRecognizer } from '../../src/recognizers/rotate.ts';
 import { SwipeRecognizer } from '../../src/recognizers/swipe.ts';
 import { TapRecognizer } from '../../src/recognizers/tap.ts';
-import type { PanOptions } from '../../src/types.ts';
+import type { PanOptions } from '../../src/recognizers/pan.ts';
 import {
     cleanupHitAreas,
     createHitArea,

@@ -13,28 +13,127 @@ import {
     STOP,
 } from './constants.ts';
 import { InlineStyles } from './css.ts';
+import type { CssProps } from './css.ts';
 import { HAMMER_DEFAULTS } from './defaults.ts';
-import { RecognizerEvent, PointerFrame, triggerDomEvent } from './event.ts';
+import { PointerFrame, RecognizerEvent, triggerDomEvent } from './event.ts';
+import type { Point, RecognizerEventExtra, SessionAnchor } from './event.ts';
 import { PointerTracker } from './pointer.ts';
+import type { PointerType, RawPointerData } from './pointer.ts';
 import { Recognizer } from './recognizer.ts';
+import type { EnableOption, RecognizerRef, RecognizerTuple } from './recognizer.ts';
+import type { PanRecognizer } from './recognizers/pan.ts';
+import type { PinchEvent, PinchRecognizer } from './recognizers/pinch.ts';
+import type { PressRecognizer } from './recognizers/press.ts';
+import type { RotateEvent, RotateRecognizer } from './recognizers/rotate.ts';
+import type { SwipeRecognizer } from './recognizers/swipe.ts';
+import type { TapEvent, TapRecognizer } from './recognizers/tap.ts';
 import { TouchAction } from './touchaction.ts';
-import type {
-    BuiltinRecognizerMap,
-    CssProps,
-    EnableOption,
-    RecognizerEventExtra,
-    RecognizerEventFor,
-    RecognizerEventMap,
-    HammerListener,
-    HammerListenerOptions,
-    HammerSession,
-    ManagerOptions,
-    PointerType,
-    RawPointerData,
-    RecognizerRef,
-    RecognizerTuple,
-} from './types.ts';
 import { boolOrFn, filterUndefined } from './utils.ts';
+import type { VelocityTracker } from './velocity.ts';
+
+export interface RecognizerEventMap {
+    tap: TapEvent;
+    doubletap: TapEvent;
+
+    pinch: PinchEvent;
+    pinchstart: PinchEvent;
+    pinchmove: PinchEvent;
+    pinchend: PinchEvent;
+    pinchcancel: PinchEvent;
+    pinchin: PinchEvent;
+    pinchout: PinchEvent;
+
+    rotate: RotateEvent;
+    rotatestart: RotateEvent;
+    rotatemove: RotateEvent;
+    rotateend: RotateEvent;
+    rotatecancel: RotateEvent;
+
+    pan: RecognizerEvent;
+    panstart: RecognizerEvent;
+    panmove: RecognizerEvent;
+    panend: RecognizerEvent;
+    pancancel: RecognizerEvent;
+    panleft: RecognizerEvent;
+    panright: RecognizerEvent;
+    panup: RecognizerEvent;
+    pandown: RecognizerEvent;
+
+    swipe: RecognizerEvent;
+    swipeleft: RecognizerEvent;
+    swiperight: RecognizerEvent;
+    swipeup: RecognizerEvent;
+    swipedown: RecognizerEvent;
+
+    press: RecognizerEvent;
+    pressup: RecognizerEvent;
+}
+
+type SplitEventNames<S extends string> =
+    S extends `${infer Head} ${infer Tail}`
+        ? (Head extends '' ? never : Head) | SplitEventNames<Tail>
+        : S extends '' ? never : S;
+
+type LookupEvent<K extends string> =
+    K extends keyof RecognizerEventMap ? RecognizerEventMap[K] : RecognizerEvent;
+
+/**
+ * Resolves the event payload type for a single or space-separated event string
+ * (e.g. `'pinchstart pinchmove'` -> `PinchEvent`, `'tap doubletap'` -> `TapEvent`).
+ */
+export type RecognizerEventFor<S extends string> =
+    string extends S
+        ? RecognizerEvent
+        : [SplitEventNames<S>] extends [never]
+            ? RecognizerEvent
+            : LookupEvent<SplitEventNames<S>>;
+
+/** Map of built-in recognizer event names to their recognizer classes for typed `Manager.get()`. */
+export interface BuiltinRecognizerMap {
+    pan: PanRecognizer;
+    pinch: PinchRecognizer;
+    press: PressRecognizer;
+    rotate: RotateRecognizer;
+    swipe: SwipeRecognizer;
+    tap: TapRecognizer;
+    doubletap: TapRecognizer;
+}
+
+/** Options accepted by `Manager.on()`. */
+export interface HammerListenerOptions {
+    /** Automatically remove the listener after it fires once for each bound event name. @default false */
+    once?: boolean;
+}
+
+export type HammerListener<TEvent extends RecognizerEvent = RecognizerEvent> = (event: TEvent) => void;
+
+export interface HammerSession {
+    stopped?: number;
+    curRecognizer?: Recognizer | null;
+    firstInput?: SessionAnchor;
+    firstMultiple?: SessionAnchor | null;
+    prevInput?: PointerFrame | null;
+    offsetDelta?: Point;
+    prevDelta?: Point;
+    velocityTracker?: VelocityTracker;
+}
+
+export interface ManagerOptions {
+    /** Also dispatch composed DOM `Event`s (`event.gesture = RecognizerEvent`) on the target element. @default false */
+    domEvents?: boolean;
+    /** CSS `touch-action` value or `'compute'` to derive automatically from enabled recognizers. @default 'compute' */
+    touchAction?: string;
+    /** Enable or disable the manager (boolean or dynamic callback). @default true */
+    enable?: EnableOption<Manager>;
+    /** Restrict recognition to specific pointer types (e.g. `['touch', 'pen']`), or `null` for all. @default null */
+    pointerTypes?: PointerType[] | null;
+    /** Alternate `EventTarget` to listen for `pointerdown` events on (defaults to `element`). @default null */
+    inputTarget?: EventTarget | null;
+    /** Initial recognizer tuples `[RecognizerClass, options?, recognizeWith?, requireFailure?]`, or `false` for none. */
+    recognizers?: RecognizerTuple[] | false;
+    /** Inline CSS properties applied while active and restored on `destroy()`, or `false` to disable. */
+    cssProps?: CssProps | false;
+}
 
 export interface ResolvedManagerOptions {
     domEvents: boolean;

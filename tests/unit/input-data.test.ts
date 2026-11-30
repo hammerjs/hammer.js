@@ -6,8 +6,9 @@ import {
     normalizeAngle,
 } from '../../src/event.ts';
 import { Manager } from '../../src/manager.ts';
+import type { HammerSession } from '../../src/manager.ts';
+import type { PointerLike } from '../../src/pointer.ts';
 import { TapRecognizer } from '../../src/recognizers/tap.ts';
-import type { HammerSession, PointerLike } from '../../src/types.ts';
 import {
     cleanupHitAreas,
     createHitArea,

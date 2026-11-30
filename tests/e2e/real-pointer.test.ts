@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { page } from 'vitest/browser';
 import { DIRECTION_ALL, DIRECTION_HORIZONTAL, Hammer, Manager, Pan, PointerTracker, Tap } from '../../src/index.ts';
-import type { GestureDirection, GesturePhase, RecognizerEvent } from '../../src/types.ts';
+import type { GestureDirection, GesturePhase, RecognizerEvent } from '../../src/event.ts';
 import {
     isChromium,
     realMouseClick,

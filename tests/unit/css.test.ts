@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { InlineStyles } from '../../src/css.ts';
-import type { CssProps } from '../../src/types.ts';
+import type { CssProps } from '../../src/css.ts';
 import { cleanupHitAreas, createHitArea } from '../helpers/dom.ts';
 
 describe('InlineStyles (src/css.ts)', () => {

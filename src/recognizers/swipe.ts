@@ -10,10 +10,27 @@ import {
     STATE_FAILED,
     STATE_RECOGNIZED,
 } from '../constants.ts';
+import type { PointerFrame } from '../event.ts';
 import { canContinueEmit, directionStr, resolveDirection } from '../recognizer.ts';
-import type { PointerFrame, SwipeOptions } from '../types.ts';
+import type { DirectionOption } from '../recognizer.ts';
 import { AttrRecognizer } from './attribute.ts';
+import type { AttrRecognizerOptions } from './attribute.ts';
 import { getDirectionTouchAction } from './pan.ts';
+
+export interface SwipeOptions extends AttrRecognizerOptions {
+    /** Base event name. @default 'swipe' */
+    event?: string;
+    /** Minimum distance in pixels (`px`) required to trigger a swipe. @default 30 */
+    threshold?: number;
+    /** Minimum velocity in `px/ms` along the swipe axis. @default 0.3 */
+    velocity?: number;
+    /** Maximum velocity cap in `px/ms` to reject hardware glitches (`0` disables cap). @default 80 */
+    maxVelocity?: number;
+    /** Allowed swipe directions (readable string or `DIRECTION_*` bitmask). @default DIRECTION_HORIZONTAL | DIRECTION_VERTICAL */
+    direction?: DirectionOption;
+    /** Required number of pointers (`0` matches any count). @default 1 */
+    pointers?: number;
+}
 
 /**
  * Recognized when the pointer moves fast enough over a minimum distance in an allowed direction.

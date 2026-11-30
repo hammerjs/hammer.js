@@ -1,6 +1,22 @@
 import { STATE_BEGAN, TOUCH_ACTION_NONE } from '../constants.ts';
-import type { PointerFrame, RotateOptions } from '../types.ts';
+import type { PointerFrame, RecognizerEvent } from '../event.ts';
 import { AttrRecognizer } from './attribute.ts';
+import type { AttrRecognizerOptions } from './attribute.ts';
+
+/** Event payload emitted by `Rotate` (`rotate`, `rotatestart`, `rotatemove`, `rotateend`, `rotatecancel`). */
+export interface RotateEvent extends RecognizerEvent {
+    /** Continuous unwrapped two-pointer rotation in degrees (`deg`, clockwise positive, `0` at start). */
+    readonly rotation: number;
+}
+
+export interface RotateOptions extends AttrRecognizerOptions {
+    /** Base event name. @default 'rotate' */
+    event?: string;
+    /** Minimum rotation angle in degrees (`deg`) before recognition starts. @default 0 */
+    threshold?: number;
+    /** Required number of pointers (`0` matches any count). @default 2 */
+    pointers?: number;
+}
 
 /**
  * Recognized when two or more pointers move in a circular motion.

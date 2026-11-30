@@ -12,7 +12,8 @@ import { getCenter, getDirection, simpleCloneInputData } from '../../src/event.t
 import { Manager } from '../../src/manager.ts';
 import { Recognizer } from '../../src/recognizer.ts';
 import { AttrRecognizer } from '../../src/recognizers/attribute.ts';
-import type { AttrRecognizerOptions, PointerFrame } from '../../src/types.ts';
+import type { PointerFrame } from '../../src/event.ts';
+import type { AttrRecognizerOptions } from '../../src/recognizers/attribute.ts';
 import { boolOrFn, filterUndefined, now } from '../../src/utils.ts';
 import { cleanupHitAreas, createHitArea } from '../helpers/dom.ts';
 

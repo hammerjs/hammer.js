@@ -7,8 +7,14 @@ import {
     STATE_ENDED,
     STATE_FAILED,
 } from '../constants.ts';
+import type { PointerFrame } from '../event.ts';
 import { Recognizer } from '../recognizer.ts';
-import type { AttrRecognizerOptions, PointerFrame } from '../types.ts';
+import type { RecognizerOptions } from '../recognizer.ts';
+
+export interface AttrRecognizerOptions extends RecognizerOptions {
+    /** Required number of active pointers (`0` matches any number of pointers). @default 1 */
+    pointers?: number;
+}
 
 /**
  * Base class for attribute-driven continuous recognizers (`Pan`, `Pinch`, `Rotate`, `Swipe`).

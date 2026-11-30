@@ -3,9 +3,9 @@ import { INPUT_TYPE_PEN } from '../../../src/constants.ts';
 import { Hammer } from '../../../src/hammer.ts';
 import { Manager } from '../../../src/manager.ts';
 import { PointerTracker, isAllowedPointerType } from '../../../src/pointer.ts';
+import type { PointerType } from '../../../src/pointer.ts';
 import { PanRecognizer } from '../../../src/recognizers/pan.ts';
 import { TapRecognizer } from '../../../src/recognizers/tap.ts';
-import type { PointerType } from '../../../src/types.ts';
 import { cleanupHitAreas, createHitArea, createPointerEvent, recordEvents } from '../../helpers/dom.ts';
 
 function makeIframeTarget() {

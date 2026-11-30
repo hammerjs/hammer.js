@@ -9,9 +9,21 @@ import {
     STATE_RECOGNIZED,
     TOUCH_ACTION_AUTO,
 } from '../constants.ts';
+import type { PointerFrame } from '../event.ts';
 import { isRecognizerActive, Recognizer } from '../recognizer.ts';
-import type { PointerFrame, PressOptions } from '../types.ts';
+import type { RecognizerOptions } from '../recognizer.ts';
 import { now } from '../utils.ts';
+
+export interface PressOptions extends RecognizerOptions {
+    /** Base event name. @default 'press' */
+    event?: string;
+    /** Required number of active pointers. @default 1 */
+    pointers?: number;
+    /** Hold duration in milliseconds (`ms`) before emitting `press` (`0` fires synchronously). @default 251 */
+    time?: number;
+    /** Maximum pointer movement in pixels (`px`) allowed during the hold. @default 9 */
+    threshold?: number;
+}
 
 /**
  * Recognized when the pointer is held down for `time` ms without moving past `threshold`.

@@ -9,7 +9,25 @@ import {
 } from './constants.ts';
 import { getWindowForElement } from './dom.ts';
 import type { Manager } from './manager.ts';
-import type { PointerTrackerHandler, PointerType } from './types.ts';
+
+export type PointerType = 'touch' | 'pen' | 'mouse' | (string & {});
+
+export interface PointerLike {
+    clientX: number;
+    clientY: number;
+    pointerId?: number;
+    pointerType?: PointerType;
+    target?: EventTarget | null;
+}
+
+export interface RawPointerData {
+    pointers: PointerLike[];
+    changedPointers: PointerLike[];
+    pointerType: PointerType;
+    srcEvent: PointerEvent | FocusEvent;
+}
+
+export type PointerTrackerHandler = (manager: Manager, eventType: number, raw: RawPointerData) => void;
 
 const POINTER_INPUT_MAP: Map<string, number> = new Map([
     ['pointerdown', INPUT_START],

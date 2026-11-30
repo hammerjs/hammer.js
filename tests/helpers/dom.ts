@@ -1,7 +1,8 @@
 import { DIRECTION_RIGHT, INPUT_MOVE } from '../../src/constants.ts';
+import type { PointerFrame } from '../../src/event.ts';
 import { inputHandler } from '../../src/manager.ts';
 import type { Manager } from '../../src/manager.ts';
-import type { PointerFrame, PointerLike, PointerType } from '../../src/types.ts';
+import type { PointerLike, PointerType } from '../../src/pointer.ts';
 
 const POINTER_EVENT_TYPES: Record<string, string> = {
     start: 'pointerdown',

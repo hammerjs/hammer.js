@@ -1,5 +1,14 @@
 import { INPUT_CANCEL, INPUT_END, INPUT_MOVE } from './constants.ts';
-import type { PointerFrame, VelocityEstimate } from './types.ts';
+import type { PointerFrame } from './event.ts';
+
+export interface VelocityEstimate {
+    /** Horizontal velocity in `px/ms` (signed). */
+    velocityX: number;
+    /** Vertical velocity in `px/ms` (signed). */
+    velocityY: number;
+    /** Unsigned speed (`Math.hypot(velocityX, velocityY)`) in `px/ms`. */
+    speed: number;
+}
 
 interface VelocitySample {
     t: number;

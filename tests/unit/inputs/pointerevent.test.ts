@@ -13,7 +13,7 @@ import { PointerTracker } from '../../../src/pointer.ts';
 import { PanRecognizer } from '../../../src/recognizers/pan.ts';
 import { PressRecognizer } from '../../../src/recognizers/press.ts';
 import { TapRecognizer } from '../../../src/recognizers/tap.ts';
-import type { PointerLike } from '../../../src/types.ts';
+import type { PointerLike } from '../../../src/pointer.ts';
 import { cleanupHitAreas, createHitArea, createPointerEvent } from '../../helpers/dom.ts';
 
 function pe(type: string, id: number, x: number, y: number, extra?: Record<string, unknown>): PointerEvent {

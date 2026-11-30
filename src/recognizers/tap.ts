@@ -9,8 +9,32 @@ import {
     TOUCH_ACTION_MANIPULATION,
 } from '../constants.ts';
 import { getDistance } from '../event.ts';
+import type { Point, PointerFrame, RecognizerEvent } from '../event.ts';
 import { isRecognizerActive, Recognizer } from '../recognizer.ts';
-import type { PointerFrame, Point, TapOptions } from '../types.ts';
+import type { RecognizerOptions } from '../recognizer.ts';
+
+/** Event payload emitted by `Tap` (`tap`, `doubletap`). */
+export interface TapEvent extends RecognizerEvent {
+    /** Consecutive tap count within `interval` and `posThreshold` (`1` for single tap, `2` for double tap, etc.). */
+    readonly tapCount: number;
+}
+
+export interface TapOptions extends RecognizerOptions {
+    /** Base event name. @default 'tap' */
+    event?: string;
+    /** Required number of simultaneous pointers. @default 1 */
+    pointers?: number;
+    /** Number of consecutive taps required to recognize. @default 1 */
+    taps?: number;
+    /** Maximum time in milliseconds (`ms`) between consecutive taps. @default 300 */
+    interval?: number;
+    /** Maximum press-to-release duration in milliseconds (`ms`) for each tap. @default 250 */
+    time?: number;
+    /** Maximum movement in pixels (`px`) allowed during a single tap. @default 9 */
+    threshold?: number;
+    /** Maximum distance in pixels (`px`) between consecutive tap centers in a multi-tap. @default 10 */
+    posThreshold?: number;
+}
 
 /**
  * Recognized when the pointer performs one or more short taps within `time`, `threshold`, and `interval`.

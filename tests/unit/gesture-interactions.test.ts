@@ -13,7 +13,7 @@ import { PinchRecognizer } from '../../src/recognizers/pinch.ts';
 import { PressRecognizer } from '../../src/recognizers/press.ts';
 import { RotateRecognizer } from '../../src/recognizers/rotate.ts';
 import { TapRecognizer } from '../../src/recognizers/tap.ts';
-import type { PointerType } from '../../src/types.ts';
+import type { PointerType } from '../../src/pointer.ts';
 import {
     cleanupHitAreas,
     createHitArea,

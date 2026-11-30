@@ -1,6 +1,22 @@
 import { STATE_BEGAN, TOUCH_ACTION_NONE } from '../constants.ts';
-import type { PointerFrame, PinchOptions } from '../types.ts';
+import type { PointerFrame, RecognizerEvent } from '../event.ts';
 import { AttrRecognizer } from './attribute.ts';
+import type { AttrRecognizerOptions } from './attribute.ts';
+
+/** Event payload emitted by `Pinch` (`pinch`, `pinchstart`, `pinchmove`, `pinchend`, `pinchcancel`, `pinchin`, `pinchout`). */
+export interface PinchEvent extends RecognizerEvent {
+    /** Cumulative scale factor relative to the initial two-pointer distance (`1` = unchanged, `> 1` = zoom out, `< 1` = zoom in). */
+    readonly scale: number;
+}
+
+export interface PinchOptions extends AttrRecognizerOptions {
+    /** Base event name. @default 'pinch' */
+    event?: string;
+    /** Minimum scale delta from `1` (`Math.abs(scale - 1)`) before recognition starts. @default 0 */
+    threshold?: number;
+    /** Required number of pointers (`0` matches any count). @default 2 */
+    pointers?: number;
+}
 
 /**
  * Recognized when two or more pointers move toward (zoom-in) or away from each other (zoom-out).

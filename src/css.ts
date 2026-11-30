@@ -1,4 +1,4 @@
-import type { CssProps } from './types.ts';
+export type CssProps = Record<string, string>;
 
 const VENDOR_PREFIXES = ['', '-webkit-'] as const;
 
