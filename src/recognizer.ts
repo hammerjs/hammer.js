@@ -33,9 +33,9 @@ export function isTerminalState(state: RecognizerState): boolean {
 }
 
 /**
- * Base class for all gesture recognizers.
+ * Abstract base class for all gesture recognizers.
  */
-export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> {
+export abstract class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> {
     static defaults: RecognizerOptions = { enable: true };
 
     options: TOptions;
@@ -220,9 +220,7 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
     /**
      * Process an input frame and return the next recognizer state.
      */
-    process(_inputData: PointerFrame): RecognizerState {
-        return 'failed';
-    }
+    abstract process(input: PointerFrame): RecognizerState;
 
     /**
      * Return preferred CSS `touch-action` tokens for this recognizer.

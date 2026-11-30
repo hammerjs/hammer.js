@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Hammer } from '../../src/hammer.ts';
 import { Manager } from '../../src/manager.ts';
 import { Recognizer } from '../../src/recognizer.ts';
+import type { RecognizerState } from '../../src/recognizer.ts';
 import { Pan } from '../../src/recognizers/pan.ts';
 import { Pinch } from '../../src/recognizers/pinch.ts';
 import { Press } from '../../src/recognizers/press.ts';
@@ -15,14 +16,22 @@ function expectedPanAction(axis: 'pan-x' | 'pan-y'): string {
     return CSS.supports('touch-action', compound) ? compound : axis;
 }
 
-function makeActionRecognizer(tokens: string[]): Recognizer {
-    const r = new Recognizer();
-    r.getTouchAction = () => tokens;
-    return r;
+class ActionRecognizer extends Recognizer {
+    readonly #tokens: string[];
+    constructor(tokens: string[]) {
+        super();
+        this.#tokens = tokens;
+    }
+    override process(): RecognizerState {
+        return 'failed';
+    }
+    override getTouchAction(): string[] {
+        return this.#tokens;
+    }
 }
 
 function combineActions(...tokens: string[]): string {
-    return computeTouchAction([makeActionRecognizer(tokens)]);
+    return computeTouchAction([new ActionRecognizer(tokens)]);
 }
 
 function withTouchActionSupport<T>(overrides: Record<string, boolean>, fn: () => T): T {
@@ -167,7 +176,7 @@ describe('TouchAction', () => {
         }
 
         withTouchActionSupport({ 'pan-y pinch-zoom': false, 'pinch-zoom': false }, () => {
-            expect(computeTouchAction([makeActionRecognizer(['pan-y'])])).toBe('pan-y');
+            expect(computeTouchAction([new ActionRecognizer(['pan-y'])])).toBe('pan-y');
 
             manager!.set({ touchAction: 'none' });
             expect(el.style.touchAction).toBe('none');
@@ -198,8 +207,8 @@ describe('TouchAction', () => {
 
     it('computeTouchAction falls back cleanly when pinch-zoom is unsupported', () => {
         withTouchActionSupport({ 'pinch-zoom': false }, () => {
-            expect(computeTouchAction([makeActionRecognizer(['pinch-zoom', 'manipulation'])])).toBe('manipulation');
-            expect(computeTouchAction([makeActionRecognizer(['pinch-zoom'])])).toBe('auto');
+            expect(computeTouchAction([new ActionRecognizer(['pinch-zoom', 'manipulation'])])).toBe('manipulation');
+            expect(computeTouchAction([new ActionRecognizer(['pinch-zoom'])])).toBe('auto');
         });
     });
 });

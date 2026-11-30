@@ -234,7 +234,7 @@ describe('utils', () => {
 
     it('base prototypes preserve their own constructor property', () => {
         expect(Recognizer.prototype.constructor).toBe(Recognizer);
-        expect(new Recognizer().constructor).toBe(Recognizer);
+        expect(new AttrRecognizer().constructor).toBe(AttrRecognizer);
         expect(Manager.prototype.constructor).toBe(Manager);
     });
 });
