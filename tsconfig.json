@@ -11,7 +11,6 @@
     "verbatimModuleSyntax": true,
     "allowImportingTsExtensions": true,
     "isolatedModules": true,
-    "stripInternal": true,
     "skipLibCheck": true,
     "noEmit": true
   },

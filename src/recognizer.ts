@@ -40,9 +40,7 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
     options: TOptions;
     manager: Manager | null = null;
     state: RecognizerState = 'possible';
-    /** @internal */
     _simultaneous = new Set<Recognizer>();
-    /** @internal */
     _requireFail = new Set<Recognizer>();
     #requiredBy = new Set<Recognizer>();
 
@@ -115,7 +113,6 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
 
     /**
      * Detach all incoming and outgoing `requireFailure` and `recognizeWith` links.
-     * @internal
      */
     _detachLinks(): void {
         for (const dependent of this.#requiredBy) {
@@ -132,7 +129,6 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
         this._simultaneous.clear();
     }
 
-    /** @internal */
     _canRecognizeWith(otherRecognizer: Recognizer): boolean {
         return this._simultaneous.has(otherRecognizer);
     }
@@ -170,7 +166,6 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
 
     /**
      * Emit if all `requireFailure` recognizers have failed; otherwise reset and fail.
-     * @internal
      */
     _tryEmit(input: PointerFrame): void {
         if (this._canEmit()) {
@@ -181,7 +176,6 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
         this.state = 'failed';
     }
 
-    /** @internal */
     _canEmit(): boolean {
         if (!this._requireFail.size) {
             return true;
@@ -196,7 +190,6 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
 
     /**
      * Evaluate `inputData` and update recognizer state.
-     * @internal
      */
     _recognize(inputData: PointerFrame): void {
         if (!isEnabled(this.options.enable, this, inputData)) {

@@ -122,14 +122,12 @@ function splitStr(str: string): string[] {
 export class Manager {
     options: Required<Omit<ManagerOptions, 'recognizers'>>;
     readonly #handlers = new Map<string, Map<RecognizerEventListener, boolean>>();
-    /** @internal */
     _session: GestureSession | null = null;
     recognizers: Recognizer[] = [];
     #recognizersSnapshot: readonly Recognizer[] | null = null;
     #styles: InlineStyles;
     #wasDisabled = false;
     element: EventTarget | null;
-    /** @internal */
     _pointers: PointerTracker | null = null;
     touchAction = '';
 
@@ -169,7 +167,6 @@ export class Manager {
 
     /**
      * Recompute and apply the CSS `touch-action` style for the current options and recognizers.
-     * @internal
      */
     _updateTouchAction(): void {
         if (!this.element) {
@@ -258,7 +255,6 @@ export class Manager {
     /**
      * Process a normalized pointer update from `PointerTracker`, start a new `GestureSession`
      * on the first pointer, build the `PointerFrame`, and run recognition.
-     * @internal
      */
     _handlePointer(phase: GesturePhase, rawInput: RawPointerData): void {
         if (!this.element) {
@@ -330,7 +326,6 @@ export class Manager {
 
     /**
      * Run the recognizers for the current pointer frame.
-     * @internal
      */
     _recognize(inputData: PointerFrame): void {
         if (!this.element) {
@@ -461,7 +456,6 @@ export class Manager {
 
     /**
      * Claim `session.curRecognizer` if no active non-terminal recognizer holds it.
-     * @internal
      */
     _claimRecognizer(recognizer: Recognizer): void {
         const session = this._session;
@@ -476,7 +470,6 @@ export class Manager {
 
     /**
      * Release `session.curRecognizer` if currently held by `recognizer`.
-     * @internal
      */
     _releaseRecognizer(recognizer: Recognizer): void {
         if (this._session?.curRecognizer === recognizer) {
@@ -486,7 +479,6 @@ export class Manager {
 
     /**
      * Complete a delayed async recognition (`Tap`, `Press`) if the manager and recognizer are still active.
-     * @internal
      */
     _completeAsync(recognizer: Recognizer, input: PointerFrame): void {
         const session = this._session;

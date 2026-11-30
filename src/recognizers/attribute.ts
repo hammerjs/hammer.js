@@ -15,7 +15,6 @@ export class AttrRecognizer<TOptions extends AttrRecognizerOptions = AttrRecogni
         pointers: 1,
     };
 
-    /** @internal */
     protected _minPointers = 1;
 
     attrTest(input: PointerFrame): boolean {

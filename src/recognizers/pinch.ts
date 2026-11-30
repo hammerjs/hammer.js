@@ -28,7 +28,6 @@ export class Pinch extends AttrRecognizer<PinchOptions> {
         pointers: 2,
     };
 
-    /** @internal */
     protected override _minPointers = 2;
 
     override getTouchAction(): string[] {

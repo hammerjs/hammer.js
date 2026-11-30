@@ -28,7 +28,6 @@ export class Rotate extends AttrRecognizer<RotateOptions> {
         pointers: 2,
     };
 
-    /** @internal */
     protected override _minPointers = 2;
 
     override getTouchAction(): string[] {
