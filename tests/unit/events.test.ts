@@ -428,5 +428,24 @@ describe('EventEmitter & DOM Events', () => {
         mgr.off('tap', cancelFn);
         mgr.emit('tap', data);
         expect(cancelledOnce).toBe(0);
+
+        // 3. Re-registering an existing listener with a different `once` flag updates it cleanly
+        const order: string[] = [];
+        const fnA = () => order.push('A');
+        const fnB = () => order.push('B');
+        mgr.on('tap', fnA, { once: true });
+        mgr.on('tap', fnB);
+        // Upgrade fnA from once: true -> once: false while preserving order (A before B)
+        mgr.on('tap', fnA);
+        mgr.emit('tap', data);
+        mgr.emit('tap', data);
+        expect(order).toEqual(['A', 'B', 'A', 'B']);
+
+        // Downgrade fnA from once: false -> once: true
+        order.length = 0;
+        mgr.on('tap', fnA, { once: true });
+        mgr.emit('tap', data);
+        mgr.emit('tap', data);
+        expect(order).toEqual(['A', 'B', 'B']);
     });
 });

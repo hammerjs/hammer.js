@@ -279,11 +279,10 @@ function getRecognizerByNameIfManager(
     otherRecognizer: RecognizerRef,
     recognizer: Recognizer,
 ): Recognizer | null {
-    const { manager } = recognizer;
-    if (manager) {
-        return manager.get(otherRecognizer);
+    if (otherRecognizer instanceof Recognizer) {
+        return otherRecognizer;
     }
-    return otherRecognizer instanceof Recognizer ? otherRecognizer : null;
+    return recognizer.manager?.get(otherRecognizer) ?? null;
 }
 
 export function isRecognizerActive(recognizer: Recognizer): boolean {

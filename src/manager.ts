@@ -163,11 +163,9 @@ function splitStr(str: string): string[] {
  */
 export class Manager {
     options: Required<Omit<ManagerOptions, 'recognizers'>> & Pick<ManagerOptions, 'recognizers'>;
-    handlers: Map<string, RecognizerEventListener[]>;
+    handlers: Map<string, Map<RecognizerEventListener, boolean>>;
     session: GestureSession | null;
     recognizers: Recognizer[];
-    /** @internal */
-    private _onceHandlers: Map<string, Set<RecognizerEventListener>>;
     /** @internal */
     private _styles: InlineStyles;
     /** @internal */
@@ -197,7 +195,6 @@ export class Manager {
         this.handlers = new Map();
         this.session = null;
         this.recognizers = [];
-        this._onceHandlers = new Map();
         this._styles = new InlineStyles(element);
 
         this.element = element;
@@ -257,7 +254,7 @@ export class Manager {
     /**
      * Set manager options.
      */
-    set(options?: ManagerOptions): this {
+    set(options?: Omit<ManagerOptions, 'recognizers'>): this {
         if (!this.element || !options) {
             return this;
         }
@@ -388,8 +385,6 @@ export class Manager {
             return;
         }
 
-        const { recognizers } = this;
-
         // Holds the recognizer that is currently recognized (BEGAN, CHANGED, ENDED or RECOGNIZED)
         let curRecognizer = session.curRecognizer ?? null;
 
@@ -398,12 +393,13 @@ export class Manager {
             curRecognizer = session.curRecognizer = null;
         }
 
-        let i = 0;
-        while (i < recognizers.length) {
+        for (const recognizer of this.recognizers.slice()) {
             if (session.stopped === 'forced') {
                 break;
             }
-            const recognizer = recognizers[i];
+            if (recognizer.manager !== this) {
+                continue;
+            }
             // Allow recognition if:
             // 1. No active recognizer yet, or this is the active recognizer
             // 2. This recognizer is allowed to run simultaneously with curRecognizer
@@ -426,21 +422,18 @@ export class Manager {
                 recognizer.reset();
                 recognizer.state = STATE_POSSIBLE;
             }
-            if (recognizers[i] === recognizer) {
-                i++;
-            }
         }
     }
 
     /**
-     * Get a recognizer by its event name or return the passed recognizer instance.
+     * Get an attached recognizer by its event name or verify that a recognizer instance is attached.
      */
-    get<T extends Recognizer>(recognizer: T): T;
+    get<T extends Recognizer>(recognizer: T): T | null;
     get<K extends keyof BuiltinRecognizerMap>(recognizer: K): BuiltinRecognizerMap[K] | null;
     get(recognizer: RecognizerRef): Recognizer | null;
     get(recognizer: RecognizerRef): Recognizer | null {
         if (recognizer instanceof Recognizer) {
-            return recognizer;
+            return this.recognizers.includes(recognizer) ? recognizer : null;
         }
 
         for (const item of this.recognizers) {
@@ -550,22 +543,12 @@ export class Manager {
         const { handlers } = this;
 
         for (const event of splitStr(events)) {
-            let list = handlers.get(event);
-            if (!list) {
-                list = [];
-                handlers.set(event, list);
+            let bucket = handlers.get(event);
+            if (!bucket) {
+                bucket = new Map();
+                handlers.set(event, bucket);
             }
-            if (!list.includes(handler)) {
-                list.push(handler);
-                if (once) {
-                    let onceSet = this._onceHandlers.get(event);
-                    if (!onceSet) {
-                        onceSet = new Set();
-                        this._onceHandlers.set(event, onceSet);
-                    }
-                    onceSet.add(handler);
-                }
-            }
+            bucket.set(handler, once);
         }
         return this;
     }
@@ -586,24 +569,10 @@ export class Manager {
         for (const event of splitStr(events)) {
             if (!handler) {
                 handlers.delete(event);
-                this._onceHandlers.delete(event);
             } else {
-                const list = handlers.get(event);
-                if (list) {
-                    const index = list.indexOf(handler);
-                    if (index > -1) {
-                        list.splice(index, 1);
-                        if (!list.length) {
-                            handlers.delete(event);
-                        }
-                        const onceSet = this._onceHandlers.get(event);
-                        if (onceSet) {
-                            onceSet.delete(handler);
-                            if (!onceSet.size) {
-                                this._onceHandlers.delete(event);
-                            }
-                        }
-                    }
+                const bucket = handlers.get(event);
+                if (bucket?.delete(handler) && !bucket.size) {
+                    handlers.delete(event);
                 }
             }
         }
@@ -619,8 +588,8 @@ export class Manager {
             return;
         }
         const { domEvents } = this.options;
-        let handlers = this.handlers.get(event);
-        if (!domEvents && !handlers?.length) {
+        let bucket = this.handlers.get(event);
+        if (!domEvents && !bucket?.size) {
             return;
         }
 
@@ -632,29 +601,25 @@ export class Manager {
             if (!this.element) {
                 return;
             }
-            handlers = this.handlers.get(event);
-            if (!handlers?.length) {
-                return;
-            }
+            bucket = this.handlers.get(event);
         }
 
-        if (!handlers?.length) {
+        if (!bucket?.size) {
             return;
         }
-        const onceSet = this._onceHandlers.size ? this._onceHandlers.get(event) : undefined;
-        if (handlers.length === 1) {
-            const handler = handlers[0];
-            if (onceSet?.has(handler)) {
+        if (bucket.size === 1) {
+            const [handler, once] = bucket.entries().next().value!;
+            if (once) {
                 this.off(event, handler);
             }
             handler(emitted);
             return;
         }
-        for (const handler of handlers.slice()) {
+        for (const [handler, once] of Array.from(bucket)) {
             if (!this.element) {
                 break;
             }
-            if (onceSet?.has(handler)) {
+            if (once) {
                 this.off(event, handler);
             }
             handler(emitted);
@@ -674,7 +639,6 @@ export class Manager {
             recognizer.manager = null;
         }
         this.recognizers.length = 0;
-        this._onceHandlers.clear();
         this.handlers.clear();
         this.session = null;
         this.pointers?.destroy();

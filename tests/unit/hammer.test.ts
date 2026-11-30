@@ -366,7 +366,7 @@ describe('Hammer & Manager', () => {
         expect(hammer.session?.curRecognizer?.options.event).toBe('pan2');
     });
 
-    it('Manager.recognize avoids per-frame slices and preserves index on mid-cycle remove', () => {
+    it('Manager.recognize safely handles removing later or current recognizers mid-cycle', () => {
         hammer = new Manager(el, {
             recognizers: [
                 [TapRecognizer, { event: 'tap1' }],
@@ -394,26 +394,6 @@ describe('Hammer & Manager', () => {
         });
         dispatchTap(el, 20, 20);
         expect(keptTap2).toHaveLength(1);
-        hammer.destroy();
-
-        let sliceCalls = 0;
-        hammer = new Manager(el, {
-            recognizers: [
-                [TapRecognizer, { event: 'tap1' }],
-                [TapRecognizer, { event: 'tap2' }, ['tap1']],
-            ],
-        });
-        const tap1Events = recordEvents(hammer, 'tap1');
-
-        const origSlice = Array.prototype.slice;
-        hammer.recognizers.slice = function (...args) {
-            sliceCalls++;
-            return origSlice.apply(this, args);
-        };
-
-        dispatchTap(el, 20, 20);
-        expect(tap1Events).toHaveLength(1);
-        expect(sliceCalls).toBe(0);
     });
 
     it('Manager.emit and Recognizer.emit halt remaining emits after destroy(), remove(), or disabling recognizer', () => {
@@ -686,5 +666,36 @@ describe('Hammer & Manager', () => {
         hammer.destroy();
         hammer = null;
         expect(el.style.touchAction).toBe('auto');
+    });
+
+    it('Manager.recognize does not skip recognizers when a listener removes multiple earlier recognizers, and Manager.get checks attachment', () => {
+        const unattached = new TapRecognizer({ event: 'orphan' });
+        hammer = new Manager(el, { recognizers: [] });
+        expect(hammer.get(unattached)).toBeNull();
+
+        const r0 = hammer.add(new PressRecognizer({ event: 'p0', time: 0 }));
+        const r1 = hammer.add(new PressRecognizer({ event: 'p1', time: 0 }));
+        const r2 = hammer.add(new PressRecognizer({ event: 'p2', time: 0 }));
+        const r3 = hammer.add(new PressRecognizer({ event: 'p3', time: 0 }));
+        r0.recognizeWith(r1, r2, r3);
+        r1.recognizeWith(r2, r3);
+        r2.recognizeWith(r3);
+
+        expect(hammer.get(r2)).toBe(r2);
+
+        const fired: string[] = [];
+        hammer.on('p0', () => fired.push('p0'));
+        hammer.on('p1', () => fired.push('p1'));
+        hammer.on('p2', () => {
+            fired.push('p2');
+            hammer!.remove(r0, r1);
+        });
+        hammer.on('p3', () => fired.push('p3'));
+
+        feedPoint(hammer, INPUT_START, 10, 10, { target: el, timeStamp: 100 });
+        expect(fired).toEqual(['p0', 'p1', 'p2', 'p3']);
+        expect(hammer.get(r0)).toBeNull();
+        expect(hammer.get(r1)).toBeNull();
+        expect(hammer.get(r3)).toBe(r3);
     });
 });
