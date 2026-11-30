@@ -202,17 +202,17 @@ Recognizer.prototype = {
             manager.emit(event + stateStr(state), input);
         }
 
-        if (manager.session.stopped === FORCED_STOP) {
+        if (!canContinueEmit(this, manager)) {
             return;
         }
         manager.emit(event, input); // simple 'eventName' events
 
-        if (input.additionalEvent && manager.session.stopped !== FORCED_STOP) { // additional event(panleft, panright, pinchin, pinchout...)
+        if (input.additionalEvent && canContinueEmit(this, manager)) { // additional event(panleft, panright, pinchin, pinchout...)
             manager.emit(input.additionalEvent, input);
         }
 
         // panend and pancancel
-        if (state >= STATE_ENDED && manager.session.stopped !== FORCED_STOP) {
+        if (state >= STATE_ENDED && canContinueEmit(this, manager)) {
             manager.emit(event + stateStr(state), input);
         }
     },
@@ -375,4 +375,15 @@ function isRecognizerActive(recognizer) {
     return !cur || cur === recognizer ||
         !!(cur.state & (STATE_RECOGNIZED | STATE_CANCELLED | STATE_FAILED)) ||
         recognizer.canRecognizeWith(cur);
+}
+
+/**
+ * check whether a recognizer may continue emitting secondary events in the current cycle
+ * @param {Recognizer} recognizer
+ * @param {Manager} manager
+ * @returns {Boolean}
+ */
+function canContinueEmit(recognizer, manager) {
+    return !!(recognizer.manager === manager && !(recognizer.state & (STATE_FAILED | STATE_POSSIBLE)) &&
+        manager.session.stopped !== FORCED_STOP);
 }

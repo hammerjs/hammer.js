@@ -77,7 +77,7 @@ inherit(SwipeRecognizer, AttrRecognizer, {
             manager.emit(this.options.event + direction, input);
         }
 
-        if (manager.session.stopped !== FORCED_STOP) {
+        if (canContinueEmit(this, manager)) {
             manager.emit(this.options.event, input);
         }
     }

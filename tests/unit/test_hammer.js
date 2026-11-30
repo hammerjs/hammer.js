@@ -349,8 +349,8 @@
         assert.strictEqual(hammer.session.curRecognizer.options.event, 'pan2', 'pan2 becomes new curRecognizer');
     });
 
-    QUnit.test('Manager.emit halts remaining DOM emits after destroy() inside a listener', function(assert) {
-        assert.expect(1);
+    QUnit.test('Manager.emit and Recognizer.emit halt remaining emits after destroy(), remove(), or disabling recognizer', function(assert) {
+        assert.expect(3);
 
         var domEventsSeen = [];
         hammer = new Hammer.Manager(el, {
@@ -376,6 +376,31 @@
                 el.removeEventListener(name, onDomEvent, false);
             });
         }
+
+        var emitted = [];
+        hammer = new Hammer.Manager(el, {recognizers: [[Hammer.Pan, {threshold: 5}]]});
+        hammer.on('panstart pan panright', function(ev) {
+            emitted.push(ev.type);
+            if (ev.type === 'panstart') {
+                hammer.remove('pan');
+            }
+        });
+        utils.dispatchTouchEvent(el, 'start', 10, 10);
+        utils.dispatchTouchEvent(el, 'move', 30, 10);
+        assert.deepEqual(emitted, ['panstart'], 'Recognizer.emit stops emitting remaining events after manager.remove()');
+
+        hammer.destroy();
+        hammer = new Hammer.Manager(el, {recognizers: [[Hammer.Pan, {threshold: 5}]]});
+        emitted = [];
+        hammer.on('panstart pan panright', function(ev) {
+            emitted.push(ev.type);
+            if (ev.type === 'panstart') {
+                hammer.get('pan').set({enable: false});
+            }
+        });
+        utils.feedPoint(hammer, $H.INPUT_START, 0, 0, {target: el, timeStamp: 10});
+        utils.feedPoint(hammer, $H.INPUT_MOVE, 20, 0, {target: el, timeStamp: 20});
+        assert.deepEqual(emitted, ['panstart'], 'disabling recognizer inside panstart halts subsequent pan/panright emits');
     });
 
     QUnit.test('Manager.stop and forced stop halt recognition and do not downgrade FORCED_STOP', function(assert) {
