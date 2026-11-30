@@ -243,7 +243,7 @@ describe('utils', () => {
         expect(getDirection(10, -50)).toBe(DIRECTION_UP);
     });
 
-    it('getCenter and GestureSession.startAnchor preserve sub-pixel precision and handle empty pointers', () => {
+    it('getCenter and GestureSession.createFrame preserve sub-pixel precision and handle empty pointers', () => {
         const singleCenter = getCenter([{ clientX: 10.25, clientY: 20.75 }]);
         expect(singleCenter.x).toBe(10.25);
         expect(singleCenter.y).toBe(20.75);
@@ -261,16 +261,17 @@ describe('utils', () => {
 
         const session = new GestureSession();
         const pt = [{ clientX: 12.4, clientY: 34.6 }];
-        session.createFrame(INPUT_START, {
+        const frame = session.createFrame(INPUT_START, {
             pointers: pt,
             changedPointers: pt,
             pointerType: 'touch',
             srcEvent: createSrcEvent({ timeStamp: 100 }),
         }, document.body);
-        expect(session.startAnchor!.pointers[0].clientX).toBe(12.4);
-        expect(session.startAnchor!.pointers[0].clientY).toBe(34.6);
-        expect(session.startAnchor!.center.x).toBe(12.4);
-        expect(session.startAnchor!.center.y).toBe(34.6);
+        expect(session.startTime).toBe(100);
+        expect(frame.pointers[0].clientX).toBe(12.4);
+        expect(frame.pointers[0].clientY).toBe(34.6);
+        expect(frame.center.x).toBe(12.4);
+        expect(frame.center.y).toBe(34.6);
     });
 
     it('base prototypes preserve their own constructor property', () => {

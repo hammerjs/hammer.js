@@ -295,6 +295,9 @@ export class Manager {
      * on the first pointer, build the `PointerFrame`, and run recognition.
      */
     handlePointer(eventType: number, rawInput: RawPointerData): void {
+        if (!this.element) {
+            return;
+        }
         const allChanged = rawInput.pointers.length === rawInput.changedPointers.length;
         const isFirst = Boolean(eventType & INPUT_START && allChanged);
         const isFinal = Boolean(eventType & (INPUT_END | INPUT_CANCEL) && allChanged);
@@ -321,14 +324,15 @@ export class Manager {
             this.session = new GestureSession();
         }
 
-        const frame = this.session.createFrame(eventType, rawInput, this.element!);
+        const session = this.session;
+        const frame = session.createFrame(eventType, rawInput, this.element);
 
         try {
             this.recognize(frame);
         } finally {
-            if (this.element && this.session) {
-                this.session.prevFrame =
-                    (isFinal || this.session.stopped === 'forced') ? null : frame;
+            if (this.element && this.session === session) {
+                session.prevFrame =
+                    (isFinal || session.stopped === 'forced') ? null : frame;
             }
         }
     }

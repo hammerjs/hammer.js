@@ -278,4 +278,41 @@ describe('Input Data & Session', () => {
         expect(() => feedPoint(manager!, INPUT_END, 10, 10, { target: el, timeStamp: 20 })).toThrow('tap boom');
         expect(manager.session?.prevFrame).toBeNull();
     });
+
+    it('re-entrant session replacement inside a listener does not overwrite the new session prevFrame, and overlapping pointers re-anchor once separated', () => {
+        manager = new Manager(el, { recognizers: [[TapRecognizer]] });
+        let reentrantSession: GestureSession | null = null;
+        manager.on('tap', () => {
+            // Simulate a synchronous re-entrant pointerdown starting a brand-new session
+            feedPoint(manager!, INPUT_START, 80, 80, { target: el, timeStamp: 50 });
+            reentrantSession = manager!.session;
+        });
+
+        feedPoint(manager, INPUT_START, 10, 10, { target: el, timeStamp: 10 });
+        feedPoint(manager, INPUT_END, 10, 10, { target: el, timeStamp: 20 });
+
+        expect(reentrantSession).not.toBeNull();
+        expect(manager.session).toBe(reentrantSession);
+        expect(manager.session?.prevFrame?.center).toEqual({ x: 80, y: 80 });
+
+        // Overlapping start pointers re-anchor once they separate so subsequent pinch moves scale cleanly
+        const session = new GestureSession();
+        const overlap = [{ pointerId: 1, clientX: 50, clientY: 50 }, { pointerId: 2, clientX: 50, clientY: 50 }];
+        const spread1 = [{ pointerId: 1, clientX: 20, clientY: 50 }, { pointerId: 2, clientX: 80, clientY: 50 }];
+        const spread2 = [{ pointerId: 1, clientX: 0, clientY: 50 }, { pointerId: 2, clientX: 120, clientY: 50 }];
+
+        session.prevFrame = session.createFrame(INPUT_START, {
+            pointers: overlap, changedPointers: overlap, pointerType: 'touch', srcEvent: createSrcEvent({ timeStamp: 10 }),
+        }, el);
+        const f1 = session.createFrame(INPUT_MOVE, {
+            pointers: spread1, changedPointers: spread1, pointerType: 'touch', srcEvent: createSrcEvent({ timeStamp: 20 }),
+        }, el);
+        session.prevFrame = f1;
+        expect(f1.scale).toBe(1);
+
+        const f2 = session.createFrame(INPUT_MOVE, {
+            pointers: spread2, changedPointers: spread2, pointerType: 'touch', srcEvent: createSrcEvent({ timeStamp: 30 }),
+        }, el);
+        expect(f2.scale).toBe(2);
+    });
 });

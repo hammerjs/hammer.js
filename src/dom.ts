@@ -39,7 +39,7 @@ export function hasParent(node: EventTarget | null, parent: EventTarget | null):
     if (node === parent) {
         return true;
     }
-    if (!nodeContains || !nodeGetRootNode) {
+    if (!nodeContains || !nodeGetRootNode || isWindow(node)) {
         return false;
     }
     try {

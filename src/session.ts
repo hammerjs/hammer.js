@@ -26,30 +26,14 @@ import {
 } from './velocity.ts';
 import type { VelocityEstimate } from './velocity.ts';
 
-export interface SessionAnchor {
-    timeStamp: number;
-    pointers: Array<{ clientX: number; clientY: number; pointerId?: number }>;
-    center: Point;
-    baseScale?: number;
-    baseRotation?: number;
-    startDist?: number;
-    startAngle?: number;
-}
-
-function hasSamePrimaryPointerPair(
-    startPointers: PointerLike[],
-    pointers: PointerLike[],
-): boolean {
-    return startPointers.length >= 2 && pointers.length >= 2 &&
-        startPointers[0].pointerId === pointers[0].pointerId &&
-        startPointers[1].pointerId === pointers[1].pointerId;
-}
-
 /**
  * Resolve the deepest DOM target within `managerElement`, supporting Shadow DOM retargeting and slots.
  */
 function resolveEventTarget(srcEvent: PointerEvent | FocusEvent, managerElement: EventTarget): EventTarget {
     let srcEventTarget = srcEvent.target;
+    if (srcEventTarget && (srcEventTarget as Window).window === srcEventTarget) {
+        return managerElement;
+    }
     let path: EventTarget[] | undefined;
     if (!srcEventTarget || (srcEventTarget as Element).shadowRoot) {
         path = srcEvent.composedPath?.();
@@ -67,35 +51,36 @@ function resolveEventTarget(srcEvent: PointerEvent | FocusEvent, managerElement:
 }
 
 /**
- * Holds cross-frame pointer & recognizer state for an active gesture interaction
- * and builds immutable `PointerFrame` snapshots from incoming raw pointer batches.
+ * Holds cross-frame pointer & recognizer state for a single gesture interaction
+ * and builds immutable `PointerFrame` snapshots from incoming raw pointer updates.
  */
 export class GestureSession {
-    stopped: 'stop' | 'forced' | null;
-    curRecognizer: Recognizer | null;
-    startAnchor: SessionAnchor | null;
-    multiAnchor: SessionAnchor | null;
-    prevFrame: PointerFrame | null;
-    offsetDelta: Point | null;
-    prevDelta: Point | null;
-    maxPointers: number;
-    velocityTracker: VelocityTracker | null;
+    stopped: 'stop' | 'forced' | null = null;
+    curRecognizer: Recognizer | null = null;
+    startTime: number | null = null;
+    prevFrame: PointerFrame | null = null;
+    offsetDelta: Point | null = null;
+    prevDelta: Point | null = null;
+    maxPointers = 0;
+    velocityTracker: VelocityTracker | null = null;
 
-    constructor() {
-        this.stopped = null;
-        this.curRecognizer = null;
-        this.startAnchor = null;
-        this.multiAnchor = null;
-        this.prevFrame = null;
-        this.offsetDelta = null;
-        this.prevDelta = null;
-        this.maxPointers = 0;
-        this.velocityTracker = null;
-    }
+    /** @internal */
+    private _multiActive = false;
+    /** @internal */
+    private _multiId0: number | undefined = undefined;
+    /** @internal */
+    private _multiId1: number | undefined = undefined;
+    /** @internal */
+    private _baseScale = 1;
+    /** @internal */
+    private _baseRotation = 0;
+    /** @internal */
+    private _startDist = 0;
+    /** @internal */
+    private _startAngle = 0;
 
     /**
-     * Update session anchors, peak pointer count, and velocity history,
-     * and return an immutable `PointerFrame` snapshot for recognizers.
+     * Update session tracking state and return an immutable `PointerFrame` snapshot for recognizers.
      */
     createFrame(
         eventType: number,
@@ -105,12 +90,14 @@ export class GestureSession {
         const { pointers, changedPointers, pointerType, srcEvent } = rawInput;
         const timeStamp = srcEvent.timeStamp > 0 ? srcEvent.timeStamp : now();
 
-        this.startAnchor ||= this._createAnchor(pointers, timeStamp);
+        if (this.startTime === null) {
+            this.startTime = timeStamp;
+        }
 
         const center = getCenter(pointers);
-        const deltaTime = Math.max(0, timeStamp - this.startAnchor.timeStamp);
+        const deltaTime = Math.max(0, timeStamp - this.startTime);
         const delta = this._computeDeltaXY(eventType, center);
-        const transform = this._computeScaleAndRotation(eventType, pointers, changedPointers, timeStamp);
+        const transform = this._computeScaleAndRotation(eventType, pointers, changedPointers);
 
         this.maxPointers = Math.max(this.maxPointers, pointers.length);
 
@@ -145,21 +132,6 @@ export class GestureSession {
             velocityY: interval.velocityY,
             speed: interval.speed,
             direction: interval.direction,
-        };
-    }
-
-    /** @internal */
-    private _createAnchor(pointers: PointerLike[], timeStamp: number): SessionAnchor {
-        const snapshot = pointers.map(({ clientX, clientY, pointerId }) => ({
-            clientX,
-            clientY,
-            pointerId,
-        }));
-
-        return {
-            timeStamp,
-            pointers: snapshot,
-            center: getCenter(snapshot),
         };
     }
 
@@ -199,46 +171,56 @@ export class GestureSession {
         eventType: number,
         pointers: PointerLike[],
         changedPointers: PointerLike[],
-        timeStamp: number,
     ): { scale: number; rotation: number } {
         const pointersLength = pointers.length;
 
         let isNewMultiple = false;
         if (pointersLength > 1) {
-            if (!this.multiAnchor || !hasSamePrimaryPointerPair(this.multiAnchor.pointers, pointers)) {
-                const prevForRebase = this.multiAnchor && this.prevFrame;
-                const anchor = this.multiAnchor = this._createAnchor(pointers, timeStamp);
-                anchor.baseScale = prevForRebase ? prevForRebase.scale : 1;
-                anchor.baseRotation = prevForRebase ? prevForRebase.rotation : 0;
-                anchor.startDist = pointerDistance(anchor.pointers[0], anchor.pointers[1]);
-                anchor.startAngle = anchor.startDist ? pointerAngle(anchor.pointers[1], anchor.pointers[0]) : 0;
+            const p0 = pointers[0];
+            const p1 = pointers[1];
+            const samePair = this._multiActive &&
+                this._multiId0 === p0.pointerId &&
+                this._multiId1 === p1.pointerId;
+            if (!samePair) {
+                const prevForRebase = this._multiActive && this.prevFrame;
+                this._multiActive = true;
+                this._multiId0 = p0.pointerId;
+                this._multiId1 = p1.pointerId;
+                this._baseScale = prevForRebase ? prevForRebase.scale : 1;
+                this._baseRotation = prevForRebase ? prevForRebase.rotation : 0;
+                this._startDist = pointerDistance(p0, p1);
+                this._startAngle = this._startDist ? pointerAngle(p1, p0) : 0;
                 isNewMultiple = true;
             }
         } else {
-            this.multiAnchor = null;
+            this._multiActive = false;
         }
 
-        const { multiAnchor } = this;
         let scale: number;
         let rotation: number;
 
-        if (!multiAnchor) {
+        if (!this._multiActive) {
             scale = 1;
             rotation = 0;
         } else if (isNewMultiple) {
-            scale = multiAnchor.baseScale!;
-            rotation = multiAnchor.baseRotation!;
+            scale = this._baseScale;
+            rotation = this._baseRotation;
         } else {
             const hasPrevMultiple = Boolean(this.prevFrame && this.prevFrame.pointers.length > 1);
             const endDist = pointerDistance(pointers[0], pointers[1]);
-            scale = multiAnchor.baseScale! * (multiAnchor.startDist ? (endDist / multiAnchor.startDist) : 1);
             if (!endDist) {
-                rotation = hasPrevMultiple ? this.prevFrame!.rotation : multiAnchor.baseRotation!;
+                scale = this._baseScale * (this._startDist ? 0 : 1);
+                rotation = hasPrevMultiple ? this.prevFrame!.rotation : this._baseRotation;
+            } else if (!this._startDist) {
+                // Re-anchor once pointers that started at identical coordinates separate
+                this._startDist = endDist;
+                this._startAngle = pointerAngle(pointers[1], pointers[0]);
+                scale = this._baseScale;
+                rotation = this._baseRotation;
             } else {
-                const rawRot = multiAnchor.startDist
-                    ? normalizeAngle(pointerAngle(pointers[1], pointers[0]) - multiAnchor.startAngle!)
-                    : 0;
-                rotation = multiAnchor.baseRotation! + rawRot;
+                scale = this._baseScale * (endDist / this._startDist);
+                const rawRot = normalizeAngle(pointerAngle(pointers[1], pointers[0]) - this._startAngle);
+                rotation = this._baseRotation + rawRot;
                 if (hasPrevMultiple) {
                     rotation = this.prevFrame!.rotation + normalizeAngle(rotation - this.prevFrame!.rotation);
                 }
@@ -246,7 +228,7 @@ export class GestureSession {
         }
 
         if ((eventType & (INPUT_END | INPUT_CANCEL)) && (pointersLength - changedPointers.length) < 2) {
-            this.multiAnchor = null;
+            this._multiActive = false;
         }
 
         return { scale, rotation };
