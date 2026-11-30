@@ -170,6 +170,8 @@ export class Manager {
     private _onceHandlers: Map<string, Set<RecognizerEventListener>>;
     /** @internal */
     private _cssProps: InlineStyles;
+    /** @internal */
+    private _wasDisabled = false;
     element: EventTarget | null;
     pointers: PointerTracker | null;
     touchAction!: TouchAction;
@@ -226,7 +228,11 @@ export class Manager {
         }
 
         this.touchAction = new TouchAction(this, this.options.touchAction);
-        this.pointers = new PointerTracker(this);
+        this.pointers = new PointerTracker(
+            this.options.inputTarget || element,
+            (eventType, raw) => this.handlePointer(eventType, raw),
+            this.options.pointerTypes,
+        );
     }
 
     /**
@@ -252,17 +258,21 @@ export class Manager {
         if (options.inputTarget !== undefined && this.pointers) {
             this.options.inputTarget = options.inputTarget || this.element;
             this.stop(true);
-            // Clean up existing event listeners and reinitialize
-            this.pointers.destroy();
-            this.pointers.target = this.options.inputTarget;
-            this.pointers.init();
+            this.pointers.setTarget(this.options.inputTarget);
         }
-        if (
-            (options.enable !== undefined && !isEnabled(this.options.enable, this)) ||
-            options.pointerTypes !== undefined
-        ) {
+        if (options.pointerTypes !== undefined && this.pointers) {
+            this.pointers.pointerTypes = this.options.pointerTypes;
             this.stop(true);
-            this.pointers?.reset();
+            this.pointers.reset();
+        }
+        if (options.enable !== undefined) {
+            if (!isEnabled(this.options.enable, this)) {
+                this._wasDisabled = true;
+                this.stop(true);
+                this.pointers?.reset();
+            } else {
+                this._wasDisabled = false;
+            }
         }
         return this;
     }
@@ -298,6 +308,15 @@ export class Manager {
         if (!this.element) {
             return;
         }
+        if (!isEnabled(this.options.enable, this)) {
+            if (!this._wasDisabled) {
+                this._wasDisabled = true;
+                this.stop(true);
+            }
+            this.pointers?.reset();
+            return;
+        }
+        this._wasDisabled = false;
         const allChanged = rawInput.pointers.length === rawInput.changedPointers.length;
         const isFirst = Boolean(eventType & INPUT_START && allChanged);
         const isFinal = Boolean(eventType & (INPUT_END | INPUT_CANCEL) && allChanged);

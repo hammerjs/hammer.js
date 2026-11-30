@@ -158,7 +158,7 @@ describe('Recognizer & Manager enable', () => {
             recognizers: [[PressRecognizer, { time: 20 }]],
         }));
         const pressEvents = recordEvents(mgr1, 'press');
-        mgr1.pointers!.domHandler({
+        mgr1.pointers!.handler({
             type: 'pointerdown',
             pointerId: 1,
             pointerType: 'touch',
@@ -166,7 +166,7 @@ describe('Recognizer & Manager enable', () => {
             clientX: 10,
             clientY: 10,
             target: el,
-        } as unknown as Event);
+        } as unknown as PointerEvent);
         enabled = false;
 
         const elPress = createHitArea();
@@ -194,23 +194,23 @@ describe('Recognizer & Manager enable', () => {
         expect(stopTapEvents).toHaveLength(0);
     });
 
-    it('Input.domHandler resets only once while disabled, prevents ghost taps, and clears store on static disable', () => {
+    it('Manager stops once while disabled, prevents ghost taps, and clears store on static disable', () => {
         let enabled = false;
-        let resetCalls = 0;
+        let stopCalls = 0;
         const mgr = track(new Manager(el, {
             enable: () => enabled,
             recognizers: [[TapRecognizer], [PanRecognizer]],
         }));
         const tapEvents = recordEvents(mgr, 'tap');
 
-        const origReset = mgr.pointers!.reset;
-        mgr.pointers!.reset = function (...args) {
-            resetCalls++;
-            return origReset.apply(this, args);
+        const origStop = mgr.stop;
+        mgr.stop = function (...args) {
+            stopCalls++;
+            return origStop.apply(this, args);
         };
 
         const sendPtr = (type: string, id: number, x: number, pointerType = 'mouse', buttons = 0) => {
-            mgr.pointers!.domHandler({
+            mgr.pointers!.handler({
                 type,
                 pointerId: id,
                 pointerType,
@@ -219,13 +219,14 @@ describe('Recognizer & Manager enable', () => {
                 clientX: x,
                 clientY: 10,
                 target: el,
-            } as unknown as Event);
+            } as unknown as PointerEvent);
         };
 
-        sendPtr('pointermove', 1, 10);
-        sendPtr('pointermove', 1, 20);
+        sendPtr('pointerdown', 1, 10, 'mouse', 1);
+        sendPtr('pointerdown', 1, 20, 'mouse', 1);
         sendPtr('pointermove', 1, 30);
-        expect(resetCalls).toBe(1);
+        expect(stopCalls).toBe(1);
+        expect(mgr.pointers!.store).toHaveLength(0);
 
         enabled = true;
         sendPtr('pointerdown', 2, 10, 'mouse', 1);
@@ -234,7 +235,7 @@ describe('Recognizer & Manager enable', () => {
         enabled = false;
         sendPtr('pointerup', 2, 10);
         sendPtr('pointermove', 2, 30);
-        expect(resetCalls).toBe(2);
+        expect(stopCalls).toBe(2);
         expect(mgr.pointers!.store).toHaveLength(0);
 
         enabled = true;

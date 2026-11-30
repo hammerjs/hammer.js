@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { INPUT_TYPE_PEN } from '../../../src/constants.ts';
 import { Hammer } from '../../../src/hammer.ts';
 import { Manager } from '../../../src/manager.ts';
-import { PointerTracker, isAllowedPointerType } from '../../../src/pointer.ts';
+import { PointerTracker } from '../../../src/pointer.ts';
 import type { PointerType } from '../../../src/pointer.ts';
 import { PanRecognizer } from '../../../src/recognizers/pan.ts';
 import { TapRecognizer } from '../../../src/recognizers/tap.ts';
@@ -61,10 +61,10 @@ describe('Input: Common (pointerTypes, lifecycle & inputTarget)', () => {
             domEvents: true,
             recognizers: [[TapRecognizer]],
         });
-        const domHandler = manager.pointers!.domHandler;
-        domHandler(createPointerEvent('start', 10, 10, 1));
+        const tracker = manager.pointers!;
+        tracker.handler(createPointerEvent('start', 10, 10, 1));
         manager.destroy();
-        expect(() => domHandler(createPointerEvent('end', 10, 10, 1))).not.toThrow();
+        expect(() => tracker.handler(createPointerEvent('end', 10, 10, 1))).not.toThrow();
 
         manager = new Manager(el, { recognizers: [] });
         manager.pointers!.handler(createPointerEvent('start', 10, 10, 1));
@@ -112,9 +112,9 @@ describe('Input: Common (pointerTypes, lifecycle & inputTarget)', () => {
             pointerTypes: ['touch'],
         });
 
-        const pe = new PointerTracker(manager, (type, data) => {
+        const pe = new PointerTracker(el, (type, data) => {
             calls.push({ type, pointerType: data.pointerType });
-        });
+        }, ['touch']);
 
         try {
             pe.handler({ type: 'pointerdown', pointerId: 1, pointerType: 'mouse', button: 0, buttons: 1, clientX: 10, clientY: 10 } as unknown as PointerEvent);
@@ -127,16 +127,13 @@ describe('Input: Common (pointerTypes, lifecycle & inputTarget)', () => {
             expect(calls).toHaveLength(2);
 
             calls = [];
-            manager.set({ pointerTypes: ['touch', 'pen'] });
+            pe.pointerTypes = ['touch', 'pen'];
             pe.handler({ type: 'pointerdown', pointerId: 3, pointerType: 'pen', button: 0, buttons: 1, clientX: 10, clientY: 10 } as unknown as PointerEvent);
             pe.handler({ type: 'pointerup', pointerId: 3, pointerType: 'pen', button: 0, buttons: 0, clientX: 10, clientY: 10 } as unknown as PointerEvent);
             pe.handler({ type: 'pointerdown', pointerId: 4, pointerType: 'mouse', button: 0, buttons: 1, clientX: 10, clientY: 10 } as unknown as PointerEvent);
+            pe.handler({ type: 'pointerdown', pointerId: 5, pointerType: '', button: 0, buttons: 1, clientX: 10, clientY: 10 } as unknown as PointerEvent);
             expect(calls).toHaveLength(2);
             expect(calls[0].pointerType).toBe(INPUT_TYPE_PEN);
-
-            expect(isAllowedPointerType(manager, '')).toBe(false);
-            manager.set({ pointerTypes: ['touch'] });
-            expect(isAllowedPointerType(manager, 'touch')).toBe(true);
 
             manager.add(new TapRecognizer());
             manager.set({ pointerTypes: ['mouse'] });

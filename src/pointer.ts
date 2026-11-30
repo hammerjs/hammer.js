@@ -9,7 +9,6 @@ import {
 } from './constants.ts';
 import { getWindowForElement } from './dom.ts';
 import type { Point } from './geometry.ts';
-import type { Manager } from './manager.ts';
 
 export type PointerType = 'touch' | 'pen' | 'mouse' | (string & {});
 
@@ -63,84 +62,65 @@ const POINTER_INPUT_MAP: Map<string, number> = new Map([
 const POINTER_WINDOW_EVENTS = ['pointermove', 'pointerup', 'pointercancel', 'blur'] as const;
 
 /**
- * Tracks active DOM Pointer Events and forwards normalized pointer updates to `Manager`.
+ * Pure DOM Pointer Events tracker that normalizes active pointers and forwards updates via callback.
  */
 export class PointerTracker {
-    manager: Manager;
-    callback: PointerTrackerHandler;
-    element: EventTarget;
     target: EventTarget;
-    store: PointerEvent[];
+    callback: PointerTrackerHandler;
+    pointerTypes: PointerType[] | null;
+    store: PointerEvent[] = [];
     /** @internal */
-    domHandler: (ev: Event) => void;
+    private _evWinTarget: Window | null = null;
     /** @internal */
-    private _evWinTarget: Window | null;
+    private _winBound = false;
     /** @internal */
-    private _winBound: boolean;
-    /** @internal */
-    private _active: boolean;
-    /** @internal */
-    private _wasDisabled: boolean;
+    private readonly _onDomEvent: (ev: Event) => void;
 
     constructor(
-        manager: Manager,
-        callback: PointerTrackerHandler = (eventType, raw) => manager.handlePointer(eventType, raw),
+        target: EventTarget,
+        callback: PointerTrackerHandler,
+        pointerTypes: PointerType[] | null = null,
     ) {
-        this.manager = manager;
+        this.target = target;
         this.callback = callback;
-        this.element = manager.element!;
-        this.target = manager.options.inputTarget!;
-        this.store = [];
-        this._evWinTarget = null;
-        this._winBound = false;
-        this._active = false;
-        this._wasDisabled = false;
-
-        // Wrapper around handler for enabled state, bypassing events cleanly when disabled.
-        this.domHandler = (ev: Event) => {
-            if (!manager.element) {
-                return;
-            }
-            const { enable } = manager.options;
-            if (typeof enable === 'function' ? enable.call(manager, manager) : enable) {
-                this._wasDisabled = false;
-                this.handler(ev as PointerEvent | FocusEvent);
-            } else if (!this._wasDisabled) {
-                this._wasDisabled = true;
-                manager.stop(true);
-                this.reset();
-            }
-        };
-
+        this.pointerTypes = pointerTypes;
+        this._onDomEvent = (ev: Event) => this.handler(ev as PointerEvent | FocusEvent);
         this.init();
     }
 
     /**
-     * Bind the element `pointerdown` listener (`window` move/up/cancel/blur listeners are attached lazily while a pointer is down).
+     * Bind the target `pointerdown` listener (`window` move/up/cancel/blur listeners are attached lazily while a pointer is down).
      */
     init(): void {
-        this._evWinTarget = getWindowForElement(this.target || this.element);
-        this._active = true;
-        this.target.addEventListener('pointerdown', this.domHandler);
+        this._evWinTarget = getWindowForElement(this.target);
+        this.target.addEventListener('pointerdown', this._onDomEvent);
+    }
+
+    /**
+     * Rebind the tracker to a new `EventTarget`, clearing active pointer state.
+     */
+    setTarget(target: EventTarget): void {
+        this.destroy();
+        this.target = target;
+        this.init();
     }
 
     /**
      * Unbind listeners and clear active pointer state.
      */
     destroy(): void {
-        this._active = false;
         this.reset();
-        this.target.removeEventListener('pointerdown', this.domHandler);
+        this.target.removeEventListener('pointerdown', this._onDomEvent);
         this._evWinTarget = null;
     }
 
     /** @internal */
     private _bindWindowEvents(): void {
-        if (!this._active || this._winBound || !this._evWinTarget) {
+        if (this._winBound || !this._evWinTarget) {
             return;
         }
         for (const type of POINTER_WINDOW_EVENTS) {
-            this._evWinTarget.addEventListener(type, this.domHandler);
+            this._evWinTarget.addEventListener(type, this._onDomEvent);
         }
         this._winBound = true;
     }
@@ -151,7 +131,7 @@ export class PointerTracker {
             return;
         }
         for (const type of POINTER_WINDOW_EVENTS) {
-            this._evWinTarget.removeEventListener(type, this.domHandler);
+            this._evWinTarget.removeEventListener(type, this._onDomEvent);
         }
         this._winBound = false;
     }
@@ -185,7 +165,7 @@ export class PointerTracker {
         }
         const { pointerType } = pe;
 
-        if (!isAllowedPointerType(this.manager, pointerType)) {
+        if (this.pointerTypes && (!pointerType || !this.pointerTypes.includes(pointerType))) {
             return;
         }
 
@@ -255,12 +235,4 @@ export class PointerTracker {
         this.store.length = 0;
         this._unbindWindowEvents();
     }
-}
-
-/**
- * Check whether a pointerType is allowed by `manager.options.pointerTypes`.
- */
-export function isAllowedPointerType(manager: Manager, pointerType: PointerType): boolean {
-    const allowed = manager.options.pointerTypes;
-    return !allowed || allowed.includes(pointerType);
 }

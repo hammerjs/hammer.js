@@ -55,8 +55,7 @@ describe('PointerTracker: lifecycle & edge cases', () => {
 
     it('handles lifecycle, multi-pointer, cancel, secondary buttons, and unmapped events', () => {
         let calls: Array<{ type: number; pointerType: string; pointerCount: number; changedId?: number }> = [];
-        manager = new Manager(el, { recognizers: [] });
-        input = new PointerTracker(manager, (type, data) => {
+        input = new PointerTracker(el, (type, data) => {
             calls.push({
                 type,
                 pointerType: data.pointerType,
@@ -110,8 +109,7 @@ describe('PointerTracker: lifecycle & edge cases', () => {
 
     it('ends stuck mouse, hovering pen, chorded mouse, and chorded pen on lost primary button, and clears store on destroy', () => {
         let calls: number[] = [];
-        manager = new Manager(el, { recognizers: [] });
-        input = new PointerTracker(manager, (type) => {
+        input = new PointerTracker(el, (type) => {
             calls.push(type);
         });
 
@@ -185,11 +183,7 @@ describe('PointerTracker: lifecycle & edge cases', () => {
 
     it('prunes leaked pointers on primary pointerdown and cancels on blur', () => {
         let calls: Array<{ type: number; pointerType: string; pointersLen: number; changedLen: number; x: number }> = [];
-        manager = new Manager(el, {
-            recognizers: [],
-            pointerTypes: ['touch', 'pen'],
-        });
-        input = new PointerTracker(manager, (type, data) => {
+        input = new PointerTracker(el, (type, data) => {
             calls.push({
                 type,
                 pointerType: data.pointerType,
@@ -197,7 +191,7 @@ describe('PointerTracker: lifecycle & edge cases', () => {
                 changedLen: data.changedPointers.length,
                 x: data.pointers[0].clientX,
             });
-        });
+        }, ['touch', 'pen']);
 
         input.handler(pe('pointerdown', 10, 10, 10, { isPrimary: true }));
         input.handler(pe('pointerdown', 11, 30, 30, { isPrimary: false }));
