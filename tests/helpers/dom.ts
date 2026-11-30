@@ -48,13 +48,12 @@ export function createSrcEvent(extra?: Record<string, unknown>): PointerEvent & 
 }
 
 export function createInputData(overrides?: Partial<PointerFrame>): PointerFrame {
+    const pointers = overrides?.pointers ?? [{ clientX: 0, clientY: 0 }];
     return {
         eventType: INPUT_MOVE,
-        pointers: [{ clientX: 0, clientY: 0 }],
-        changedPointers: [{ clientX: 0, clientY: 0 }],
+        pointers,
+        changedPointers: overrides?.changedPointers ?? pointers,
         pointerType: 'touch',
-        isFirst: false,
-        isFinal: false,
         center: { x: 0, y: 0 },
         timeStamp: Date.now(),
         deltaTime: 10,

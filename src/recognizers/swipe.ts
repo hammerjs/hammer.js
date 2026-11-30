@@ -74,7 +74,9 @@ export class SwipeRecognizer extends AttrRecognizer<SwipeOptions> {
         return super.attrTest(input) &&
             Boolean(direction & offsetDirection) &&
             input.distance > this.options.threshold! &&
-            (this.options.pointers === 0 ? input.isFinal : input.maxPointers === this.options.pointers) &&
+            (this.options.pointers === 0
+                ? input.pointers.length === input.changedPointers.length
+                : input.maxPointers === this.options.pointers) &&
             velocity > this.options.velocity! &&
             (!(maxVelocity! > 0) || velocity <= maxVelocity!);
     }

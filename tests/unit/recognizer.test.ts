@@ -114,7 +114,7 @@ describe('Recognizer & AttrRecognizer', () => {
         const pan = manager.add(new PanRecognizer({ threshold: 1 }));
         const emitted = recordEvents(manager, 'panstart panmove panend pancancel');
 
-        pan.recognize(createInputData({ eventType: INPUT_CANCEL, isFinal: true, distance: 20, deltaX: 20 }));
+        pan.recognize(createInputData({ eventType: INPUT_CANCEL, distance: 20, deltaX: 20 }));
         expect(emitted).toEqual([]);
         expect(pan.state).toBe(STATE_FAILED);
 

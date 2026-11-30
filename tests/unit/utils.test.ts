@@ -266,7 +266,7 @@ describe('utils', () => {
             changedPointers: pt,
             pointerType: 'touch',
             srcEvent: createSrcEvent({ timeStamp: 100 }),
-        }, document.body, true, false);
+        }, document.body);
         expect(session.startAnchor!.pointers[0].clientX).toBe(12.4);
         expect(session.startAnchor!.pointers[0].clientY).toBe(34.6);
         expect(session.startAnchor!.center.x).toBe(12.4);

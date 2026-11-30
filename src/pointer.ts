@@ -33,8 +33,6 @@ export interface RawPointerData {
  */
 export interface PointerFrame extends RawPointerData {
     readonly eventType: number;
-    readonly isFirst: boolean;
-    readonly isFinal: boolean;
     readonly center: Point;
     readonly timeStamp: number;
     readonly deltaTime: number;

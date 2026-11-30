@@ -656,14 +656,14 @@ export function handlePointerBatch(manager: Manager, eventType: number, rawInput
         manager.session.reset();
     }
 
-    const frame = manager.session.createFrame(eventType, rawInput, manager.element!, isFirst, isFinal);
+    const frame = manager.session.createFrame(eventType, rawInput, manager.element!);
 
     try {
         manager.recognize(frame);
     } finally {
         if (manager.element) {
             manager.session.prevFrame =
-                (frame.isFinal || manager.session.stopped === FORCED_STOP) ? null : frame;
+                (isFinal || manager.session.stopped === FORCED_STOP) ? null : frame;
         }
     }
 }

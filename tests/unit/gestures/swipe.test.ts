@@ -32,12 +32,11 @@ describe('Swipe Gesture', () => {
     let swipeCount: number;
 
     function recognizeSwipe(overrides?: Partial<PointerFrame>): void {
-        const pointer = { clientX: 120, clientY: 50 };
+        const pointers = overrides?.pointers ?? [{ clientX: 120, clientY: 50 }];
         hammer.recognize(createInputData({
-            pointers: [pointer],
-            changedPointers: [pointer],
+            pointers,
+            changedPointers: overrides?.changedPointers ?? pointers,
             eventType: INPUT_END,
-            isFinal: true,
             maxPointers: 1,
             distance: 50,
             offsetDirection: DIRECTION_RIGHT,

@@ -43,7 +43,7 @@ export class AttrRecognizer<TOptions extends AttrRecognizerOptions = AttrRecogni
             if (!isRecognized) {
                 return STATE_FAILED;
             }
-            return (this.options.pointers === 0 && !input.isFinal)
+            return (this.options.pointers === 0 && input.pointers.length > input.changedPointers.length)
                 ? (state | STATE_CHANGED)
                 : (state | STATE_ENDED);
         }

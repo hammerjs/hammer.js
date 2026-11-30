@@ -211,11 +211,11 @@ describe('Pan Gesture', () => {
         const anyPtrPan = hammer.add(new PanRecognizer({ pointers: 0, threshold: 5 }));
         const starts = recordEvents(hammer, 'panstart');
         anyPtrPan.recognize(makePanInput({ pointers: [{ clientX: 0, clientY: 0 }], deltaX: 20, distance: 20 }));
-        anyPtrPan.recognize(makePanInput({ eventType: INPUT_END, isFinal: true, pointers: [{ clientX: 0, clientY: 0 }], deltaX: 20, distance: 20 }));
+        anyPtrPan.recognize(makePanInput({ eventType: INPUT_END, pointers: [{ clientX: 0, clientY: 0 }], deltaX: 20, distance: 20 }));
         expect(starts).toHaveLength(1);
 
         anyPtrPan.recognize(makePanInput({ pointers: [{ clientX: 0, clientY: 0 }, { clientX: 10, clientY: 0 }], deltaX: 20, distance: 20 }));
-        anyPtrPan.recognize(makePanInput({ eventType: INPUT_END, isFinal: true, pointers: [{ clientX: 0, clientY: 0 }, { clientX: 10, clientY: 0 }], deltaX: 20, distance: 20 }));
+        anyPtrPan.recognize(makePanInput({ eventType: INPUT_END, pointers: [{ clientX: 0, clientY: 0 }, { clientX: 10, clientY: 0 }], deltaX: 20, distance: 20 }));
         expect(starts).toHaveLength(2);
 
         hammer.off('panstart');

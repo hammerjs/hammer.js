@@ -112,8 +112,6 @@ export class GestureSession {
         eventType: number,
         rawInput: RawPointerData,
         managerElement: EventTarget,
-        isFirst = false,
-        isFinal = false,
     ): PointerFrame {
         const { pointers, changedPointers, pointerType, srcEvent } = rawInput;
         const timeStamp = srcEvent.timeStamp > 0 ? srcEvent.timeStamp : now();
@@ -142,8 +140,6 @@ export class GestureSession {
             pointerType,
             srcEvent,
             eventType,
-            isFirst,
-            isFinal,
             center,
             timeStamp,
             deltaTime,

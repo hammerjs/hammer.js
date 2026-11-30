@@ -69,23 +69,20 @@ describe('Press Gesture', () => {
         press.recognize(makePressInput({ eventType: INPUT_END, distance: 2, deltaTime: 40 }));
         expect(events).toEqual([]);
 
-        press.recognize(makePressInput({ isFirst: true, isFinal: false }));
+        press.recognize(makePressInput());
         press.recognize(makePressInput({
-            isFirst: false,
-            isFinal: false,
             pointers: [{ clientX: 0, clientY: 0 }, { clientX: 10, clientY: 0 }],
             distance: 2,
             deltaTime: 5,
         }));
         press.recognize(makePressInput({
             eventType: INPUT_END,
-            isFirst: false,
-            isFinal: false,
             pointers: [{ clientX: 0, clientY: 0 }, { clientX: 10, clientY: 0 }],
+            changedPointers: [{ clientX: 10, clientY: 0 }],
             distance: 2,
             deltaTime: 10,
         }));
-        press.recognize(makePressInput({ eventType: INPUT_END, isFirst: false, isFinal: true, deltaTime: 40 }));
+        press.recognize(makePressInput({ eventType: INPUT_END, deltaTime: 40 }));
         expect(events).toEqual([]);
 
         press.recognize(makePressInput());
