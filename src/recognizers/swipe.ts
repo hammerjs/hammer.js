@@ -10,7 +10,7 @@ import {
     STATE_FAILED,
     STATE_RECOGNIZED,
 } from '../constants.ts';
-import { directionStr, resolveDirection } from '../recognizer.ts';
+import { canContinueEmit, directionStr, resolveDirection } from '../recognizer.ts';
 import type { HammerInput, SwipeOptions } from '../types.ts';
 import { AttrRecognizer } from './attribute.ts';
 import { getDirectionTouchAction } from './pan.ts';
@@ -83,7 +83,7 @@ export class SwipeRecognizer extends AttrRecognizer<SwipeOptions> {
             manager.emit(this.options.event! + direction, input);
         }
 
-        if (manager.session.stopped !== FORCED_STOP) {
+        if (canContinueEmit(this, manager)) {
             manager.emit(this.options.event!, input);
         }
     }

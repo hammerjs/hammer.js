@@ -175,16 +175,16 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
             manager.emit(event + stateStr(state), input, extra);
         }
 
-        if (manager.session.stopped === FORCED_STOP) {
+        if (!canContinueEmit(this, manager)) {
             return;
         }
         manager.emit(event, input, extra);
 
-        if (additionalEvent && manager.session.stopped !== FORCED_STOP) {
+        if (additionalEvent && canContinueEmit(this, manager)) {
             manager.emit(additionalEvent, input, extra);
         }
 
-        if (state >= STATE_ENDED && manager.session.stopped !== FORCED_STOP) {
+        if (state >= STATE_ENDED && canContinueEmit(this, manager)) {
             manager.emit(event + stateStr(state), input, extra);
         }
     }
@@ -336,4 +336,13 @@ export function isRecognizerActive(recognizer: Recognizer): boolean {
     return !cur || cur === recognizer ||
         Boolean(cur.state & (STATE_RECOGNIZED | STATE_CANCELLED | STATE_FAILED)) ||
         recognizer.canRecognizeWith(cur);
+}
+
+/**
+ * Check whether a recognizer may continue emitting secondary events in the current cycle.
+ */
+export function canContinueEmit(recognizer: Recognizer, manager: Manager): boolean {
+    return recognizer.manager === manager &&
+        !(recognizer.state & (STATE_FAILED | STATE_POSSIBLE)) &&
+        manager.session.stopped !== FORCED_STOP;
 }

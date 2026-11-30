@@ -410,7 +410,7 @@ describe('Hammer & Manager', () => {
         expect(sliceCalls).toBe(0);
     });
 
-    it('Manager.emit and Recognizer.emit halt remaining emits after destroy()', () => {
+    it('Manager.emit and Recognizer.emit halt remaining emits after destroy(), remove(), or disabling recognizer', () => {
         const domEventsSeen: string[] = [];
         hammer = new Manager(el, {
             domEvents: true,
@@ -435,6 +435,31 @@ describe('Hammer & Manager', () => {
                 el.removeEventListener(name, onDomEvent, false);
             }
         }
+
+        let emitted: string[] = [];
+        hammer = new Manager(el, { recognizers: [[PanRecognizer, { threshold: 5 }]] });
+        hammer.on('panstart pan panright', (ev) => {
+            emitted.push(ev.type);
+            if (ev.type === 'panstart') {
+                hammer!.remove('pan');
+            }
+        });
+        dispatchPointerEvent(el, 'start', 10, 10);
+        dispatchPointerEvent(el, 'move', 30, 10);
+        expect(emitted).toEqual(['panstart']);
+
+        hammer.destroy();
+        hammer = new Manager(el, { recognizers: [[PanRecognizer, { threshold: 5 }]] });
+        emitted = [];
+        hammer.on('panstart pan panright', (ev) => {
+            emitted.push(ev.type);
+            if (ev.type === 'panstart') {
+                hammer!.get('pan')?.set({ enable: false });
+            }
+        });
+        feedPoint(hammer, INPUT_START, 0, 0, { target: el, timeStamp: 10 });
+        feedPoint(hammer, INPUT_MOVE, 20, 0, { target: el, timeStamp: 20 });
+        expect(emitted).toEqual(['panstart']);
     });
 
     it('Manager.stop and forced stop halt recognition and do not downgrade FORCED_STOP', () => {
