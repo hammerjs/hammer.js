@@ -5,7 +5,6 @@ import {
     DIRECTION_RIGHT,
     DIRECTION_UP,
     DIRECTION_VERTICAL,
-    FORCED_STOP,
     INPUT_END,
     STATE_FAILED,
     STATE_RECOGNIZED,
@@ -95,7 +94,7 @@ export class SwipeRecognizer extends AttrRecognizer<SwipeOptions> {
 
     override emit(input?: PointerFrame): void {
         const { manager } = this;
-        if (!manager || manager.session.stopped === FORCED_STOP || !input) {
+        if (!manager || manager.session?.stopped === 'forced' || !input) {
             return;
         }
         const direction = directionToName(input.offsetDirection);

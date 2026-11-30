@@ -1,12 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     DIRECTION_UP,
-    FORCED_STOP,
     INPUT_MOVE,
     INPUT_START,
     STATE_FAILED,
     STATE_POSSIBLE,
-    STOP,
 } from '../../src/constants.ts';
 import { Hammer } from '../../src/hammer.ts';
 import { Manager } from '../../src/manager.ts';
@@ -271,7 +269,7 @@ describe('Hammer & Manager', () => {
         expect(hammer.options.inputTarget).toBeNull();
     });
 
-    it('Manager.destroy clears DOM references and session.prevFrame, halts JS listeners, detaches recognizers, and is idempotent', () => {
+    it('Manager.destroy clears DOM references and session, halts JS listeners, detaches recognizers, and is idempotent', () => {
         hammer = new Hammer(el, { inputTarget: el2 });
         const tapRec = hammer.get('tap')!;
         let secondCalled = 0;
@@ -290,7 +288,7 @@ describe('Hammer & Manager', () => {
         expect(hammer.element).toBeNull();
         expect(hammer.pointers).toBeNull();
         expect(hammer.options.inputTarget).toBeNull();
-        expect(hammer.session.prevFrame).toBeNull();
+        expect(hammer.session).toBeNull();
 
         expect(() => hammer!.destroy()).not.toThrow();
     });
@@ -361,11 +359,11 @@ describe('Hammer & Manager', () => {
 
         dispatchPointerEvent(el, 'start', 10, 10);
         dispatchPointerEvent(el, 'move', 25, 10);
-        expect(hammer.session.curRecognizer?.options.event).toBe('pan1');
+        expect(hammer.session?.curRecognizer?.options.event).toBe('pan1');
 
         dispatchPointerEvent(el, 'move', 40, 10);
         expect(pan2Events).toHaveLength(1);
-        expect(hammer.session.curRecognizer?.options.event).toBe('pan2');
+        expect(hammer.session?.curRecognizer?.options.event).toBe('pan2');
     });
 
     it('Manager.recognize avoids per-frame slices and preserves index on mid-cycle remove', () => {
@@ -503,7 +501,7 @@ describe('Hammer & Manager', () => {
 
         hammer.session = new GestureSession();
         hammer.stop();
-        expect(hammer.session.stopped).toBe(STOP);
+        expect(hammer.session.stopped).toBe('stop');
         hammer.destroy();
 
         hammer = new Manager(el, { recognizers: [[PanRecognizer, { threshold: 5 }]] });
@@ -521,7 +519,7 @@ describe('Hammer & Manager', () => {
         });
         feedPoint(hammer, INPUT_START, 0, 0, { target: el, timeStamp: 10 });
         feedPoint(hammer, INPUT_MOVE, 20, 0, { target: el, timeStamp: 20 });
-        expect(hammer.session.stopped).toBe(FORCED_STOP);
+        expect(hammer.session?.stopped).toBe('forced');
         expect(seen).toEqual(['panstart-1', 'panstart-2']);
     });
 
@@ -544,7 +542,7 @@ describe('Hammer & Manager', () => {
         };
 
         movePan(20);
-        expect(hammer.session.curRecognizer).toBe(hammer.get('pan1'));
+        expect(hammer.session?.curRecognizer).toBe(hammer.get('pan1'));
         expect(pan2Events).toEqual([]);
 
         pan1Enabled = false;
@@ -553,7 +551,7 @@ describe('Hammer & Manager', () => {
 
         movePan(50);
         expect(pan2Events).toEqual(['pan2start']);
-        expect(hammer.session.curRecognizer).toBe(hammer.get('pan2'));
+        expect(hammer.session?.curRecognizer).toBe(hammer.get('pan2'));
         hammer.destroy();
 
         hammer = new Manager(el, {
@@ -656,6 +654,7 @@ describe('Hammer & Manager', () => {
         // 2. stop(true) clears session.curRecognizer
         hammer = new Manager(el, { recognizers: [[TapRecognizer]] });
         const tapRec = hammer.get('tap')!;
+        hammer.session = new GestureSession();
         hammer.session.curRecognizer = tapRec;
         hammer.stop(true);
         expect(hammer.session.curRecognizer).toBeNull();
@@ -672,7 +671,7 @@ describe('Hammer & Manager', () => {
         pan2.state = STATE_FAILED;
         feedPoint(hammer, INPUT_START, 0, 0, { target: el, timeStamp: 10 });
         feedPoint(hammer, INPUT_MOVE, 20, 0, { target: el, timeStamp: 20 });
-        expect(hammer.session.curRecognizer?.options.event).toBe('pan1');
+        expect(hammer.session?.curRecognizer?.options.event).toBe('pan1');
         expect(pan2.state).toBe(STATE_POSSIBLE);
         hammer.destroy();
 

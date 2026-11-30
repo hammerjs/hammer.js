@@ -32,6 +32,3 @@ export const TOUCH_ACTION_NONE = 'none';
 export const TOUCH_ACTION_PAN_X = 'pan-x';
 export const TOUCH_ACTION_PAN_Y = 'pan-y';
 export const TOUCH_ACTION_PINCH_ZOOM = 'pinch-zoom';
-
-export const STOP = 1;
-export const FORCED_STOP = 2;

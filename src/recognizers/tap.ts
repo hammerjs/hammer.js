@@ -1,5 +1,4 @@
 import {
-    FORCED_STOP,
     INPUT_CANCEL,
     INPUT_END,
     INPUT_MOVE,
@@ -120,7 +119,7 @@ export class TapRecognizer extends Recognizer<TapOptions> {
                     if (!isRecognizerActive(this)) {
                         this.reset();
                         this.state = STATE_FAILED;
-                        if (this.manager?.session.curRecognizer === this) {
+                        if (this.manager?.session?.curRecognizer === this) {
                             this.manager.session.curRecognizer = null;
                         }
                         return;
@@ -156,7 +155,7 @@ export class TapRecognizer extends Recognizer<TapOptions> {
     override emit(): void {
         if (
             this.state === STATE_RECOGNIZED && this.manager &&
-            this.manager.session.stopped !== FORCED_STOP && this._input
+            this.manager.session?.stopped !== 'forced' && this._input
         ) {
             const input = this._input;
             this._input = null;

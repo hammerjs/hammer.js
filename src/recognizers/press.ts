@@ -1,5 +1,4 @@
 import {
-    FORCED_STOP,
     INPUT_CANCEL,
     INPUT_END,
     INPUT_START,
@@ -110,7 +109,7 @@ export class PressRecognizer extends Recognizer<PressOptions> {
     override emit(input?: PointerFrame): void {
         if (
             this.state !== STATE_RECOGNIZED || !this.manager ||
-            this.manager.session.stopped === FORCED_STOP
+            this.manager.session?.stopped === 'forced'
         ) {
             return;
         }
@@ -123,9 +122,12 @@ export class PressRecognizer extends Recognizer<PressOptions> {
             this._input = null;
             this._recognized = true;
             this.state = STATE_BEGAN;
-            const cur = this.manager.session.curRecognizer;
-            if (!cur || (cur.state & (STATE_RECOGNIZED | STATE_CANCELLED | STATE_FAILED))) {
-                this.manager.session.curRecognizer = this;
+            const { session } = this.manager;
+            if (session) {
+                const cur = session.curRecognizer;
+                if (!cur || (cur.state & (STATE_RECOGNIZED | STATE_CANCELLED | STATE_FAILED))) {
+                    session.curRecognizer = this;
+                }
             }
             this.manager.emit(this.options.event!, pressInput, {
                 timeStamp: pressInput.timeStamp + elapsed,

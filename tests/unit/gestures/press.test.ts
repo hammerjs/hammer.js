@@ -12,6 +12,7 @@ import { Manager } from '../../../src/manager.ts';
 import { PanRecognizer } from '../../../src/recognizers/pan.ts';
 import { PressRecognizer } from '../../../src/recognizers/press.ts';
 import { TapRecognizer } from '../../../src/recognizers/tap.ts';
+import { GestureSession } from '../../../src/session.ts';
 import type { PointerFrame } from '../../../src/pointer.ts';
 import {
     cleanupHitAreas,
@@ -214,6 +215,7 @@ describe('Press Gesture', () => {
         press2.set({ enable: true });
         press2.recognize(makePressInput());
         pan.state = STATE_BEGAN;
+        manager.session = new GestureSession();
         manager.session.curRecognizer = pan;
 
         vi.advanceTimersByTime(50);

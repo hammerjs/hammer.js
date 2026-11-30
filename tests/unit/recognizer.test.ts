@@ -197,7 +197,7 @@ describe('Recognizer & AttrRecognizer', () => {
         expect(events).toEqual(['panstart']);
 
         events = [];
-        manager.session.stopped = 0;
+        manager.session!.stopped = null;
         const swipe = manager.get('swipe')!;
         swipe.state = STATE_RECOGNIZED;
         swipe.emit(createInputData({ offsetDirection: DIRECTION_RIGHT, srcEvent: createSrcEvent() }));

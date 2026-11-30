@@ -7,7 +7,6 @@ import {
     DIRECTION_RIGHT,
     DIRECTION_UP,
     DIRECTION_VERTICAL,
-    FORCED_STOP,
     INPUT_END,
     INPUT_MOVE,
     INPUT_START,
@@ -220,7 +219,7 @@ describe('Swipe Gesture', () => {
         expect(events).toEqual(['swiperight', 'swipe']);
 
         events.length = 0;
-        hammer.session.stopped = FORCED_STOP;
+        hammer.session!.stopped = 'forced';
         swipe.state = STATE_RECOGNIZED;
         swipe.emit(createInputData({ offsetDirection: DIRECTION_RIGHT, srcEvent: createSrcEvent() }));
         expect(events).toHaveLength(0);

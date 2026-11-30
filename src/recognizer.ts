@@ -1,5 +1,4 @@
 import {
-    FORCED_STOP,
     STATE_BEGAN,
     STATE_CANCELLED,
     STATE_CHANGED,
@@ -87,7 +86,7 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
         if (options.enable !== undefined && !boolOrFn(this.options.enable, [this, this._input])) {
             this.reset();
             this.state = STATE_FAILED;
-            if (this.manager?.session.curRecognizer === this) {
+            if (this.manager?.session?.curRecognizer === this) {
                 this.manager.session.curRecognizer = null;
             }
         }
@@ -170,7 +169,7 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
      */
     emit(input?: PointerFrame, additionalEvent?: string, extra?: RecognizerEventExtra): void {
         const { manager } = this;
-        if (!manager || manager.session.stopped === FORCED_STOP || !input) {
+        if (!manager || manager.session?.stopped === 'forced' || !input) {
             return;
         }
         const event = this.options.event!;
@@ -290,13 +289,13 @@ function getRecognizerByNameIfManager(
 export function isRecognizerActive(recognizer: Recognizer): boolean {
     const { manager } = recognizer;
     if (
-        !manager || !manager.element || manager.session.stopped ||
+        !manager || !manager.element || manager.session?.stopped ||
         !boolOrFn(manager.options.enable, [manager]) ||
         !boolOrFn(recognizer.options.enable, [recognizer, recognizer._input])
     ) {
         return false;
     }
-    const cur = manager.session.curRecognizer;
+    const cur = manager.session?.curRecognizer ?? null;
     return !cur || cur === recognizer ||
         Boolean(cur.state & (STATE_RECOGNIZED | STATE_CANCELLED | STATE_FAILED)) ||
         recognizer.canRecognizeWith(cur);
@@ -308,5 +307,5 @@ export function isRecognizerActive(recognizer: Recognizer): boolean {
 export function canContinueEmit(recognizer: Recognizer, manager: Manager): boolean {
     return recognizer.manager === manager &&
         !(recognizer.state & (STATE_FAILED | STATE_POSSIBLE)) &&
-        manager.session.stopped !== FORCED_STOP;
+        manager.session?.stopped !== 'forced';
 }

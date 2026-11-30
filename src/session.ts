@@ -67,7 +67,7 @@ function resolveEventTarget(srcEvent: PointerEvent | FocusEvent, managerElement:
  * and builds immutable `PointerFrame` snapshots from incoming raw pointer batches.
  */
 export class GestureSession {
-    stopped: number;
+    stopped: 'stop' | 'forced' | null;
     curRecognizer: Recognizer | null;
     startAnchor: SessionAnchor | null;
     multiAnchor: SessionAnchor | null;
@@ -78,7 +78,7 @@ export class GestureSession {
     velocityTracker: VelocityTracker | null;
 
     constructor() {
-        this.stopped = 0;
+        this.stopped = null;
         this.curRecognizer = null;
         this.startAnchor = null;
         this.multiAnchor = null;

@@ -1,5 +1,4 @@
 import {
-    FORCED_STOP,
     INPUT_CANCEL,
     INPUT_END,
     INPUT_START,
@@ -10,7 +9,6 @@ import {
     STATE_FAILED,
     STATE_POSSIBLE,
     STATE_RECOGNIZED,
-    STOP,
     TOUCH_ACTION_COMPUTE,
 } from './constants.ts';
 import { InlineStyles } from './css.ts';
@@ -166,7 +164,7 @@ function splitStr(str: string): string[] {
 export class Manager {
     options: Required<Omit<ManagerOptions, 'recognizers'>> & Pick<ManagerOptions, 'recognizers'>;
     handlers: Map<string, RecognizerEventListener[]>;
-    session: GestureSession;
+    session: GestureSession | null;
     recognizers: Recognizer[];
     /** @internal */
     private _onceHandlers: Map<string, Set<RecognizerEventListener>>;
@@ -195,7 +193,7 @@ export class Manager {
         this.options = opts;
 
         this.handlers = new Map();
-        this.session = new GestureSession();
+        this.session = null;
         this.recognizers = [];
         this._onceHandlers = new Map();
         this._cssProps = new InlineStyles(element);
@@ -275,12 +273,16 @@ export class Manager {
      * When forced, the recognizer cycle is stopped immediately.
      */
     stop(force?: boolean): void {
-        if (force || this.session.stopped !== FORCED_STOP) {
-            this.session.stopped = force ? FORCED_STOP : STOP;
+        if (this.session) {
+            if (force || this.session.stopped !== 'forced') {
+                this.session.stopped = force ? 'forced' : 'stop';
+            }
+            if (force) {
+                this.session.curRecognizer = null;
+                this.session.prevFrame = null;
+            }
         }
         if (force) {
-            this.session.curRecognizer = null;
-            this.session.prevFrame = null;
             for (const recognizer of this.recognizers) {
                 recognizer.reset();
                 recognizer.state = STATE_POSSIBLE;
@@ -297,20 +299,22 @@ export class Manager {
         const isFirst = Boolean(eventType & INPUT_START && allChanged);
         const isFinal = Boolean(eventType & (INPUT_END | INPUT_CANCEL) && allChanged);
 
-        if (isFirst) {
-            const stopped = this.session.stopped;
-            for (const recognizer of this.recognizers) {
-                if (stopped || (recognizer.state & (STATE_BEGAN | STATE_CHANGED))) {
-                    recognizer.reset(!stopped);
-                }
-                recognizer.state = STATE_POSSIBLE;
-                for (const req of recognizer.requireFail) {
-                    if (
-                        req.manager && req.manager !== this &&
-                        !req.manager.session.prevFrame &&
-                        (req.state & (STATE_RECOGNIZED | STATE_CANCELLED | STATE_BEGAN | STATE_CHANGED))
-                    ) {
-                        req.state = STATE_POSSIBLE;
+        if (isFirst || !this.session) {
+            if (isFirst) {
+                const stopped = Boolean(this.session?.stopped);
+                for (const recognizer of this.recognizers) {
+                    if (stopped || (recognizer.state & (STATE_BEGAN | STATE_CHANGED))) {
+                        recognizer.reset(!stopped);
+                    }
+                    recognizer.state = STATE_POSSIBLE;
+                    for (const req of recognizer.requireFail) {
+                        if (
+                            req.manager && req.manager !== this &&
+                            !req.manager.session?.prevFrame &&
+                            (req.state & (STATE_RECOGNIZED | STATE_CANCELLED | STATE_BEGAN | STATE_CHANGED))
+                        ) {
+                            req.state = STATE_POSSIBLE;
+                        }
                     }
                 }
             }
@@ -322,9 +326,9 @@ export class Manager {
         try {
             this.recognize(frame);
         } finally {
-            if (this.element) {
+            if (this.element && this.session) {
                 this.session.prevFrame =
-                    (isFinal || this.session.stopped === FORCED_STOP) ? null : frame;
+                    (isFinal || this.session.stopped === 'forced') ? null : frame;
             }
         }
     }
@@ -333,8 +337,11 @@ export class Manager {
      * Run the recognizers for the current pointer frame.
      */
     recognize(inputData: PointerFrame): void {
-        const { session } = this;
-        if (session.stopped || !this.element) {
+        if (!this.element) {
+            return;
+        }
+        const session = (this.session ||= new GestureSession());
+        if (session.stopped) {
             return;
         }
 
@@ -350,7 +357,7 @@ export class Manager {
 
         let i = 0;
         while (i < recognizers.length) {
-            if (session.stopped === FORCED_STOP) {
+            if (session.stopped === 'forced') {
                 break;
             }
             const recognizer = recognizers[i];
@@ -455,7 +462,7 @@ export class Manager {
                 const index = this.recognizers.indexOf(target);
                 if (index !== -1) {
                     this.recognizers.splice(index, 1);
-                    if (this.session.curRecognizer === target) {
+                    if (this.session?.curRecognizer === target) {
                         this.session.curRecognizer = null;
                     }
                     detachRecognizerLinks(target);
@@ -626,7 +633,7 @@ export class Manager {
         this.recognizers.length = 0;
         this._onceHandlers.clear();
         this.handlers.clear();
-        this.session = new GestureSession();
+        this.session = null;
         this.pointers?.destroy();
         this.pointers = null;
         this.element = null;

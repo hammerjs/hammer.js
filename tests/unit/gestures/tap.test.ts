@@ -318,13 +318,13 @@ describe('Tap Gesture', () => {
         const fired2 = recordEvents(mgr2, 'tap');
         dispatchTap(localEl2, 50, 50);
         pan2.state = STATE_BEGAN;
-        mgr2.session.curRecognizer = pan2;
+        mgr2.session!.curRecognizer = pan2;
 
         vi.advanceTimersByTime(60);
         expect(fired1).toHaveLength(0);
         expect(st1._input).toBeNull();
         expect(st1.state).toBe(STATE_FAILED);
-        expect(mgr1.session.curRecognizer).toBeNull();
+        expect(mgr1.session?.curRecognizer).toBeNull();
         expect(fired2).toHaveLength(0);
     });
 });

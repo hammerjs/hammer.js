@@ -20,19 +20,20 @@ describe('Input Data & Session', () => {
     let manager: Manager | null = null;
 
     function feed(
-        mgr: { element: EventTarget | null; session: GestureSession },
+        mgr: { element: EventTarget | null; session: GestureSession | null },
         type: number,
         pointers: PointerLike[],
         changed?: PointerLike[] | null,
         t?: number,
     ): PointerFrame {
-        const inp = mgr.session.createFrame(type, {
+        const session = (mgr.session ||= new GestureSession());
+        const inp = session.createFrame(type, {
             pointers,
             changedPointers: changed ?? pointers,
             pointerType: 'touch',
             srcEvent: createSrcEvent({ target: el, timeStamp: t }),
         }, mgr.element!);
-        mgr.session.prevFrame = inp;
+        session.prevFrame = inp;
         return inp;
     }
 
@@ -210,13 +211,13 @@ describe('Input Data & Session', () => {
         manager = new Manager(el, { recognizers: [] });
 
         dispatchPointerEvent(el, 'start', 10, 10);
-        expect(manager.session.prevFrame).not.toBeNull();
+        expect(manager.session?.prevFrame).not.toBeNull();
         dispatchPointerEvent(el, 'end', 10, 10);
-        expect(manager.session.prevFrame).toBeNull();
+        expect(manager.session?.prevFrame).toBeNull();
 
         dispatchPointerEvent(el, 'start', 10, 10);
         dispatchPointerEvent(el, 'cancel', 10, 10);
-        expect(manager.session.prevFrame).toBeNull();
+        expect(manager.session?.prevFrame).toBeNull();
     });
 
     it('distance and angle remain coherent with rebased deltaX/deltaY after 2->1 liftoff', () => {
@@ -249,7 +250,7 @@ describe('Input Data & Session', () => {
         feedInput(manager, INPUT_START, [p1], [p1], { target: el, timeStamp: 10 });
         feedInput(manager, INPUT_START, [p1, p2], [p2], { target: el, timeStamp: 15 });
         feedInput(manager, INPUT_START, [p1, p2, p3], [p3], { target: el, timeStamp: 20 });
-        expect(manager.session.prevFrame?.distance).toBe(0);
+        expect(manager.session?.prevFrame?.distance).toBe(0);
         feedInput(manager, INPUT_END, [p1, p2, p3], [p1, p2, p3], { target: el, timeStamp: 40 });
         expect(taps).toHaveLength(1);
         manager.destroy();
@@ -275,6 +276,6 @@ describe('Input Data & Session', () => {
         });
         feedPoint(manager, INPUT_START, 10, 10, { target: el, timeStamp: 10 });
         expect(() => feedPoint(manager!, INPUT_END, 10, 10, { target: el, timeStamp: 20 })).toThrow('tap boom');
-        expect(manager.session.prevFrame).toBeNull();
+        expect(manager.session?.prevFrame).toBeNull();
     });
 });
