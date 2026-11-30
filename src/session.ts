@@ -17,8 +17,14 @@ import type { Point } from './geometry.ts';
 import type { PointerFrame, PointerLike, RawPointerData } from './pointer.ts';
 import type { Recognizer } from './recognizer.ts';
 import { now } from './utils.ts';
-import { VelocityTracker } from './velocity.ts';
-import type { VelocityEstimate, VelocityInput } from './velocity.ts';
+import {
+    VELOCITY_ASSUME_STOPPED_MS,
+    VELOCITY_HORIZON_MS,
+    VELOCITY_MIN_COALESCED_INTERVAL_MS,
+    VELOCITY_MIN_SAMPLE_INTERVAL_MS,
+    VelocityTracker,
+} from './velocity.ts';
+import type { VelocityEstimate } from './velocity.ts';
 
 export interface SessionAnchor {
     timeStamp: number;
@@ -108,14 +114,14 @@ export class GestureSession {
 
         this.maxPointers = Math.max(this.maxPointers, pointers.length);
 
-        const interval = this._computeVelocityAndDirection({
+        const interval = this._computeVelocityAndDirection(
             eventType,
-            deltaX: delta.x,
-            deltaY: delta.y,
             timeStamp,
+            delta.x,
+            delta.y,
             pointers,
             srcEvent,
-        });
+        );
 
         return {
             pointers,
@@ -250,9 +256,15 @@ export class GestureSession {
      * Track recent samples on the session and compute recency-weighted linear velocity (px/ms).
      * @internal
      */
-    private _computeVelocityAndDirection(input: VelocityInput): VelocityEstimate & { direction: number } {
+    private _computeVelocityAndDirection(
+        eventType: number,
+        timeStamp: number,
+        x: number,
+        y: number,
+        pointers: PointerLike[],
+        srcEvent: PointerEvent | FocusEvent,
+    ): VelocityEstimate & { direction: number } {
         const tracker = (this.velocityTracker ||= new VelocityTracker());
-        const { eventType, deltaX: x, deltaY: y } = input;
 
         if (eventType === INPUT_CANCEL) {
             tracker.reset();
@@ -264,7 +276,17 @@ export class GestureSession {
             };
         }
 
-        tracker.addInput(input, this.prevFrame);
+        if (eventType === INPUT_END) {
+            tracker.endSample(timeStamp, x, y);
+        } else {
+            const capturedByCoalesced = eventType === INPUT_MOVE &&
+                !(this.prevFrame && (this.prevFrame.eventType & (INPUT_END | INPUT_CANCEL))) &&
+                this._ingestCoalescedSamples(tracker, pointers, srcEvent, timeStamp, x, y);
+            if (!capturedByCoalesced) {
+                tracker.addSample(timeStamp, x, y);
+            }
+        }
+
         const { velocityX, velocityY, speed } = tracker.compute();
         let direction = getDirection(velocityX, velocityY);
 
@@ -275,5 +297,54 @@ export class GestureSession {
         }
 
         return { velocityX, velocityY, speed, direction };
+    }
+
+    /** @internal */
+    private _ingestCoalescedSamples(
+        tracker: VelocityTracker,
+        pointers: PointerLike[],
+        srcEvent: PointerEvent | FocusEvent,
+        timeStamp: number,
+        x: number,
+        y: number,
+    ): boolean {
+        // getCoalescedEvents() landed in Safari 18.2 (Baseline Newly available), so keep the runtime guard
+        if (
+            pointers.length !== 1 ||
+            !(srcEvent.timeStamp > 0) ||
+            !('getCoalescedEvents' in srcEvent) || typeof srcEvent.getCoalescedEvents !== 'function'
+        ) {
+            return false;
+        }
+
+        const coalesced = srcEvent.getCoalescedEvents();
+        if (!coalesced || coalesced.length <= 1) {
+            return false;
+        }
+
+        let lastRecordedT = -1;
+        let lastRecordedX = 0;
+        let lastRecordedY = 0;
+
+        for (const c of coalesced) {
+            const cTime = c.timeStamp;
+            const latestT = tracker.latestTime;
+            if (
+                cTime > 0 &&
+                (timeStamp - cTime) >= VELOCITY_MIN_SAMPLE_INTERVAL_MS &&
+                (timeStamp - cTime) <= VELOCITY_HORIZON_MS &&
+                (latestT === undefined || (cTime - latestT) >= VELOCITY_MIN_COALESCED_INTERVAL_MS)
+            ) {
+                const cx = x + (c.clientX - srcEvent.clientX);
+                const cy = y + (c.clientY - srcEvent.clientY);
+                tracker.addSample(cTime, cx, cy);
+                lastRecordedT = cTime;
+                lastRecordedX = cx;
+                lastRecordedY = cy;
+            }
+        }
+
+        return lastRecordedT !== -1 && lastRecordedX === x && lastRecordedY === y &&
+            (timeStamp - lastRecordedT) <= VELOCITY_ASSUME_STOPPED_MS;
     }
 }
