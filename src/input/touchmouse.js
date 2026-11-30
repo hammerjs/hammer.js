@@ -51,18 +51,23 @@ inherit(TouchMouseInput, Input, {
                 this._activeMouse = false;
             }
         } else if (isMouse) {
+            var isActiveMouseContinuation = this._activeMouse && !(inputEvent & INPUT_START);
+            var isFromTouch = !isActiveMouseContinuation &&
+                ((inputData.srcEvent && inputData.srcEvent.sourceCapabilities &&
+                    inputData.srcEvent.sourceCapabilities.firesTouchEvents) ||
+                isSyntheticEvent.call(this, inputData));
+            if (isFromTouch) {
+                this.mouse.reset();
+                this._activeMouse = false;
+                return;
+            }
             // Self-heal if an earlier touchend/touchcancel was dropped by the browser/OS
             if (this._touchActive && (now() - this._touchActiveAt) > DEDUP_TIMEOUT) {
                 this._touchActive = false;
                 this._touchActiveAt = 0;
                 this.touch.reset();
             }
-            var isActiveMouseContinuation = this._activeMouse && !(inputEvent & INPUT_START);
-            var isFromTouch = !isActiveMouseContinuation &&
-                ((inputData.srcEvent && inputData.srcEvent.sourceCapabilities &&
-                    inputData.srcEvent.sourceCapabilities.firesTouchEvents) ||
-                isSyntheticEvent.call(this, inputData));
-            if (this._touchActive || isFromTouch) {
+            if (this._touchActive) {
                 this.mouse.reset();
                 this._activeMouse = false;
                 return;

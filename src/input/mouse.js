@@ -33,9 +33,10 @@ inherit(MouseInput, Input, {
             this.pressed = false;
             this.lastEv = null;
             if (lastEv) {
+                var blurArr = [lastEv];
                 this.callback(this.manager, INPUT_CANCEL, {
-                    pointers: [lastEv],
-                    changedPointers: [lastEv],
+                    pointers: blurArr,
+                    changedPointers: blurArr,
                     pointerType: INPUT_TYPE_MOUSE,
                     srcEvent: ev
                 });
@@ -71,9 +72,10 @@ inherit(MouseInput, Input, {
             this.lastEv = ev;
         }
 
+        var pointers = [ev];
         this.callback(this.manager, eventType, {
-            pointers: [ev],
-            changedPointers: [ev],
+            pointers: pointers,
+            changedPointers: pointers,
             pointerType: INPUT_TYPE_MOUSE,
             srcEvent: ev
         });

@@ -252,8 +252,9 @@ Recognizer.prototype = {
      * @param {Object} inputData
      */
     recognize: function(inputData) {
+        var enable = this.options.enable;
         // avoid cloning inputData when statically disabled
-        if (!this.options.enable) {
+        if (!enable) {
             this.reset();
             this.state = STATE_FAILED;
             return;
@@ -264,7 +265,6 @@ Recognizer.prototype = {
         var inputDataClone = assign({}, inputData);
 
         // is it enabled and allow recognizing?
-        var enable = this.options.enable;
         if (typeof enable === TYPE_FUNCTION && !enable.call(this, this, inputDataClone)) {
             this.reset();
             this.state = STATE_FAILED;
@@ -384,6 +384,6 @@ function isRecognizerActive(recognizer) {
  * @returns {Boolean}
  */
 function canContinueEmit(recognizer, manager) {
-    return !!(recognizer.manager === manager && recognizer.state !== STATE_FAILED &&
+    return !!(recognizer.manager === manager && !(recognizer.state & (STATE_FAILED | STATE_POSSIBLE)) &&
         manager.session.stopped !== FORCED_STOP);
 }

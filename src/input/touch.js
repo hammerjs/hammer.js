@@ -76,14 +76,16 @@ function getTouches(ev, type) {
         if (rawTouches.length === rawChangedTouches.length) {
             targetIds = this.targetIds = {};
         } else {
-            var activeIds = {};
-            for (i = 0; i < rawTouches.length; i++) {
-                activeIds[rawTouches[i].identifier] = true;
-            }
             var trackedKeys = Object.keys(targetIds);
-            for (i = 0; i < trackedKeys.length; i++) {
-                if (!activeIds[trackedKeys[i]]) {
-                    delete targetIds[trackedKeys[i]];
+            if (trackedKeys.length) {
+                var activeIds = {};
+                for (i = 0; i < rawTouches.length; i++) {
+                    activeIds[rawTouches[i].identifier] = true;
+                }
+                for (i = 0; i < trackedKeys.length; i++) {
+                    if (!activeIds[trackedKeys[i]]) {
+                        delete targetIds[trackedKeys[i]];
+                    }
                 }
             }
         }

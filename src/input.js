@@ -346,11 +346,14 @@ function computeInputData(manager, input) {
     input.overallVelocityY = overallVelocityY;
     input.overallVelocity = (abs(overallVelocityX) > abs(overallVelocityY)) ? overallVelocityX : overallVelocityY;
 
-    var hasPrevMultiple = !isNewMultiple && session.prevInput && session.prevInput.pointers.length > 1;
     if (!firstMultiple) {
         input.scale = 1;
         input.rotation = 0;
+    } else if (isNewMultiple) {
+        input.scale = firstMultiple.baseScale;
+        input.rotation = firstMultiple.baseRotation;
     } else {
+        var hasPrevMultiple = session.prevInput && session.prevInput.pointers.length > 1;
         var endDist = getDistance(pointers[0], pointers[1], PROPS_CLIENT_XY);
         input.scale = firstMultiple.baseScale * (firstMultiple.startDist ? (endDist / firstMultiple.startDist) : 1);
         if (!endDist) {

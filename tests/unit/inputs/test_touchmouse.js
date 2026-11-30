@@ -237,7 +237,17 @@
         manager.input.mouse.handler({type: 'mouseup', button: 0, buttons: 0, which: 1, clientX: 300, clientY: 300, target: el});
         assert.deepEqual(events, ['mouse'], 'subsequent mouse input is not permanently blocked after passive flip mid-touch');
 
-        // 4. Dropped touchend/touchcancel expires stale _touchActive after DEDUP_TIMEOUT so mouse recovers
+        // 4. Synthetic firesTouchEvents mouse after >2.5s stationary touch does not wipe active TouchInput
+        events.length = 0;
+        var heldTouch = {identifier: 10, clientX: 60, clientY: 60, target: el};
+        manager.input.touch.handler({type: 'touchstart', touches: [heldTouch], changedTouches: [heldTouch], target: el});
+        manager.input._touchActiveAt = Date.now() - 3000;
+        manager.input.mouse.handler({type: 'mousedown', button: 0, buttons: 1, which: 1, clientX: 60, clientY: 60, target: el, sourceCapabilities: {firesTouchEvents: true}});
+        assert.strictEqual(manager.input._touchActive, true, 'synthetic firesTouchEvents mouse keeps _touchActive true');
+        assert.strictEqual(manager.input.touch.targetIds[10], true, 'synthetic firesTouchEvents mouse does not wipe active touch targetIds');
+        manager.input.touch.handler({type: 'touchend', touches: [], changedTouches: [heldTouch], target: el});
+
+        // 5. Dropped touchend/touchcancel expires stale _touchActive after DEDUP_TIMEOUT so genuine mouse recovers
         events.length = 0;
         var leakedTouch = {identifier: 11, clientX: 60, clientY: 60, target: el};
         manager.input.touch.handler({type: 'touchstart', touches: [leakedTouch], changedTouches: [leakedTouch], target: el});

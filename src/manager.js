@@ -374,8 +374,8 @@ Manager.prototype = {
      * it doesn't unbind dom events, that is the user own responsibility
      */
     destroy: function() {
-        toggleCssProps(this, false);
         this.touchAction && this.touchAction.destroy();
+        toggleCssProps(this, false);
 
         this.stop(true);
         each(this.recognizers, function(recognizer) {
