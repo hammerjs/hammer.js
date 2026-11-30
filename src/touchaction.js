@@ -220,10 +220,10 @@ function cleanTouchActions(actions) {
 }
 
 function supportsTouchAction(value) {
-    if (!TOUCH_ACTION_MAP || !value) {
+    if (!NATIVE_TOUCH_ACTION || !value) {
         return false;
     }
-    if (hasOwn.call(TOUCH_ACTION_MAP, value)) {
+    if (TOUCH_ACTION_MAP[value] !== undefined) {
         return TOUCH_ACTION_MAP[value];
     }
     TOUCH_ACTION_MAP[value] = !!(window.CSS && typeof window.CSS.supports === TYPE_FUNCTION &&
@@ -241,10 +241,10 @@ function normalizeTouchAction(value) {
 }
 
 function getTouchActionProps() {
-    if (!NATIVE_TOUCH_ACTION) {
-        return false;
-    }
     var touchMap = {};
+    if (!NATIVE_TOUCH_ACTION) {
+        return touchMap;
+    }
     var cssSupports = window.CSS && typeof window.CSS.supports === TYPE_FUNCTION;
     ['auto', 'manipulation', 'pan-y', 'pan-x', 'pan-x pan-y', 'none'].forEach(function(val) {
 

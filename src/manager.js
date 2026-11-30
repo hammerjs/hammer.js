@@ -407,7 +407,7 @@ function toggleCssProps(manager, add) {
         for (i = 0; i < keys.length; i++) {
             prop = prefixed(style, keys[i]);
             if (prop && typeof style[prop] !== TYPE_FUNCTION) {
-                if (!hasOwn.call(oldCssProps, prop)) {
+                if (!(prop in oldCssProps)) {
                     oldCssProps[prop] = style[prop];
                 }
                 style[prop] = cssProps[keys[i]];
