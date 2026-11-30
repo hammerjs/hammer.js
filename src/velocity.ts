@@ -59,15 +59,6 @@ export class SampleRingBuffer {
         this._head = 0;
         this._size = 0;
     }
-
-    toArray(): VelocitySample[] {
-        const result: VelocitySample[] = [];
-        for (let i = 0; i < this._size; i++) {
-            const { t, x, y } = this.at(i);
-            result.push({ t, x, y });
-        }
-        return result;
-    }
 }
 
 function hasSampleMotion(buffer: SampleRingBuffer, ref: VelocitySample): boolean {
@@ -86,14 +77,7 @@ function hasSampleMotion(buffer: SampleRingBuffer, ref: VelocitySample): boolean
  */
 export class VelocityTracker {
     /** @internal */
-    private readonly _buffer = new SampleRingBuffer(VELOCITY_HISTORY_CAPACITY);
-
-    /**
-     * Chronological snapshot of currently buffered velocity samples.
-     */
-    get samples(): readonly VelocitySample[] {
-        return this._buffer.toArray();
-    }
+    readonly _buffer = new SampleRingBuffer(VELOCITY_HISTORY_CAPACITY);
 
     /**
      * Clear all recorded velocity samples.
