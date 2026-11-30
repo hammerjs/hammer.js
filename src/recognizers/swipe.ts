@@ -1,0 +1,81 @@
+import {
+    DIRECTION_DOWN,
+    DIRECTION_HORIZONTAL,
+    DIRECTION_LEFT,
+    DIRECTION_RIGHT,
+    DIRECTION_UP,
+    DIRECTION_VERTICAL,
+    FORCED_STOP,
+    INPUT_END,
+    STATE_FAILED,
+    STATE_RECOGNIZED,
+} from '../constants.ts';
+import { canContinueEmit, directionStr } from '../recognizer.ts';
+import type { HammerInput, SwipeOptions } from '../types.ts';
+import { AttrRecognizer } from './attribute.ts';
+import { getDirectionTouchAction } from './pan.ts';
+
+/**
+ * Recognized when the pointer moves fast enough over a minimum distance in an allowed direction.
+ */
+export class SwipeRecognizer extends AttrRecognizer<SwipeOptions> {
+    static override defaults: SwipeOptions = {
+        event: 'swipe',
+        threshold: 30,
+        velocity: 0.3,
+        maxVelocity: 80,
+        direction: DIRECTION_HORIZONTAL | DIRECTION_VERTICAL,
+        pointers: 1,
+    };
+
+    override getTouchAction(): string[] {
+        return getDirectionTouchAction(this.options.direction!);
+    }
+
+    override attrTest(input: HammerInput): boolean {
+        if (!(input.eventType & INPUT_END)) {
+            return false;
+        }
+        const { direction, maxVelocity } = this.options;
+        const { offsetDirection } = input;
+        let velocity: number;
+
+        if (offsetDirection === DIRECTION_LEFT) {
+            velocity = -input.velocityX;
+        } else if (offsetDirection === DIRECTION_RIGHT) {
+            velocity = input.velocityX;
+        } else if (offsetDirection === DIRECTION_UP) {
+            velocity = -input.velocityY;
+        } else if (offsetDirection === DIRECTION_DOWN) {
+            velocity = input.velocityY;
+        } else {
+            velocity = 0;
+        }
+
+        return super.attrTest(input) &&
+            Boolean(direction! & offsetDirection) &&
+            input.distance > this.options.threshold! &&
+            (this.options.pointers === 0 ? input.isFinal !== false : input.maxPointers === this.options.pointers) &&
+            velocity > this.options.velocity! &&
+            (!(maxVelocity! > 0) || velocity <= maxVelocity!);
+    }
+
+    override process(input: HammerInput): number {
+        return this.attrTest(input) ? STATE_RECOGNIZED : STATE_FAILED;
+    }
+
+    override emit(input?: HammerInput): void {
+        const { manager } = this;
+        if (!manager || manager.session.stopped === FORCED_STOP || !input) {
+            return;
+        }
+        const direction = directionStr(input.offsetDirection);
+        if (direction) {
+            manager.emit(this.options.event! + direction, input);
+        }
+
+        if (canContinueEmit(this)) {
+            manager.emit(this.options.event!, input);
+        }
+    }
+}

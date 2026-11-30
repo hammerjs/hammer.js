@@ -1,0 +1,34 @@
+import { STATE_BEGAN, TOUCH_ACTION_NONE } from '../constants.ts';
+import type { HammerInput, PinchOptions } from '../types.ts';
+import { AttrRecognizer } from './attribute.ts';
+
+/**
+ * Recognized when two or more pointers move toward (zoom-in) or away from each other (zoom-out).
+ */
+export class PinchRecognizer extends AttrRecognizer<PinchOptions> {
+    static override defaults: PinchOptions = {
+        event: 'pinch',
+        threshold: 0,
+        pointers: 2,
+    };
+
+    override getTouchAction(): string[] {
+        return [TOUCH_ACTION_NONE];
+    }
+
+    override attrTest(input: HammerInput): boolean {
+        return super.attrTest(input) &&
+            (Math.abs(input.scale - 1) > this.options.threshold! || Boolean(this.state & STATE_BEGAN));
+    }
+
+    override emit(input?: HammerInput): void {
+        if (!input) {
+            return;
+        }
+        if (Number.isFinite(input.scale) && input.scale !== 1) {
+            const inOut = input.scale < 1 ? 'in' : 'out';
+            input.additionalEvent = this.options.event! + inOut;
+        }
+        super.emit(input);
+    }
+}

@@ -1,0 +1,62 @@
+import { readFileSync } from 'node:fs';
+import { defineConfig } from 'tsdown';
+
+interface PackageJson {
+    name: string;
+    title?: string;
+    version: string;
+    homepage?: string;
+    license?: string;
+}
+
+const pkg = JSON.parse(
+    readFileSync(new URL('./package.json', import.meta.url), 'utf8'),
+) as PackageJson;
+
+const banner = [
+    `/*! ${pkg.title || pkg.name} - v${pkg.version}`,
+    ` * ${pkg.homepage || ''}`,
+    ' *',
+    ' * Copyright (c) Hammer.js contributors;',
+    ` * Licensed under the ${pkg.license || 'MIT'} license */`,
+].join('\n');
+
+const shared = {
+    platform: 'browser' as const,
+    target: 'es2022',
+    sourcemap: true,
+    fixedExtension: false,
+    define: {
+        __PKG_VERSION__: JSON.stringify(pkg.version),
+    },
+    banner: {
+        js: banner,
+    },
+};
+
+export default defineConfig([
+    {
+        ...shared,
+        entry: { index: 'src/index.ts' },
+        format: 'esm',
+        dts: true,
+        clean: true,
+    },
+    {
+        ...shared,
+        entry: { 'hammer.global': 'src/global.ts' },
+        format: 'iife',
+        outputOptions: { entryFileNames: '[name].js' },
+        dts: false,
+        clean: false,
+    },
+    {
+        ...shared,
+        entry: { 'hammer.global.min': 'src/global.ts' },
+        format: 'iife',
+        outputOptions: { entryFileNames: '[name].js' },
+        dts: false,
+        minify: true,
+        clean: false,
+    },
+]);

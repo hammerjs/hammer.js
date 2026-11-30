@@ -1,0 +1,540 @@
+import {
+    FORCED_STOP,
+    STATE_BEGAN,
+    STATE_CANCELLED,
+    STATE_CHANGED,
+    STATE_ENDED,
+    STATE_FAILED,
+    STATE_POSSIBLE,
+    STATE_RECOGNIZED,
+    STOP,
+} from './constants.ts';
+import { HAMMER_DEFAULTS } from './defaults.ts';
+import { Input, inputHandler } from './input.ts';
+import { Recognizer } from './recognizer.ts';
+import { TouchAction } from './touchaction.ts';
+import type {
+    CssProps,
+    EnableOption,
+    HammerInput,
+    HammerListener,
+    HammerSession,
+    ManagerOptions,
+    PointerType,
+    RecognizerRef,
+    RecognizerTuple,
+} from './types.ts';
+import {
+    assignDefined,
+    boolOrFn,
+    getWindowForElement,
+    invokeArrayArg,
+    prefixed,
+    splitStr,
+} from './utils.ts';
+
+export interface ResolvedManagerOptions {
+    domEvents: boolean;
+    touchAction: string;
+    enable: EnableOption<Manager>;
+    pointerTypes: PointerType[] | null;
+    inputTarget: EventTarget | null;
+    recognizers?: RecognizerTuple[] | false;
+    cssProps: CssProps | false;
+}
+
+interface GestureDomEvent extends Event {
+    gesture?: HammerInput;
+}
+
+const DOM_EVENT_INIT: EventInit = {
+    bubbles: true,
+    cancelable: true,
+    composed: true,
+};
+
+function isCssPropsObject(value: unknown): value is CssProps {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/**
+ * Manager
+ */
+export class Manager {
+    options: ResolvedManagerOptions;
+    handlers: Map<string, HammerListener[]>;
+    session: HammerSession;
+    recognizers: Recognizer[];
+    _recognizing: number;
+    _batching: number;
+    _wasDisabled: boolean;
+    oldCssProps: CssProps;
+    element: EventTarget | null;
+    input: Input | null;
+    touchAction: TouchAction;
+
+    constructor(element: EventTarget, options?: ManagerOptions) {
+        const opts: ResolvedManagerOptions = {
+            domEvents: HAMMER_DEFAULTS.domEvents,
+            touchAction: HAMMER_DEFAULTS.touchAction,
+            enable: HAMMER_DEFAULTS.enable,
+            pointerTypes: HAMMER_DEFAULTS.pointerTypes,
+            inputTarget: HAMMER_DEFAULTS.inputTarget,
+            cssProps: HAMMER_DEFAULTS.cssProps,
+        };
+        if (options && typeof options === 'object') {
+            assignDefined(opts, options);
+        }
+        if (isCssPropsObject(opts.cssProps)) {
+            opts.cssProps = { ...opts.cssProps };
+        }
+        opts.inputTarget = opts.inputTarget || element;
+        this.options = opts;
+
+        this.handlers = new Map();
+        this.session = {};
+        this.recognizers = [];
+        this._recognizing = 0;
+        this._batching = 0;
+        this._wasDisabled = false;
+        this.oldCssProps = Object.create(null) as CssProps;
+
+        this.element = element;
+        this.input = null;
+        this.touchAction = new TouchAction(this, this.options.touchAction);
+
+        toggleCssProps(this, true);
+
+        const recognizers = this.options.recognizers;
+        if (Array.isArray(recognizers) && recognizers.length) {
+            const addedRecognizers: Recognizer[] = [];
+            this._batching++;
+            for (const item of recognizers) {
+                addedRecognizers.push(this.add(new item[0](item[1])));
+            }
+            this._batching--;
+            this.touchAction.update();
+            for (let i = 0; i < recognizers.length; i++) {
+                const item = recognizers[i];
+                const recognizer = addedRecognizers[i];
+                if (recognizer.manager === this) {
+                    if (item[2]) {
+                        recognizer.recognizeWith(item[2]);
+                    }
+                    if (item[3]) {
+                        recognizer.requireFailure(item[3]);
+                    }
+                }
+            }
+        }
+
+        this.input = new Input(this, inputHandler);
+    }
+
+    /**
+     * Set manager options.
+     */
+    set(options?: ManagerOptions): this {
+        if (!this.element || !options || typeof options !== 'object') {
+            return this;
+        }
+        const prevTouchAction = this.options.touchAction;
+        if (options.cssProps !== undefined) {
+            toggleCssProps(this, false);
+        }
+        assignDefined(this.options, options);
+
+        // Options that need a little more setup
+        if (options.cssProps !== undefined && isCssPropsObject(this.options.cssProps)) {
+            this.options.cssProps = { ...this.options.cssProps };
+            toggleCssProps(this, true);
+        }
+        if (options.touchAction !== undefined) {
+            if (typeof options.touchAction !== 'string') {
+                this.options.touchAction = prevTouchAction;
+            }
+            this.touchAction.update();
+        }
+        if (options.inputTarget !== undefined && this.input) {
+            this.options.inputTarget = options.inputTarget || this.element;
+            this.stop(true);
+            // Clean up existing event listeners and reinitialize
+            this.input.destroy();
+            this.input.target = this.options.inputTarget;
+            this.input.init();
+        }
+        if (
+            (options.enable !== undefined && !boolOrFn(this.options.enable, [this])) ||
+            options.pointerTypes !== undefined
+        ) {
+            this.stop(true);
+            this.input?.reset();
+        }
+        return this;
+    }
+
+    /**
+     * Stop recognizing for this session.
+     * This session will be discarded when a new `[input]start` event is fired.
+     * When forced, the recognizer cycle is stopped immediately.
+     */
+    stop(force?: boolean): void {
+        if (force || this.session.stopped !== FORCED_STOP) {
+            this.session.stopped = force ? FORCED_STOP : STOP;
+        }
+        if (force) {
+            this.session.prevInput = null;
+            for (const recognizer of this.recognizers) {
+                recognizer.reset();
+                recognizer.state = STATE_POSSIBLE;
+            }
+        }
+    }
+
+    /**
+     * Run the recognizers for the current input frame.
+     */
+    recognize(inputData: HammerInput): void {
+        const { session } = this;
+        if (session.stopped || !this.element) {
+            return;
+        }
+
+        const { recognizers } = this;
+
+        // Holds the recognizer that is currently recognized (BEGAN, CHANGED, ENDED or RECOGNIZED)
+        let curRecognizer = session.curRecognizer ?? null;
+
+        // Reset when the last recognizer is recognized, cancelled, or failed, or in a new session
+        if (!curRecognizer || (curRecognizer.state & (STATE_RECOGNIZED | STATE_CANCELLED | STATE_FAILED))) {
+            curRecognizer = session.curRecognizer = null;
+        }
+
+        this._recognizing++;
+        try {
+            for (const recognizer of recognizers) {
+                if (recognizer.manager === this) {
+                    // Allow recognition if:
+                    // 1. Session is NOT force-stopped
+                    // 2. No active recognizer yet, or this is the active recognizer
+                    // 3. This recognizer is allowed to run simultaneously with curRecognizer
+                    if (
+                        session.stopped !== FORCED_STOP && (
+                            !curRecognizer || recognizer === curRecognizer ||
+                            recognizer.canRecognizeWith(curRecognizer)
+                        )
+                    ) {
+                        try {
+                            recognizer.recognize(inputData);
+                        } finally {
+                            // Keep curRecognizer consistent even if a gesture listener throws
+                            curRecognizer = session.curRecognizer ?? null;
+                            if (curRecognizer === recognizer && (recognizer.state & (STATE_CANCELLED | STATE_FAILED))) {
+                                curRecognizer = session.curRecognizer = null;
+                            } else if (
+                                !curRecognizer && recognizer.manager === this &&
+                                (recognizer.state & (STATE_BEGAN | STATE_CHANGED | STATE_ENDED)) &&
+                                !(recognizer.state & STATE_CANCELLED)
+                            ) {
+                                curRecognizer = session.curRecognizer = recognizer;
+                            }
+                        }
+                    } else {
+                        recognizer.reset();
+                    }
+                }
+            }
+        } finally {
+            this._recognizing--;
+        }
+    }
+
+    /**
+     * Get a recognizer by its event name or return the passed recognizer instance.
+     */
+    get(recognizer: RecognizerRef): Recognizer | null {
+        if (recognizer instanceof Recognizer) {
+            return recognizer;
+        }
+
+        for (const item of this.recognizers) {
+            if (item.options.event === recognizer) {
+                return item;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Add a recognizer (or array of recognizers) to the manager.
+     * Existing recognizers with the same event name are replaced.
+     */
+    add(recognizer: Recognizer[]): this;
+    add<T extends Recognizer>(recognizer: T): T;
+    add(recognizer: Recognizer | Recognizer[]): Recognizer | this {
+        if (!this.element || !recognizer) {
+            return Array.isArray(recognizer) ? this : recognizer;
+        }
+        if (invokeArrayArg(recognizer, 'add', this)) {
+            return this;
+        }
+
+        const single = recognizer as Recognizer;
+        // Re-adding an already attached recognizer is a no-op (preserves links)
+        const existing = single.options.event ? this.get(single.options.event) : null;
+        if (existing === single) {
+            return single;
+        }
+        if (existing) {
+            this.remove(existing);
+        }
+
+        // Detach cleanly if moving from another manager
+        if (single.manager && single.manager !== this) {
+            single.manager.remove(single);
+        }
+
+        if (this._recognizing) {
+            this.recognizers = this.recognizers.slice();
+        }
+        this.recognizers.push(single);
+        single.manager = this;
+
+        if (!this._batching) {
+            this.touchAction.update();
+        }
+        return single;
+    }
+
+    /**
+     * Remove a recognizer by name or instance (or array thereof).
+     */
+    remove(recognizer: RecognizerRef | RecognizerRef[]): this {
+        if (invokeArrayArg(recognizer, 'remove', this)) {
+            return this;
+        }
+
+        const target = this.get(recognizer as RecognizerRef);
+
+        if (target) {
+            let { recognizers } = this;
+            const index = recognizers.indexOf(target);
+
+            if (index !== -1) {
+                if (this._recognizing) {
+                    recognizers = this.recognizers = recognizers.slice();
+                }
+                recognizers.splice(index, 1);
+                if (this.session.curRecognizer === target) {
+                    this.session.curRecognizer = null;
+                }
+                detachRecognizerLinks(target);
+                target.reset();
+                target.state = STATE_POSSIBLE;
+                target.manager = null;
+                if (!this._batching) {
+                    this.touchAction.update();
+                }
+            }
+        }
+
+        return this;
+    }
+
+    /**
+     * Bind one or more space-separated gesture events.
+     */
+    on(events: string, handler: HammerListener): this {
+        if (!this.element || typeof events !== 'string' || typeof handler !== 'function') {
+            return this;
+        }
+
+        const { handlers } = this;
+        for (const event of splitStr(events)) {
+            let list = handlers.get(event);
+            if (!list) {
+                list = [];
+                handlers.set(event, list);
+            }
+            if (!list.includes(handler)) {
+                list.push(handler);
+            }
+        }
+        return this;
+    }
+
+    /**
+     * Unbind one or more space-separated gesture events.
+     * Omit `handler` to remove all listeners for the given events.
+     */
+    off(events: string, handler?: HammerListener): this {
+        if (typeof events !== 'string') {
+            return this;
+        }
+
+        const { handlers } = this;
+        for (const event of splitStr(events)) {
+            if (!handler) {
+                handlers.delete(event);
+            } else {
+                const list = handlers.get(event);
+                if (list) {
+                    const index = list.indexOf(handler);
+                    if (index > -1) {
+                        list.splice(index, 1);
+                        if (!list.length) {
+                            handlers.delete(event);
+                        }
+                    }
+                }
+            }
+        }
+        return this;
+    }
+
+    /**
+     * Emit an event to listeners (and optionally as a composed DOM event).
+     */
+    emit(event: string, data: HammerInput): void {
+        if (!this.element) {
+            return;
+        }
+        const { domEvents } = this.options;
+        let handlers = this.handlers.get(event);
+        if (!domEvents && !handlers?.length) {
+            return;
+        }
+
+        data.type = event;
+        if (!data.preventDefault) {
+            data.preventDefault = () => {
+                data.srcEvent.preventDefault();
+            };
+        }
+
+        // Optionally dispatch a composed DOM Event
+        if (domEvents) {
+            triggerDomEvent(event, data, this.element);
+            if (!this.element) {
+                return;
+            }
+            handlers = this.handlers.get(event);
+            if (!handlers?.length) {
+                return;
+            }
+        }
+
+        if (!handlers?.length) {
+            return;
+        }
+        if (handlers.length === 1) {
+            handlers[0](data);
+            return;
+        }
+        for (const handler of handlers.slice()) {
+            if (!this.element) {
+                break;
+            }
+            handler(data);
+        }
+    }
+
+    /**
+     * Destroy the manager, restore element styles, and unbind input listeners.
+     */
+    destroy(): void {
+        toggleCssProps(this, false);
+        this.touchAction?.destroy();
+
+        this.stop(true);
+        for (const recognizer of this.recognizers) {
+            detachRecognizerLinks(recognizer);
+            recognizer.manager = null;
+        }
+        this.recognizers.length = 0;
+        this.handlers.clear();
+        this.session = {};
+        this.input?.destroy();
+        this.input = null;
+        this.element = null;
+        this.options.inputTarget = null;
+    }
+}
+
+/**
+ * Detach all incoming and outgoing requireFailure / recognizeWith links (including cross-manager links).
+ */
+function detachRecognizerLinks(recognizer: Recognizer): void {
+    for (const dependent of recognizer._requiredBy) {
+        dependent.dropRequireFailure(recognizer);
+    }
+    for (const required of recognizer.requireFail.slice()) {
+        recognizer.dropRequireFailure(required);
+    }
+    for (const sim of Object.values(recognizer.simultaneous)) {
+        sim.dropRecognizeWith(recognizer);
+    }
+    recognizer.simultaneous = {};
+}
+
+interface CssPropsTarget {
+    element: EventTarget | null;
+    options: { cssProps?: CssProps | false };
+    oldCssProps: CssProps;
+}
+
+/**
+ * Add or restore CSS properties defined in `manager.options.cssProps`.
+ */
+export function toggleCssProps(manager: CssPropsTarget, add: boolean): void {
+    const element = manager.element as (EventTarget & { style?: CSSStyleDeclaration }) | null;
+    if (!element?.style) {
+        return;
+    }
+    const style = element.style as unknown as Record<string, unknown>;
+    const { oldCssProps } = manager;
+
+    if (add) {
+        const { cssProps } = manager.options;
+        if (!isCssPropsObject(cssProps)) {
+            return;
+        }
+        for (const [key, value] of Object.entries(cssProps)) {
+            if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
+                continue;
+            }
+            const prop = prefixed(style, key);
+            if (prop && !/^\d+$/.test(prop) && typeof style[prop] === 'string') {
+                if (!Object.hasOwn(oldCssProps, prop)) {
+                    oldCssProps[prop] = style[prop] as string;
+                }
+                style[prop] = value;
+            }
+        }
+    } else {
+        for (const [prop, value] of Object.entries(oldCssProps)) {
+            if (!/^\d+$/.test(prop) && typeof style[prop] === 'string') {
+                style[prop] = value || '';
+            }
+        }
+        manager.oldCssProps = Object.create(null) as CssProps;
+    }
+}
+
+/**
+ * Dispatch a composed DOM `Event` with `event.gesture = data`.
+ */
+function triggerDomEvent(event: string, data: HammerInput, fallbackTarget: EventTarget): void {
+    const target = (data.target || fallbackTarget) as EventTarget | null;
+    if (!target?.dispatchEvent) {
+        return;
+    }
+    const win = getWindowForElement(target) as Window & { Event?: typeof Event };
+    const EventCtor = typeof win?.Event === 'function' ? win.Event : (typeof Event === 'function' ? Event : null);
+    if (!EventCtor) {
+        return;
+    }
+    const gestureEvent = new EventCtor(event, DOM_EVENT_INIT) as GestureDomEvent;
+    gestureEvent.gesture = data;
+    target.dispatchEvent(gestureEvent);
+}

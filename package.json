@@ -5,6 +5,7 @@
   "version": "3.0.0-alpha.1",
   "homepage": "https://hammerjs.github.io/",
   "license": "MIT",
+  "type": "module",
   "browserslist": [
     "Chrome >= 111",
     "Edge >= 111",
@@ -28,40 +29,51 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/hammerjs/hammer.js.git"
+    "url": "git+https://github.com/hammerjs/hammer.js.git"
   },
   "bugs": {
     "url": "https://github.com/hammerjs/hammer.js/issues"
   },
-  "devDependencies": {
-    "grunt": "^1.6.3",
-    "grunt-banner": "^0.6.0",
-    "grunt-contrib-concat": "^2.1.0",
-    "grunt-contrib-connect": "^5.0.1",
-    "grunt-contrib-qunit": "^11.0.0",
-    "grunt-eslint": "^27.0.0",
-    "qunit": "^3.0.0",
-    "terser": "^5.51.4"
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./global": "./dist/hammer.global.min.js",
+    "./package.json": "./package.json"
   },
-  "main": "hammer.js",
-  "sideEffects": true,
-  "jsdelivr": "hammer.min.js",
-  "unpkg": "hammer.min.js",
+  "sideEffects": [
+    "./dist/hammer.global.js",
+    "./dist/hammer.global.min.js"
+  ],
+  "jsdelivr": "dist/hammer.global.min.js",
+  "unpkg": "dist/hammer.global.min.js",
   "files": [
     "CHANGELOG.md",
-    "hammer.js",
-    "hammer.min.js",
-    "hammer.min.js.map",
-    "src/"
+    "dist/"
   ],
   "engines": {
-    "node": ">=20.19.0"
+    "node": ">=22.18.0"
+  },
+  "devDependencies": {
+    "oxlint": "^1.95.0",
+    "publint": "^0.3.25",
+    "puppeteer": "^25.19.0",
+    "qunit": "^3.0.0",
+    "tsdown": "^0.23.7",
+    "typescript": "^7.0.2"
   },
   "scripts": {
-    "build": "grunt build",
-    "dist": "grunt dist",
-    "lint": "grunt lint",
-    "prepack": "grunt dist",
-    "test": "grunt test"
+    "dist": "tsdown",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint src scripts tests/simulator.js tsdown.config.ts",
+    "test:ssr": "node scripts/test-ssr.mjs",
+    "test:unit": "node scripts/test-qunit.mjs",
+    "test:e2e": "node scripts/test-cdp.mjs",
+    "test": "npm run typecheck && npm run lint && npm run dist && publint && npm run test:ssr && npm run test:unit && npm run test:e2e",
+    "build": "npm test",
+    "prepack": "npm run dist"
   }
 }

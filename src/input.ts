@@ -1,6 +1,37 @@
-const INPUT_TYPE_TOUCH = 'touch';
-const INPUT_TYPE_PEN = 'pen';
-const INPUT_TYPE_MOUSE = 'mouse';
+import {
+    DIRECTION_DOWN,
+    DIRECTION_LEFT,
+    DIRECTION_NONE,
+    DIRECTION_RIGHT,
+    DIRECTION_UP,
+    FORCED_STOP,
+    INPUT_CANCEL,
+    INPUT_END,
+    INPUT_MOVE,
+    INPUT_START,
+    INPUT_TYPE_MOUSE,
+    INPUT_TYPE_PEN,
+    INPUT_TYPE_TOUCH,
+    STATE_BEGAN,
+    STATE_CANCELLED,
+    STATE_CHANGED,
+    STATE_POSSIBLE,
+    STATE_RECOGNIZED,
+} from './constants.ts';
+import type { Manager } from './manager.ts';
+import type {
+    ClonedInputData,
+    HammerInput,
+    HammerSession,
+    HammerSrcEvent,
+    InputCallback,
+    Point,
+    PointerLike,
+    PointerType,
+    RawInputData,
+    VelocitySample,
+} from './types.ts';
+import { getWindowForElement, hasParent } from './utils.ts';
 
 const VELOCITY_HISTORY_CAPACITY = 32;
 const VELOCITY_HORIZON_MS = 100;
@@ -8,58 +39,47 @@ const VELOCITY_ASSUME_STOPPED_MS = 40;
 const VELOCITY_MIN_COALESCED_INTERVAL_MS = 4;
 const VELOCITY_MIN_SAMPLE_INTERVAL_MS = 1;
 
-const INPUT_START = 1;
-const INPUT_MOVE = 2;
-const INPUT_END = 4;
-const INPUT_CANCEL = 8;
+const PROPS_XY = ['x', 'y'] as const;
+const PROPS_CLIENT_XY = ['clientX', 'clientY'] as const;
 
-const DIRECTION_NONE = 1;
-const DIRECTION_LEFT = 2;
-const DIRECTION_RIGHT = 4;
-const DIRECTION_UP = 8;
-const DIRECTION_DOWN = 16;
-
-const DIRECTION_HORIZONTAL = DIRECTION_LEFT | DIRECTION_RIGHT;
-const DIRECTION_VERTICAL = DIRECTION_UP | DIRECTION_DOWN;
-const DIRECTION_ALL = DIRECTION_HORIZONTAL | DIRECTION_VERTICAL;
-
-const PROPS_XY = ['x', 'y'];
-const PROPS_CLIENT_XY = ['clientX', 'clientY'];
-
-const POINTER_INPUT_MAP = new Map([
+export const POINTER_INPUT_MAP: Map<string, number> = new Map([
     ['pointerdown', INPUT_START],
     ['pointermove', INPUT_MOVE],
     ['pointerup', INPUT_END],
-    ['pointercancel', INPUT_CANCEL]
+    ['pointercancel', INPUT_CANCEL],
 ]);
 
-const POINTER_WINDOW_EVENTS = ['pointermove', 'pointerup', 'pointercancel', 'blur'];
+const POINTER_WINDOW_EVENTS = ['pointermove', 'pointerup', 'pointercancel', 'blur'] as const;
 
 /**
- * Pointer Events input manager
+ * Pointer Events input manager.
  */
-class Input {
-    /**
-     * @param {Manager} manager
-     * @param {Function} callback
-     */
-    constructor(manager, callback) {
+export class Input {
+    manager: Manager;
+    callback: InputCallback;
+    element: EventTarget;
+    target: EventTarget;
+    store: PointerEvent[];
+    domHandler: (ev: Event) => void;
+    _evWinTarget: Window | null;
+
+    constructor(manager: Manager, callback: InputCallback) {
         this.manager = manager;
         this.callback = callback;
-        this.element = manager.element;
-        this.target = manager.options.inputTarget;
+        this.element = manager.element!;
+        this.target = manager.options.inputTarget!;
         this.store = [];
+        this._evWinTarget = null;
 
-        // smaller wrapper around the handler, for the scope and the enabled state of the manager,
-        // so when disabled the input events are completely bypassed.
-        this.domHandler = (ev) => {
+        // Wrapper around handler for enabled state, bypassing events cleanly when disabled.
+        this.domHandler = (ev: Event) => {
             if (!manager.element) {
                 return;
             }
-            const {enable} = manager.options;
+            const { enable } = manager.options;
             if (typeof enable === 'function' ? enable.call(manager, manager) : enable) {
                 manager._wasDisabled = false;
-                this.handler(ev);
+                this.handler(ev as PointerEvent | FocusEvent);
             } else if (!manager._wasDisabled) {
                 manager._wasDisabled = true;
                 manager.stop(true);
@@ -71,9 +91,9 @@ class Input {
     }
 
     /**
-     * bind the events
+     * Bind Pointer Events and window blur listeners.
      */
-    init() {
+    init(): void {
         this._evWinTarget = getWindowForElement(this.target || this.element);
         this.target.addEventListener('pointerdown', this.domHandler);
         for (const type of POINTER_WINDOW_EVENTS) {
@@ -82,9 +102,9 @@ class Input {
     }
 
     /**
-     * unbind the events
+     * Unbind listeners and clear active pointer state.
      */
-    destroy() {
+    destroy(): void {
         this.reset();
         this.target.removeEventListener('pointerdown', this.domHandler);
         if (this._evWinTarget) {
@@ -96,11 +116,10 @@ class Input {
     }
 
     /**
-     * handle pointer events
-     * @param {PointerEvent|FocusEvent} ev
+     * Handle incoming PointerEvent or window blur events.
      */
-    handler(ev) {
-        const {store} = this;
+    handler(ev: PointerEvent | FocusEvent): void {
+        const { store } = this;
         let removePointer = false;
 
         if (ev.type === 'blur') {
@@ -111,101 +130,96 @@ class Input {
                     pointers: cancelled,
                     changedPointers: cancelled,
                     pointerType: cancelled[0].pointerType,
-                    srcEvent: ev
+                    srcEvent: ev,
                 });
             }
             return;
         }
 
-        let eventType = POINTER_INPUT_MAP.get(ev.type);
+        const pe = ev as PointerEvent;
+        let eventType = POINTER_INPUT_MAP.get(pe.type);
         if (!eventType || (!(eventType & INPUT_START) && !store.length)) {
             return;
         }
-        const {pointerType} = ev;
+        const { pointerType } = pe;
 
         if (!isAllowedPointerType(this.manager, pointerType)) {
             return;
         }
 
-        let storeIndex;
+        let storeIndex: number;
         if (eventType & INPUT_START) {
-            // start and mouse must be down
-            if (ev.button !== 0 && pointerType !== INPUT_TYPE_TOUCH) {
+            // Non-touch pointers must start with primary button / stylus tip contact (button === 0).
+            if (pe.button !== 0 && pointerType !== INPUT_TYPE_TOUCH) {
                 return;
             }
             // Per W3C Pointer Events, a primary pointerdown only occurs when no other
             // pointer of that type is active; purge any leaked pointers of the same type.
-            if (ev.isPrimary && store.length) {
+            if (pe.isPrimary && store.length) {
                 for (let i = store.length - 1; i >= 0; i--) {
                     if (store[i].pointerType === pointerType) {
                         store.splice(i, 1);
                     }
                 }
             }
-            storeIndex = store.findIndex((p) => p.pointerId === ev.pointerId);
+            storeIndex = store.findIndex((p) => p.pointerId === pe.pointerId);
             if (storeIndex < 0) {
-                store.push(ev);
+                store.push(pe);
                 storeIndex = store.length - 1;
             }
         } else {
-            storeIndex = store.findIndex((p) => p.pointerId === ev.pointerId);
+            storeIndex = store.findIndex((p) => p.pointerId === pe.pointerId);
             if (storeIndex < 0) {
                 return;
             }
             if (eventType & (INPUT_END | INPUT_CANCEL)) {
                 removePointer = true;
-            } else if (eventType & INPUT_MOVE && (
-                (pointerType === INPUT_TYPE_MOUSE && !(ev.buttons & 1)) ||
-                (pointerType === INPUT_TYPE_PEN && ev.buttons === 0)
-            )) {
+            } else if (
+                eventType & INPUT_MOVE &&
+                (pointerType === INPUT_TYPE_MOUSE || pointerType === INPUT_TYPE_PEN) &&
+                !(pe.buttons & 1)
+            ) {
                 eventType = INPUT_END;
                 removePointer = true;
             }
         }
 
-        // update the event in the store
-        store[storeIndex] = ev;
+        store[storeIndex] = pe;
         const pointers = store.slice();
 
         if (removePointer) {
-            // remove from the store
             store.splice(storeIndex, 1);
         }
 
         this.callback(this.manager, eventType, {
             pointers,
-            changedPointers: [ev],
+            changedPointers: [pe],
             pointerType,
-            srcEvent: ev
+            srcEvent: pe,
         });
     }
 
     /**
-     * clear any tracked active pointer state
+     * Clear any tracked active pointer state.
      */
-    reset() {
+    reset(): void {
         this.store.length = 0;
     }
 }
 
 /**
- * check whether a pointerType is allowed by manager.options.pointerTypes
- * @param {Manager} manager
- * @param {String} pointerType
- * @returns {Boolean}
+ * Check whether a pointerType is allowed by `manager.options.pointerTypes`.
  */
-function isAllowedPointerType(manager, pointerType) {
+export function isAllowedPointerType(manager: Manager, pointerType: PointerType): boolean {
     const allowed = manager.options.pointerTypes;
     return !allowed || (Array.isArray(allowed) && allowed.includes(pointerType));
 }
 
 /**
- * handle input events
- * @param {Manager} manager
- * @param {Number} eventType
- * @param {Object} input
+ * Process normalized input from `Input` and run manager recognition.
  */
-function inputHandler(manager, eventType, input) {
+export function inputHandler(manager: Manager, eventType: number, rawInput: RawInputData): void {
+    const input = rawInput as HammerInput;
     const pointersLen = input.pointers.length;
     const changedPointersLen = input.changedPointers.length;
     const isFirst = Boolean(eventType & INPUT_START && (pointersLen - changedPointersLen === 0));
@@ -222,9 +236,11 @@ function inputHandler(manager, eventType, input) {
             }
             recognizer.state = STATE_POSSIBLE;
             for (const req of recognizer.requireFail) {
-                if (req.manager && req.manager !== manager &&
+                if (
+                    req.manager && req.manager !== manager &&
                     !req.manager.session.prevInput &&
-                    (req.state & (STATE_RECOGNIZED | STATE_CANCELLED))) {
+                    (req.state & (STATE_RECOGNIZED | STATE_CANCELLED | STATE_BEGAN | STATE_CHANGED))
+                ) {
                     req.state = STATE_POSSIBLE;
                 }
             }
@@ -232,48 +248,44 @@ function inputHandler(manager, eventType, input) {
         manager.session = {};
     }
 
-    // source event is the normalized value of the domEvents
-    // like 'pointerdown, pointermove, pointerup'
     input.eventType = eventType;
 
-    // compute scale, rotation etc
     computeInputData(manager, input);
 
-    // emit secret event
-    manager.emit('hammer.input', input);
-
     try {
+        manager.emit('hammer.input', input);
         manager.recognize(input);
     } finally {
         if (manager.element) {
-            manager.session.prevInput = input.isFinal ? null : input;
+            manager.session.prevInput =
+                (input.isFinal || manager.session.stopped === FORCED_STOP) ? null : input;
         }
     }
 }
 
-function hasSamePrimaryPointerPair(startPointers, pointers) {
+export function hasSamePrimaryPointerPair(
+    startPointers: PointerLike[],
+    pointers: PointerLike[],
+): boolean {
     return startPointers.length >= 2 && pointers.length >= 2 &&
         startPointers[0].pointerId === pointers[0].pointerId &&
         startPointers[1].pointerId === pointers[1].pointerId;
 }
 
 /**
- * extend the data with some usable properties like scale, rotate, velocity etc
- * @param {Manager} manager
- * @param {Object} input
+ * Compute gesture geometry, delta, scale, rotation, velocity, and target on `input`.
  */
-function computeInputData(manager, input) {
-    const {session} = manager;
-    const {pointers} = input;
+export function computeInputData(manager: Manager, input: HammerInput): void {
+    const { session } = manager;
+    const { pointers } = input;
     const pointersLength = pointers.length;
     const timeStamp = Date.now();
 
-    // store the first input to calculate the distance and direction
     if (!session.firstInput) {
         session.firstInput = simpleCloneInputData(input, timeStamp);
     }
 
-    // to compute scale and rotation we need to store the multiple pointers
+    // Track primary pointer pair for scale & rotation rebasing
     let isNewMultiple = false;
     if (pointersLength > 1) {
         if (!session.firstMultiple || !hasSamePrimaryPointerPair(session.firstMultiple.pointers, pointers)) {
@@ -287,7 +299,7 @@ function computeInputData(manager, input) {
         session.firstMultiple = null;
     }
 
-    const {firstInput, firstMultiple} = session;
+    const { firstInput, firstMultiple } = session;
 
     input.center = getCenter(pointers);
     input.timeStamp = timeStamp;
@@ -295,13 +307,8 @@ function computeInputData(manager, input) {
 
     computeDeltaXY(session, input);
     input.offsetDirection = getDirection(input.deltaX, input.deltaY);
-    if (firstMultiple) {
-        input.angle = getAngle(firstMultiple.center, input.center);
-        input.distance = getDistance(firstMultiple.center, input.center);
-    } else {
-        input.angle = Math.atan2(input.deltaY || 0, input.deltaX || 0) * 180 / Math.PI;
-        input.distance = Math.hypot(input.deltaX, input.deltaY);
-    }
+    input.angle = Math.atan2(input.deltaY || 0, input.deltaX || 0) * 180 / Math.PI;
+    input.distance = Math.hypot(input.deltaX, input.deltaY);
 
     const overallVelocityX = input.deltaTime ? (input.deltaX / input.deltaTime) : 0;
     const overallVelocityY = input.deltaTime ? (input.deltaY / input.deltaTime) : 0;
@@ -309,16 +316,19 @@ function computeInputData(manager, input) {
     input.overallVelocityY = overallVelocityY;
     input.overallVelocity = (Math.abs(overallVelocityX) > Math.abs(overallVelocityY)) ? overallVelocityX : overallVelocityY;
 
-    input.scale = firstMultiple ? (firstMultiple.baseScale * getScale(firstMultiple.pointers, pointers)) : 1;
-    const hasPrevMultiple = !isNewMultiple && session.prevInput && session.prevInput.pointers.length > 1;
+    input.scale = firstMultiple ? (firstMultiple.baseScale! * getScale(firstMultiple.pointers, pointers)) : 1;
+    const hasPrevMultiple = Boolean(!isNewMultiple && session.prevInput && session.prevInput.pointers.length > 1);
     if (!firstMultiple) {
         input.rotation = 0;
-    } else if (!getDistance(pointers[0], pointers[1], PROPS_CLIENT_XY)) {
-        input.rotation = hasPrevMultiple ? session.prevInput.rotation : firstMultiple.baseRotation;
     } else {
-        input.rotation = firstMultiple.baseRotation + getRotation(firstMultiple.pointers, pointers);
-        if (hasPrevMultiple) {
-            input.rotation = session.prevInput.rotation + normalizeAngle(input.rotation - session.prevInput.rotation);
+        const curDist = getDistance(pointers[0], pointers[1], PROPS_CLIENT_XY);
+        if (!curDist || !Number.isFinite(curDist)) {
+            input.rotation = hasPrevMultiple ? session.prevInput!.rotation : firstMultiple.baseRotation!;
+        } else {
+            input.rotation = firstMultiple.baseRotation! + getRotation(firstMultiple.pointers, pointers);
+            if (hasPrevMultiple) {
+                input.rotation = session.prevInput!.rotation + normalizeAngle(input.rotation - session.prevInput!.rotation);
+            }
         }
     }
     if ((input.eventType & (INPUT_END | INPUT_CANCEL)) &&
@@ -330,42 +340,49 @@ function computeInputData(manager, input) {
 
     computeIntervalInputData(session, input);
 
-    // find the correct target (use composedPath when target is retargeted to a ShadowRoot host)
-    let target = manager.element;
-    const {srcEvent} = input;
+    // Resolve target (use composedPath when target is retargeted to a ShadowRoot host)
+    let target = manager.element!;
+    const srcEvent = input.srcEvent as HammerSrcEvent;
     let srcEventTarget = srcEvent.target;
-    if (!srcEventTarget || srcEventTarget.shadowRoot) {
-        srcEventTarget = srcEvent.composedPath()[0] || srcEventTarget;
+    if (!srcEventTarget || (srcEventTarget as Element).shadowRoot) {
+        srcEventTarget = srcEvent.composedPath?.()[0] || srcEventTarget;
     }
-    if (srcEventTarget !== target && hasParent(srcEventTarget, target)) {
+    if (srcEventTarget && srcEventTarget !== target && hasParent(srcEventTarget, target)) {
         target = srcEventTarget;
     }
     input.target = target;
 }
 
-function computeDeltaXY(session, input) {
-    const {center} = input;
-    let offset = session.offsetDelta;
-    let prevDelta = session.prevDelta;
+export function computeDeltaXY(session: HammerSession, input: HammerInput): void {
+    const { center } = input;
     const prevInput = session.prevInput;
 
-    if (!offset || input.eventType === INPUT_START || (prevInput && prevInput.eventType & (INPUT_END | INPUT_CANCEL))) {
+    if (!Number.isFinite(center.x) || !Number.isFinite(center.y)) {
+        input.deltaX = prevInput && Number.isFinite(prevInput.deltaX) ? prevInput.deltaX : 0;
+        input.deltaY = prevInput && Number.isFinite(prevInput.deltaY) ? prevInput.deltaY : 0;
+        return;
+    }
+
+    let offset = session.offsetDelta;
+    let prevDelta = session.prevDelta;
+
+    if (!offset || input.eventType === INPUT_START || (prevInput && (prevInput.eventType & (INPUT_END | INPUT_CANCEL)))) {
         prevDelta = session.prevDelta = {
-            x: prevInput ? prevInput.deltaX : 0,
-            y: prevInput ? prevInput.deltaY : 0
+            x: prevInput && Number.isFinite(prevInput.deltaX) ? prevInput.deltaX : 0,
+            y: prevInput && Number.isFinite(prevInput.deltaY) ? prevInput.deltaY : 0,
         };
 
         offset = session.offsetDelta = {
             x: center.x,
-            y: center.y
+            y: center.y,
         };
     }
 
-    input.deltaX = prevDelta.x + (center.x - offset.x);
-    input.deltaY = prevDelta.y + (center.y - offset.y);
+    input.deltaX = prevDelta!.x + (center.x - offset.x);
+    input.deltaY = prevDelta!.y + (center.y - offset.y);
 }
 
-function hasSampleMotion(samples, ref) {
+function hasSampleMotion(samples: VelocitySample[], ref: VelocitySample): boolean {
     for (let i = 0; i < samples.length - 1; i++) {
         if (samples[i].x !== ref.x || samples[i].y !== ref.y) {
             return true;
@@ -375,13 +392,12 @@ function hasSampleMotion(samples, ref) {
 }
 
 /**
- * track recent samples on the session and compute recency-weighted linear velocity (px/ms)
- * @param {Object} session
- * @param {Object} input
+ * Track recent samples on the session and compute recency-weighted linear velocity (px/ms).
  */
-function computeIntervalInputData(session, input) {
+export function computeIntervalInputData(session: HammerSession, input: HammerInput): void {
     const samples = (session.velocitySamples ||= []);
-    const {eventType, srcEvent, deltaX: x, deltaY: y} = input;
+    const { eventType, deltaX: x, deltaY: y } = input;
+    const srcEvent = input.srcEvent as HammerSrcEvent;
 
     if (eventType === INPUT_CANCEL) {
         samples.length = 0;
@@ -392,8 +408,9 @@ function computeIntervalInputData(session, input) {
         return;
     }
 
-    const timeStamp = (Number.isFinite(srcEvent.timeStamp) && srcEvent.timeStamp > 0) ?
-        srcEvent.timeStamp : input.timeStamp;
+    const timeStamp = (Number.isFinite(srcEvent.timeStamp) && (srcEvent.timeStamp as number) > 0)
+        ? (srcEvent.timeStamp as number)
+        : input.timeStamp;
     const hasFiniteSample = Number.isFinite(timeStamp) && Number.isFinite(x) && Number.isFinite(y);
 
     if (eventType === INPUT_END) {
@@ -402,10 +419,12 @@ function computeIntervalInputData(session, input) {
             const dt = timeStamp - lastSample.t;
             if (dt > VELOCITY_ASSUME_STOPPED_MS || dt < -VELOCITY_HORIZON_MS) {
                 samples.length = 0;
-            } else if (dt >= VELOCITY_MIN_SAMPLE_INTERVAL_MS &&
+            } else if (
+                dt >= VELOCITY_MIN_SAMPLE_INTERVAL_MS &&
                 (x !== lastSample.x || y !== lastSample.y) &&
-                (samples.length < 3 || !hasSampleMotion(samples, lastSample))) {
-                samples.push({t: timeStamp, x, y});
+                (samples.length < 3 || !hasSampleMotion(samples, lastSample))
+            ) {
+                samples.push({ t: timeStamp, x, y });
             }
         }
     } else {
@@ -426,23 +445,22 @@ function computeIntervalInputData(session, input) {
     }
 }
 
-/**
- * ingest sub-frame coalesced PointerEvent samples for single-pointer moves
- * @param {Array} samples
- * @param {Object} input
- * @param {Object} srcEvent
- * @param {Number} timeStamp
- * @param {Number} x
- * @param {Number} y
- * @returns {Boolean} true if the final coalesced sample already captured (x, y) within the active window
- */
-function ingestCoalescedSamples(samples, input, srcEvent, timeStamp, x, y) {
+function ingestCoalescedSamples(
+    samples: VelocitySample[],
+    input: HammerInput,
+    srcEvent: HammerSrcEvent,
+    timeStamp: number,
+    x: number,
+    y: number,
+): boolean {
     // getCoalescedEvents() landed in Safari 18.2 (Baseline Newly available), so keep the runtime guard
-    if (input.pointers.length !== 1 ||
-        !Number.isFinite(srcEvent.timeStamp) || !(srcEvent.timeStamp > 0) ||
+    if (
+        input.pointers.length !== 1 ||
+        !Number.isFinite(srcEvent.timeStamp) || !((srcEvent.timeStamp as number) > 0) ||
         !srcEvent.getCoalescedEvents ||
         !Number.isFinite(srcEvent.clientX) || !Number.isFinite(srcEvent.clientY) ||
-        !Number.isFinite(x) || !Number.isFinite(y)) {
+        !Number.isFinite(x) || !Number.isFinite(y)
+    ) {
         return false;
     }
 
@@ -457,13 +475,15 @@ function ingestCoalescedSamples(samples, input, srcEvent, timeStamp, x, y) {
 
     for (const c of coalesced) {
         const cTime = c.timeStamp;
-        if (Number.isFinite(cTime) && cTime > 0 &&
+        if (
+            Number.isFinite(cTime) && cTime > 0 &&
             (timeStamp - cTime) >= VELOCITY_MIN_SAMPLE_INTERVAL_MS &&
             (timeStamp - cTime) <= VELOCITY_HORIZON_MS &&
             Number.isFinite(c.clientX) && Number.isFinite(c.clientY) &&
-            (samples.length === 0 || (cTime - samples[samples.length - 1].t) >= VELOCITY_MIN_COALESCED_INTERVAL_MS)) {
-            const cx = x + (c.clientX - srcEvent.clientX);
-            const cy = y + (c.clientY - srcEvent.clientY);
+            (samples.length === 0 || (cTime - samples[samples.length - 1].t) >= VELOCITY_MIN_COALESCED_INTERVAL_MS)
+        ) {
+            const cx = x + (c.clientX - (srcEvent.clientX as number));
+            const cy = y + (c.clientY - (srcEvent.clientY as number));
             recordVelocitySample(samples, cTime, cx, cy);
             lastRecordedT = cTime;
             lastRecordedX = cx;
@@ -475,14 +495,7 @@ function ingestCoalescedSamples(samples, input, srcEvent, timeStamp, x, y) {
         (timeStamp - lastRecordedT) <= VELOCITY_ASSUME_STOPPED_MS;
 }
 
-/**
- * append a velocity sample to the bounded session buffer with pause-reset and sub-ms dedupe
- * @param {Array} samples
- * @param {Number} timeStamp
- * @param {Number} x
- * @param {Number} y
- */
-function recordVelocitySample(samples, timeStamp, x, y) {
+function recordVelocitySample(samples: VelocitySample[], timeStamp: number, x: number, y: number): void {
     if (samples.length > 0) {
         const lastSample = samples[samples.length - 1];
         const dt = timeStamp - lastSample.t;
@@ -498,22 +511,17 @@ function recordVelocitySample(samples, timeStamp, x, y) {
     }
 
     if (samples.length >= VELOCITY_HISTORY_CAPACITY) {
-        const recycled = samples.shift();
+        const recycled = samples.shift()!;
         recycled.t = timeStamp;
         recycled.x = x;
         recycled.y = y;
         samples.push(recycled);
     } else {
-        samples.push({t: timeStamp, x, y});
+        samples.push({ t: timeStamp, x, y });
     }
 }
 
-/**
- * compute recency-weighted 1st-order least-squares velocity (px/ms) over samples within VELOCITY_HORIZON_MS
- * @param {Array} samples
- * @param {Object} input
- */
-function computeWeightedVelocity(samples, input) {
+function computeWeightedVelocity(samples: VelocitySample[], input: HammerInput): void {
     const len = samples.length;
     let vx = 0;
     let vy = 0;
@@ -576,45 +584,34 @@ function computeWeightedVelocity(samples, input) {
     input.direction = getDirection(vx, vy);
 }
 
-/**
- * create a simple clone from the input used for storage of firstInput and firstMultiple
- * @param {Object} input
- * @param {Number} [timeStamp]
- * @returns {Object} clonedInputData
- */
-function simpleCloneInputData(input, timeStamp = Date.now()) {
-    // make a simple copy of the pointers because we will get a reference if we don't
-    // we only need clientXY and pointer identity for the calculations
-    const pointers = input.pointers.map(({clientX, clientY, pointerId}) => ({
+export function simpleCloneInputData(
+    input: { pointers: PointerLike[] },
+    timeStamp: number = Date.now(),
+): ClonedInputData {
+    const pointers = input.pointers.map(({ clientX, clientY, pointerId }) => ({
         clientX,
         clientY,
-        pointerId
+        pointerId,
     }));
 
     return {
         timeStamp,
         pointers,
-        center: getCenter(pointers)
+        center: getCenter(pointers),
     };
 }
 
-/**
- * get the center of all the pointers
- * @param {Array} pointers
- * @return {Object} center contains `x` and `y` properties
- */
-function getCenter(pointers) {
+export function getCenter(pointers: PointerLike[]): Point {
     const pointersLength = pointers.length;
 
     if (!pointersLength) {
-        return {x: 0, y: 0};
+        return { x: 0, y: 0 };
     }
 
-    // no need to loop when only one pointer
     if (pointersLength === 1) {
         return {
             x: pointers[0].clientX,
-            y: pointers[0].clientY
+            y: pointers[0].clientY,
         };
     }
 
@@ -627,17 +624,11 @@ function getCenter(pointers) {
 
     return {
         x: x / pointersLength,
-        y: y / pointersLength
+        y: y / pointersLength,
     };
 }
 
-/**
- * get the direction between two points
- * @param {Number} x
- * @param {Number} y
- * @return {Number} direction
- */
-function getDirection(x, y) {
+export function getDirection(x: number, y: number): number {
     if ((x === 0 && y === 0) || Number.isNaN(x) || Number.isNaN(y)) {
         return DIRECTION_NONE;
     }
@@ -648,39 +639,28 @@ function getDirection(x, y) {
     return y < 0 ? DIRECTION_UP : DIRECTION_DOWN;
 }
 
-/**
- * calculate the absolute distance between two points
- * @param {Object} p1 {x, y}
- * @param {Object} p2 {x, y}
- * @param {Array} [props] containing x and y keys
- * @return {Number} distance
- */
-function getDistance(p1, p2, props = PROPS_XY) {
+export function getDistance(
+    p1: Record<string, any>,
+    p2: Record<string, any>,
+    props: readonly [string, string] = PROPS_XY,
+): number {
     const x = p2[props[0]] - p1[props[0]];
     const y = p2[props[1]] - p1[props[1]];
 
     return Math.hypot(x, y);
 }
 
-/**
- * calculate the angle between two coordinates
- * @param {Object} p1
- * @param {Object} p2
- * @param {Array} [props] containing x and y keys
- * @return {Number} angle
- */
-function getAngle(p1, p2, props = PROPS_XY) {
+export function getAngle(
+    p1: Record<string, any>,
+    p2: Record<string, any>,
+    props: readonly [string, string] = PROPS_XY,
+): number {
     const x = p2[props[0]] - p1[props[0]];
     const y = p2[props[1]] - p1[props[1]];
     return Math.atan2(y, x) * 180 / Math.PI;
 }
 
-/**
- * normalize an angle delta in degrees into [-180, 180]
- * @param {Number} angle
- * @return {Number}
- */
-function normalizeAngle(angle) {
+export function normalizeAngle(angle: number): number {
     if (!Number.isFinite(angle)) {
         return 0;
     }
@@ -693,13 +673,7 @@ function normalizeAngle(angle) {
     return angle || 0;
 }
 
-/**
- * calculate the rotation degrees between two pointersets
- * @param {Array} start array of pointers
- * @param {Array} end array of pointers
- * @return {Number} rotation
- */
-function getRotation(start, end) {
+export function getRotation(start: PointerLike[], end: PointerLike[]): number {
     const startDist = getDistance(start[0], start[1], PROPS_CLIENT_XY);
     const endDist = getDistance(end[0], end[1], PROPS_CLIENT_XY);
     if (!startDist || !endDist || !Number.isFinite(startDist) || !Number.isFinite(endDist)) {
@@ -708,14 +682,7 @@ function getRotation(start, end) {
     return normalizeAngle(getAngle(end[1], end[0], PROPS_CLIENT_XY) - getAngle(start[1], start[0], PROPS_CLIENT_XY));
 }
 
-/**
- * calculate the scale factor between two pointersets
- * no scale is 1, and goes down to 0 when pinched together, and bigger when pinched out
- * @param {Array} start array of pointers
- * @param {Array} end array of pointers
- * @return {Number} scale
- */
-function getScale(start, end) {
+export function getScale(start: PointerLike[], end: PointerLike[]): number {
     const startDist = getDistance(start[0], start[1], PROPS_CLIENT_XY);
     if (!startDist || !Number.isFinite(startDist)) {
         return 1;

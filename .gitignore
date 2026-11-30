@@ -18,7 +18,9 @@ results
 tests/build.js
 
 # build artifacts
+/dist/
 /hammer.js
+/hammer.mjs
 /hammer.min.js
 /hammer.min.js.map
 
