@@ -80,6 +80,7 @@ jobs:
             dist/hammer.global.js.map
             dist/hammer.global.min.js
             dist/hammer.global.min.js.map
+            dist/hammer.global.d.ts
           )
           for f in "${FILES[@]}"; do
             test -s "$f"
@@ -157,6 +158,7 @@ jobs:
             dist/hammer.global.js.map
             dist/hammer.global.min.js
             dist/hammer.global.min.js.map
+            dist/hammer.global.d.ts
           )
           for f in "${FILES[@]}"; do
             test -s "$f"
@@ -182,6 +184,7 @@ jobs:
             dist/hammer.global.js \
             dist/hammer.global.min.js \
             dist/hammer.global.min.js.map \
+            dist/hammer.global.d.ts \
             --clobber
 
       - name: Publish to npm via OIDC Trusted Publishing

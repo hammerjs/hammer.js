@@ -47,7 +47,7 @@ function createHammer(): HammerStatic {
 
     HAMMER_DEFAULTS.preset = preset;
 
-    const HammerFn = function Hammer(element: EventTarget, options?: HammerOptions): Manager {
+    const HammerFn = function HammerCtor(element: EventTarget, options?: HammerOptions): Manager {
         const opts: HammerOptions = { ...options };
         if (opts.recognizers === undefined) {
             opts.recognizers = HammerFn.defaults.preset;
@@ -95,6 +95,11 @@ function createHammer(): HammerStatic {
         Press: PressRecognizer,
     });
 }
+
+/**
+ * Instance type returned by `new Hammer(element, options)` (alias of `Manager`).
+ */
+export type Hammer = Manager;
 
 /**
  * Simple way to create a `Manager` with a default set of recognizers.

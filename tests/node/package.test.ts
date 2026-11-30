@@ -1,4 +1,6 @@
-import { readFileSync, statSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
@@ -29,7 +31,10 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
             types: './dist/index.d.ts',
             import: './dist/index.js',
         });
-        expect(pkg.exports['./global']).toBe('./dist/hammer.global.min.js');
+        expect(pkg.exports['./global']).toEqual({
+            types: './dist/hammer.global.d.ts',
+            import: './dist/hammer.global.min.js',
+        });
         expect(pkg.jsdelivr).toBe('dist/hammer.global.min.js');
         expect(pkg.unpkg).toBe('dist/hammer.global.min.js');
         expect(pkg.sideEffects).toEqual([
@@ -47,6 +52,7 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
             'hammer.global.js.map',
             'hammer.global.min.js',
             'hammer.global.min.js.map',
+            'hammer.global.d.ts',
         ];
         for (const file of requiredDistFiles) {
             expect(statSync(path.join(distDir, file)).size).toBeGreaterThan(0);
@@ -205,6 +211,80 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
             expect(gzipSync(shakenCode).length).toBeLessThan(gzipSync(globalMinCode).length);
         } finally {
             await bundle.close();
+        }
+    });
+
+    it('typechecks external TypeScript consumers against dist/index.d.ts and dist/hammer.global.d.ts', () => {
+        const tscBin = path.join(rootDir, 'node_modules', '.bin', 'tsc');
+        const tmpDir = mkdtempSync(path.join(os.tmpdir(), 'hammerjs-dts-'));
+        try {
+            mkdirSync(path.join(tmpDir, 'node_modules'), { recursive: true });
+            symlinkSync(rootDir, path.join(tmpDir, 'node_modules', 'hammerjs'), 'dir');
+            writeFileSync(path.join(tmpDir, 'package.json'), JSON.stringify({ type: 'module' }));
+            writeFileSync(
+                path.join(tmpDir, 'esm.ts'),
+                [
+                    "import Hammer, { AttrRecognizer, DIRECTION_ALL, Manager, Pan, Tap, VERSION, type HammerInput, type PanOptions } from 'hammerjs';",
+                    '',
+                    'class CustomRecognizer extends AttrRecognizer {',
+                    '    static override defaults = { event: "custom", pointers: 1, threshold: 5 };',
+                    '    override attrTest(input: HammerInput): boolean {',
+                    '        return super.attrTest(input) && input.distance > (this.options.threshold ?? 0);',
+                    '    }',
+                    '}',
+                    '',
+                    'export function setup(el: HTMLElement): Hammer {',
+                    '    const mc: Hammer = new Hammer(el);',
+                    '    const panOpts: PanOptions = { direction: DIRECTION_ALL, threshold: 5 };',
+                    '    const custom = new Manager(el, { recognizers: [[Pan, panOpts], [Tap], [CustomRecognizer]] });',
+                    '    custom.on("pan", (ev: HammerInput) => void ev.deltaX);',
+                    '    // @ts-expect-error default ESM import must not pollute global window.Hammer',
+                    '    void window.Hammer;',
+                    '    void VERSION;',
+                    '    return mc;',
+                    '}',
+                    '',
+                ].join('\n'),
+            );
+            writeFileSync(
+                path.join(tmpDir, 'global-entry.ts'),
+                [
+                    "import 'hammerjs/global';",
+                    '',
+                    'export function setupGlobal(el: HTMLElement): string {',
+                    '    const mc = new window.Hammer(el);',
+                    '    mc.on("tap", (ev) => void ev.tapCount);',
+                    '    return Hammer.VERSION;',
+                    '}',
+                    '',
+                ].join('\n'),
+            );
+
+            for (const [moduleKind, resolution] of [
+                ['NodeNext', 'NodeNext'],
+                ['ESNext', 'Bundler'],
+            ] as const) {
+                for (const file of ['esm.ts', 'global-entry.ts']) {
+                    const tsconfigPath = path.join(tmpDir, `tsconfig-${resolution}-${file}.json`);
+                    writeFileSync(
+                        tsconfigPath,
+                        JSON.stringify({
+                            compilerOptions: {
+                                target: 'ES2022',
+                                module: moduleKind,
+                                moduleResolution: resolution,
+                                lib: ['ES2022', 'DOM', 'DOM.Iterable'],
+                                strict: true,
+                                noEmit: true,
+                            },
+                            files: [path.join(tmpDir, file)],
+                        }),
+                    );
+                    execFileSync(tscBin, ['-p', tsconfigPath], { encoding: 'utf8' });
+                }
+            }
+        } finally {
+            rmSync(tmpDir, { recursive: true, force: true });
         }
     });
 });

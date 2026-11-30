@@ -20,7 +20,7 @@ Distribution artifacts (`dist/`) are **not** committed to git. Instead, publishi
 `hammerjs@3.x` targets **Baseline Widely available** browsers (`Chrome >= 111`, `Edge >= 111`, `Firefox >= 114`, `Safari >= 16.4`, `iOS >= 16.4`) using TypeScript source, pure ESM (`"type": "module"`), native Pointer Events, and native CSS `touch-action`:
 
 - **Minor & patch releases (`3.x`)** must be strictly backwards-compatible: no breaking API or TypeScript declaration changes, no behavioral regressions in recognizer semantics, no new runtime `dependencies`, and **ES2022** output in `dist/index.js`, `dist/hammer.global.js`, and `dist/hammer.global.min.js`.
-- The published npm tarball ships `dist/` (`index.js`, `index.js.map`, `index.d.ts`, `hammer.global.js`, `hammer.global.js.map`, `hammer.global.min.js`, `hammer.global.min.js.map`) and `CHANGELOG.md` (built automatically via `"prepack": "npm run dist"`).
+- The published npm tarball ships `dist/` (`index.js`, `index.js.map`, `index.d.ts`, `hammer.global.js`, `hammer.global.js.map`, `hammer.global.min.js`, `hammer.global.min.js.map`, `hammer.global.d.ts`) and `CHANGELOG.md` (built automatically via `"prepack": "npm run dist"`).
 - Legacy ES5 / Touch+Mouse fallback maintenance remains on the `2.x` line; `release.yml` automatically publishes lower-major maintenance releases under `legacy-<major>` so they cannot overwrite `latest`.
 
 ---
@@ -78,7 +78,7 @@ Click **Publish release**. GitHub Actions ([`release.yml`](.github/workflows/rel
 1. Verify `vX.Y.Z` matches `package.json`'s `"version"` and commit ancestry.
 2. Run `npm ci`, `npm audit --audit-level=moderate`, `npx playwright install --with-deps chromium firefox webkit`, and `npm run build` (`typecheck`, `oxlint`, `tsdown`, `publint`, and Vitest across Node, Chromium, Firefox, and WebKit).
 3. Verify all `dist/` artifacts, embedded version banners, `.d.ts` declarations, and compute a cross-job SHA-256 digest.
-4. Re-verify the SHA-256 digest in the `publish` job, upload `dist/index.js`, `dist/index.d.ts`, `dist/hammer.global.js`, `dist/hammer.global.min.js`, and `dist/hammer.global.min.js.map` as GitHub Release assets.
+4. Re-verify the SHA-256 digest in the `publish` job, upload `dist/index.js`, `dist/index.d.ts`, `dist/hammer.global.js`, `dist/hammer.global.min.js`, `dist/hammer.global.min.js.map`, and `dist/hammer.global.d.ts` as GitHub Release assets.
 5. Publish `hammerjs@X.Y.Z` to npm with `--provenance` via OIDC Trusted Publishing (`latest`, `next` for prereleases, or `legacy-<major>` for maintenance majors).
 
 Confirm the live release after the workflow finishes:

@@ -41,7 +41,10 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
-    "./global": "./dist/hammer.global.min.js",
+    "./global": {
+      "types": "./dist/hammer.global.d.ts",
+      "import": "./dist/hammer.global.min.js"
+    },
     "./package.json": "./package.json"
   },
   "sideEffects": [

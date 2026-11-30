@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { defineConfig } from 'tsdown';
 
 interface PackageJson {
@@ -19,6 +19,20 @@ const banner = [
     ' *',
     ' * Copyright (c) Hammer.js contributors;',
     ` * Licensed under the ${pkg.license || 'MIT'} license */`,
+].join('\n');
+
+const globalDts = [
+    "import type { HammerStatic } from './index.js';",
+    '',
+    'declare global {',
+    '    interface Window {',
+    '        Hammer: HammerStatic;',
+    '    }',
+    '    var Hammer: HammerStatic;',
+    '}',
+    '',
+    'export {};',
+    '',
 ].join('\n');
 
 const shared = {
@@ -58,5 +72,8 @@ export default defineConfig([
         dts: false,
         minify: true,
         clean: false,
+        onSuccess() {
+            writeFileSync(new URL('./dist/hammer.global.d.ts', import.meta.url), globalDts, 'utf8');
+        },
     },
 ]);
