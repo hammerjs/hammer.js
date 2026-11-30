@@ -6,17 +6,15 @@ import {
     DIRECTION_RIGHT,
     DIRECTION_UP,
 } from '../../src/constants.ts';
+import { getWindowForElement, hasParent } from '../../src/dom.ts';
 import { Hammer } from '../../src/hammer.ts';
 import { getCenter, getDirection, simpleCloneInputData } from '../../src/input.ts';
 import { Manager } from '../../src/manager.ts';
 import { Recognizer } from '../../src/recognizer.ts';
 import { AttrRecognizer } from '../../src/recognizers/attribute.ts';
-import { PanRecognizer } from '../../src/recognizers/pan.ts';
-import type { AttrRecognizerOptions, HammerInput, RecognizerOptions } from '../../src/types.ts';
+import type { AttrRecognizerOptions, HammerInput } from '../../src/types.ts';
 import {
     boolOrFn,
-    getWindowForElement,
-    hasParent,
     invokeArrayArg,
     prefixed,
     splitStr,
@@ -81,7 +79,7 @@ describe('utils', () => {
         ).toBe(true);
     });
 
-    it('ES2022 class subclassing works with both static defaults and legacy prototype.defaults', () => {
+    it('ES2022 class subclassing works with static defaults', () => {
         interface CustomOptions extends AttrRecognizerOptions {
             threshold?: number;
         }
@@ -100,20 +98,9 @@ describe('utils', () => {
             expect(rec).toBeInstanceOf(AttrRecognizer);
             expect(rec).toBeInstanceOf(Recognizer);
             expect(rec?.options.threshold).toBe(5);
-            expect(CustomRecognizer.prototype.defaults).toBe(CustomRecognizer.defaults);
-            expect(PanRecognizer.prototype.defaults).toBe(PanRecognizer.defaults);
         } finally {
             mgr.destroy();
         }
-
-        interface LegacyOptions extends RecognizerOptions {
-            threshold?: number;
-        }
-        class LegacyDefaultsRecognizer extends Recognizer<LegacyOptions> {}
-        LegacyDefaultsRecognizer.prototype.defaults = { event: 'legacycustom', threshold: 17 };
-        const legacyRec = new LegacyDefaultsRecognizer();
-        expect(legacyRec.options.event).toBe('legacycustom');
-        expect(legacyRec.options.threshold).toBe(17);
     });
 
     it('invokeArrayArg dispatches method per item only for arrays', () => {
@@ -136,7 +123,7 @@ describe('utils', () => {
         expect(seen).toEqual([]);
     });
 
-    it('hasParent handles DOM trees, window, detached nodes, Shadow DOM, assignedSlot, and DOM clobbering', () => {
+    it('hasParent handles HTML, SVG, window, detached nodes, Shadow DOM, and DOM clobbering', () => {
         const root = document.createElement('div');
         const mid = document.createElement('div');
         const leaf = document.createElement('span');
@@ -151,6 +138,15 @@ describe('utils', () => {
             expect(hasParent(root, leaf)).toBe(false);
             expect(hasParent(detached, root)).toBe(false);
             expect(hasParent(null, root)).toBe(false);
+
+            // SVG subtree
+            const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+            svg.appendChild(circle);
+            root.appendChild(svg);
+            expect(hasParent(circle, svg)).toBe(true);
+            expect(hasParent(circle, root)).toBe(true);
+            expect(hasParent(circle, window)).toBe(true);
 
             expect(hasParent(root, window)).toBe(true);
             expect(hasParent(document, window)).toBe(true);
@@ -177,7 +173,7 @@ describe('utils', () => {
                 clobberSlotDiv.remove();
             }
 
-            // Shadow DOM + assignedSlot traversal
+            // Shadow DOM traversal (slotted projection is handled by srcEvent.composedPath() in input.ts)
             const outer = document.createElement('div');
             const host = document.createElement('div');
             const unrelated = document.createElement('div');
@@ -187,25 +183,13 @@ describe('utils', () => {
             const shadow = host.attachShadow({ mode: 'open' });
             const wrapper = document.createElement('div');
             const shadowLeaf = document.createElement('button');
-            const slot = document.createElement('slot');
             wrapper.appendChild(shadowLeaf);
-            wrapper.appendChild(slot);
             shadow.appendChild(wrapper);
-
-            const slottedChild = document.createElement('span');
-            const grandChild = document.createElement('b');
-            slottedChild.appendChild(grandChild);
-            host.appendChild(slottedChild);
 
             expect(hasParent(shadowLeaf, wrapper)).toBe(true);
             expect(hasParent(shadowLeaf, host)).toBe(true);
             expect(hasParent(shadowLeaf, outer)).toBe(true);
-            expect(hasParent(slottedChild, wrapper)).toBe(true);
-            expect(hasParent(grandChild, wrapper)).toBe(true);
-            expect(hasParent(slottedChild, slot)).toBe(true);
-            expect(hasParent(slottedChild, host)).toBe(true);
-            expect(hasParent(slottedChild, outer)).toBe(true);
-            expect(hasParent(slottedChild, unrelated)).toBe(false);
+            expect(hasParent(shadowLeaf, unrelated)).toBe(false);
         } finally {
             root.remove();
         }
@@ -216,7 +200,7 @@ describe('utils', () => {
         const img = document.createElement('img');
         img.name = 'defaultView';
         const form = document.createElement('form');
-        for (const propName of ['parentNode', 'assignedSlot', 'ownerDocument', 'nodeType']) {
+        for (const propName of ['parentNode', 'assignedSlot', 'ownerDocument', 'nodeType', 'contains', 'getRootNode']) {
             const input = document.createElement('input');
             input.name = propName;
             form.appendChild(input);
@@ -238,17 +222,30 @@ describe('utils', () => {
         }
     });
 
-    it('getWindowForElement resolves window for elements, document, defaultView, and cross-realm window', () => {
+    it('getWindowForElement resolves window for elements, document, window, and cross-realm iframes', () => {
         const div = document.createElement('div');
         expect(getWindowForElement(div)).toBe(window);
         expect(getWindowForElement(document)).toBe(window);
+        expect(getWindowForElement(window)).toBe(window);
 
-        const fakeWin = { fake: true };
-        expect(getWindowForElement({ ownerDocument: { defaultView: fakeWin } })).toBe(fakeWin);
+        const iframe = document.createElement('iframe');
+        document.body.appendChild(iframe);
+        try {
+            const iframeWin = iframe.contentWindow!;
+            const iframeDoc = iframe.contentDocument!;
+            const iframeDiv = iframeDoc.createElement('div');
+            iframeDoc.body.appendChild(iframeDiv);
+            const detachedIframeDiv = iframeDoc.createElement('div');
 
-        const fakeIframeWin: { window?: unknown } = {};
-        fakeIframeWin.window = fakeIframeWin;
-        expect(getWindowForElement(fakeIframeWin)).toBe(fakeIframeWin);
+            expect(getWindowForElement(iframeDiv)).toBe(iframeWin);
+            expect(getWindowForElement(detachedIframeDiv)).toBe(iframeWin);
+            expect(getWindowForElement(iframeDoc)).toBe(iframeWin);
+            expect(getWindowForElement(iframeWin)).toBe(iframeWin);
+            expect(hasParent(iframeDiv, iframeWin)).toBe(true);
+            expect(hasParent(iframeDiv, window)).toBe(false);
+        } finally {
+            iframe.remove();
+        }
     });
 
     it('public Hammer namespace omits removed legacy input drivers and internal utilities', () => {

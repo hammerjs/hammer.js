@@ -13,6 +13,7 @@ import {
     STOP,
 } from './constants.ts';
 import { HAMMER_DEFAULTS } from './defaults.ts';
+import { getWindowForElement } from './dom.ts';
 import { Input, inputHandler } from './input.ts';
 import { Recognizer, directionToName } from './recognizer.ts';
 import { TouchAction } from './touchaction.ts';
@@ -38,7 +39,6 @@ import type {
 import {
     assignDefined,
     boolOrFn,
-    getWindowForElement,
     invokeArrayArg,
     prefixed,
     splitStr,
@@ -637,16 +637,10 @@ function detachRecognizerLinks(recognizer: Recognizer): void {
     recognizer.simultaneous = {};
 }
 
-interface CssPropsTarget {
-    element: EventTarget | null;
-    options: { cssProps?: CssProps | false };
-    oldCssProps: CssProps;
-}
-
 /**
  * Add or restore CSS properties defined in `manager.options.cssProps`.
  */
-export function toggleCssProps(manager: CssPropsTarget, add: boolean): void {
+function toggleCssProps(manager: Manager, add: boolean): void {
     const element = manager.element as (EventTarget & { style?: CSSStyleDeclaration }) | null;
     if (!element?.style) {
         return;

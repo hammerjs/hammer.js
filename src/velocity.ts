@@ -1,5 +1,11 @@
 import { INPUT_CANCEL, INPUT_END, INPUT_MOVE } from './constants.ts';
-import type { HammerInput, HammerSrcEvent, VelocityEstimate, VelocitySample } from './types.ts';
+import type { HammerInput, VelocityEstimate } from './types.ts';
+
+interface VelocitySample {
+    t: number;
+    x: number;
+    y: number;
+}
 
 const VELOCITY_HISTORY_CAPACITY = 32;
 const VELOCITY_HORIZON_MS = 100;
@@ -124,9 +130,9 @@ export class VelocityTracker {
             return;
         }
 
-        const srcEvent = input.srcEvent as HammerSrcEvent;
-        const timeStamp = (Number.isFinite(srcEvent.timeStamp) && (srcEvent.timeStamp as number) > 0)
-            ? (srcEvent.timeStamp as number)
+        const { srcEvent } = input;
+        const timeStamp = (Number.isFinite(srcEvent.timeStamp) && srcEvent.timeStamp > 0)
+            ? srcEvent.timeStamp
             : input.timeStamp;
         const hasFiniteSample = Number.isFinite(timeStamp) && Number.isFinite(x) && Number.isFinite(y);
 
@@ -228,7 +234,7 @@ export class VelocityTracker {
     /** @internal */
     private ingestCoalescedSamples(
         input: HammerInput,
-        srcEvent: HammerSrcEvent,
+        srcEvent: PointerEvent | FocusEvent,
         timeStamp: number,
         x: number,
         y: number,
@@ -236,8 +242,8 @@ export class VelocityTracker {
         // getCoalescedEvents() landed in Safari 18.2 (Baseline Newly available), so keep the runtime guard
         if (
             input.pointers.length !== 1 ||
-            !Number.isFinite(srcEvent.timeStamp) || !((srcEvent.timeStamp as number) > 0) ||
-            !srcEvent.getCoalescedEvents ||
+            !Number.isFinite(srcEvent.timeStamp) || !(srcEvent.timeStamp > 0) ||
+            !('getCoalescedEvents' in srcEvent) || typeof srcEvent.getCoalescedEvents !== 'function' ||
             !Number.isFinite(srcEvent.clientX) || !Number.isFinite(srcEvent.clientY) ||
             !Number.isFinite(x) || !Number.isFinite(y)
         ) {
@@ -264,8 +270,8 @@ export class VelocityTracker {
                 Number.isFinite(c.clientX) && Number.isFinite(c.clientY) &&
                 (!latest || (cTime - latest.t) >= VELOCITY_MIN_COALESCED_INTERVAL_MS)
             ) {
-                const cx = x + (c.clientX - (srcEvent.clientX as number));
-                const cy = y + (c.clientY - (srcEvent.clientY as number));
+                const cx = x + (c.clientX - srcEvent.clientX);
+                const cy = y + (c.clientY - srcEvent.clientY);
                 this.addSample(cTime, cx, cy);
                 lastRecordedT = cTime;
                 lastRecordedX = cx;

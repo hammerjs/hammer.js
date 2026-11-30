@@ -1,7 +1,7 @@
 import { TOUCH_ACTION_COMPUTE } from './constants.ts';
 import type { CssProps, HammerDefaults } from './types.ts';
 
-export const DEFAULT_CSS_PROPS: CssProps = {
+const DEFAULT_CSS_PROPS: CssProps = {
     /**
      * Disables text selection to improve the dragging gesture. Mainly for desktop browsers.
      */

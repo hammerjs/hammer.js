@@ -8,6 +8,30 @@ import { TapRecognizer } from '../../../src/recognizers/tap.ts';
 import type { PointerType } from '../../../src/types.ts';
 import { cleanupHitAreas, createHitArea, createPointerEvent, recordEvents } from '../../helpers/dom.ts';
 
+function makeIframeTarget() {
+    const iframe = document.createElement('iframe');
+    document.body.appendChild(iframe);
+    const win = iframe.contentWindow!;
+    const doc = iframe.contentDocument!;
+    const target = doc.createElement('div');
+    doc.body.appendChild(target);
+
+    const added: string[] = [];
+    const removed: string[] = [];
+    const origAdd = win.addEventListener.bind(win);
+    const origRemove = win.removeEventListener.bind(win);
+    win.addEventListener = ((type: string, fn: EventListenerOrEventListenerObject, opts?: boolean | AddEventListenerOptions) => {
+        added.push(type);
+        origAdd(type, fn, opts);
+    }) as typeof win.addEventListener;
+    win.removeEventListener = ((type: string, fn: EventListenerOrEventListenerObject, opts?: boolean | AddEventListenerOptions) => {
+        removed.push(type);
+        origRemove(type, fn, opts);
+    }) as typeof win.removeEventListener;
+
+    return { iframe, target, added, removed };
+}
+
 describe('Input: Common (pointerTypes, lifecycle & inputTarget)', () => {
     let el: HTMLDivElement;
     let manager: Manager | null = null;
@@ -157,64 +181,41 @@ describe('Input: Common (pointerTypes, lifecycle & inputTarget)', () => {
     });
 
     it('Input binds window listeners lazily only while pointers are active, rebinds on set({inputTarget}), and unbinds on end/destroy', () => {
-        interface FakeWindow {
-            window?: FakeWindow;
-            added: Array<{ type: string; fn: EventListenerOrEventListenerObject }>;
-            removed: Array<{ type: string; fn: EventListenerOrEventListenerObject }>;
-            addEventListener: (type: string, fn: EventListenerOrEventListenerObject) => void;
-            removeEventListener: (type: string, fn: EventListenerOrEventListenerObject) => void;
+        const frameA = makeIframeTarget();
+        const frameB = makeIframeTarget();
+        try {
+            manager = new Manager(el, {
+                inputTarget: frameA.target,
+                recognizers: [],
+            });
+
+            // Idle: zero window listeners attached before any pointerdown
+            expect(frameA.added).toHaveLength(0);
+
+            // Pointer down attaches window listeners lazily; pointer up detaches them
+            manager.input!.handler(createPointerEvent('start', 10, 10, 1));
+            expect(frameA.added).toHaveLength(4);
+            expect(frameA.removed).toHaveLength(0);
+
+            manager.input!.handler(createPointerEvent('end', 10, 10, 1));
+            expect(frameA.removed).toHaveLength(4);
+
+            // Active pointer during set({ inputTarget }) detaches frameA listeners and binds frameB on next pointerdown
+            manager.input!.handler(createPointerEvent('start', 10, 10, 2));
+            expect(frameA.added).toHaveLength(8);
+            manager.set({ inputTarget: frameB.target });
+            expect(frameA.removed).toHaveLength(8);
+            expect(frameB.added).toHaveLength(0);
+
+            manager.input!.handler(createPointerEvent('start', 10, 10, 3));
+            expect(frameB.added).toHaveLength(4);
+
+            manager.destroy();
+            manager = null;
+            expect(frameB.removed).toHaveLength(4);
+        } finally {
+            frameA.iframe.remove();
+            frameB.iframe.remove();
         }
-        const makeFakeWindow = (): FakeWindow => {
-            const win: FakeWindow = {
-                added: [],
-                removed: [],
-                addEventListener(type, fn) {
-                    this.added.push({ type, fn });
-                },
-                removeEventListener(type, fn) {
-                    this.removed.push({ type, fn });
-                },
-            };
-            win.window = win;
-            return win;
-        };
-        const makeFakeTarget = (win: FakeWindow): EventTarget =>
-            ({
-                ownerDocument: { defaultView: win },
-                addEventListener() {},
-                removeEventListener() {},
-            }) as unknown as EventTarget;
-
-        const winA = makeFakeWindow();
-        const winB = makeFakeWindow();
-        manager = new Manager(el, {
-            inputTarget: makeFakeTarget(winA),
-            recognizers: [],
-        });
-
-        // Idle: zero window listeners attached before any pointerdown
-        expect(winA.added).toHaveLength(0);
-
-        // Pointer down attaches window listeners lazily; pointer up detaches them
-        manager.input!.handler(createPointerEvent('start', 10, 10, 1));
-        expect(winA.added).toHaveLength(4);
-        expect(winA.removed).toHaveLength(0);
-
-        manager.input!.handler(createPointerEvent('end', 10, 10, 1));
-        expect(winA.removed).toHaveLength(4);
-
-        // Active pointer during set({ inputTarget }) detaches winA listeners and binds winB on next pointerdown
-        manager.input!.handler(createPointerEvent('start', 10, 10, 2));
-        expect(winA.added).toHaveLength(8);
-        manager.set({ inputTarget: makeFakeTarget(winB) });
-        expect(winA.removed).toHaveLength(8);
-        expect(winB.added).toHaveLength(0);
-
-        manager.input!.handler(createPointerEvent('start', 10, 10, 3));
-        expect(winB.added).toHaveLength(4);
-
-        manager.destroy();
-        manager = null;
-        expect(winB.removed).toHaveLength(4);
     });
 });

@@ -1,7 +1,7 @@
 import { DIRECTION_RIGHT, INPUT_MOVE } from '../../src/constants.ts';
 import { inputHandler } from '../../src/input.ts';
 import type { Manager } from '../../src/manager.ts';
-import type { HammerInput, HammerSrcEvent, PointerLike, PointerType } from '../../src/types.ts';
+import type { HammerInput, PointerLike, PointerType } from '../../src/types.ts';
 
 const POINTER_EVENT_TYPES: Record<string, string> = {
     start: 'pointerdown',
@@ -36,7 +36,7 @@ export function cleanupHitAreas(): void {
     createdElements.clear();
 }
 
-export function createSrcEvent(extra?: Record<string, unknown>): HammerSrcEvent & { prevented: boolean } {
+export function createSrcEvent(extra?: Record<string, unknown>): PointerEvent & { prevented: boolean } {
     const srcEvent = {
         prevented: false,
         preventDefault() {
@@ -44,7 +44,7 @@ export function createSrcEvent(extra?: Record<string, unknown>): HammerSrcEvent 
         },
         ...extra,
     };
-    return srcEvent as HammerSrcEvent & { prevented: boolean };
+    return srcEvent as unknown as PointerEvent & { prevented: boolean };
 }
 
 export function createInputData(overrides?: Partial<HammerInput>): HammerInput {
@@ -53,7 +53,6 @@ export function createInputData(overrides?: Partial<HammerInput>): HammerInput {
         pointers: [{ clientX: 0, clientY: 0 }],
         changedPointers: [{ clientX: 0, clientY: 0 }],
         pointerType: 'touch',
-        type: 'hammer.input',
         isFirst: false,
         isFinal: false,
         center: { x: 0, y: 0 },

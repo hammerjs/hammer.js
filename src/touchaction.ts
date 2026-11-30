@@ -10,7 +10,7 @@ import {
 import type { Manager } from './manager.ts';
 import { boolOrFn, splitStr } from './utils.ts';
 
-export const VALID_TOUCH_ACTION_TOKENS: Set<string> = new Set([
+const VALID_TOUCH_ACTION_TOKENS: Set<string> = new Set([
     'auto',
     'none',
     'manipulation',

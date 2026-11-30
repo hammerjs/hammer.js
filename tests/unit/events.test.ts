@@ -21,10 +21,10 @@ import {
 function makeEventData(target: EventTarget = document.body, onPrevent?: () => void): HammerInput {
     const data = createInputData({
         target,
-        srcEvent: {
+        srcEvent: createSrcEvent({
             preventDefault: onPrevent ?? (() => {}),
             target,
-        },
+        }),
     });
     delete data.preventDefault;
     return data;

@@ -18,25 +18,25 @@ import {
     STATE_POSSIBLE,
     STATE_RECOGNIZED,
 } from './constants.ts';
+import { getWindowForElement, hasParent } from './dom.ts';
 import type { Manager } from './manager.ts';
 import type {
     ClonedInputData,
     HammerInput,
     HammerSession,
-    HammerSrcEvent,
     InputCallback,
     Point,
     PointerLike,
     PointerType,
     RawInputData,
 } from './types.ts';
-import { getWindowForElement, hasParent, now } from './utils.ts';
+import { now } from './utils.ts';
 import { VelocityTracker } from './velocity.ts';
 
 const PROPS_XY = ['x', 'y'] as const;
 const PROPS_CLIENT_XY = ['clientX', 'clientY'] as const;
 
-export const POINTER_INPUT_MAP: Map<string, number> = new Map([
+const POINTER_INPUT_MAP: Map<string, number> = new Map([
     ['pointerdown', INPUT_START],
     ['pointermove', INPUT_MOVE],
     ['pointerup', INPUT_END],
@@ -295,7 +295,7 @@ export function inputHandler(manager: Manager, eventType: number, rawInput: RawI
     }
 }
 
-export function hasSamePrimaryPointerPair(
+function hasSamePrimaryPointerPair(
     startPointers: PointerLike[],
     pointers: PointerLike[],
 ): boolean {
@@ -311,9 +311,9 @@ export function computeInputData(manager: Manager, input: HammerInput): void {
     const { session } = manager;
     const { pointers } = input;
     const pointersLength = pointers.length;
-    const srcEvent = input.srcEvent as HammerSrcEvent;
-    const timeStamp = (Number.isFinite(srcEvent.timeStamp) && (srcEvent.timeStamp as number) > 0)
-        ? (srcEvent.timeStamp as number)
+    const { srcEvent } = input;
+    const timeStamp = (Number.isFinite(srcEvent.timeStamp) && srcEvent.timeStamp > 0)
+        ? srcEvent.timeStamp
         : now();
 
     if (!session.firstInput) {
@@ -369,13 +369,20 @@ export function computeInputData(manager: Manager, input: HammerInput): void {
 
     computeIntervalInputData(session, input);
 
-    // Resolve target (use composedPath when target is retargeted to a ShadowRoot host)
+    // Resolve target (use composedPath when target is retargeted to a ShadowRoot host or projected through a slot)
     let target = manager.element!;
     let srcEventTarget = srcEvent.target;
+    let path: EventTarget[] | undefined;
     if (!srcEventTarget || (srcEventTarget as Element).shadowRoot) {
-        srcEventTarget = srcEvent.composedPath?.()[0] || srcEventTarget;
+        path = srcEvent.composedPath?.();
+        srcEventTarget = path?.[0] || srcEventTarget;
     }
-    if (srcEventTarget && srcEventTarget !== target && hasParent(srcEventTarget, target)) {
+    if (
+        srcEventTarget && srcEventTarget !== target && (
+            hasParent(srcEventTarget, target) ||
+            Boolean((path ?? srcEvent.composedPath?.())?.includes(target))
+        )
+    ) {
         target = srcEventTarget;
     }
     input.target = target;

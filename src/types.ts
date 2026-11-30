@@ -26,18 +26,6 @@ export interface PointerLike {
     target?: EventTarget | null;
 }
 
-export interface HammerSrcEvent {
-    type?: string;
-    target?: EventTarget | null;
-    timeStamp?: number;
-    clientX?: number;
-    clientY?: number;
-    isTrusted?: boolean;
-    preventDefault(): void;
-    composedPath?(): EventTarget[];
-    getCoalescedEvents?(): ReadonlyArray<PointerEvent | { timeStamp: number; clientX: number; clientY: number }>;
-}
-
 /** Cardinal direction reported on emitted gesture events. */
 export type GestureDirection = 'none' | 'left' | 'right' | 'up' | 'down';
 
@@ -54,14 +42,13 @@ export interface RawInputData {
     pointers: PointerLike[];
     changedPointers: PointerLike[];
     pointerType: PointerType;
-    srcEvent: PointerEvent | FocusEvent | HammerSrcEvent;
+    srcEvent: PointerEvent | FocusEvent;
 }
 
 /**
  * Internal per-frame input state passed to `Recognizer` instances during recognition.
  */
 export interface HammerInput extends RawInputData {
-    type?: string;
     eventType: number;
     isFirst: boolean;
     isFinal: boolean;
@@ -93,7 +80,7 @@ export interface HammerEvent {
     /** Deepest DOM target inside the manager element (Shadow DOM aware via `composedPath()`). */
     readonly target: EventTarget;
     /** Underlying native DOM event (`PointerEvent` or `FocusEvent` on window blur). */
-    readonly srcEvent: PointerEvent | FocusEvent | HammerSrcEvent;
+    readonly srcEvent: PointerEvent | FocusEvent;
     /** Calls `srcEvent.preventDefault()`. */
     preventDefault(): void;
 
@@ -383,15 +370,6 @@ export interface HammerDefaults {
     inputTarget: EventTarget | null;
     cssProps: CssProps;
     preset?: RecognizerTuple[];
-}
-
-export interface VelocitySample {
-    /** Sample timestamp in milliseconds (`ms`). */
-    t: number;
-    /** Horizontal position or delta in pixels (`px`). */
-    x: number;
-    /** Vertical position or delta in pixels (`px`). */
-    y: number;
 }
 
 export interface VelocityEstimate {

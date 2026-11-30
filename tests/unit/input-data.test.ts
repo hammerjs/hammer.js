@@ -3,7 +3,6 @@ import { INPUT_CANCEL, INPUT_END, INPUT_MOVE, INPUT_START } from '../../src/cons
 import {
     computeDeltaXY,
     computeInputData,
-    hasSamePrimaryPointerPair,
     normalizeAngle,
 } from '../../src/input.ts';
 import { Manager } from '../../src/manager.ts';
@@ -265,7 +264,6 @@ describe('Input Data & Session', () => {
         feed(manager, INPUT_START, [a, b1], [a, b1], 10);
         const zoomed = feed(manager, INPUT_MOVE, [a, b2], [b2], 20);
         expect(Math.abs(zoomed.scale - 2)).toBeLessThan(1e-6);
-        expect(hasSamePrimaryPointerPair([a, b2], [a, c])).toBe(false);
         const replaced = feed(manager, INPUT_MOVE, [a, c], [c], 30);
         expect(Math.abs(replaced.scale - 2)).toBeLessThan(1e-6);
         expect(Math.abs(replaced.rotation)).toBeLessThan(1e-6);

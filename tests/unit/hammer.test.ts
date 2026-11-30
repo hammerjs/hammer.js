@@ -11,7 +11,7 @@ import {
     STOP,
 } from '../../src/constants.ts';
 import { Hammer } from '../../src/hammer.ts';
-import { Manager, toggleCssProps } from '../../src/manager.ts';
+import { Manager } from '../../src/manager.ts';
 import { PanRecognizer } from '../../src/recognizers/pan.ts';
 import { PinchRecognizer } from '../../src/recognizers/pinch.ts';
 import { PressRecognizer } from '../../src/recognizers/press.ts';
@@ -242,9 +242,6 @@ describe('Hammer & Manager', () => {
 
         hammer.destroy();
         expect(() => hammer!.set({ cssProps: { userSelect: 'text' } })).not.toThrow();
-        expect(() =>
-            toggleCssProps({ element: null, options: { cssProps: { userSelect: 'none' } }, oldCssProps: {} }, true),
-        ).not.toThrow();
     });
 
     it('Manager.set updates touchAction, rebinds/resets inputTarget, detects input on target, and is no-op after destroy', () => {

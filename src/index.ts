@@ -54,7 +54,6 @@ export type {
     HammerListenerOptions,
     HammerOptions,
     HammerSession,
-    HammerSrcEvent,
     HammerStatic,
     InputCallback,
     InputPhase,
@@ -77,7 +76,6 @@ export type {
     TapEvent,
     TapOptions,
     VelocityEstimate,
-    VelocitySample,
 } from './types.ts';
 
 export const VERSION: string = __PKG_VERSION__;

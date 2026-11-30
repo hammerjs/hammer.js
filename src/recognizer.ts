@@ -44,27 +44,9 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
     /** @internal */
     _input?: HammerInput | null;
 
-    get defaults(): TOptions {
-        const ctor = this.constructor as { defaults?: TOptions };
-        return (ctor?.defaults ?? {}) as TOptions;
-    }
-
-    set defaults(value: TOptions) {
-        Object.defineProperty(this, 'defaults', {
-            value,
-            writable: true,
-            enumerable: true,
-            configurable: true,
-        });
-    }
-
     constructor(options?: TOptions) {
-        const ctor = this.constructor as typeof Recognizer;
-        const ownStaticDefaults = Object.hasOwn(ctor, 'defaults') ? ctor.defaults : undefined;
-        this.options = assignDefined(
-            { ...this.defaults, ...ownStaticDefaults } as TOptions,
-            options ?? {},
-        );
+        const ctor = this.constructor as { defaults?: TOptions };
+        this.options = assignDefined({ ...ctor?.defaults } as TOptions, options ?? {});
 
         this.id = uniqueId();
         this.manager = null;
