@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { page } from 'vitest/browser';
 import { Hammer, Manager, Pan, Tap, VERSION } from '../../src/index.ts';
-import type { RecognizerEvent } from '../../src/event.ts';
+import type { RecognizerEvent } from '../../src/recognizer_event.ts';
 import type { GestureDirection } from '../../src/geometry.ts';
-import { PointerTracker } from '../../src/pointer.ts';
-import type { GesturePhase } from '../../src/pointer.ts';
+import { PointerTracker } from '../../src/pointer_tracker.ts';
+import type { GesturePhase } from '../../src/pointer_tracker.ts';
 import {
     isChromium,
     realMouseClick,

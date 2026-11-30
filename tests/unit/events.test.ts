@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createRecognizerEvent } from '../../src/event.ts';
-import type { GestureDomEvent, RecognizerEvent } from '../../src/event.ts';
+import { createRecognizerEvent } from '../../src/recognizer_event.ts';
+import type { GestureDomEvent, RecognizerEvent } from '../../src/recognizer_event.ts';
 import { Hammer } from '../../src/hammer.ts';
 import { Manager } from '../../src/manager.ts';
 import { Pan } from '../../src/recognizers/pan.ts';

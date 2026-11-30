@@ -1,7 +1,7 @@
-import { createRecognizerEvent } from './event.ts';
-import type { RecognizerEventExtra } from './event.ts';
+import { createRecognizerEvent } from './recognizer_event.ts';
+import type { RecognizerEventExtra } from './recognizer_event.ts';
 import type { Manager } from './manager.ts';
-import type { PointerFrame } from './session.ts';
+import type { MotionFrame } from './motion_tracker.ts';
 import { assignDefined, isEnabled } from './utils.ts';
 
 /** Lifecycle state of a recognizer. */
@@ -17,7 +17,7 @@ export type RecognizerState =
 
 export type EnableOption<TContext = unknown> =
     | boolean
-    | ((context: TContext, frame?: PointerFrame) => boolean);
+    | ((context: TContext, frame?: MotionFrame) => boolean);
 
 export interface RecognizerOptions {
     /** Base event name emitted by this recognizer. */
@@ -134,7 +134,7 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
         return this._simultaneous.has(otherRecognizer);
     }
 
-    protected _emitEvent(eventName: string, input: PointerFrame, extra?: RecognizerEventExtra): void {
+    protected _emitEvent(eventName: string, input: MotionFrame, extra?: RecognizerEventExtra): void {
         const { manager } = this;
         if (manager?._hasListeners(eventName)) {
             manager.emit(eventName, createRecognizerEvent(eventName, input, extra));
@@ -144,10 +144,10 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
     /**
      * Emit gesture events via the attached manager.
      */
-    emit(input: PointerFrame, additionalEvent?: string, extra?: RecognizerEventExtra): void {
+    emit(input: MotionFrame, additionalEvent?: string, extra?: RecognizerEventExtra): void {
         const { manager } = this;
         const event = this.options.event;
-        if (!manager || !event || manager._session?.stopped === 'forced') {
+        if (!manager || !event || manager._motion?.stopped === 'forced') {
             return;
         }
         const { state } = this;
@@ -175,7 +175,7 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
     /**
      * Emit if all `requireFailure` recognizers have failed; otherwise reset and fail.
      */
-    _tryEmit(input: PointerFrame): void {
+    _tryEmit(input: MotionFrame): void {
         if (this._canEmit()) {
             this.emit(input);
             return;
@@ -199,7 +199,7 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
     /**
      * Evaluate `inputData` and update recognizer state.
      */
-    _recognize(inputData: PointerFrame): void {
+    _recognize(inputData: MotionFrame): void {
         if (!isEnabled(this.options.enable, this, inputData)) {
             this.reset();
             this.state = 'failed';
@@ -220,7 +220,7 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
     /**
      * Process an input frame and return the next recognizer state.
      */
-    abstract process(input: PointerFrame): RecognizerState;
+    abstract process(input: MotionFrame): RecognizerState;
 
     /**
      * Return preferred CSS `touch-action` tokens for this recognizer.
@@ -236,7 +236,7 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
 }
 
 function canContinueEmit(recognizer: Recognizer, manager: Manager): boolean {
-    return manager._session?.stopped !== 'forced' &&
+    return manager._motion?.stopped !== 'forced' &&
         recognizer.manager === manager &&
         recognizer.state !== 'failed' &&
         recognizer.state !== 'possible';

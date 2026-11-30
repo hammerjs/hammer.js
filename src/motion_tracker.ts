@@ -8,14 +8,14 @@ import {
     RAD_TO_DEG,
 } from './geometry.ts';
 import type { GestureDirection, Point } from './geometry.ts';
-import type { GesturePhase, PointerLike, PointerType, RawPointerData } from './pointer.ts';
+import type { GesturePhase, PointerLike, PointerType, PointerSnapshot } from './pointer_tracker.ts';
 import type { Recognizer } from './recognizer.ts';
-import { VelocityTracker } from './velocity.ts';
+import { VelocityTracker } from './velocity_tracker.ts';
 
 /**
  * Immutable per-frame pointer geometry and motion snapshot passed to `Recognizer` instances.
  */
-export interface PointerFrame {
+export interface MotionFrame {
     readonly pointers: readonly PointerLike[];
     readonly changedPointers: readonly PointerLike[];
     readonly pointerType: PointerType;
@@ -65,12 +65,12 @@ function resolveEventTarget(srcEvent: PointerEvent | FocusEvent, managerElement:
 
 /**
  * Holds cross-frame pointer & recognizer state for a single gesture interaction
- * and builds immutable `PointerFrame` snapshots from incoming raw pointer updates.
+ * and builds immutable `MotionFrame` snapshots from incoming raw pointer updates.
  */
-export class GestureSession {
+export class MotionTracker {
     stopped: 'stop' | 'forced' | null = null;
     curRecognizer: Recognizer | null = null;
-    prevFrame: PointerFrame | null = null;
+    prevFrame: MotionFrame | null = null;
     readonly velocityTracker = new VelocityTracker();
 
     private _startTime: number | null = null;
@@ -88,13 +88,13 @@ export class GestureSession {
     private _rotation = 0;
 
     /**
-     * Update session tracking state and return an immutable `PointerFrame` snapshot for recognizers.
+     * Update session tracking state and return an immutable `MotionFrame` snapshot for recognizers.
      */
     createFrame(
         phase: GesturePhase,
-        rawInput: RawPointerData,
+        rawInput: PointerSnapshot,
         managerElement: EventTarget,
-    ): PointerFrame {
+    ): MotionFrame {
         const { pointers, changedPointers, pointerType, srcEvent } = rawInput;
         const timeStamp = srcEvent.timeStamp > 0 ? srcEvent.timeStamp : performance.now();
 
@@ -152,7 +152,7 @@ export class GestureSession {
             }
         }
 
-        const frame: PointerFrame = {
+        const frame: MotionFrame = {
             pointers,
             changedPointers,
             pointerType,

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { InlineStyles } from '../../src/css.ts';
-import type { CssProps } from '../../src/css.ts';
+import { InlineStyles } from '../../src/inline_styles.ts';
+import type { CssProps } from '../../src/inline_styles.ts';
 import { Manager } from '../../src/manager.ts';
 import { Pan } from '../../src/recognizers/pan.ts';
 import { cleanupHitAreas, createHitArea } from '../helpers/dom.ts';

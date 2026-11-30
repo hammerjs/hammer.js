@@ -89,7 +89,7 @@ Hammer.js `3.x` is written in **TypeScript**, ships **pure ESM (`"type": "module
 
 Distribution files in `dist/`:
 
-- **`dist/index.js` + `dist/index.d.ts`** — pure ESM default (`Hammer`) and tree-shakeable named exports (`Manager`, `RecognizerEvent`, `Recognizer`, `AttrRecognizer`, `Tap`, `Pan`, `Swipe`, `Pinch`, `Rotate`, `Press`, `VERSION`, and TypeScript types) with zero `window.Hammer` global side effects
+- **`dist/index.js` + `dist/index.d.ts`** — pure ESM default (`Hammer`) and tree-shakeable named exports (`Manager`, `Recognizer`, `SimpleRecognizer`, `Tap`, `Pan`, `Swipe`, `Pinch`, `Rotate`, `Press`, `VERSION`, and TypeScript types) with zero `window.Hammer` global side effects
 - **`dist/hammer.global.js` / `dist/hammer.global.min.js` + `dist/hammer.global.d.ts`** — opt-in standalone browser/CDN IIFE bundle exposing `window.Hammer` (or `self.Hammer` in Web Workers) with global TypeScript declarations (`import 'hammerjs/global'`)
 
 If you need ES5 output, CommonJS `require('hammerjs')` on older Node versions, legacy Touch/Mouse event fallbacks, or the JS `touch-action` polyfill for older browsers, stay on `hammerjs@2` (`npm install hammerjs@^2.1.0`).

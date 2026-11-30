@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Hammer } from '../../../src/hammer.ts';
 import { Manager } from '../../../src/manager.ts';
-import { PointerTracker } from '../../../src/pointer.ts';
+import { PointerTracker } from '../../../src/pointer_tracker.ts';
 import { Pan } from '../../../src/recognizers/pan.ts';
 import { Press } from '../../../src/recognizers/press.ts';
 import { Tap } from '../../../src/recognizers/tap.ts';
-import type { PointerLike } from '../../../src/pointer.ts';
+import type { PointerLike } from '../../../src/pointer_tracker.ts';
 import { cleanupHitAreas, createHitArea, createPointerEvent } from '../../helpers/dom.ts';
 
 function pe(type: string, id: number, x: number, y: number, extra?: Record<string, unknown>): PointerEvent {

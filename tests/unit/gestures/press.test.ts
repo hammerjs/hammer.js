@@ -3,8 +3,8 @@ import { Manager } from '../../../src/manager.ts';
 import { Pan } from '../../../src/recognizers/pan.ts';
 import { Press } from '../../../src/recognizers/press.ts';
 import { Tap } from '../../../src/recognizers/tap.ts';
-import { GestureSession } from '../../../src/session.ts';
-import type { PointerFrame } from '../../../src/session.ts';
+import { MotionTracker } from '../../../src/motion_tracker.ts';
+import type { MotionFrame } from '../../../src/motion_tracker.ts';
 import {
     cleanupHitAreas,
     createHitArea,
@@ -19,7 +19,7 @@ describe('Press Gesture', () => {
     let el: HTMLDivElement;
     let manager: Manager | null = null;
 
-    function makePressInput(overrides?: Partial<PointerFrame>): PointerFrame {
+    function makePressInput(overrides?: Partial<MotionFrame>): MotionFrame {
         return createInputData({
             phase: 'start',
             pointers: [{ pointerId: 1, clientX: 0, clientY: 0 }],
@@ -214,14 +214,14 @@ describe('Press Gesture', () => {
         press2.set({ enable: true });
         press2._recognize(makePressInput());
         pan.state = 'began';
-        manager._session = new GestureSession();
-        manager._session.curRecognizer = pan;
+        manager._motion = new MotionTracker();
+        manager._motion.curRecognizer = pan;
 
         vi.advanceTimersByTime(50);
         expect(events).toEqual([]);
         expect(vi.getTimerCount()).toBe(0);
 
-        manager._session.curRecognizer = null;
+        manager._motion.curRecognizer = null;
         press2.set({ time: 0 });
         press2._recognize(makePressInput());
         expect(events).toEqual(['press2']);
@@ -324,15 +324,15 @@ describe('Press Gesture', () => {
         manager = new Manager(el, { recognizers: [] });
         const press2 = new Press({ time: 20, enable: () => enabled });
         manager.add(press2);
-        manager._session = new GestureSession();
+        manager._motion = new MotionTracker();
         press2._recognize(makePressInput({ phase: 'start', distance: 0 }));
         press2.state = 'possible';
-        manager._session.curRecognizer = press2;
+        manager._motion.curRecognizer = press2;
         enabled = false;
 
         vi.advanceTimersByTime(30);
         expect(press2.state).toBe('failed');
-        expect(manager._session.curRecognizer).toBeNull();
+        expect(manager._motion.curRecognizer).toBeNull();
     });
 
     it('Press reports possible while waiting on timer and cancelled when invalidated after emitting', () => {

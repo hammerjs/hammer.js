@@ -13,14 +13,14 @@ export interface PointerLike {
     target?: EventTarget | null;
 }
 
-export interface RawPointerData {
+export interface PointerSnapshot {
     pointers: PointerLike[];
     changedPointers: PointerLike[];
     pointerType: PointerType;
     srcEvent: PointerEvent | FocusEvent;
 }
 
-export type PointerTrackerHandler = (phase: GesturePhase, raw: RawPointerData) => void;
+export type PointerTrackerHandler = (phase: GesturePhase, raw: PointerSnapshot) => void;
 
 function toPointerPhase(type: string): GesturePhase | undefined {
     switch (type) {

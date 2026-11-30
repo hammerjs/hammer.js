@@ -6,12 +6,12 @@ import {
     resolveDirection,
 } from '../geometry.ts';
 import type { DirectionOption, GestureDirection } from '../geometry.ts';
-import type { PointerFrame } from '../session.ts';
-import { getDirectionTouchAction } from '../touchaction.ts';
-import { AttrRecognizer } from './attribute.ts';
-import type { AttrRecognizerOptions } from './attribute.ts';
+import type { MotionFrame } from '../motion_tracker.ts';
+import { getDirectionTouchAction } from '../touch_action.ts';
+import { SimpleRecognizer } from './simple.ts';
+import type { SimpleRecognizerOptions } from './simple.ts';
 
-export interface PanOptions extends AttrRecognizerOptions {
+export interface PanOptions extends SimpleRecognizerOptions {
     /** Base event name. @default 'pan' */
     event?: string;
     /** Minimum movement distance in pixels (`px`) before recognition starts. @default 10 */
@@ -26,7 +26,7 @@ function getAxisDirection(value: number, negDir: GestureDirection, posDir: Gestu
     return !value ? 'none' : (value < 0 ? negDir : posDir);
 }
 
-function resolvePanDirection(input: PointerFrame, optDirection: number, useOffset: boolean): GestureDirection {
+function resolvePanDirection(input: MotionFrame, optDirection: number, useOffset: boolean): GestureDirection {
     const isHorizontal = Boolean(optDirection & DIR_HORIZONTAL);
     const isVertical = Boolean(optDirection & DIR_VERTICAL);
 
@@ -51,7 +51,7 @@ function resolvePanDirection(input: PointerFrame, optDirection: number, useOffse
 /**
  * Recognized when the pointer is down and moved in the allowed direction.
  */
-export class Pan extends AttrRecognizer<PanOptions> {
+export class Pan extends SimpleRecognizer<PanOptions> {
     static override defaults: PanOptions = {
         event: 'pan',
         threshold: 10,
@@ -63,7 +63,7 @@ export class Pan extends AttrRecognizer<PanOptions> {
         return getDirectionTouchAction(resolveDirection(this.options.direction));
     }
 
-    override attrTest(input: PointerFrame): boolean {
+    override attrTest(input: MotionFrame): boolean {
         if (!super.attrTest(input)) {
             return false;
         }
@@ -86,7 +86,7 @@ export class Pan extends AttrRecognizer<PanOptions> {
         return matchesDirection(optDirection, resolvePanDirection(input, optDirection, true));
     }
 
-    override emit(input: PointerFrame): void {
+    override emit(input: MotionFrame): void {
         const direction = resolvePanDirection(input, resolveDirection(this.options.direction), this.state === 'began');
         const additionalEvent = direction !== 'none' ? this.options.event! + direction : undefined;
         super.emit(input, additionalEvent, direction !== input.direction ? { direction } : undefined);

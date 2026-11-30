@@ -3,11 +3,11 @@ import { getWindowForElement, hasParent } from '../../src/dom.ts';
 import { getCenter, getDirection } from '../../src/geometry.ts';
 import { Hammer } from '../../src/hammer.ts';
 import { Manager } from '../../src/manager.ts';
-import type { PointerFrame } from '../../src/session.ts';
+import type { MotionFrame } from '../../src/motion_tracker.ts';
 import { Recognizer } from '../../src/recognizer.ts';
-import { AttrRecognizer } from '../../src/recognizers/attribute.ts';
-import type { AttrRecognizerOptions } from '../../src/recognizers/attribute.ts';
-import { GestureSession } from '../../src/session.ts';
+import { SimpleRecognizer } from '../../src/recognizers/simple.ts';
+import type { SimpleRecognizerOptions } from '../../src/recognizers/simple.ts';
+import { MotionTracker } from '../../src/motion_tracker.ts';
 import { assignDefined, isEnabled } from '../../src/utils.ts';
 import { cleanupHitAreas, createHitArea, createSrcEvent } from '../helpers/dom.ts';
 
@@ -49,13 +49,13 @@ describe('utils', () => {
     });
 
     it('ES2022 class subclassing works with static defaults', () => {
-        interface CustomOptions extends AttrRecognizerOptions {
+        interface CustomOptions extends SimpleRecognizerOptions {
             threshold?: number;
         }
-        class CustomRecognizer extends AttrRecognizer<CustomOptions> {
+        class CustomRecognizer extends SimpleRecognizer<CustomOptions> {
             static override defaults: CustomOptions = { event: 'custom', pointers: 1, threshold: 5 };
 
-            override attrTest(input: PointerFrame): boolean {
+            override attrTest(input: MotionFrame): boolean {
                 return super.attrTest(input) && input.distance > this.options.threshold!;
             }
         }
@@ -64,7 +64,7 @@ describe('utils', () => {
         const mgr = new Manager(hit, { recognizers: [new CustomRecognizer()] });
         try {
             const rec = mgr.get('custom') as CustomRecognizer | null;
-            expect(rec).toBeInstanceOf(AttrRecognizer);
+            expect(rec).toBeInstanceOf(SimpleRecognizer);
             expect(rec).toBeInstanceOf(Recognizer);
             expect(rec?.options.threshold).toBe(5);
         } finally {
@@ -181,7 +181,7 @@ describe('utils', () => {
         const hammerRecord = Hammer as unknown as Record<string, unknown>;
         const omittedKeys = [
             'PointerEventInput', 'TouchInput', 'MouseInput', 'TouchMouseInput', 'SingleTouchInput',
-            'PointerTracker', 'TouchAction', 'GestureSession', 'VelocityTracker',
+            'PointerTracker', 'TouchAction', 'MotionTracker', 'VelocityTracker',
             'DIRECTION_ALL', 'INPUT_START', 'STATE_BEGAN',
             'on', 'off', 'each', 'merge', 'extend', 'assign', 'inherit', 'bindFn', 'prefixed',
         ];
@@ -200,7 +200,7 @@ describe('utils', () => {
         expect(getDirection(10, -50)).toBe('up');
     });
 
-    it('getCenter and GestureSession.createFrame preserve sub-pixel precision and handle empty pointers', () => {
+    it('getCenter and MotionTracker.createFrame preserve sub-pixel precision and handle empty pointers', () => {
         const singleCenter = getCenter([{ clientX: 10.25, clientY: 20.75 }]);
         expect(singleCenter.x).toBe(10.25);
         expect(singleCenter.y).toBe(20.75);
@@ -216,7 +216,7 @@ describe('utils', () => {
         expect(emptyCenter.x).toBe(0);
         expect(emptyCenter.y).toBe(0);
 
-        const session = new GestureSession();
+        const session = new MotionTracker();
         const pt = [{ clientX: 12.4, clientY: 34.6 }];
         const frame = session.createFrame('start', {
             pointers: pt,
@@ -234,7 +234,7 @@ describe('utils', () => {
 
     it('base prototypes preserve their own constructor property', () => {
         expect(Recognizer.prototype.constructor).toBe(Recognizer);
-        expect(new AttrRecognizer().constructor).toBe(AttrRecognizer);
+        expect(new SimpleRecognizer().constructor).toBe(SimpleRecognizer);
         expect(Manager.prototype.constructor).toBe(Manager);
     });
 });

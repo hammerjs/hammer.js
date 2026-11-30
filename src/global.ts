@@ -1,7 +1,7 @@
 import { Hammer } from './hammer.ts';
 import { Manager } from './manager.ts';
 import { Recognizer } from './recognizer.ts';
-import { AttrRecognizer } from './recognizers/attribute.ts';
+import { SimpleRecognizer } from './recognizers/simple.ts';
 import { Pan } from './recognizers/pan.ts';
 import { Pinch } from './recognizers/pinch.ts';
 import { Press } from './recognizers/press.ts';
@@ -13,7 +13,7 @@ class HammerGlobal extends Hammer {
     static VERSION = __PKG_VERSION__;
     static Manager = Manager;
     static Recognizer = Recognizer;
-    static AttrRecognizer = AttrRecognizer;
+    static SimpleRecognizer = SimpleRecognizer;
     static Pan = Pan;
     static Pinch = Pinch;
     static Press = Press;

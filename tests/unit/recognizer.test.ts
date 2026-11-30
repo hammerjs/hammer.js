@@ -15,7 +15,7 @@ import {
     recordEvents,
 } from '../helpers/dom.ts';
 
-describe('Recognizer & AttrRecognizer', () => {
+describe('Recognizer & SimpleRecognizer', () => {
     let el: HTMLDivElement;
     let manager: Manager | null = null;
 
@@ -78,7 +78,7 @@ describe('Recognizer & AttrRecognizer', () => {
         expect(tap._canRecognizeWith(press)).toBe(false);
     });
 
-    it('AttrRecognizer handles INPUT_CANCEL before and after recognition', () => {
+    it('SimpleRecognizer handles INPUT_CANCEL before and after recognition', () => {
         manager = new Manager(el, { recognizers: [] });
         const pan = new Pan({ threshold: 1 });
         manager.add(pan);
@@ -93,7 +93,7 @@ describe('Recognizer & AttrRecognizer', () => {
         expect(emitted).toEqual(['panstart', 'pancancel']);
     });
 
-    it('AttrRecognizer does not emit orphan end events on 1-frame gestures while Swipe still recognizes on INPUT_END', () => {
+    it('SimpleRecognizer does not emit orphan end events on 1-frame gestures while Swipe still recognizes on INPUT_END', () => {
         const pan = new Pan({ threshold: 10 });
         const swipe = new Swipe({ direction: 'horizontal', threshold: 10, velocity: 0.3 });
         swipe.recognizeWith(pan);
@@ -170,7 +170,7 @@ describe('Recognizer & AttrRecognizer', () => {
         expect(events).toEqual(['panstart']);
 
         events = [];
-        manager._session!.stopped = null;
+        manager._motion!.stopped = null;
         const swipe = manager.get('swipe')!;
         swipe.state = 'recognized';
         swipe.emit(createInputData({ offsetDirection: 'right', srcEvent: createSrcEvent() }));

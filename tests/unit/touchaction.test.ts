@@ -8,7 +8,7 @@ import { Pinch } from '../../src/recognizers/pinch.ts';
 import { Press } from '../../src/recognizers/press.ts';
 import { Rotate } from '../../src/recognizers/rotate.ts';
 import { Swipe } from '../../src/recognizers/swipe.ts';
-import { computeTouchAction } from '../../src/touchaction.ts';
+import { computeTouchAction } from '../../src/touch_action.ts';
 import { cleanupHitAreas, createHitArea, createInputData, createSrcEvent } from '../helpers/dom.ts';
 
 function expectedPanAction(axis: 'pan-x' | 'pan-y'): string {

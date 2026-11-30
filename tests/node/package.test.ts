@@ -96,7 +96,7 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
             'VERSION',
             'Manager',
             'Recognizer',
-            'AttrRecognizer',
+            'SimpleRecognizer',
             'Tap',
             'Pan',
             'Swipe',
@@ -107,7 +107,7 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
         expect(new Set(Object.keys(esmMod))).toEqual(new Set(expectedNamedExports));
 
         for (const removed of [
-            'GestureSession',
+            'MotionTracker',
             'PointerTracker',
             'VelocityTracker',
             'TouchAction',
@@ -142,7 +142,7 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
             for (const key of [
                 'Manager',
                 'Recognizer',
-                'AttrRecognizer',
+                'SimpleRecognizer',
                 'Pan',
                 'Pinch',
                 'Press',
@@ -227,15 +227,15 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
             writeFileSync(
                 path.join(tmpDir, 'esm.ts'),
                 [
-                    "import Hammer, { AttrRecognizer, Manager, Pan, Pinch, Press, Rotate, Swipe, Tap, VERSION, type AttrRecognizerOptions, type DirectionOption, type GestureDirection, type GesturePhase, type PanOptions, type PinchEvent, type PointerFrame, type RecognizerEvent, type RecognizerEventListener, type RecognizerEventListenerOptions, type RecognizerState, type RotateEvent, type TapEvent } from 'hammerjs';",
+                    "import Hammer, { SimpleRecognizer, Manager, Pan, Pinch, Press, Rotate, Swipe, Tap, VERSION, type SimpleRecognizerOptions, type DirectionOption, type GestureDirection, type GesturePhase, type PanOptions, type PinchEvent, type MotionFrame, type RecognizerEvent, type RecognizerEventListener, type RecognizerEventListenerOptions, type RecognizerState, type RotateEvent, type TapEvent } from 'hammerjs';",
                     '',
-                    'interface CustomOptions extends AttrRecognizerOptions {',
+                    'interface CustomOptions extends SimpleRecognizerOptions {',
                     '    threshold?: number;',
                     '}',
                     '',
-                    'class CustomRecognizer extends AttrRecognizer<CustomOptions> {',
+                    'class CustomRecognizer extends SimpleRecognizer<CustomOptions> {',
                     '    static override defaults: CustomOptions = { event: "custom", pointers: 1, threshold: 5 };',
-                    '    override attrTest(frame: PointerFrame): boolean {',
+                    '    override attrTest(frame: MotionFrame): boolean {',
                     '        return super.attrTest(frame) && frame.distance > (this.options.threshold ?? 0);',
                     '    }',
                     '}',

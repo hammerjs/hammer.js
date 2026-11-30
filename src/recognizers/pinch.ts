@@ -1,7 +1,7 @@
-import type { RecognizerEvent } from '../event.ts';
-import type { PointerFrame } from '../session.ts';
-import { AttrRecognizer } from './attribute.ts';
-import type { AttrRecognizerOptions } from './attribute.ts';
+import type { RecognizerEvent } from '../recognizer_event.ts';
+import type { MotionFrame } from '../motion_tracker.ts';
+import { SimpleRecognizer } from './simple.ts';
+import type { SimpleRecognizerOptions } from './simple.ts';
 
 /** Event payload emitted by `Pinch` (`pinch`, `pinchstart`, `pinchmove`, `pinchend`, `pinchcancel`, `pinchin`, `pinchout`). */
 export interface PinchEvent extends RecognizerEvent {
@@ -9,7 +9,7 @@ export interface PinchEvent extends RecognizerEvent {
     readonly scale: number;
 }
 
-export interface PinchOptions extends AttrRecognizerOptions {
+export interface PinchOptions extends SimpleRecognizerOptions {
     /** Base event name. @default 'pinch' */
     event?: string;
     /** Minimum scale delta from `1` (`Math.abs(scale - 1)`) before recognition starts. @default 0 */
@@ -21,7 +21,7 @@ export interface PinchOptions extends AttrRecognizerOptions {
 /**
  * Recognized when two or more pointers move toward (zoom-in) or away from each other (zoom-out).
  */
-export class Pinch extends AttrRecognizer<PinchOptions> {
+export class Pinch extends SimpleRecognizer<PinchOptions> {
     static override defaults: PinchOptions = {
         event: 'pinch',
         threshold: 0,
@@ -34,12 +34,12 @@ export class Pinch extends AttrRecognizer<PinchOptions> {
         return ['none'];
     }
 
-    override attrTest(input: PointerFrame): boolean {
+    override attrTest(input: MotionFrame): boolean {
         return super.attrTest(input) &&
             (this.state === 'began' || this.state === 'changed' || Math.abs(input.scale - 1) > this.options.threshold!);
     }
 
-    override emit(input: PointerFrame): void {
+    override emit(input: MotionFrame): void {
         let additionalEvent: string | undefined;
         if (input.scale < 1) {
             additionalEvent = `${this.options.event!}in`;

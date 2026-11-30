@@ -1,11 +1,11 @@
-export type { CssProps } from './css.ts';
+export type { CssProps } from './inline_styles.ts';
 export type {
     GestureDomEvent,
     RecognizerEvent,
     RecognizerEventExtra,
     RecognizerEventListener,
     RecognizerEventListenerOptions,
-} from './event.ts';
+} from './recognizer_event.ts';
 export type {
     DirectionOption,
     GestureDirection,
@@ -19,8 +19,8 @@ export type {
     RecognizerEventFor,
     RecognizerEventMap,
 } from './manager.ts';
-export type { GesturePhase, PointerLike, PointerType } from './pointer.ts';
-export type { PointerFrame } from './session.ts';
+export type { GesturePhase, PointerLike, PointerType } from './pointer_tracker.ts';
+export type { MotionFrame } from './motion_tracker.ts';
 export { Recognizer } from './recognizer.ts';
 export type {
     EnableOption,
@@ -28,8 +28,8 @@ export type {
     RecognizerRef,
     RecognizerState,
 } from './recognizer.ts';
-export { AttrRecognizer } from './recognizers/attribute.ts';
-export type { AttrRecognizerOptions } from './recognizers/attribute.ts';
+export { SimpleRecognizer } from './recognizers/simple.ts';
+export type { SimpleRecognizerOptions } from './recognizers/simple.ts';
 export { Pan } from './recognizers/pan.ts';
 export type { PanOptions } from './recognizers/pan.ts';
 export { Pinch } from './recognizers/pinch.ts';

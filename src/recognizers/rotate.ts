@@ -1,7 +1,7 @@
-import type { RecognizerEvent } from '../event.ts';
-import type { PointerFrame } from '../session.ts';
-import { AttrRecognizer } from './attribute.ts';
-import type { AttrRecognizerOptions } from './attribute.ts';
+import type { RecognizerEvent } from '../recognizer_event.ts';
+import type { MotionFrame } from '../motion_tracker.ts';
+import { SimpleRecognizer } from './simple.ts';
+import type { SimpleRecognizerOptions } from './simple.ts';
 
 /** Event payload emitted by `Rotate` (`rotate`, `rotatestart`, `rotatemove`, `rotateend`, `rotatecancel`). */
 export interface RotateEvent extends RecognizerEvent {
@@ -9,7 +9,7 @@ export interface RotateEvent extends RecognizerEvent {
     readonly rotation: number;
 }
 
-export interface RotateOptions extends AttrRecognizerOptions {
+export interface RotateOptions extends SimpleRecognizerOptions {
     /** Base event name. @default 'rotate' */
     event?: string;
     /** Minimum rotation angle in degrees (`deg`) before recognition starts. @default 0 */
@@ -21,7 +21,7 @@ export interface RotateOptions extends AttrRecognizerOptions {
 /**
  * Recognized when two or more pointers move in a circular motion.
  */
-export class Rotate extends AttrRecognizer<RotateOptions> {
+export class Rotate extends SimpleRecognizer<RotateOptions> {
     static override defaults: RotateOptions = {
         event: 'rotate',
         threshold: 0,
@@ -34,12 +34,12 @@ export class Rotate extends AttrRecognizer<RotateOptions> {
         return ['none'];
     }
 
-    override attrTest(input: PointerFrame): boolean {
+    override attrTest(input: MotionFrame): boolean {
         return super.attrTest(input) &&
             (this.state === 'began' || this.state === 'changed' || Math.abs(input.rotation) > this.options.threshold!);
     }
 
-    override emit(input: PointerFrame): void {
+    override emit(input: MotionFrame): void {
         super.emit(input, undefined, { rotation: input.rotation });
     }
 }

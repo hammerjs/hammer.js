@@ -3,7 +3,7 @@ import { Hammer } from '../../../src/hammer.ts';
 import type { Manager } from '../../../src/manager.ts';
 import { Pan } from '../../../src/recognizers/pan.ts';
 import { Pinch } from '../../../src/recognizers/pinch.ts';
-import { GestureSession } from '../../../src/session.ts';
+import { MotionTracker } from '../../../src/motion_tracker.ts';
 import {
     cleanupHitAreas,
     createHitArea,
@@ -50,11 +50,11 @@ describe('Pinch Gesture', () => {
         expect(events).toEqual(['pinchstart', 'pinchout', 'pinchout', 'pinchcancel']);
     });
 
-    it('GestureSession guards overlapping start pointers for scale, and Pinch.emit skips pinchin/pinchout on NaN scale', () => {
+    it('MotionTracker guards overlapping start pointers for scale, and Pinch.emit skips pinchin/pinchout on NaN scale', () => {
         const overlapping = [{ pointerId: 1, clientX: 50, clientY: 50 }, { pointerId: 2, clientX: 50, clientY: 50 }];
         const spread = [{ pointerId: 1, clientX: 20, clientY: 50 }, { pointerId: 2, clientX: 80, clientY: 50 }];
 
-        let session = new GestureSession();
+        let session = new MotionTracker();
         const startOverlap = session.createFrame('start', {
             pointers: overlapping,
             changedPointers: overlapping,
@@ -72,7 +72,7 @@ describe('Pinch Gesture', () => {
         }, el);
         expect(moveFromOverlap.scale).toBe(1);
 
-        session = new GestureSession();
+        session = new MotionTracker();
         const startPair = [{ pointerId: 1, clientX: 0, clientY: 0 }, { pointerId: 2, clientX: 10, clientY: 0 }];
         const doubledPair = [{ pointerId: 1, clientX: 0, clientY: 0 }, { pointerId: 2, clientX: 20, clientY: 0 }];
         const startNormal = session.createFrame('start', {
@@ -120,7 +120,7 @@ describe('Pinch Gesture', () => {
         feedInput(hammer, 'end', [p1Moved, p2Spread], undefined, { target: el, timeStamp: 50 });
 
         expect(events).toEqual(['panstart', 'pancancel', 'pinchstart', 'pinchout', 'pinchout', 'pinchend']);
-        expect(hammer._session?.curRecognizer?.options.event).toBe('pinch');
+        expect(hammer._motion?.curRecognizer?.options.event).toBe('pinch');
     });
 
     it('Pinch with pointers: 0 ignores 1-finger frames and ends when dropping from 2 fingers to 1', () => {

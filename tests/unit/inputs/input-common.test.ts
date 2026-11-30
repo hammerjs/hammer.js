@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Hammer } from '../../../src/hammer.ts';
 import { Manager } from '../../../src/manager.ts';
-import { PointerTracker } from '../../../src/pointer.ts';
-import type { PointerType } from '../../../src/pointer.ts';
+import { PointerTracker } from '../../../src/pointer_tracker.ts';
+import type { PointerType } from '../../../src/pointer_tracker.ts';
 import { Pan } from '../../../src/recognizers/pan.ts';
 import { Tap } from '../../../src/recognizers/tap.ts';
 import { cleanupHitAreas, createHitArea, createPointerEvent, recordEvents } from '../../helpers/dom.ts';

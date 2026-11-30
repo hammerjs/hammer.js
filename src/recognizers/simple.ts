@@ -1,8 +1,8 @@
-import type { PointerFrame } from '../session.ts';
+import type { MotionFrame } from '../motion_tracker.ts';
 import { Recognizer } from '../recognizer.ts';
 import type { RecognizerOptions, RecognizerState } from '../recognizer.ts';
 
-export interface AttrRecognizerOptions extends RecognizerOptions {
+export interface SimpleRecognizerOptions extends RecognizerOptions {
     /** Required number of active pointers (`0` matches any number of pointers). @default 1 */
     pointers?: number;
 }
@@ -10,21 +10,21 @@ export interface AttrRecognizerOptions extends RecognizerOptions {
 /**
  * Base class for attribute-driven continuous recognizers (`Pan`, `Pinch`, `Rotate`).
  */
-export class AttrRecognizer<TOptions extends AttrRecognizerOptions = AttrRecognizerOptions> extends Recognizer<TOptions> {
-    static override defaults: AttrRecognizerOptions = {
+export class SimpleRecognizer<TOptions extends SimpleRecognizerOptions = SimpleRecognizerOptions> extends Recognizer<TOptions> {
+    static override defaults: SimpleRecognizerOptions = {
         pointers: 1,
     };
 
     protected _minPointers = 1;
 
-    attrTest(input: PointerFrame): boolean {
+    attrTest(input: MotionFrame): boolean {
         const optionPointers = this.options.pointers;
         return optionPointers === 0
             ? input.pointers.length >= this._minPointers
             : input.pointers.length === optionPointers;
     }
 
-    override process(input: PointerFrame): RecognizerState {
+    override process(input: MotionFrame): RecognizerState {
         const { state } = this;
         const { phase } = input;
 
