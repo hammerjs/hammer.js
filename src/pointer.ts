@@ -67,12 +67,12 @@ const POINTER_WINDOW_EVENTS = ['pointermove', 'pointerup', 'pointercancel', 'blu
  */
 export class PointerTracker {
     target: EventTarget;
-    readonly #callback: PointerTrackerHandler;
+    private readonly _callback: PointerTrackerHandler;
     pointerTypes: PointerType[] | null;
     store: PointerEvent[] = [];
-    #evWinTarget: Window | null = null;
-    #destroyed = false;
-    readonly #onDomEvent: (ev: Event) => void;
+    private _evWinTarget: Window | null = null;
+    private _destroyed = false;
+    private readonly _onDomEvent: (ev: Event) => void;
 
     constructor(
         target: EventTarget,
@@ -80,10 +80,10 @@ export class PointerTracker {
         pointerTypes: PointerType[] | null = null,
     ) {
         this.target = target;
-        this.#callback = callback;
+        this._callback = callback;
         this.pointerTypes = pointerTypes;
-        this.#onDomEvent = (ev: Event) => this.handler(ev as PointerEvent | FocusEvent);
-        this.target.addEventListener('pointerdown', this.#onDomEvent);
+        this._onDomEvent = (ev: Event) => this.handler(ev as PointerEvent | FocusEvent);
+        this.target.addEventListener('pointerdown', this._onDomEvent);
     }
 
     /**
@@ -91,40 +91,40 @@ export class PointerTracker {
      */
     setTarget(target: EventTarget): void {
         this.destroy();
-        this.#destroyed = false;
+        this._destroyed = false;
         this.target = target;
-        this.target.addEventListener('pointerdown', this.#onDomEvent);
+        this.target.addEventListener('pointerdown', this._onDomEvent);
     }
 
     /**
      * Unbind listeners and clear active pointer state.
      */
     destroy(): void {
-        this.#destroyed = true;
+        this._destroyed = true;
         this.reset();
-        this.target.removeEventListener('pointerdown', this.#onDomEvent);
+        this.target.removeEventListener('pointerdown', this._onDomEvent);
     }
 
-    #bindWindowEvents(): void {
-        if (this.#evWinTarget) {
+    private _bindWindowEvents(): void {
+        if (this._evWinTarget) {
             return;
         }
         const win = getWindowForElement(this.target);
-        this.#evWinTarget = win;
+        this._evWinTarget = win;
         for (const type of POINTER_WINDOW_EVENTS) {
-            win.addEventListener(type, this.#onDomEvent);
+            win.addEventListener(type, this._onDomEvent);
         }
     }
 
-    #unbindWindowEvents(): void {
-        const win = this.#evWinTarget;
+    private _unbindWindowEvents(): void {
+        const win = this._evWinTarget;
         if (!win) {
             return;
         }
         for (const type of POINTER_WINDOW_EVENTS) {
-            win.removeEventListener(type, this.#onDomEvent);
+            win.removeEventListener(type, this._onDomEvent);
         }
-        this.#evWinTarget = null;
+        this._evWinTarget = null;
     }
 
     /**
@@ -138,8 +138,8 @@ export class PointerTracker {
             if (store.length) {
                 const cancelled = store.slice();
                 store.length = 0;
-                this.#unbindWindowEvents();
-                this.#callback('cancel', {
+                this._unbindWindowEvents();
+                this._callback('cancel', {
                     pointers: cancelled,
                     changedPointers: cancelled,
                     pointerType: cancelled[0].pointerType,
@@ -179,16 +179,16 @@ export class PointerTracker {
                 if (purged.length) {
                     const target = this.target;
                     if (!store.length) {
-                        this.#unbindWindowEvents();
+                        this._unbindWindowEvents();
                     }
-                    this.#callback('cancel', {
+                    this._callback('cancel', {
                         pointers: prevPointers,
                         changedPointers: purged,
                         pointerType,
                         srcEvent: pe,
                     });
                     if (
-                        this.#destroyed ||
+                        this._destroyed ||
                         this.target !== target ||
                         (this.pointerTypes && !this.pointerTypes.includes(pointerType))
                     ) {
@@ -235,12 +235,12 @@ export class PointerTracker {
         }
 
         if (store.length > 0) {
-            this.#bindWindowEvents();
+            this._bindWindowEvents();
         } else {
-            this.#unbindWindowEvents();
+            this._unbindWindowEvents();
         }
 
-        this.#callback(phase, {
+        this._callback(phase, {
             pointers,
             changedPointers: changed,
             pointerType,
@@ -253,6 +253,6 @@ export class PointerTracker {
      */
     reset(): void {
         this.store.length = 0;
-        this.#unbindWindowEvents();
+        this._unbindWindowEvents();
     }
 }

@@ -36,25 +36,25 @@ function restoreProperty(style: CSSStyleDeclaration, prop: string, saved: [strin
  * Applies inline CSS properties to an element while tracking original inline values for clean restoration.
  */
 export class InlineStyles {
-    #style: CSSStyleDeclaration | null;
-    readonly #saved = new Map<string, [string, string]>();
+    private _style: CSSStyleDeclaration | null;
+    private readonly _saved = new Map<string, [string, string]>();
 
     constructor(element: EventTarget | null) {
-        this.#style = (element as (EventTarget & { style?: CSSStyleDeclaration }) | null)?.style ?? null;
+        this._style = (element as (EventTarget & { style?: CSSStyleDeclaration }) | null)?.style ?? null;
     }
 
     /**
      * Set a single already-resolved CSS property, saving its original inline value and priority on first write.
      */
     set(prop: string, value: string): void {
-        const style = this.#style;
+        const style = this._style;
         if (!style) {
             return;
         }
         const current = style.getPropertyValue(prop);
         const priority = style.getPropertyPriority(prop);
-        if (!this.#saved.has(prop)) {
-            this.#saved.set(prop, [current, priority]);
+        if (!this._saved.has(prop)) {
+            this._saved.set(prop, [current, priority]);
         }
         if (current !== value || priority) {
             style.setProperty(prop, value);
@@ -65,7 +65,7 @@ export class InlineStyles {
      * Apply inline CSS properties, saving each property's original inline value and priority on first write.
      */
     apply(props: CssProps): void {
-        if (!this.#style) {
+        if (!this._style) {
             return;
         }
         for (const [key, value] of Object.entries(props)) {
@@ -80,35 +80,35 @@ export class InlineStyles {
      * Restore saved inline CSS properties (all, or a single property name) and clear their backup.
      */
     restore(prop?: string): void {
-        const style = this.#style;
-        if (!style || !this.#saved.size) {
+        const style = this._style;
+        if (!style || !this._saved.size) {
             return;
         }
         if (prop !== undefined) {
             const kebab = toKebabCase(prop);
             if (kebab.startsWith('-')) {
-                const saved = this.#saved.get(kebab);
+                const saved = this._saved.get(kebab);
                 if (saved !== undefined) {
                     restoreProperty(style, kebab, saved);
-                    this.#saved.delete(kebab);
+                    this._saved.delete(kebab);
                 }
                 return;
             }
             for (const prefix of VENDOR_PREFIXES) {
                 const key = prefix + kebab;
-                const saved = this.#saved.get(key);
+                const saved = this._saved.get(key);
                 if (saved !== undefined) {
                     restoreProperty(style, key, saved);
-                    this.#saved.delete(key);
+                    this._saved.delete(key);
                     return;
                 }
             }
             return;
         }
-        for (const [key, saved] of this.#saved) {
+        for (const [key, saved] of this._saved) {
             restoreProperty(style, key, saved);
         }
-        this.#saved.clear();
+        this._saved.clear();
     }
 
     /**
@@ -116,6 +116,6 @@ export class InlineStyles {
      */
     destroy(): void {
         this.restore();
-        this.#style = null;
+        this._style = null;
     }
 }
