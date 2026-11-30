@@ -227,7 +227,7 @@ describe('utils', () => {
         for (const name of removedExports) {
             expect(hammerRecord[name]).toBeUndefined();
         }
-        expect(typeof Hammer.Input).toBe('function');
+        expect(typeof Hammer.PointerEvents).toBe('function');
     });
 
     it('getDirection handles cardinal, diagonal, and zero inputs', () => {
@@ -267,7 +267,7 @@ describe('utils', () => {
         expect(Hammer.Recognizer.prototype.constructor).toBe(Hammer.Recognizer);
         expect(new Hammer.Recognizer().constructor).toBe(Hammer.Recognizer);
         expect(Hammer.Manager.prototype.constructor).toBe(Hammer.Manager);
-        expect(Hammer.Input.prototype.constructor).toBe(Hammer.Input);
+        expect(Hammer.PointerEvents.prototype.constructor).toBe(Hammer.PointerEvents);
         expect(Hammer.TouchAction.prototype.constructor).toBe(Hammer.TouchAction);
     });
 });

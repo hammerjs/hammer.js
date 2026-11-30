@@ -1,6 +1,6 @@
 import type { HammerEvent, HammerInput } from './event.ts';
-import type { Input } from './input.ts';
 import type { Manager } from './manager.ts';
+import type { PointerEvents } from './pointerevents.ts';
 import type { Recognizer } from './recognizer.ts';
 import type { AttrRecognizer } from './recognizers/attribute.ts';
 import type { PanRecognizer } from './recognizers/pan.ts';
@@ -363,7 +363,7 @@ export interface HammerStatic {
     Manager: typeof Manager;
     HammerEvent: typeof HammerEvent;
     HammerInput: typeof HammerInput;
-    Input: typeof Input;
+    PointerEvents: typeof PointerEvents;
     TouchAction: typeof TouchAction;
     VelocityTracker: typeof VelocityTracker;
 

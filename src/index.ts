@@ -21,9 +21,9 @@ export {
 } from './constants.ts';
 export { HammerEvent, HammerInput } from './event.ts';
 export { Hammer, Hammer as default } from './hammer.ts';
-export { Input } from './input.ts';
 export { Manager } from './manager.ts';
 export type { ResolvedManagerOptions } from './manager.ts';
+export { PointerEvents } from './pointerevents.ts';
 export { Recognizer } from './recognizer.ts';
 export { AttrRecognizer } from './recognizers/attribute.ts';
 export { PanRecognizer as Pan } from './recognizers/pan.ts';

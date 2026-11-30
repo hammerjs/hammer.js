@@ -8,8 +8,8 @@ import {
     INPUT_TYPE_TOUCH,
 } from '../../../src/constants.ts';
 import { Hammer } from '../../../src/hammer.ts';
-import { Input } from '../../../src/input.ts';
 import { Manager } from '../../../src/manager.ts';
+import { PointerEvents } from '../../../src/pointerevents.ts';
 import { PanRecognizer } from '../../../src/recognizers/pan.ts';
 import { PressRecognizer } from '../../../src/recognizers/press.ts';
 import { TapRecognizer } from '../../../src/recognizers/tap.ts';
@@ -29,10 +29,10 @@ function pe(type: string, id: number, x: number, y: number, extra?: Record<strin
     } as unknown as PointerEvent;
 }
 
-describe('Input: Pointer Events', () => {
+describe('PointerEvents: lifecycle & edge cases', () => {
     let el: HTMLDivElement;
     let manager: Manager | null = null;
-    let input: Input | null = null;
+    let input: PointerEvents | null = null;
 
     beforeEach(() => {
         el = createHitArea();
@@ -56,7 +56,7 @@ describe('Input: Pointer Events', () => {
     it('handles lifecycle, multi-pointer, cancel, secondary buttons, and unmapped events', () => {
         let calls: Array<{ type: number; pointerType: string; pointerCount: number; changedId?: number }> = [];
         manager = new Manager(el, { recognizers: [] });
-        input = new Input(manager, (_mgr, type, data) => {
+        input = new PointerEvents(manager, (_mgr, type, data) => {
             calls.push({
                 type,
                 pointerType: data.pointerType,
@@ -111,7 +111,7 @@ describe('Input: Pointer Events', () => {
     it('ends stuck mouse, hovering pen, chorded mouse, and chorded pen on lost primary button, and clears store on destroy', () => {
         let calls: number[] = [];
         manager = new Manager(el, { recognizers: [] });
-        input = new Input(manager, (_mgr, type) => {
+        input = new PointerEvents(manager, (_mgr, type) => {
             calls.push(type);
         });
 
@@ -189,7 +189,7 @@ describe('Input: Pointer Events', () => {
             recognizers: [],
             pointerTypes: ['touch', 'pen'],
         });
-        input = new Input(manager, (_mgr, type, data) => {
+        input = new PointerEvents(manager, (_mgr, type, data) => {
             calls.push({
                 type,
                 pointerType: data.pointerType,

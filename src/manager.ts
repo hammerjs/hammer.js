@@ -15,7 +15,7 @@ import {
 import { InlineStyles } from './css.ts';
 import { HAMMER_DEFAULTS } from './defaults.ts';
 import { HammerEvent, HammerInput, triggerDomEvent } from './event.ts';
-import { Input } from './input.ts';
+import { PointerEvents } from './pointerevents.ts';
 import { Recognizer } from './recognizer.ts';
 import { TouchAction } from './touchaction.ts';
 import type {
@@ -64,7 +64,7 @@ export class Manager {
     /** @internal */
     private _cssProps: InlineStyles;
     element: EventTarget | null;
-    input: Input | null;
+    input: PointerEvents | null;
     touchAction!: TouchAction;
 
     constructor(element: EventTarget, options?: ManagerOptions) {
@@ -119,7 +119,7 @@ export class Manager {
         }
 
         this.touchAction = new TouchAction(this, this.options.touchAction);
-        this.input = new Input(this, inputHandler);
+        this.input = new PointerEvents(this, inputHandler);
     }
 
     /**
@@ -519,7 +519,7 @@ function detachRecognizerLinks(recognizer: Recognizer): void {
 }
 
 /**
- * Process a normalized raw input frame from `Input`, reset session state on first pointer,
+ * Process a normalized raw input frame from `PointerEvents`, reset session state on first pointer,
  * enrich gesture data, emit `hammer.input`, and run manager recognition.
  */
 export function inputHandler(manager: Manager, eventType: number, rawInput: RawInputData): void {

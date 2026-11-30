@@ -21,8 +21,8 @@ import {
 } from './constants.ts';
 import { HAMMER_DEFAULTS } from './defaults.ts';
 import { HammerEvent, HammerInput } from './event.ts';
-import { Input } from './input.ts';
 import { Manager } from './manager.ts';
+import { PointerEvents } from './pointerevents.ts';
 import { Recognizer } from './recognizer.ts';
 import { AttrRecognizer } from './recognizers/attribute.ts';
 import { PanRecognizer } from './recognizers/pan.ts';
@@ -86,7 +86,7 @@ function createHammer(): HammerStatic {
         Manager,
         HammerEvent,
         HammerInput,
-        Input,
+        PointerEvents,
         TouchAction,
         VelocityTracker,
 

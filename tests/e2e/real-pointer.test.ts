@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { page } from 'vitest/browser';
-import { DIRECTION_ALL, DIRECTION_HORIZONTAL, Hammer, Input, Manager, Pan, Tap } from '../../src/index.ts';
+import { DIRECTION_ALL, DIRECTION_HORIZONTAL, Hammer, Manager, Pan, PointerEvents, Tap } from '../../src/index.ts';
 import type { GestureDirection, HammerEvent, InputPhase } from '../../src/types.ts';
 import {
     isChromium,
@@ -85,7 +85,7 @@ describe('Real browser-trusted Pointer Events E2E', () => {
 
         const mc = track(new Hammer(box));
         mc.get('pan')?.set({ direction: DIRECTION_ALL });
-        expect(mc.input).toBeInstanceOf(Input);
+        expect(mc.input).toBeInstanceOf(PointerEvents);
 
         const events: CapturedEvent[] = [];
         mc.on('tap panstart panmove panend panright', (ev) => events.push(summarize(ev)));

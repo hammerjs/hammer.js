@@ -111,7 +111,7 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
             'Manager',
             'HammerEvent',
             'HammerInput',
-            'Input',
+            'PointerEvents',
             'TouchAction',
             'VelocityTracker',
             'Recognizer',

@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { INPUT_TYPE_PEN } from '../../../src/constants.ts';
 import { Hammer } from '../../../src/hammer.ts';
-import { Input, isAllowedPointerType } from '../../../src/input.ts';
 import { Manager } from '../../../src/manager.ts';
+import { PointerEvents, isAllowedPointerType } from '../../../src/pointerevents.ts';
 import { PanRecognizer } from '../../../src/recognizers/pan.ts';
 import { TapRecognizer } from '../../../src/recognizers/tap.ts';
 import type { PointerType } from '../../../src/types.ts';
@@ -49,9 +49,9 @@ describe('Input: Common (pointerTypes, lifecycle & inputTarget)', () => {
         cleanupHitAreas();
     });
 
-    it('default Hammer(el) instantiates Input', () => {
+    it('default Hammer(el) instantiates PointerEvents', () => {
         manager = new Hammer(el);
-        expect(manager.input).toBeInstanceOf(Input);
+        expect(manager.input).toBeInstanceOf(PointerEvents);
     });
 
     it('Input domHandler ignores events after destroy and resets Input store on set({inputTarget})', () => {
@@ -112,7 +112,7 @@ describe('Input: Common (pointerTypes, lifecycle & inputTarget)', () => {
             pointerTypes: ['touch'],
         });
 
-        const pe = new Input(manager, (_mgr, type, data) => {
+        const pe = new PointerEvents(manager, (_mgr, type, data) => {
             calls.push({ type, pointerType: data.pointerType });
         });
 

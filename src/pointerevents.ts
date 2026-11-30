@@ -21,9 +21,9 @@ const POINTER_INPUT_MAP: Map<string, number> = new Map([
 const POINTER_WINDOW_EVENTS = ['pointermove', 'pointerup', 'pointercancel', 'blur'] as const;
 
 /**
- * Pointer Events input manager.
+ * DOM Pointer Events tracker and normalizer.
  */
-export class Input {
+export class PointerEvents {
     manager: Manager;
     callback: InputCallback;
     element: EventTarget;
