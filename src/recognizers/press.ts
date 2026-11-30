@@ -11,6 +11,7 @@ import {
 } from '../constants.ts';
 import { isRecognizerActive, Recognizer } from '../recognizer.ts';
 import type { HammerInput, PressOptions } from '../types.ts';
+import { now } from '../utils.ts';
 
 /**
  * Recognized when the pointer is held down for `time` ms without moving past `threshold`.
@@ -23,9 +24,14 @@ export class PressRecognizer extends Recognizer<PressOptions> {
         threshold: 9,
     };
 
+    /** @internal */
     _timer: ReturnType<typeof setTimeout> | null;
+    /** @internal */
     override _input: HammerInput | null;
-    _recognized: boolean;
+    /** @internal */
+    private _recognized: boolean;
+    /** @internal */
+    private _startNow: number;
 
     constructor(options?: PressOptions) {
         super(options);
@@ -33,6 +39,7 @@ export class PressRecognizer extends Recognizer<PressOptions> {
         this._timer = null;
         this._input = null;
         this._recognized = false;
+        this._startNow = 0;
     }
 
     override getTouchAction(): string[] {
@@ -56,6 +63,7 @@ export class PressRecognizer extends Recognizer<PressOptions> {
                 return STATE_FAILED;
             }
             this._input = input;
+            this._startNow = now();
             if (holdTime <= 0) {
                 return STATE_RECOGNIZED;
             }
@@ -75,6 +83,7 @@ export class PressRecognizer extends Recognizer<PressOptions> {
             return STATE_BEGAN;
         } else if (this._timer !== null) {
             this._input = input;
+            this._startNow = now();
         }
         return STATE_FAILED;
     }
@@ -86,6 +95,7 @@ export class PressRecognizer extends Recognizer<PressOptions> {
         }
         this._recognized = false;
         this._input = null;
+        this._startNow = 0;
     }
 
     override emit(input?: HammerInput): void {
@@ -100,6 +110,7 @@ export class PressRecognizer extends Recognizer<PressOptions> {
             this.manager.emit(`${this.options.event!}up`, input);
         } else if (this._input) {
             const pressInput = this._input;
+            const elapsed = Math.max(0, now() - this._startNow);
             this._input = null;
             this._recognized = true;
             this.state = STATE_BEGAN;
@@ -107,9 +118,8 @@ export class PressRecognizer extends Recognizer<PressOptions> {
             if (!cur || (cur.state & (STATE_RECOGNIZED | STATE_CANCELLED | STATE_FAILED))) {
                 this.manager.session.curRecognizer = this;
             }
-            const prevTimeStamp = pressInput.timeStamp;
-            pressInput.timeStamp = Date.now();
-            pressInput.deltaTime += pressInput.timeStamp - prevTimeStamp;
+            pressInput.timeStamp += elapsed;
+            pressInput.deltaTime += elapsed;
             this.manager.emit(this.options.event!, pressInput);
         }
     }

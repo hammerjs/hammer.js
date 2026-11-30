@@ -1,8 +1,12 @@
 import {
+    DIRECTION_ALL,
     DIRECTION_DOWN,
+    DIRECTION_HORIZONTAL,
     DIRECTION_LEFT,
+    DIRECTION_NONE,
     DIRECTION_RIGHT,
     DIRECTION_UP,
+    DIRECTION_VERTICAL,
     FORCED_STOP,
     STATE_BEGAN,
     STATE_CANCELLED,
@@ -14,6 +18,7 @@ import {
 } from './constants.ts';
 import type { Manager } from './manager.ts';
 import type {
+    DirectionOption,
     GestureDirection,
     HammerEventExtra,
     HammerInput,
@@ -34,7 +39,9 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
     state: number;
     simultaneous: Record<number, Recognizer>;
     requireFail: Recognizer[];
+    /** @internal */
     _requiredBy: Set<Recognizer>;
+    /** @internal */
     _input?: HammerInput | null;
 
     get defaults(): TOptions {
@@ -299,6 +306,28 @@ export function directionStr(direction: number): string {
 
 export function directionToName(direction: number): GestureDirection {
     return (directionStr(direction) as GestureDirection) || 'none';
+}
+
+const DIRECTION_OPTION_MAP: Record<string, number> = {
+    none: DIRECTION_NONE,
+    left: DIRECTION_LEFT,
+    right: DIRECTION_RIGHT,
+    up: DIRECTION_UP,
+    down: DIRECTION_DOWN,
+    horizontal: DIRECTION_HORIZONTAL,
+    vertical: DIRECTION_VERTICAL,
+    all: DIRECTION_ALL,
+};
+
+export function resolveDirection(direction: DirectionOption | undefined): number {
+    if (typeof direction === 'number') {
+        return direction;
+    }
+    if (typeof direction === 'string') {
+        const key = direction.toLowerCase().trim();
+        return Object.hasOwn(DIRECTION_OPTION_MAP, key) ? DIRECTION_OPTION_MAP[key] : DIRECTION_NONE;
+    }
+    return DIRECTION_NONE;
 }
 
 function getRecognizerByNameIfManager(

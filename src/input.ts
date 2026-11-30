@@ -30,7 +30,7 @@ import type {
     PointerType,
     RawInputData,
 } from './types.ts';
-import { getWindowForElement, hasParent } from './utils.ts';
+import { getWindowForElement, hasParent, now } from './utils.ts';
 import { VelocityTracker } from './velocity.ts';
 
 const PROPS_XY = ['x', 'y'] as const;
@@ -54,8 +54,16 @@ export class Input {
     element: EventTarget;
     target: EventTarget;
     store: PointerEvent[];
+    /** @internal */
     domHandler: (ev: Event) => void;
-    _evWinTarget: Window | null;
+    /** @internal */
+    private _evWinTarget: Window | null;
+    /** @internal */
+    private _winBound: boolean;
+    /** @internal */
+    private _active: boolean;
+    /** @internal */
+    private _wasDisabled: boolean;
 
     constructor(manager: Manager, callback: InputCallback) {
         this.manager = manager;
@@ -64,6 +72,9 @@ export class Input {
         this.target = manager.options.inputTarget!;
         this.store = [];
         this._evWinTarget = null;
+        this._winBound = false;
+        this._active = false;
+        this._wasDisabled = false;
 
         // Wrapper around handler for enabled state, bypassing events cleanly when disabled.
         this.domHandler = (ev: Event) => {
@@ -72,10 +83,10 @@ export class Input {
             }
             const { enable } = manager.options;
             if (typeof enable === 'function' ? enable.call(manager, manager) : enable) {
-                manager._wasDisabled = false;
+                this._wasDisabled = false;
                 this.handler(ev as PointerEvent | FocusEvent);
-            } else if (!manager._wasDisabled) {
-                manager._wasDisabled = true;
+            } else if (!this._wasDisabled) {
+                this._wasDisabled = true;
                 manager.stop(true);
                 this.reset();
             }
@@ -85,28 +96,44 @@ export class Input {
     }
 
     /**
-     * Bind Pointer Events and window blur listeners.
+     * Bind the element `pointerdown` listener (`window` move/up/cancel/blur listeners are attached lazily while a pointer is down).
      */
     init(): void {
         this._evWinTarget = getWindowForElement(this.target || this.element);
+        this._active = true;
         this.target.addEventListener('pointerdown', this.domHandler);
-        for (const type of POINTER_WINDOW_EVENTS) {
-            this._evWinTarget.addEventListener(type, this.domHandler);
-        }
     }
 
     /**
      * Unbind listeners and clear active pointer state.
      */
     destroy(): void {
+        this._active = false;
         this.reset();
         this.target.removeEventListener('pointerdown', this.domHandler);
-        if (this._evWinTarget) {
-            for (const type of POINTER_WINDOW_EVENTS) {
-                this._evWinTarget.removeEventListener(type, this.domHandler);
-            }
-            this._evWinTarget = null;
+        this._evWinTarget = null;
+    }
+
+    /** @internal */
+    private _bindWindowEvents(): void {
+        if (!this._active || this._winBound || !this._evWinTarget) {
+            return;
         }
+        for (const type of POINTER_WINDOW_EVENTS) {
+            this._evWinTarget.addEventListener(type, this.domHandler);
+        }
+        this._winBound = true;
+    }
+
+    /** @internal */
+    private _unbindWindowEvents(): void {
+        if (!this._winBound || !this._evWinTarget) {
+            return;
+        }
+        for (const type of POINTER_WINDOW_EVENTS) {
+            this._evWinTarget.removeEventListener(type, this.domHandler);
+        }
+        this._winBound = false;
     }
 
     /**
@@ -120,6 +147,7 @@ export class Input {
             if (store.length) {
                 const cancelled = store.slice();
                 store.length = 0;
+                this._unbindWindowEvents();
                 this.callback(this.manager, INPUT_CANCEL, {
                     pointers: cancelled,
                     changedPointers: cancelled,
@@ -185,6 +213,12 @@ export class Input {
             store.splice(storeIndex, 1);
         }
 
+        if (store.length > 0) {
+            this._bindWindowEvents();
+        } else {
+            this._unbindWindowEvents();
+        }
+
         this.callback(this.manager, eventType, {
             pointers,
             changedPointers: [pe],
@@ -194,10 +228,11 @@ export class Input {
     }
 
     /**
-     * Clear any tracked active pointer state.
+     * Clear any tracked active pointer state and detach active window listeners.
      */
     reset(): void {
         this.store.length = 0;
+        this._unbindWindowEvents();
     }
 }
 
@@ -276,7 +311,10 @@ export function computeInputData(manager: Manager, input: HammerInput): void {
     const { session } = manager;
     const { pointers } = input;
     const pointersLength = pointers.length;
-    const timeStamp = Date.now();
+    const srcEvent = input.srcEvent as HammerSrcEvent;
+    const timeStamp = (Number.isFinite(srcEvent.timeStamp) && (srcEvent.timeStamp as number) > 0)
+        ? (srcEvent.timeStamp as number)
+        : now();
 
     if (!session.firstInput) {
         session.firstInput = simpleCloneInputData(input, timeStamp);
@@ -300,7 +338,7 @@ export function computeInputData(manager: Manager, input: HammerInput): void {
 
     input.center = getCenter(pointers);
     input.timeStamp = timeStamp;
-    input.deltaTime = input.timeStamp - firstInput.timeStamp;
+    input.deltaTime = Math.max(0, input.timeStamp - firstInput.timeStamp);
 
     computeDeltaXY(session, input);
     input.offsetDirection = getDirection(input.deltaX, input.deltaY);
@@ -333,7 +371,6 @@ export function computeInputData(manager: Manager, input: HammerInput): void {
 
     // Resolve target (use composedPath when target is retargeted to a ShadowRoot host)
     let target = manager.element!;
-    const srcEvent = input.srcEvent as HammerSrcEvent;
     let srcEventTarget = srcEvent.target;
     if (!srcEventTarget || (srcEventTarget as Element).shadowRoot) {
         srcEventTarget = srcEvent.composedPath?.()[0] || srcEventTarget;
@@ -405,7 +442,7 @@ export function computeIntervalInputData(session: HammerSession, input: HammerIn
 
 export function simpleCloneInputData(
     input: { pointers: PointerLike[] },
-    timeStamp: number = Date.now(),
+    timeStamp: number = now(),
 ): ClonedInputData {
     const pointers = input.pointers.map(({ clientX, clientY, pointerId }) => ({
         clientX,

@@ -12,7 +12,7 @@ import { Manager } from '../../src/manager.ts';
 import { Recognizer } from '../../src/recognizer.ts';
 import { AttrRecognizer } from '../../src/recognizers/attribute.ts';
 import { PanRecognizer } from '../../src/recognizers/pan.ts';
-import type { HammerInput } from '../../src/types.ts';
+import type { AttrRecognizerOptions, HammerInput, RecognizerOptions } from '../../src/types.ts';
 import {
     boolOrFn,
     getWindowForElement,
@@ -82,8 +82,11 @@ describe('utils', () => {
     });
 
     it('ES2022 class subclassing works with both static defaults and legacy prototype.defaults', () => {
-        class CustomRecognizer extends AttrRecognizer {
-            static override defaults = { event: 'custom', pointers: 1, threshold: 5 };
+        interface CustomOptions extends AttrRecognizerOptions {
+            threshold?: number;
+        }
+        class CustomRecognizer extends AttrRecognizer<CustomOptions> {
+            static override defaults: CustomOptions = { event: 'custom', pointers: 1, threshold: 5 };
 
             override attrTest(input: HammerInput): boolean {
                 return super.attrTest(input) && input.distance > this.options.threshold!;
@@ -93,7 +96,7 @@ describe('utils', () => {
         const hit = createHitArea();
         const mgr = new Manager(hit, { recognizers: [[CustomRecognizer]] });
         try {
-            const rec = mgr.get('custom');
+            const rec = mgr.get('custom') as CustomRecognizer | null;
             expect(rec).toBeInstanceOf(AttrRecognizer);
             expect(rec).toBeInstanceOf(Recognizer);
             expect(rec?.options.threshold).toBe(5);
@@ -103,7 +106,10 @@ describe('utils', () => {
             mgr.destroy();
         }
 
-        class LegacyDefaultsRecognizer extends Recognizer {}
+        interface LegacyOptions extends RecognizerOptions {
+            threshold?: number;
+        }
+        class LegacyDefaultsRecognizer extends Recognizer<LegacyOptions> {}
         LegacyDefaultsRecognizer.prototype.defaults = { event: 'legacycustom', threshold: 17 };
         const legacyRec = new LegacyDefaultsRecognizer();
         expect(legacyRec.options.event).toBe('legacycustom');

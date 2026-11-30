@@ -115,21 +115,23 @@ describe('Input Data & Session', () => {
         expect(inputEmptyPath.target).toBe(shadowLeaf);
     });
 
-    it('computeInputData guards zero deltaTime so velocity and speed never output Infinity', () => {
-        let moveInput!: HammerInput;
-        for (let attempt = 0; attempt < 10; attempt++) {
-            const mgr = { element: el, session: {} as HammerSession };
-            feed(mgr, INPUT_START, [{ clientX: 10, clientY: 50 }], null, 1000);
-            moveInput = feed(mgr, INPUT_MOVE, [{ clientX: 60, clientY: 20 }], null, 1000);
-            if (moveInput.deltaTime === 0) {
-                break;
-            }
-        }
+    it('computeInputData uses monotonic srcEvent.timeStamp and guards zero or backward deltaTime', () => {
+        const mgr = { element: el, session: {} as HammerSession };
+        const startInput = feed(mgr, INPUT_START, [{ clientX: 10, clientY: 50 }], null, 1000);
+        const moveInput = feed(mgr, INPUT_MOVE, [{ clientX: 60, clientY: 20 }], null, 1000);
 
+        expect(startInput.timeStamp).toBe(1000);
+        expect(moveInput.timeStamp).toBe(1000);
         expect(moveInput.deltaTime).toBe(0);
         expect(moveInput.velocityX).toBe(0);
         expect(moveInput.velocityY).toBe(0);
         expect(moveInput.speed).toBe(0);
+
+        const forwardMove = feed(mgr, INPUT_MOVE, [{ clientX: 80, clientY: 20 }], null, 1025.5);
+        expect(forwardMove.deltaTime).toBe(25.5);
+
+        const backwardMove = feed(mgr, INPUT_MOVE, [{ clientX: 90, clientY: 20 }], null, 990);
+        expect(backwardMove.deltaTime).toBe(0);
     });
 
     it('computeDeltaXY rebases smoothly after partial INPUT_CANCEL and handles missing offsetDelta', () => {

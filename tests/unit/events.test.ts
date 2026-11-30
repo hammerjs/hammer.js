@@ -404,4 +404,61 @@ describe('EventEmitter & DOM Events', () => {
         expect(pressEv!.phase).toBe('start');
         expect(new Set(Object.keys(pressEv!))).toEqual(baseKeySet);
     });
+
+    it('Manager.on supports { once: true } and { signal: AbortSignal } with clean off() and destroy() teardown', () => {
+        const mgr = track(new Manager(el, { recognizers: [] }));
+        const data = makeEventData(el);
+
+        // 1. once: true fires exactly once per bound event name
+        const onceSeen: string[] = [];
+        const onceFn = (ev: HammerEvent) => {
+            onceSeen.push(ev.type);
+        };
+        mgr.on('tap press', onceFn, { once: true });
+        mgr.emit('tap', data);
+        mgr.emit('tap', data);
+        mgr.emit('press', data);
+        mgr.emit('press', data);
+        expect(onceSeen).toEqual(['tap', 'press']);
+        expect(mgr.handlers.size).toBe(0);
+
+        // 2. off(event, handler) removes a { once: true } listener before it fires
+        let cancelledOnce = 0;
+        const cancelFn = () => {
+            cancelledOnce++;
+        };
+        mgr.on('tap', cancelFn, { once: true });
+        mgr.off('tap', cancelFn);
+        mgr.emit('tap', data);
+        expect(cancelledOnce).toBe(0);
+
+        // 3. signal removes listener on abort, and pre-aborted signal never registers
+        const preAborted = new AbortController();
+        preAborted.abort();
+        let preCount = 0;
+        mgr.on('tap', () => {
+            preCount++;
+        }, { signal: preAborted.signal });
+        mgr.emit('tap', data);
+        expect(preCount).toBe(0);
+        expect(mgr.handlers.has('tap')).toBe(false);
+
+        const controller = new AbortController();
+        let activeCount = 0;
+        mgr.on('tap', () => {
+            activeCount++;
+        }, { signal: controller.signal });
+        mgr.emit('tap', data);
+        expect(activeCount).toBe(1);
+        controller.abort();
+        mgr.emit('tap', data);
+        expect(activeCount).toBe(1);
+        expect(mgr.handlers.has('tap')).toBe(false);
+
+        // 4. destroy() cleans up signal listeners cleanly
+        const destroyController = new AbortController();
+        mgr.on('tap', () => {}, { signal: destroyController.signal });
+        mgr.destroy();
+        expect(() => destroyController.abort()).not.toThrow();
+    });
 });

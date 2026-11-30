@@ -156,7 +156,7 @@ describe('Input: Common (pointerTypes, lifecycle & inputTarget)', () => {
         expect(panEvents).toEqual(['panstart']);
     });
 
-    it('Input binds evWin to inputTarget window, rebinds on set({inputTarget}), and unbinds on destroy', () => {
+    it('Input binds window listeners lazily only while pointers are active, rebinds on set({inputTarget}), and unbinds on end/destroy', () => {
         interface FakeWindow {
             window?: FakeWindow;
             added: Array<{ type: string; fn: EventListenerOrEventListenerObject }>;
@@ -191,18 +191,30 @@ describe('Input: Common (pointerTypes, lifecycle & inputTarget)', () => {
             inputTarget: makeFakeTarget(winA),
             recognizers: [],
         });
-        expect(manager.input?._evWinTarget).toBe(winA);
-        expect(winA.added.length).toBeGreaterThan(0);
 
+        // Idle: zero window listeners attached before any pointerdown
+        expect(winA.added).toHaveLength(0);
+
+        // Pointer down attaches window listeners lazily; pointer up detaches them
+        manager.input!.handler(createPointerEvent('start', 10, 10, 1));
+        expect(winA.added).toHaveLength(4);
+        expect(winA.removed).toHaveLength(0);
+
+        manager.input!.handler(createPointerEvent('end', 10, 10, 1));
+        expect(winA.removed).toHaveLength(4);
+
+        // Active pointer during set({ inputTarget }) detaches winA listeners and binds winB on next pointerdown
+        manager.input!.handler(createPointerEvent('start', 10, 10, 2));
+        expect(winA.added).toHaveLength(8);
         manager.set({ inputTarget: makeFakeTarget(winB) });
-        expect(winA.removed).toHaveLength(winA.added.length);
-        expect(manager.input?._evWinTarget).toBe(winB);
-        expect(winB.added.length).toBeGreaterThan(0);
+        expect(winA.removed).toHaveLength(8);
+        expect(winB.added).toHaveLength(0);
 
-        const inputRef = manager.input!;
+        manager.input!.handler(createPointerEvent('start', 10, 10, 3));
+        expect(winB.added).toHaveLength(4);
+
         manager.destroy();
         manager = null;
-        expect(winB.removed).toHaveLength(winB.added.length);
-        expect(inputRef._evWinTarget).toBeNull();
+        expect(winB.removed).toHaveLength(4);
     });
 });

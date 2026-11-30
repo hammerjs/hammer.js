@@ -10,10 +10,15 @@
 - **Clean, immutable-per-emit `HammerEvent` payload:**
   - Every emitted event is now a fresh `HammerEvent` snapshot (fixing shared-object `ev.type` clobbering across multiple emits in the same frame such as `panstart` -> `pan` -> `panright`, and eliminating `additionalEvent` / `direction` leaks between simultaneous recognizers).
   - Replaced numeric `eventType`, `isFirst`, and `isFinal` with a single `phase: 'start' | 'move' | 'end' | 'cancel'` field (`InputPhase`).
-  - Replaced numeric `direction` and `offsetDirection` on emitted events with readable strings: `'none' | 'left' | 'right' | 'up' | 'down'` (`GestureDirection`). Recognizer options (e.g., `new Pan({ direction: DIRECTION_HORIZONTAL })`) continue using numeric `DIRECTION_*` bitmasks.
+  - Replaced numeric `direction` and `offsetDirection` on emitted events with readable strings: `'none' | 'left' | 'right' | 'up' | 'down'` (`GestureDirection`). `Pan` and `Swipe` options also accept readable string directions (`'all' | 'horizontal' | 'vertical' | 'left' | 'right' | 'up' | 'down' | 'none'`) alongside `DIRECTION_*` bitmasks.
   - Replaced the signed dominant-axis `velocity` scalar with unsigned Euclidean `speed` (`Math.hypot(velocityX, velocityY)`), alongside signed `velocityX` and `velocityY`.
+  - Uses a consistent monotonic `DOMHighResTimeStamp` clock (`srcEvent.timeStamp` -> `performance.now()`) for `timeStamp` and `deltaTime` across `Input`, `VelocityTracker`, `Tap`, and `Press`.
   - Removed deprecated/internal fields from emitted events: `overallVelocity`, `overallVelocityX`, `overallVelocityY`, `additionalEvent`, `changedPointers`, and `maxPointers` (`maxPointers` remains on internal `HammerInput` for recognizer `process()` implementations).
-  - Scoped gesture-specific properties to their respective events with typed `Manager.on()` / `Manager.off()` overloads (`HammerEventMap`): `tapCount` only on `tap` / `doubletap` (`TapEvent`), `scale` only on `pinch*` (`PinchEvent`) and `hammer.input` (`HammerInputEvent`), and `rotation` only on `rotate*` (`RotateEvent`) and `hammer.input`.
+  - Scoped gesture-specific properties to their respective events with typed `Manager.on()` / `Manager.off()` overloads (`HammerEventMap` + template-literal `HammerEventFor<S>` supporting space-separated strings like `'pinchstart pinchmove'` and `'tap doubletap'`): `tapCount` only on `tap` / `doubletap` (`TapEvent`), `scale` only on `pinch*` (`PinchEvent`) and `hammer.input` (`HammerInputEvent`), and `rotation` only on `rotate*` (`RotateEvent`) and `hammer.input`.
+- **Modern lifecycle, ergonomics & TypeScript DX:**
+  - **Lazy `window` pointer listeners:** `Input` attaches `pointermove` / `pointerup` / `pointercancel` / `blur` on `window` only while at least one pointer is down, eliminating idle `pointermove` overhead when many Hammer instances exist on a page.
+  - **`AbortSignal`, `{ once }`, and `Symbol.dispose`:** `new Hammer(el, { signal })` / `new Manager(el, { signal })` auto-destroys on abort (or stays inert if already aborted); `mc.on(events, handler, { once, signal })` supports one-shot listeners and signal cleanup; `Manager` implements `[Symbol.dispose]()` (`using mc = new Hammer(el)`) when `Symbol.dispose` is supported at runtime.
+  - **Strict per-recognizer options & typed `Manager.get()`:** Narrowed `RecognizerOptions` to `{ event?, enable? }` (catching option typos and wrong-recognizer options at compile time), added typed `Manager.get()` overloads (`BuiltinRecognizerMap`), stripped `@internal` fields from `dist/index.d.ts`, and added property-level JSDoc with units and `@default` values across public types.
 - **Extracted `VelocityTracker` class (`src/velocity.ts`):** Moved the recency-weighted 1st-order least-squares (LSQ1) velocity tracker into a standalone exported `VelocityTracker` class (`addSample`, `addInput`, `compute`, `reset`) returning `{ velocityX, velocityY, speed }`.
 - **Pointer Events only (merged into `Hammer.Input`):** Removed `TouchInput`, `MouseInput`, `TouchMouseInput`, `SingleTouchInput`, and `PointerEventInput` exports, the `inputClass` option, IE10 `MSPointer*` event names, and legacy feature/UA probing. Pointer Events handling is built directly into `Input` as the sole input driver.
 - **Native CSS `touch-action` only:** Removed the JavaScript `preventDefault()` `touch-action` polyfill (`TouchAction.prototype.preventDefaults`, `TouchAction.prototype.preventSrc`, `appliedNative`) and vendor-prefixed `touch-action` probing. Hammer sets standard `element.style.touchAction` directly (preserving `CSS.supports('touch-action', ...)` checks so Safari gracefully degrades `pan-x/y pinch-zoom` and `pinch-zoom`).
@@ -42,12 +47,17 @@
   - `ev.velocity` / `ev.overallVelocity*` -> `ev.speed` (unsigned `Math.hypot(velocityX, velocityY)`) or signed `ev.velocityX` / `ev.velocityY`
   - `ev.changedPointers` -> use `ev.pointers` or `ev.srcEvent`
   - `ev.scale` / `ev.rotation` / `ev.tapCount` -> only present on `pinch*` (and `hammer.input`), `rotate*` (and `hammer.input`), and `tap` / `doubletap` events respectively
+  - `ev.timeStamp` -> monotonic `DOMHighResTimeStamp` (matching native `Event.timeStamp`) rather than Unix epoch `Date.now()`
 - **Custom recognizers (`Hammer.inherit` -> ES2022 `class extends`):**
   ```ts
-  import { AttrRecognizer, type HammerInput } from 'hammerjs';
+  import { AttrRecognizer, type AttrRecognizerOptions, type HammerInput } from 'hammerjs';
 
-  class CustomRecognizer extends AttrRecognizer {
-      static override defaults = { event: 'custom', pointers: 1, threshold: 5 };
+  interface CustomOptions extends AttrRecognizerOptions {
+      threshold?: number;
+  }
+
+  class CustomRecognizer extends AttrRecognizer<CustomOptions> {
+      static override defaults: CustomOptions = { event: 'custom', pointers: 1, threshold: 5 };
 
       override attrTest(input: HammerInput): boolean {
           return super.attrTest(input) && input.distance > this.options.threshold!;
@@ -63,8 +73,8 @@
 - Replaced Grunt, ESLint, UglifyJS/Terser, QUnit, Puppeteer, `hammer-simulator`, and `jquery-hammerjs` with `tsdown` (`rolldown`), `oxlint`, `publint`, TypeScript 7, and **Vitest 5 Browser Mode** (`@vitest/browser-playwright`) — running in lightweight headless Chromium locally for fast iteration and across **Chromium, Firefox, and WebKit** in CI
 - Migrated all unit, Node/SSR/tree-shaking, and real-browser E2E tests to TypeScript (`tests/unit/`, `tests/node/`, `tests/e2e/`) importing directly from `src/` (removing the `src/test-internals.ts` shim), with custom Vitest browser commands (`tests/commands/pointer.ts`) dispatching real browser-trusted `isTrusted: true` Pointer Events (Playwright mouse & touch tap across Chromium/Firefox/WebKit, plus Chromium CDP multi-touch, native `touch-action` scroll, and stylus/pen with pressure, tilt, and chorded barrel buttons)
 - Bundle size vs `2.1.0-rc.2` (`33.3 kB` min / `11.2 kB` gzip):
-  - Full browser global (`dist/hammer.global.min.js`): `26.7 kB` (`8.9 kB` gzip, `-21%` gzip)
-  - Tree-shaken ESM (`import { Manager, Pan }`): `21.4 kB` (`7.4 kB` gzip, `-34%` gzip)
+  - Full browser global (`dist/hammer.global.min.js`): `29.2 kB` (`9.5 kB` gzip, `-15%` gzip)
+  - Tree-shaken ESM (`import { Manager, Pan }`): `23.8 kB` (`8.0 kB` gzip, `-28%` gzip)
 
 
 ### 2.1.0-rc.2, 2026-11-29

@@ -39,28 +39,27 @@ mc.on('panleft panright tap press', (ev) => {
 For tree-shaking and full control over recognizers and how they interact (such as simultaneous gestures or requiring another gesture to fail), import `Manager` and only the recognizers you need:
 
 ```ts
-import { Manager, Pan, Tap, DIRECTION_ALL } from 'hammerjs';
+import { Manager, Pan, Tap } from 'hammerjs';
 
-const mc = new Manager(element);
+const controller = new AbortController();
+const mc = new Manager(element, { signal: controller.signal });
 
-mc.add(new Pan({ direction: DIRECTION_ALL, threshold: 0 }));
+mc.add(new Pan({ direction: 'all', threshold: 0 }));
 mc.add(new Tap({ event: 'doubletap', taps: 2 }));
 mc.add(new Tap());
 
 mc.get('doubletap')?.recognizeWith('tap');
 mc.get('tap')?.requireFailure('doubletap');
 
-mc.on('doubletap', (ev) => {
-    console.log('doubletap', ev.tapCount, ev.center);
-});
-
-mc.on('tap', (ev) => {
-    console.log('tap', ev.tapCount, ev.phase);
+mc.on('tap doubletap', (ev) => {
+    console.log(ev.type, ev.tapCount, ev.center);
 });
 
 mc.on('pan', (ev) => {
     console.log(ev.direction, ev.deltaX, ev.deltaY, ev.speed);
 });
+
+// Later: controller.abort() cleans up all listeners and styles
 ```
 
 ### Opt-in Browser Global (`window.Hammer`)

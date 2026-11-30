@@ -231,4 +231,28 @@ describe('Pan Gesture', () => {
         feedInput(hammer, INPUT_END, [f1Moved], [f1Moved], { target: el, timeStamp: 40 });
         expect(partialEvents).toEqual(['panstart', 'panmove', 'panend']);
     });
+
+    it('PanRecognizer accepts readable string direction options alongside numeric bitmasks', () => {
+        const pan = hammer.add(new PanRecognizer({ direction: 'horizontal', threshold: 5 }));
+        expect(pan.getTouchAction()).toEqual(['pan-y']);
+
+        const events = recordEvents(hammer, 'panstart panleft panright panup pandown');
+        // Vertical movement rejected under 'horizontal'
+        pan.recognize(makePanInput({ distance: 25, deltaX: 0, deltaY: 25, direction: DIRECTION_DOWN }));
+        expect(events).toEqual([]);
+
+        // Horizontal movement recognized
+        pan.recognize(makePanInput({ distance: 20, deltaX: 20, deltaY: 0, direction: DIRECTION_RIGHT }));
+        expect(events).toEqual(['panstart', 'panright']);
+
+        // Dynamic set() to 'vertical' updates touchAction and locks vertical axis
+        pan.set({ direction: 'vertical' });
+        expect(pan.getTouchAction()).toEqual(['pan-x']);
+
+        // 'none' and unknown strings fail closed
+        pan.set({ direction: 'none' });
+        expect(pan.getTouchAction()).toEqual([]);
+        pan.set({ direction: 'diagonal' as unknown as 'all' });
+        expect(pan.getTouchAction()).toEqual([]);
+    });
 });

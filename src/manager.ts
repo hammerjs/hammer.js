@@ -17,14 +17,17 @@ import { Input, inputHandler } from './input.ts';
 import { Recognizer, directionToName } from './recognizer.ts';
 import { TouchAction } from './touchaction.ts';
 import type {
+    BuiltinRecognizerMap,
     CssProps,
     EnableOption,
     GestureDomEvent,
     HammerEvent,
     HammerEventExtra,
+    HammerEventFor,
     HammerEventMap,
     HammerInput,
     HammerListener,
+    HammerListenerOptions,
     HammerSession,
     InputPhase,
     ManagerOptions,
@@ -49,6 +52,12 @@ export interface ResolvedManagerOptions {
     inputTarget: EventTarget | null;
     recognizers?: RecognizerTuple[] | false;
     cssProps: CssProps | false;
+    signal?: AbortSignal;
+}
+
+interface ListenerMeta {
+    once?: boolean;
+    cleanup?: () => void;
 }
 
 const DOM_EVENT_INIT: EventInit = {
@@ -69,9 +78,17 @@ export class Manager {
     handlers: Map<string, HammerListener[]>;
     session: HammerSession;
     recognizers: Recognizer[];
-    _recognizing: number;
-    _batching: number;
-    _wasDisabled: boolean;
+    /** @internal */
+    private _recognizing: number;
+    /** @internal */
+    private _batching: number;
+    /** @internal */
+    private _signal: AbortSignal | null;
+    /** @internal */
+    private _onAbort: () => void;
+    /** @internal */
+    private _listenerMeta: Map<string, Map<HammerListener, ListenerMeta>>;
+    /** @internal */
     oldCssProps: CssProps;
     element: EventTarget | null;
     input: Input | null;
@@ -100,8 +117,20 @@ export class Manager {
         this.recognizers = [];
         this._recognizing = 0;
         this._batching = 0;
-        this._wasDisabled = false;
+        this._signal = null;
+        this._onAbort = () => {
+            this.destroy();
+        };
+        this._listenerMeta = new Map();
         this.oldCssProps = Object.create(null) as CssProps;
+
+        if (opts.signal?.aborted) {
+            this.element = null;
+            this.input = null;
+            this.options.inputTarget = null;
+            this.touchAction = new TouchAction(this, this.options.touchAction);
+            return;
+        }
 
         this.element = element;
         this.input = null;
@@ -133,6 +162,48 @@ export class Manager {
         }
 
         this.input = new Input(this, inputHandler);
+
+        if (opts.signal) {
+            this._attachSignal(opts.signal);
+        }
+    }
+
+    /** @internal */
+    private _attachSignal(signal: AbortSignal): void {
+        this._detachSignal();
+        this._signal = signal;
+        signal.addEventListener('abort', this._onAbort, { once: true });
+    }
+
+    /** @internal */
+    private _detachSignal(): void {
+        if (this._signal) {
+            this._signal.removeEventListener('abort', this._onAbort);
+            this._signal = null;
+        }
+    }
+
+    /** @internal */
+    private _clearListenerMeta(event: string, handler?: HammerListener): void {
+        const bucket = this._listenerMeta.get(event);
+        if (!bucket) {
+            return;
+        }
+        if (handler) {
+            const meta = bucket.get(handler);
+            if (meta) {
+                bucket.delete(handler);
+                meta.cleanup?.();
+                if (!bucket.size) {
+                    this._listenerMeta.delete(event);
+                }
+            }
+            return;
+        }
+        this._listenerMeta.delete(event);
+        for (const meta of bucket.values()) {
+            meta.cleanup?.();
+        }
     }
 
     /**
@@ -173,6 +244,14 @@ export class Manager {
         ) {
             this.stop(true);
             this.input?.reset();
+        }
+        if (options.signal !== undefined) {
+            this._detachSignal();
+            if (options.signal.aborted) {
+                this.destroy();
+                return this;
+            }
+            this._attachSignal(options.signal);
         }
         return this;
     }
@@ -256,6 +335,9 @@ export class Manager {
     /**
      * Get a recognizer by its event name or return the passed recognizer instance.
      */
+    get<T extends Recognizer>(recognizer: T): T;
+    get<K extends keyof BuiltinRecognizerMap>(recognizer: K): BuiltinRecognizerMap[K] | null;
+    get(recognizer: RecognizerRef): Recognizer | null;
     get(recognizer: RecognizerRef): Recognizer | null {
         if (recognizer instanceof Recognizer) {
             return recognizer;
@@ -347,15 +429,35 @@ export class Manager {
 
     /**
      * Bind one or more space-separated gesture events.
+     * Supports `{ once: true }` and `{ signal: AbortSignal }` for automatic cleanup.
      */
-    on<K extends keyof HammerEventMap>(events: K, handler: HammerListener<HammerEventMap[K]>): this;
-    on<TEvent extends HammerEvent = HammerEvent>(events: string, handler: HammerListener<TEvent>): this;
-    on(events: string, handler: HammerListener<any>): this {
-        if (!this.element || typeof events !== 'string' || typeof handler !== 'function') {
+    on<K extends keyof HammerEventMap>(
+        events: K,
+        handler: HammerListener<HammerEventMap[K]>,
+        options?: HammerListenerOptions,
+    ): this;
+    on<S extends string>(
+        events: S,
+        handler: HammerListener<HammerEventFor<S>>,
+        options?: HammerListenerOptions,
+    ): this;
+    on<TEvent extends HammerEvent = HammerEvent>(
+        events: string,
+        handler: HammerListener<TEvent>,
+        options?: HammerListenerOptions,
+    ): this;
+    on(events: string, handler: HammerListener<any>, options?: HammerListenerOptions): this {
+        if (
+            !this.element || typeof events !== 'string' || typeof handler !== 'function' ||
+            options?.signal?.aborted
+        ) {
             return this;
         }
 
+        const once = Boolean(options?.once);
+        const signal = options?.signal;
         const { handlers } = this;
+
         for (const event of splitStr(events)) {
             let list = handlers.get(event);
             if (!list) {
@@ -364,6 +466,27 @@ export class Manager {
             }
             if (!list.includes(handler)) {
                 list.push(handler);
+                if (once || signal) {
+                    let bucket = this._listenerMeta.get(event);
+                    if (!bucket) {
+                        bucket = new Map();
+                        this._listenerMeta.set(event, bucket);
+                    }
+                    const meta: ListenerMeta = {};
+                    if (once) {
+                        meta.once = true;
+                    }
+                    if (signal) {
+                        const onAbort = () => {
+                            this.off(event, handler);
+                        };
+                        signal.addEventListener('abort', onAbort, { once: true });
+                        meta.cleanup = () => {
+                            signal.removeEventListener('abort', onAbort);
+                        };
+                    }
+                    bucket.set(handler, meta);
+                }
             }
         }
         return this;
@@ -374,6 +497,7 @@ export class Manager {
      * Omit `handler` to remove all listeners for the given events.
      */
     off<K extends keyof HammerEventMap>(events: K, handler?: HammerListener<HammerEventMap[K]>): this;
+    off<S extends string>(events: S, handler?: HammerListener<HammerEventFor<S>>): this;
     off<TEvent extends HammerEvent = HammerEvent>(events: string, handler?: HammerListener<TEvent>): this;
     off(events: string, handler?: HammerListener<any>): this {
         if (typeof events !== 'string') {
@@ -384,6 +508,7 @@ export class Manager {
         for (const event of splitStr(events)) {
             if (!handler) {
                 handlers.delete(event);
+                this._clearListenerMeta(event);
             } else {
                 const list = handlers.get(event);
                 if (list) {
@@ -393,6 +518,7 @@ export class Manager {
                         if (!list.length) {
                             handlers.delete(event);
                         }
+                        this._clearListenerMeta(event, handler);
                     }
                 }
             }
@@ -431,13 +557,21 @@ export class Manager {
         if (!handlers?.length) {
             return;
         }
+        const metaBucket = this._listenerMeta.size ? this._listenerMeta.get(event) : undefined;
         if (handlers.length === 1) {
-            handlers[0](emitted);
+            const handler = handlers[0];
+            if (metaBucket?.get(handler)?.once) {
+                this.off(event, handler);
+            }
+            handler(emitted);
             return;
         }
         for (const handler of handlers.slice()) {
             if (!this.element) {
                 break;
+            }
+            if (metaBucket?.get(handler)?.once) {
+                this.off(event, handler);
             }
             handler(emitted);
         }
@@ -447,6 +581,7 @@ export class Manager {
      * Destroy the manager, restore element styles, and unbind input listeners.
      */
     destroy(): void {
+        this._detachSignal();
         toggleCssProps(this, false);
         this.touchAction?.destroy();
 
@@ -456,12 +591,33 @@ export class Manager {
             recognizer.manager = null;
         }
         this.recognizers.length = 0;
+        for (const event of Array.from(this._listenerMeta.keys())) {
+            this._clearListenerMeta(event);
+        }
         this.handlers.clear();
         this.session = {};
         this.input?.destroy();
         this.input = null;
         this.element = null;
         this.options.inputTarget = null;
+    }
+
+    /**
+     * Explicit Resource Management (`using mc = new Hammer(el)`) alias for `destroy()`.
+     */
+    declare [Symbol.dispose]: () => void;
+
+    /** @internal */
+    static {
+        if (typeof Symbol === 'function' && typeof Symbol.dispose === 'symbol') {
+            Object.defineProperty(Manager.prototype, Symbol.dispose, {
+                value(this: Manager) {
+                    this.destroy();
+                },
+                writable: true,
+                configurable: true,
+            });
+        }
     }
 }
 

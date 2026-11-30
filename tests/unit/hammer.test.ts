@@ -138,7 +138,7 @@ describe('Hammer & Manager', () => {
             ],
         });
         expect(hammer.recognizers).toHaveLength(4);
-        const pan = hammer.recognizers[3];
+        const pan = hammer.get('pan')!;
         expect(pan.options.direction).toBe(DIRECTION_UP);
         expect(Object.keys(pan.simultaneous)).toHaveLength(2);
         expect(pan.requireFail).toHaveLength(1);
@@ -708,5 +708,52 @@ describe('Hammer & Manager', () => {
         expect(hammer.recognizers).toHaveLength(0);
         hammer.on('tap', () => {});
         expect(hammer.handlers.size).toBe(0);
+    });
+
+    it('Manager supports AbortSignal (active, pre-aborted, and set()) and Symbol.dispose cleanup', () => {
+        // 1. Pre-aborted signal creates an inert manager without touching element styles
+        const preAborted = new AbortController();
+        preAborted.abort();
+        el.style.touchAction = 'auto';
+        const inert = new Hammer(el, { signal: preAborted.signal });
+        expect(inert.element).toBeNull();
+        expect(inert.input).toBeNull();
+        expect(inert.recognizers).toHaveLength(0);
+        expect(el.style.touchAction).toBe('auto');
+
+        // 2. Aborting signal destroys the manager and stops gesture delivery
+        const controller = new AbortController();
+        hammer = new Manager(el, {
+            recognizers: [[TapRecognizer]],
+            signal: controller.signal,
+        });
+        const taps = recordEvents(hammer, 'tap');
+        dispatchTap(el, 20, 20);
+        expect(taps).toHaveLength(1);
+
+        controller.abort();
+        expect(hammer.element).toBeNull();
+        expect(hammer.input).toBeNull();
+        dispatchTap(el, 20, 20);
+        expect(taps).toHaveLength(1);
+
+        // 3. set({ signal }) replaces the previous signal cleanly
+        const c1 = new AbortController();
+        const c2 = new AbortController();
+        hammer = new Manager(el, { recognizers: [[TapRecognizer]], signal: c1.signal });
+        hammer.set({ signal: c2.signal });
+        c1.abort();
+        expect(hammer.element).toBe(el);
+        c2.abort();
+        expect(hammer.element).toBeNull();
+
+        // 4. Symbol.dispose destroys the manager and never pollutes Manager.prototype["undefined"]
+        expect('undefined' in Manager.prototype).toBe(false);
+        if (typeof Symbol.dispose === 'symbol') {
+            hammer = new Hammer(el);
+            hammer[Symbol.dispose]();
+            expect(hammer.element).toBeNull();
+            expect(hammer.input).toBeNull();
+        }
     });
 });

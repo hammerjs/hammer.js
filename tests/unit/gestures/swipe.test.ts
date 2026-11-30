@@ -230,4 +230,21 @@ describe('Swipe Gesture', () => {
         detachedSwipe.state = STATE_RECOGNIZED;
         expect(() => detachedSwipe.emit(createInputData({ offsetDirection: DIRECTION_RIGHT, srcEvent: createSrcEvent() }))).not.toThrow();
     });
+
+    it('SwipeRecognizer accepts readable string direction options alongside numeric bitmasks', () => {
+        const swipe = hammer.add(new SwipeRecognizer({ direction: 'horizontal', threshold: 10, velocity: 0.3 }));
+        expect(swipe.getTouchAction()).toEqual(['pan-y']);
+        const events = recordEvents(hammer, 'swipeleft swiperight swipeup swipedown');
+
+        recognizeSwipe({ distance: 40, offsetDirection: DIRECTION_DOWN, velocityX: 0, velocityY: 1.0, speed: 1.0 });
+        expect(events).toEqual([]);
+
+        recognizeSwipe({ distance: 40, offsetDirection: DIRECTION_RIGHT, velocityX: 1.0, velocityY: 0, speed: 1.0 });
+        expect(events).toEqual(['swiperight']);
+
+        swipe.set({ direction: 'vertical' });
+        expect(swipe.getTouchAction()).toEqual(['pan-x']);
+        recognizeSwipe({ distance: 40, offsetDirection: DIRECTION_DOWN, velocityX: 0, velocityY: 1.0, speed: 1.0 });
+        expect(events).toEqual(['swiperight', 'swipedown']);
+    });
 });

@@ -54,6 +54,10 @@ export default defineConfig([
         entry: { index: 'src/index.ts' },
         format: 'esm',
         dts: true,
+        banner: {
+            js: banner,
+            dts: '/// <reference lib="esnext.disposable" />',
+        },
         clean: true,
     },
     {

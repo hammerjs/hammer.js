@@ -12,7 +12,7 @@ import {
     TOUCH_ACTION_PAN_Y,
 } from '../constants.ts';
 import { getDirection } from '../input.ts';
-import { directionStr, directionToName } from '../recognizer.ts';
+import { directionStr, directionToName, resolveDirection } from '../recognizer.ts';
 import type { HammerInput, PanOptions } from '../types.ts';
 import { AttrRecognizer } from './attribute.ts';
 
@@ -42,15 +42,16 @@ export class PanRecognizer extends AttrRecognizer<PanOptions> {
         direction: DIRECTION_ALL,
     };
 
+    /** @internal */
     private _startDirection: number | null = null;
 
     override getTouchAction(): string[] {
-        return getDirectionTouchAction(this.options.direction!);
+        return getDirectionTouchAction(resolveDirection(this.options.direction));
     }
 
     directionTest(input: HammerInput): boolean {
         const { options } = this;
-        const optDirection = options.direction!;
+        const optDirection = resolveDirection(options.direction);
         if (!(optDirection & DIRECTION_ALL)) {
             this._startDirection = null;
             return false;
@@ -91,7 +92,7 @@ export class PanRecognizer extends AttrRecognizer<PanOptions> {
         }
         let dir = this._startDirection ?? input.direction;
         this._startDirection = null;
-        const optDirection = this.options.direction!;
+        const optDirection = resolveDirection(this.options.direction);
         if (
             !(optDirection & DIRECTION_VERTICAL) && (optDirection & DIRECTION_HORIZONTAL) &&
             (dir & DIRECTION_VERTICAL)

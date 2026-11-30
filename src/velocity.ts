@@ -177,6 +177,7 @@ export class VelocityTracker {
         };
     }
 
+    /** @internal */
     private ingestCoalescedSamples(
         input: HammerInput,
         srcEvent: HammerSrcEvent,

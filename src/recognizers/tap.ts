@@ -26,16 +26,20 @@ export class TapRecognizer extends Recognizer<TapOptions> {
         posThreshold: 10,
     };
 
-    pTime: number;
+    /** @internal */
+    pTime: number | null;
+    /** @internal */
     pCenter: Point | null;
+    /** @internal */
     _timer: ReturnType<typeof setTimeout> | null;
+    /** @internal */
     override _input: HammerInput | null;
     count: number;
 
     constructor(options?: TapOptions) {
         super(options);
 
-        this.pTime = 0;
+        this.pTime = null;
         this.pCenter = null;
 
         this._timer = null;
@@ -73,7 +77,7 @@ export class TapRecognizer extends Recognizer<TapOptions> {
         this.reset(true);
 
         if (input.eventType === INPUT_END && validMovement && validTouchTime && validPointers) {
-            const validInterval = this.pTime ? (input.timeStamp - this.pTime < options.interval!) : true;
+            const validInterval = this.pTime !== null ? (input.timeStamp - this.pTime < options.interval!) : true;
             const validMultiTap = !this.pCenter || getDistance(this.pCenter, input.center) < options.posThreshold!;
 
             this.pTime = input.timeStamp;
@@ -120,7 +124,7 @@ export class TapRecognizer extends Recognizer<TapOptions> {
         this._input = null;
         if (!keepCount) {
             this.count = 0;
-            this.pTime = 0;
+            this.pTime = null;
             this.pCenter = null;
         }
     }
