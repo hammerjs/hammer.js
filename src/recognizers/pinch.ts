@@ -14,7 +14,7 @@ export interface PinchOptions extends AttrRecognizerOptions {
     event?: string;
     /** Minimum scale delta from `1` (`Math.abs(scale - 1)`) before recognition starts. @default 0 */
     threshold?: number;
-    /** Required number of pointers (`0` matches any count). @default 2 */
+    /** Required number of pointers (`0` matches 2 or more pointers). @default 2 */
     pointers?: number;
 }
 
@@ -36,14 +36,10 @@ export class Pinch extends AttrRecognizer<PinchOptions> {
     }
 
     override attrTest(input: PointerFrame): boolean {
-        return super.attrTest(input) &&
-            (this.state === 'began' || this.state === 'changed' || Math.abs(input.scale - 1) > this.options.threshold!);
+        return super.attrTest(input) && Math.abs(input.scale - 1) > this.options.threshold!;
     }
 
-    override emit(input?: PointerFrame): void {
-        if (!input) {
-            return;
-        }
+    override emit(input: PointerFrame): void {
         let additionalEvent: string | undefined;
         if (input.scale < 1) {
             additionalEvent = `${this.options.event!}in`;

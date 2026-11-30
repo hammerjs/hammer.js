@@ -51,12 +51,15 @@ export interface PointerFrame {
 
 export type PointerTrackerHandler = (phase: GesturePhase, raw: RawPointerData) => void;
 
-const POINTER_PHASE_MAP: Map<string, GesturePhase> = new Map([
-    ['pointerdown', 'start'],
-    ['pointermove', 'move'],
-    ['pointerup', 'end'],
-    ['pointercancel', 'cancel'],
-]);
+function toPointerPhase(type: string): GesturePhase | undefined {
+    switch (type) {
+        case 'pointerdown': return 'start';
+        case 'pointermove': return 'move';
+        case 'pointerup': return 'end';
+        case 'pointercancel': return 'cancel';
+        default: return undefined;
+    }
+}
 
 const POINTER_WINDOW_EVENTS = ['pointermove', 'pointerup', 'pointercancel', 'blur'] as const;
 
@@ -71,8 +74,6 @@ export class PointerTracker {
     /** @internal */
     private _evWinTarget: Window | null = null;
     /** @internal */
-    private _winBound = false;
-    /** @internal */
     private _destroyed = false;
     /** @internal */
     private readonly _onDomEvent: (ev: Event) => void;
@@ -86,14 +87,6 @@ export class PointerTracker {
         this.callback = callback;
         this.pointerTypes = pointerTypes;
         this._onDomEvent = (ev: Event) => this.handler(ev as PointerEvent | FocusEvent);
-        this.init();
-    }
-
-    /**
-     * Bind the target `pointerdown` listener (`window` move/up/cancel/blur listeners are attached lazily while a pointer is down).
-     */
-    init(): void {
-        this._destroyed = false;
         this.target.addEventListener('pointerdown', this._onDomEvent);
     }
 
@@ -102,8 +95,9 @@ export class PointerTracker {
      */
     setTarget(target: EventTarget): void {
         this.destroy();
+        this._destroyed = false;
         this.target = target;
-        this.init();
+        this.target.addEventListener('pointerdown', this._onDomEvent);
     }
 
     /**
@@ -117,30 +111,26 @@ export class PointerTracker {
 
     /** @internal */
     private _bindWindowEvents(): void {
-        if (this._winBound) {
+        if (this._evWinTarget) {
             return;
         }
         const win = getWindowForElement(this.target);
-        if (!win) {
-            return;
-        }
         this._evWinTarget = win;
         for (const type of POINTER_WINDOW_EVENTS) {
             win.addEventListener(type, this._onDomEvent);
         }
-        this._winBound = true;
     }
 
     /** @internal */
     private _unbindWindowEvents(): void {
-        if (!this._winBound || !this._evWinTarget) {
+        const win = this._evWinTarget;
+        if (!win) {
             return;
         }
         for (const type of POINTER_WINDOW_EVENTS) {
-            this._evWinTarget.removeEventListener(type, this._onDomEvent);
+            win.removeEventListener(type, this._onDomEvent);
         }
         this._evWinTarget = null;
-        this._winBound = false;
     }
 
     /**
@@ -166,17 +156,16 @@ export class PointerTracker {
         }
 
         const pe = ev as PointerEvent;
-        let phase = POINTER_PHASE_MAP.get(pe.type);
+        let phase = toPointerPhase(pe.type);
         if (!phase || (phase !== 'start' && !store.length)) {
             return;
         }
         const { pointerType } = pe;
 
-        if (this.pointerTypes && (!pointerType || !this.pointerTypes.includes(pointerType))) {
+        if (this.pointerTypes && !this.pointerTypes.includes(pointerType)) {
             return;
         }
 
-        let storeIndex: number;
         if (phase === 'start') {
             // Non-touch pointers must start with primary button / stylus tip contact (button === 0).
             if (pe.button !== 0 && pointerType !== 'touch') {
@@ -208,13 +197,15 @@ export class PointerTracker {
                     }
                 }
             }
-            storeIndex = store.findIndex((p) => p.pointerId === pe.pointerId);
+        }
+
+        let storeIndex = store.findIndex((p) => p.pointerId === pe.pointerId);
+        if (phase === 'start') {
             if (storeIndex < 0) {
                 store.push(pe);
                 storeIndex = store.length - 1;
             }
         } else {
-            storeIndex = store.findIndex((p) => p.pointerId === pe.pointerId);
             if (storeIndex < 0) {
                 return;
             }

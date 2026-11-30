@@ -7,19 +7,10 @@ import {
     pointerDistance,
     RAD_TO_DEG,
 } from './geometry.ts';
-import type { GestureDirection, Point } from './geometry.ts';
+import type { GestureDirection } from './geometry.ts';
 import type { GesturePhase, PointerFrame, PointerLike, RawPointerData } from './pointer.ts';
 import type { Recognizer } from './recognizer.ts';
-import {
-    VELOCITY_HORIZON_MS,
-    VELOCITY_MIN_COALESCED_INTERVAL_MS,
-    VELOCITY_MIN_SAMPLE_INTERVAL_MS,
-    VelocityTracker,
-} from './velocity.ts';
-import type { VelocityEstimate } from './velocity.ts';
-
-/** Max VSync delivery lag (ms) where an identical outer frame sample is treated as a duplicate of the last coalesced event. */
-const VSYNC_DUPLICATE_WINDOW_MS = 20;
+import { VelocityTracker } from './velocity.ts';
 
 /**
  * Resolve the deepest DOM target within `managerElement`, supporting Shadow DOM retargeting and slots.
@@ -37,7 +28,7 @@ function resolveEventTarget(srcEvent: PointerEvent | FocusEvent, managerElement:
     if (
         srcEventTarget && srcEventTarget !== managerElement && (
             hasParent(srcEventTarget, managerElement) ||
-            Boolean((path ?? srcEvent.composedPath?.())?.includes(managerElement))
+            (path ?? srcEvent.composedPath?.())?.includes(managerElement)
         )
     ) {
         return srcEventTarget;
@@ -53,14 +44,14 @@ export class GestureSession {
     stopped: 'stop' | 'forced' | null = null;
     curRecognizer: Recognizer | null = null;
     prevFrame: PointerFrame | null = null;
-    velocityTracker: VelocityTracker | null = null;
+    readonly velocityTracker = new VelocityTracker();
 
     /** @internal */
     private _startTime: number | null = null;
     /** @internal */
-    private _offsetDelta: Point | null = null;
+    private _anchorX = 0;
     /** @internal */
-    private _prevDelta: Point | null = null;
+    private _anchorY = 0;
     /** @internal */
     private _maxPointers = 0;
     /** @internal */
@@ -93,21 +84,50 @@ export class GestureSession {
             this._startTime = timeStamp;
         }
 
+        const prevFrame = this.prevFrame;
         const center = getCenter(pointers);
         const deltaTime = Math.max(0, timeStamp - this._startTime);
-        const delta = this._computeDeltaXY(phase, center);
+
+        if (!prevFrame || phase === 'start' || prevFrame.phase === 'end' || prevFrame.phase === 'cancel') {
+            this._anchorX = center.x - (prevFrame ? prevFrame.deltaX : 0);
+            this._anchorY = center.y - (prevFrame ? prevFrame.deltaY : 0);
+        }
+        const deltaX = center.x - this._anchorX;
+        const deltaY = center.y - this._anchorY;
+
         const transform = this._computeScaleAndRotation(phase, pointers, changedPointers);
 
         this._maxPointers = Math.max(this._maxPointers, pointers.length);
 
-        const interval = this._computeVelocityAndDirection(
-            phase,
-            timeStamp,
-            delta.x,
-            delta.y,
-            pointers,
-            srcEvent,
-        );
+        const tracker = this.velocityTracker;
+        let velocityX = 0;
+        let velocityY = 0;
+        let speed = 0;
+        let direction: GestureDirection;
+
+        if (phase === 'cancel') {
+            tracker.reset();
+            direction = prevFrame?.direction ?? 'none';
+        } else {
+            if (phase === 'end') {
+                tracker.endSample(timeStamp, deltaX, deltaY);
+            } else if (
+                phase === 'move' &&
+                !(prevFrame && (prevFrame.phase === 'end' || prevFrame.phase === 'cancel'))
+            ) {
+                tracker.addMoveSample(srcEvent, pointers.length === 1, timeStamp, deltaX, deltaY);
+            } else {
+                tracker.addSample(timeStamp, deltaX, deltaY);
+            }
+
+            ({ velocityX, velocityY, speed } = tracker.compute());
+            direction = getDirection(velocityX, velocityY);
+
+            if (phase === 'move' && direction === 'none' && prevFrame) {
+                const moveDir = getDirection(deltaX - prevFrame.deltaX, deltaY - prevFrame.deltaY);
+                direction = moveDir !== 'none' ? moveDir : prevFrame.direction;
+            }
+        }
 
         const frame: PointerFrame = {
             pointers,
@@ -118,53 +138,25 @@ export class GestureSession {
             center,
             timeStamp,
             deltaTime,
-            deltaX: delta.x,
-            deltaY: delta.y,
-            offsetDirection: getDirection(delta.x, delta.y),
-            angle: Math.atan2(delta.y, delta.x) * RAD_TO_DEG,
-            distance: Math.hypot(delta.x, delta.y),
+            deltaX,
+            deltaY,
+            offsetDirection: getDirection(deltaX, deltaY),
+            angle: Math.atan2(deltaY, deltaX) * RAD_TO_DEG,
+            distance: Math.hypot(deltaX, deltaY),
             scale: transform.scale,
             rotation: transform.rotation,
             maxPointers: this._maxPointers,
             target: resolveEventTarget(srcEvent, managerElement),
-            velocityX: interval.velocityX,
-            velocityY: interval.velocityY,
-            speed: interval.speed,
-            direction: interval.direction,
+            velocityX,
+            velocityY,
+            speed,
+            direction,
         };
 
         const isFinal = (phase === 'end' || phase === 'cancel') && pointers.length === changedPointers.length;
         this.prevFrame = isFinal ? null : frame;
 
         return frame;
-    }
-
-    /**
-     * Compute cumulative `(deltaX, deltaY)` across pointer-count changes without jumps.
-     * @internal
-     */
-    private _computeDeltaXY(phase: GesturePhase, center: Point): Point {
-        const prevFrame = this.prevFrame;
-
-        let offset = this._offsetDelta;
-        let prevDelta = this._prevDelta;
-
-        if (!offset || phase === 'start' || (prevFrame && (prevFrame.phase === 'end' || prevFrame.phase === 'cancel'))) {
-            prevDelta = this._prevDelta = {
-                x: prevFrame ? prevFrame.deltaX : 0,
-                y: prevFrame ? prevFrame.deltaY : 0,
-            };
-
-            offset = this._offsetDelta = {
-                x: center.x,
-                y: center.y,
-            };
-        }
-
-        return {
-            x: prevDelta!.x + (center.x - offset.x),
-            y: prevDelta!.y + (center.y - offset.y),
-        };
     }
 
     /**
@@ -225,11 +217,10 @@ export class GestureSession {
                 rotation = this._baseRotation;
             } else {
                 scale = this._baseScale * (endDist / this._startDist);
-                const rawRot = normalizeAngle(pointerAngle(pointers[1], pointers[0]) - this._startAngle);
-                rotation = this._baseRotation + rawRot;
-                if (hasPrevMultiple) {
-                    rotation = this.prevFrame!.rotation + normalizeAngle(rotation - this.prevFrame!.rotation);
-                }
+                const rawAngle = this._baseRotation + (pointerAngle(pointers[1], pointers[0]) - this._startAngle);
+                rotation = hasPrevMultiple
+                    ? this.prevFrame!.rotation + normalizeAngle(rawAngle - this.prevFrame!.rotation)
+                    : this._baseRotation + normalizeAngle(rawAngle - this._baseRotation);
             }
         }
 
@@ -238,103 +229,5 @@ export class GestureSession {
         }
 
         return { scale, rotation };
-    }
-
-    /**
-     * Track recent samples on the session and compute recency-weighted linear velocity (px/ms).
-     * @internal
-     */
-    private _computeVelocityAndDirection(
-        phase: GesturePhase,
-        timeStamp: number,
-        x: number,
-        y: number,
-        pointers: PointerLike[],
-        srcEvent: PointerEvent | FocusEvent,
-    ): VelocityEstimate & { direction: GestureDirection } {
-        const tracker = (this.velocityTracker ||= new VelocityTracker());
-
-        if (phase === 'cancel') {
-            tracker.reset();
-            return {
-                velocityX: 0,
-                velocityY: 0,
-                speed: 0,
-                direction: this.prevFrame?.direction ?? 'none',
-            };
-        }
-
-        if (phase === 'end') {
-            tracker.endSample(timeStamp, x, y);
-        } else {
-            const capturedByCoalesced = phase === 'move' &&
-                !(this.prevFrame && (this.prevFrame.phase === 'end' || this.prevFrame.phase === 'cancel')) &&
-                this._ingestCoalescedSamples(tracker, pointers, srcEvent, timeStamp, x, y);
-            if (!capturedByCoalesced) {
-                tracker.addSample(timeStamp, x, y);
-            }
-        }
-
-        const { velocityX, velocityY, speed } = tracker.compute();
-        let direction = getDirection(velocityX, velocityY);
-
-        if (phase === 'move' && direction === 'none' && this.prevFrame) {
-            const prev = this.prevFrame;
-            const moveDir = getDirection(x - prev.deltaX, y - prev.deltaY);
-            direction = moveDir !== 'none' ? moveDir : prev.direction;
-        }
-
-        return { velocityX, velocityY, speed, direction };
-    }
-
-    /** @internal */
-    private _ingestCoalescedSamples(
-        tracker: VelocityTracker,
-        pointers: PointerLike[],
-        srcEvent: PointerEvent | FocusEvent,
-        timeStamp: number,
-        x: number,
-        y: number,
-    ): boolean {
-        // getCoalescedEvents() landed in Safari 18.2 (Baseline Newly available), so keep the runtime guard
-        if (
-            pointers.length !== 1 ||
-            !(srcEvent.timeStamp > 0) ||
-            !('getCoalescedEvents' in srcEvent) || typeof srcEvent.getCoalescedEvents !== 'function'
-        ) {
-            return false;
-        }
-
-        const coalesced = srcEvent.getCoalescedEvents();
-        if (!coalesced || coalesced.length <= 1) {
-            return false;
-        }
-
-        let lastRecordedT = -1;
-        let lastRecordedX = 0;
-        let lastRecordedY = 0;
-
-        for (const c of coalesced) {
-            const cTime = c.timeStamp;
-            const latestT = tracker.latestTime;
-            if (
-                cTime > 0 &&
-                (timeStamp - cTime) >= VELOCITY_MIN_SAMPLE_INTERVAL_MS &&
-                (timeStamp - cTime) <= VELOCITY_HORIZON_MS &&
-                (latestT === undefined || (cTime - latestT) >= VELOCITY_MIN_COALESCED_INTERVAL_MS)
-            ) {
-                const cx = x + (c.clientX - srcEvent.clientX);
-                const cy = y + (c.clientY - srcEvent.clientY);
-                if (Number.isFinite(cx) && Number.isFinite(cy)) {
-                    tracker.addSample(cTime, cx, cy);
-                    lastRecordedT = cTime;
-                    lastRecordedX = cx;
-                    lastRecordedY = cy;
-                }
-            }
-        }
-
-        return lastRecordedT !== -1 && lastRecordedX === x && lastRecordedY === y &&
-            (timeStamp - lastRecordedT) <= VSYNC_DUPLICATE_WINDOW_MS;
     }
 }

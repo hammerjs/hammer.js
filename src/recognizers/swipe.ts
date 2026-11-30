@@ -33,23 +33,8 @@ export class Swipe extends Recognizer<SwipeOptions> {
         pointers: 1,
     };
 
-    /** @internal */
-    private _direction: number;
-
-    constructor(options?: SwipeOptions) {
-        super(options);
-        this._direction = resolveDirection(this.options.direction);
-    }
-
-    override set(options?: Partial<SwipeOptions>): this {
-        if (options?.direction !== undefined) {
-            this._direction = resolveDirection(options.direction);
-        }
-        return super.set(options);
-    }
-
     override getTouchAction(): string[] {
-        return getDirectionTouchAction(this._direction);
+        return getDirectionTouchAction(resolveDirection(this.options.direction));
     }
 
     override process(input: PointerFrame): RecognizerState {
@@ -77,22 +62,17 @@ export class Swipe extends Recognizer<SwipeOptions> {
             : (input.pointers.length === pointers && input.maxPointers === pointers);
 
         const matched = validPointers &&
-            matchesDirection(this._direction, offsetDirection) &&
+            matchesDirection(resolveDirection(this.options.direction), offsetDirection) &&
             input.distance > threshold! &&
             velocity > minVelocity! &&
-            (!(maxVelocity! > 0) || velocity <= maxVelocity!);
+            (!maxVelocity || velocity <= maxVelocity);
 
         return matched ? 'recognized' : 'failed';
     }
 
-    override emit(input?: PointerFrame): void {
-        const { manager } = this;
-        if (!manager || !input) {
-            return;
-        }
-        const event = this.options.event!;
+    override emit(input: PointerFrame): void {
         const direction = input.offsetDirection;
-        const dirEvent = direction !== 'none' ? event + direction : undefined;
-        manager.emitSequence(this, [dirEvent, event], input, { direction });
+        const dirEvent = direction !== 'none' ? this.options.event! + direction : undefined;
+        super.emit(input, dirEvent, { direction });
     }
 }

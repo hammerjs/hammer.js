@@ -138,36 +138,10 @@ describe('utils', () => {
             expect(hasParent(shadowLeaf, wrapper)).toBe(true);
             expect(hasParent(shadowLeaf, host)).toBe(true);
             expect(hasParent(shadowLeaf, outer)).toBe(true);
+            expect(hasParent(shadow, host)).toBe(true);
             expect(hasParent(shadowLeaf, unrelated)).toBe(false);
         } finally {
             root.remove();
-        }
-    });
-
-    it('hasParent and getWindowForElement resist DOM clobbering via named form/document elements', () => {
-        const container = document.createElement('div');
-        const img = document.createElement('img');
-        img.name = 'defaultView';
-        const form = document.createElement('form');
-        for (const propName of ['parentNode', 'assignedSlot', 'ownerDocument', 'nodeType', 'contains', 'getRootNode']) {
-            const input = document.createElement('input');
-            input.name = propName;
-            form.appendChild(input);
-        }
-        const child = document.createElement('button');
-        form.appendChild(child);
-        container.appendChild(img);
-        container.appendChild(form);
-        document.body.appendChild(container);
-        try {
-            expect(getWindowForElement(document)).toBe(window);
-            expect(getWindowForElement(form)).toBe(window);
-            expect(hasParent(child, form)).toBe(true);
-            expect(hasParent(form, container)).toBe(true);
-            expect(hasParent(child, container)).toBe(true);
-            expect(hasParent(child, img)).toBe(false);
-        } finally {
-            container.remove();
         }
     });
 

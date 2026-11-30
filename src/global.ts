@@ -1,7 +1,6 @@
 import { RecognizerEvent } from './event.ts';
 import { Hammer } from './hammer.ts';
 import { Manager } from './manager.ts';
-import type { ManagerOptions } from './manager.ts';
 import { Recognizer } from './recognizer.ts';
 import { AttrRecognizer } from './recognizers/attribute.ts';
 import { Pan } from './recognizers/pan.ts';
@@ -11,24 +10,19 @@ import { Rotate } from './recognizers/rotate.ts';
 import { Swipe } from './recognizers/swipe.ts';
 import { Tap } from './recognizers/tap.ts';
 
-const HammerGlobal = Object.assign(
-    function HammerGlobal(element: EventTarget, options?: ManagerOptions): Manager {
-        return Hammer(element, options);
-    },
-    {
-        VERSION: __PKG_VERSION__,
-        Manager,
-        RecognizerEvent,
-        Recognizer,
-        AttrRecognizer,
-        Pan,
-        Pinch,
-        Press,
-        Rotate,
-        Swipe,
-        Tap,
-    },
-);
+class HammerGlobal extends Hammer {
+    static VERSION = __PKG_VERSION__;
+    static Manager = Manager;
+    static RecognizerEvent = RecognizerEvent;
+    static Recognizer = Recognizer;
+    static AttrRecognizer = AttrRecognizer;
+    static Pan = Pan;
+    static Pinch = Pinch;
+    static Press = Press;
+    static Rotate = Rotate;
+    static Swipe = Swipe;
+    static Tap = Tap;
+}
 
 const globalTarget = typeof window !== 'undefined'
     ? window

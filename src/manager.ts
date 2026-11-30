@@ -9,7 +9,7 @@ import type {
 import { PointerTracker } from './pointer.ts';
 import type { GesturePhase, PointerFrame, PointerType, RawPointerData } from './pointer.ts';
 import { isTerminalState, Recognizer } from './recognizer.ts';
-import type { EnableOption, RecognizerRef } from './recognizer.ts';
+import type { RecognizerRef } from './recognizer.ts';
 import type { Pan } from './recognizers/pan.ts';
 import type { Pinch, PinchEvent } from './recognizers/pinch.ts';
 import type { Press } from './recognizers/press.ts';
@@ -17,7 +17,7 @@ import type { Rotate, RotateEvent } from './recognizers/rotate.ts';
 import type { Swipe } from './recognizers/swipe.ts';
 import type { Tap, TapEvent } from './recognizers/tap.ts';
 import { GestureSession } from './session.ts';
-import { computeTouchAction, normalizeTouchAction, supportsTouchAction } from './touchaction.ts';
+import { computeTouchAction } from './touchaction.ts';
 import { assignDefined, isEnabled } from './utils.ts';
 
 export interface RecognizerEventMap {
@@ -94,7 +94,7 @@ export interface ManagerOptions {
     /** CSS `touch-action` value or `'compute'` to derive automatically from enabled recognizers. @default 'compute' */
     touchAction?: string;
     /** Enable or disable the manager (boolean or dynamic callback). @default true */
-    enable?: EnableOption<Manager>;
+    enable?: boolean | ((manager: Manager) => boolean);
     /** Restrict recognition to specific pointer types (e.g. `['touch', 'pen']`), or `null` for all. @default null */
     pointerTypes?: PointerType[] | null;
     /** Alternate `EventTarget` to listen for `pointerdown` events on (defaults to `element`). @default null */
@@ -106,19 +106,8 @@ export interface ManagerOptions {
 }
 
 const DEFAULT_CSS_PROPS: CssProps = {
-    /**
-     * Disables text selection to improve the dragging gesture. Mainly for desktop browsers.
-     */
     userSelect: 'none',
-
-    /**
-     * Disables the default callout shown when you touch and hold a touch target on iOS Safari.
-     */
     touchCallout: 'none',
-
-    /**
-     * Overrides the highlight color shown when the user taps a link or clickable element on mobile WebKit/Blink.
-     */
     tapHighlightColor: 'rgba(0,0,0,0)',
 };
 
@@ -133,17 +122,17 @@ function splitStr(str: string): string[] {
 export class Manager {
     options: Required<Omit<ManagerOptions, 'recognizers'>>;
     /** @internal */
-    handlers: Map<string, Map<RecognizerEventListener, boolean>>;
+    handlers = new Map<string, Map<RecognizerEventListener, boolean>>();
     /** @internal */
-    session: GestureSession | null;
-    recognizers: Recognizer[];
+    session: GestureSession | null = null;
+    recognizers: Recognizer[] = [];
     /** @internal */
     private _styles: InlineStyles;
     /** @internal */
     private _wasDisabled = false;
     element: EventTarget | null;
     /** @internal */
-    pointers: PointerTracker | null;
+    pointers: PointerTracker | null = null;
     touchAction = '';
 
     constructor(element: EventTarget, options?: ManagerOptions) {
@@ -153,26 +142,16 @@ export class Manager {
             enable: true,
             pointerTypes: null,
             inputTarget: null,
-            cssProps: DEFAULT_CSS_PROPS,
+            cssProps: { ...DEFAULT_CSS_PROPS },
         };
         const { recognizers, ...restOptions } = options ?? {};
         assignDefined(opts, restOptions);
-        if (opts.cssProps) {
-            opts.cssProps = { ...opts.cssProps };
-        }
-        if (opts.pointerTypes) {
-            opts.pointerTypes = [...opts.pointerTypes];
-        }
-        opts.inputTarget = opts.inputTarget || element;
+        const inputTarget = opts.inputTarget || element;
+        opts.inputTarget = inputTarget;
         this.options = opts;
 
-        this.handlers = new Map();
-        this.session = null;
-        this.recognizers = [];
         this._styles = new InlineStyles(element);
-
         this.element = element;
-        this.pointers = null;
 
         if (this.options.cssProps) {
             this._styles.apply(this.options.cssProps);
@@ -184,7 +163,7 @@ export class Manager {
             this.updateTouchAction();
         }
         this.pointers = new PointerTracker(
-            this.options.inputTarget || element,
+            inputTarget,
             (phase, raw) => this.handlePointer(phase, raw),
             this.options.pointerTypes,
         );
@@ -203,12 +182,10 @@ export class Manager {
             this._styles.restore('touch-action');
             return;
         }
-        const normalized = normalizeTouchAction(this.options.touchAction);
-        const action = normalized === 'compute'
-            ? computeTouchAction(this.recognizers)
-            : normalized;
+        const opt = this.options.touchAction;
+        const action = opt === 'compute' ? computeTouchAction(this.recognizers) : opt;
         this.touchAction = action;
-        if (supportsTouchAction(action)) {
+        if (CSS.supports('touch-action', action)) {
             this._styles.apply({ 'touch-action': action });
         } else {
             this._styles.restore('touch-action');
@@ -218,8 +195,8 @@ export class Manager {
     /**
      * Set manager options.
      */
-    set(options?: Omit<ManagerOptions, 'recognizers'>): this {
-        if (!this.element || !options) {
+    set(options: Omit<ManagerOptions, 'recognizers'>): this {
+        if (!this.element) {
             return this;
         }
         const cssPropsChanged = options.cssProps !== undefined;
@@ -228,9 +205,7 @@ export class Manager {
         }
         assignDefined(this.options, options);
 
-        // Options that need a little more setup
         if (cssPropsChanged && this.options.cssProps) {
-            this.options.cssProps = { ...this.options.cssProps };
             this._styles.apply(this.options.cssProps);
         }
         if (options.enable !== undefined) {
@@ -251,7 +226,6 @@ export class Manager {
             this.pointers.setTarget(this.options.inputTarget);
         }
         if (options.pointerTypes !== undefined && this.pointers) {
-            this.options.pointerTypes = this.options.pointerTypes ? [...this.options.pointerTypes] : null;
             this.pointers.pointerTypes = this.options.pointerTypes;
             this.stop(true);
             this.pointers.reset();
@@ -264,7 +238,7 @@ export class Manager {
      * This session will be discarded when a new `[input]start` event is fired.
      * When forced, the recognizer cycle is stopped immediately.
      */
-    stop(force?: boolean): void {
+    stop(force?: boolean): this {
         if (this.session) {
             if (force || this.session.stopped !== 'forced') {
                 this.session.stopped = force ? 'forced' : 'stop';
@@ -280,6 +254,7 @@ export class Manager {
                 recognizer.state = 'possible';
             }
         }
+        return this;
     }
 
     /**
@@ -340,18 +315,13 @@ export class Manager {
     }
 
     /** @internal */
-    private _detachRecognizer(target: Recognizer): boolean {
-        const index = this.recognizers.indexOf(target);
-        if (index === -1) {
-            return false;
-        }
-        this.recognizers.splice(index, 1);
+    private _detachRecognizer(target: Recognizer): void {
+        this.recognizers.splice(this.recognizers.indexOf(target), 1);
         this.releaseRecognizer(target);
         target.detachLinks();
         target.reset();
         target.state = 'possible';
         target.manager = null;
-        return true;
     }
 
     /**
@@ -368,7 +338,7 @@ export class Manager {
         }
 
         // Holds the recognizer that is currently active or recognized in this frame
-        let curRecognizer = session.curRecognizer ?? null;
+        let curRecognizer = session.curRecognizer;
 
         // Reset when the last recognizer is completed, cancelled, or failed (promoting any simultaneous active recognizer)
         if (!curRecognizer || isTerminalState(curRecognizer.state)) {
@@ -390,7 +360,7 @@ export class Manager {
                 recognizer.canRecognizeWith(curRecognizer)
             ) {
                 recognizer.recognize(inputData);
-                curRecognizer = session.curRecognizer ?? null;
+                curRecognizer = session.curRecognizer;
                 if (curRecognizer === recognizer && (recognizer.state === 'cancelled' || recognizer.state === 'failed')) {
                     curRecognizer = session.curRecognizer = this._findActiveRecognizer(recognizer);
                 } else if (
@@ -415,7 +385,7 @@ export class Manager {
     get(recognizer: RecognizerRef): Recognizer | null;
     get(recognizer: RecognizerRef): Recognizer | null {
         if (recognizer instanceof Recognizer) {
-            return this.recognizers.includes(recognizer) ? recognizer : null;
+            return recognizer.manager === this ? recognizer : null;
         }
 
         for (const item of this.recognizers) {
@@ -431,15 +401,12 @@ export class Manager {
      * Existing recognizers with the same event name are replaced.
      */
     add(...recognizers: Recognizer[]): this {
-        if (!this.element || !recognizers.length) {
+        if (!this.element) {
             return this;
         }
 
         let changed = false;
         for (const recognizer of recognizers) {
-            if (!recognizer) {
-                continue;
-            }
             const existing = recognizer.options.event ? this.get(recognizer.options.event) : null;
             if (existing === recognizer) {
                 continue;
@@ -475,7 +442,8 @@ export class Manager {
         let removed = false;
         for (const ref of recognizers) {
             const target = this.get(ref);
-            if (target && this._detachRecognizer(target)) {
+            if (target) {
+                this._detachRecognizer(target);
                 removed = true;
             }
         }
@@ -514,7 +482,7 @@ export class Manager {
      * Complete a delayed async recognition (`Tap`, `Press`) if the manager and recognizer are still active.
      * @internal
      */
-    completeAsync(recognizer: Recognizer, input: PointerFrame | null): void {
+    completeAsync(recognizer: Recognizer, input: PointerFrame): void {
         const session = this.session;
         const cur = session?.curRecognizer ?? null;
         const active = Boolean(
@@ -531,7 +499,7 @@ export class Manager {
             return;
         }
         recognizer.state = 'recognized';
-        recognizer.tryEmit();
+        recognizer.tryEmit(input);
     }
 
     /**
@@ -567,12 +535,7 @@ export class Manager {
      * Bind one or more space-separated gesture events.
      * Supports `{ once: true }` to automatically unbind after the first firing.
      */
-    on<K extends keyof RecognizerEventMap>(
-        events: K,
-        handler: RecognizerEventListener<RecognizerEventMap[K]>,
-        options?: RecognizerEventListenerOptions,
-    ): this;
-    on<S extends string>(
+    on<S extends keyof RecognizerEventMap | (string & {})>(
         events: S,
         handler: RecognizerEventListener<RecognizerEventFor<S>>,
         options?: RecognizerEventListenerOptions,
@@ -583,7 +546,7 @@ export class Manager {
         options?: RecognizerEventListenerOptions,
     ): this;
     on(events: string, handler: RecognizerEventListener<any>, options?: RecognizerEventListenerOptions): this {
-        if (!this.element || !events || !handler) {
+        if (!this.element) {
             return this;
         }
 
@@ -605,14 +568,15 @@ export class Manager {
      * Unbind one or more space-separated gesture events.
      * Omit `handler` to remove all listeners for the given events.
      */
-    off<K extends keyof RecognizerEventMap>(events: K, handler?: RecognizerEventListener<RecognizerEventMap[K]>): this;
-    off<S extends string>(events: S, handler?: RecognizerEventListener<RecognizerEventFor<S>>): this;
-    off<TEvent extends RecognizerEvent = RecognizerEvent>(events: string, handler?: RecognizerEventListener<TEvent>): this;
+    off<S extends keyof RecognizerEventMap | (string & {})>(
+        events: S,
+        handler?: RecognizerEventListener<RecognizerEventFor<S>>,
+    ): this;
+    off<TEvent extends RecognizerEvent = RecognizerEvent>(
+        events: string,
+        handler?: RecognizerEventListener<TEvent>,
+    ): this;
     off(events: string, handler?: RecognizerEventListener<any>): this {
-        if (!events) {
-            return this;
-        }
-
         const { handlers } = this;
         for (const event of splitStr(events)) {
             if (!handler) {

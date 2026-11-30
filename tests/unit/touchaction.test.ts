@@ -7,16 +7,12 @@ import { Pinch } from '../../src/recognizers/pinch.ts';
 import { Press } from '../../src/recognizers/press.ts';
 import { Rotate } from '../../src/recognizers/rotate.ts';
 import { Swipe } from '../../src/recognizers/swipe.ts';
-import {
-    computeTouchAction,
-    normalizeTouchAction,
-    supportsTouchAction,
-} from '../../src/touchaction.ts';
+import { computeTouchAction } from '../../src/touchaction.ts';
 import { cleanupHitAreas, createHitArea, createInputData, createSrcEvent } from '../helpers/dom.ts';
 
 function expectedPanAction(axis: 'pan-x' | 'pan-y'): string {
     const compound = `${axis} pinch-zoom`;
-    return window.CSS?.supports?.('touch-action', compound) ? compound : axis;
+    return CSS.supports('touch-action', compound) ? compound : axis;
 }
 
 function makeActionRecognizer(tokens: string[]): Recognizer {
@@ -62,7 +58,7 @@ describe('TouchAction', () => {
     });
 
     it('computeTouchAction normalizes combined values, precedence, and token boundaries', () => {
-        const nativePinchZoom = Boolean(window.CSS?.supports?.('touch-action', 'pinch-zoom'));
+        const nativePinchZoom = CSS.supports('touch-action', 'pinch-zoom');
 
         expect(combineActions('none')).toBe('none');
         expect(combineActions('pan-x', 'none', 'auto')).toBe('none');
@@ -141,21 +137,16 @@ describe('TouchAction', () => {
         manager = null;
     });
 
-    it('normalizeTouchAction and Manager.set handle whitespace/case and invalid values', () => {
-        expect(normalizeTouchAction('  PAN-Y   PINCH-ZOOM ')).toBe('pan-y pinch-zoom');
-
+    it('Manager.set updates touch-action and restores on invalid values', () => {
         manager = new Manager(el, {
             recognizers: [new Pan({ direction: 'horizontal' })],
-            touchAction: ' COMPUTE ',
+            touchAction: 'compute',
         });
         expect(manager.touchAction).toBe(expectedPanAction('pan-y'));
 
-        manager.set({ touchAction: ' PAN-X ' });
+        manager.set({ touchAction: 'pan-x' });
         expect(manager.touchAction).toBe('pan-x');
         expect(el.style.touchAction).toBe('pan-x');
-
-        manager.set({ touchAction: 'pan-y   pinch-zoom' });
-        expect(manager.touchAction).toBe('pan-y pinch-zoom');
 
         manager.set({ touchAction: 'none' });
         expect(el.style.touchAction).toBe('none');
@@ -166,12 +157,12 @@ describe('TouchAction', () => {
     it('touch-action supports pinch-zoom, compound CSS.supports values, and graceful pan-y fallback', () => {
         manager = new Manager(el, { recognizers: [], touchAction: 'pinch-zoom' });
         expect(manager.touchAction).toBe('pinch-zoom');
-        if (window.CSS?.supports?.('touch-action', 'pinch-zoom')) {
+        if (CSS.supports('touch-action', 'pinch-zoom')) {
             expect(el.style.touchAction).toBe('pinch-zoom');
         }
 
         manager.set({ touchAction: 'pan-y pinch-zoom' });
-        if (window.CSS?.supports?.('touch-action', 'pan-y pinch-zoom')) {
+        if (CSS.supports('touch-action', 'pan-y pinch-zoom')) {
             expect(el.style.touchAction).toBe('pan-y pinch-zoom');
         }
 
@@ -183,16 +174,6 @@ describe('TouchAction', () => {
             manager!.set({ touchAction: 'pinch-zoom' });
             expect(el.style.touchAction).toBe('');
         });
-    });
-
-    it('supportsTouchAction delegates validation to CSS.supports and rejects invalid values', () => {
-        expect(supportsTouchAction('')).toBe(false);
-        expect(supportsTouchAction('pan-x pan-y pinch-zoom manipulation')).toBe(false);
-        expect(supportsTouchAction('constructor')).toBe(false);
-        expect(supportsTouchAction('toString')).toBe(false);
-        expect(supportsTouchAction('arbitrary-untrusted-value')).toBe(false);
-        expect(supportsTouchAction('pan-x')).toBe(true);
-        expect(supportsTouchAction('none')).toBe(true);
     });
 
     it('touch-action safely no-ops style writes on unstyled targets (document/window) and does not call preventDefault', () => {
@@ -215,18 +196,10 @@ describe('TouchAction', () => {
         }
     });
 
-    it('computeTouchAction falls back cleanly when pinch-zoom is unsupported and when CSS is absent', () => {
+    it('computeTouchAction falls back cleanly when pinch-zoom is unsupported', () => {
         withTouchActionSupport({ 'pinch-zoom': false }, () => {
             expect(computeTouchAction([makeActionRecognizer(['pinch-zoom', 'manipulation'])])).toBe('manipulation');
             expect(computeTouchAction([makeActionRecognizer(['pinch-zoom'])])).toBe('auto');
         });
-
-        const origCss = window.CSS;
-        try {
-            Object.defineProperty(window, 'CSS', { configurable: true, value: undefined });
-            expect(supportsTouchAction('pan-x')).toBe(false);
-        } finally {
-            Object.defineProperty(window, 'CSS', { configurable: true, value: origCss });
-        }
     });
 });

@@ -14,7 +14,7 @@ export interface RotateOptions extends AttrRecognizerOptions {
     event?: string;
     /** Minimum rotation angle in degrees (`deg`) before recognition starts. @default 0 */
     threshold?: number;
-    /** Required number of pointers (`0` matches any count). @default 2 */
+    /** Required number of pointers (`0` matches 2 or more pointers). @default 2 */
     pointers?: number;
 }
 
@@ -36,14 +36,10 @@ export class Rotate extends AttrRecognizer<RotateOptions> {
     }
 
     override attrTest(input: PointerFrame): boolean {
-        return super.attrTest(input) &&
-            (this.state === 'began' || this.state === 'changed' || Math.abs(input.rotation) > this.options.threshold!);
+        return super.attrTest(input) && Math.abs(input.rotation) > this.options.threshold!;
     }
 
-    override emit(input?: PointerFrame): void {
-        if (!input) {
-            return;
-        }
+    override emit(input: PointerFrame): void {
         super.emit(input, undefined, { rotation: input.rotation });
     }
 }

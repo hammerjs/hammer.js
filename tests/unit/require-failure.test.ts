@@ -104,13 +104,13 @@ describe('Require Failure', () => {
         tap.recognizeWith(pan);
 
         const initialSimultaneous = pan.simultaneous.size;
-        const initialRequireFail = pan.requireFail.length;
+        const initialRequireFail = pan.requireFail.size;
         expect(pan.recognizeWith('nonexistent')).toBe(pan);
         expect(pan.dropRecognizeWith('nonexistent')).toBe(pan);
         expect(pan.requireFailure('nonexistent')).toBe(pan);
         expect(pan.dropRequireFailure('nonexistent')).toBe(pan);
         expect(pan.simultaneous.size).toBe(initialSimultaneous);
-        expect(pan.requireFail).toHaveLength(initialRequireFail);
+        expect(pan.requireFail.size).toBe(initialRequireFail);
         expect(pan.canEmit()).toBe(true);
 
         const tapEvents = recordEvents(mgr, 'tap');
@@ -120,9 +120,9 @@ describe('Require Failure', () => {
         mgr.remove('pan');
 
         expect(pan.state).toBe('possible');
-        expect(pan.requireFail).toHaveLength(0);
+        expect(pan.requireFail.size).toBe(0);
         expect(pan.simultaneous.size).toBe(0);
-        expect(tap.requireFail).toHaveLength(0);
+        expect(tap.requireFail.size).toBe(0);
         expect(tap.canRecognizeWith(pan)).toBe(false);
         expect(tap.canEmit()).toBe(true);
 
@@ -139,12 +139,12 @@ describe('Require Failure', () => {
         mc.get('doubletap')?.set({ interval: 40 });
         mc.get('tap')?.requireFailure('doubletap');
 
-        expect(mc.get('doubletap')?.requireFail).toHaveLength(0);
+        expect(mc.get('doubletap')?.requireFail.size).toBe(0);
 
         const tap = mc.get('tap')!;
         tap.requireFailure('tap');
         tap.recognizeWith('tap');
-        expect(tap.requireFail.indexOf(tap)).toBe(-1);
+        expect(tap.requireFail.has(tap)).toBe(false);
         expect(tap.canRecognizeWith(tap)).toBe(false);
 
         const taps = recordEvents(mc, 'tap');

@@ -114,21 +114,14 @@ describe('EventEmitter & DOM Events', () => {
         expect(calls).toEqual([]);
     });
 
-    it('on, off, and emit guard missing arguments, preserve chaining, and handle Object.prototype event names', () => {
+    it('on, off, and emit preserve chaining and handle Object.prototype event names', () => {
         const hm = track(new Hammer(el, { inputTarget: document.body }));
         let called = 0;
         const handler = () => {
             called++;
         };
 
-        expect(hm.on(undefined as unknown as string, handler)).toBe(hm);
-        expect(hm.on('tap', undefined as unknown as () => void)).toBe(hm);
-        expect(hm.off(undefined as unknown as string)).toBe(hm);
-        expect(hm.handlers.has('tap')).toBe(false);
-
-        hm.off(undefined as unknown as string)
-            .on('tap', undefined as unknown as () => void)
-            .on('tap', handler);
+        expect(hm.on('tap', handler)).toBe(hm);
         expect(hm.off('swipeleft', handler)).toBe(hm);
 
         const data = makeEventData(hm.element!);

@@ -107,23 +107,11 @@ describe('InlineStyles (src/css.ts)', () => {
         expect(el.style.getPropertyValue('-webkit-user-select')).toBe('');
     });
 
-    it('safely no-ops on unstyled targets (window, document, null) and when globalThis.CSS is absent', () => {
+    it('safely no-ops on unstyled targets (window, document, null)', () => {
         for (const target of [window, document, null]) {
             const styles = new InlineStyles(target);
             expect(() => styles.apply({ touchAction: 'none', userSelect: 'none' })).not.toThrow();
             expect(() => styles.restore()).not.toThrow();
-        }
-
-        const el = createHitArea();
-        const origCss = window.CSS;
-        try {
-            Object.defineProperty(window, 'CSS', { configurable: true, value: undefined });
-            const styles = new InlineStyles(el);
-            styles.apply({ touchAction: 'none' });
-            expect(el.style.touchAction).toBe('');
-            styles.restore();
-        } finally {
-            Object.defineProperty(window, 'CSS', { configurable: true, value: origCss });
         }
     });
 

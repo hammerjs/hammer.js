@@ -18,11 +18,16 @@ export class AttrRecognizer<TOptions extends AttrRecognizerOptions = AttrRecogni
     /** @internal */
     protected _minPointers = 1;
 
-    attrTest(input: PointerFrame): boolean {
+    /** @internal */
+    private _hasValidPointers(input: PointerFrame): boolean {
         const optionPointers = this.options.pointers;
         return optionPointers === 0
             ? input.pointers.length >= this._minPointers
             : input.pointers.length === optionPointers;
+    }
+
+    attrTest(input: PointerFrame): boolean {
+        return this._hasValidPointers(input);
     }
 
     override process(input: PointerFrame): RecognizerState {
@@ -30,7 +35,7 @@ export class AttrRecognizer<TOptions extends AttrRecognizerOptions = AttrRecogni
         const { phase } = input;
 
         const isRecognized = state === 'began' || state === 'changed';
-        const isValid = this.attrTest(input);
+        const isValid = isRecognized ? this._hasValidPointers(input) : this.attrTest(input);
 
         if (phase === 'cancel' || !isValid) {
             return isRecognized ? 'cancelled' : 'failed';

@@ -2,8 +2,6 @@ import { getWindowForElement } from './dom.ts';
 import type { GestureDirection, Point } from './geometry.ts';
 import type { GesturePhase, PointerFrame, PointerLike, PointerType } from './pointer.ts';
 
-export type { GesturePhase };
-
 export interface RecognizerEventExtra {
     timeStamp?: number;
     deltaTime?: number;
@@ -31,6 +29,8 @@ const DOM_EVENT_INIT: EventInit = {
     composed: true,
 };
 
+const EXTRA_KEYS = ['tapCount', 'scale', 'rotation'] as const;
+
 /**
  * Clean, immutable-per-emit gesture event delivered to listeners and composed DOM events.
  */
@@ -41,19 +41,16 @@ export class RecognizerEvent {
     readonly target: EventTarget;
     /** Underlying native DOM event (`PointerEvent` or `FocusEvent` on window blur). */
     readonly srcEvent: PointerEvent | FocusEvent;
-
     /** Lifecycle phase of this frame (`'start' | 'move' | 'end' | 'cancel'`). */
     readonly phase: GesturePhase;
     /** Monotonic timestamp in milliseconds (`DOMHighResTimeStamp`). */
     readonly timeStamp: number;
     /** Elapsed time in milliseconds since the first pointer of the gesture went down. */
     readonly deltaTime: number;
-
     /** Pointer device type (`'touch' | 'pen' | 'mouse'` or custom string). */
     readonly pointerType: PointerType;
     /** Snapshot of all currently active pointers in this frame. */
     readonly pointers: readonly PointerLike[];
-
     /** Centroid of active pointers in viewport coordinates (`px`). */
     readonly center: Readonly<Point>;
     /** Cumulative horizontal displacement from gesture start in CSS pixels (`px`). */
@@ -64,14 +61,12 @@ export class RecognizerEvent {
     readonly distance: number;
     /** Angle of `(deltaX, deltaY)` in degrees (`-180` to `180`, `0` is right, `90` is down). */
     readonly angle: number;
-
     /** Recency-weighted horizontal velocity in `px/ms` (signed). */
     readonly velocityX: number;
     /** Recency-weighted vertical velocity in `px/ms` (signed). */
     readonly velocityY: number;
     /** Unsigned movement speed (`Math.hypot(velocityX, velocityY)`) in `px/ms`. */
     readonly speed: number;
-
     /** Instantaneous movement direction (`'none' | 'left' | 'right' | 'up' | 'down'`). */
     readonly direction: GestureDirection;
     /** Overall displacement direction from gesture start (`'none' | 'left' | 'right' | 'up' | 'down'`). */
@@ -97,26 +92,18 @@ export class RecognizerEvent {
         this.direction = extra?.direction ?? data.direction;
         this.offsetDirection = data.offsetDirection;
 
-        if (extra?.tapCount !== undefined) {
-            (this as { tapCount?: number }).tapCount = extra.tapCount;
-        } else if (data instanceof RecognizerEvent && 'tapCount' in data) {
-            (this as { tapCount?: number }).tapCount = (data as { tapCount: number }).tapCount;
-        }
-        if (extra?.scale !== undefined) {
-            (this as { scale?: number }).scale = extra.scale;
-        } else if (data instanceof RecognizerEvent && 'scale' in data) {
-            (this as { scale?: number }).scale = (data as { scale: number }).scale;
-        }
-        if (extra?.rotation !== undefined) {
-            (this as { rotation?: number }).rotation = extra.rotation;
-        } else if (data instanceof RecognizerEvent && 'rotation' in data) {
-            (this as { rotation?: number }).rotation = (data as { rotation: number }).rotation;
+        const isEvent = data instanceof RecognizerEvent;
+        for (const key of EXTRA_KEYS) {
+            const val = extra?.[key] ?? (isEvent ? (data as unknown as Record<string, number | undefined>)[key] : undefined);
+            if (val !== undefined) {
+                (this as unknown as Record<string, number>)[key] = val;
+            }
         }
     }
 
     /** Calls `srcEvent.preventDefault()`. */
     preventDefault(): void {
-        this.srcEvent?.preventDefault?.();
+        this.srcEvent.preventDefault();
     }
 }
 
@@ -124,15 +111,11 @@ export class RecognizerEvent {
  * Dispatch a composed DOM `Event` with `event.gesture = data`.
  */
 export function triggerDomEvent(event: string, data: RecognizerEvent, fallbackTarget: EventTarget): void {
-    const target = (data.target || fallbackTarget) as EventTarget | null;
-    if (!target?.dispatchEvent) {
+    const target = data.target || fallbackTarget;
+    if (!target.dispatchEvent) {
         return;
     }
-    const win = getWindowForElement(target) as Window & { Event?: typeof Event };
-    const EventCtor = typeof win?.Event === 'function' ? win.Event : (typeof Event === 'function' ? Event : null);
-    if (!EventCtor) {
-        return;
-    }
+    const EventCtor = (getWindowForElement(target) as Window & typeof globalThis).Event;
     const gestureEvent = new EventCtor(event, DOM_EVENT_INIT) as GestureDomEvent;
     gestureEvent.gesture = data;
     target.dispatchEvent(gestureEvent);

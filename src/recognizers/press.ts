@@ -5,7 +5,7 @@ import type { RecognizerOptions, RecognizerState } from '../recognizer.ts';
 export interface PressOptions extends RecognizerOptions {
     /** Base event name. @default 'press' */
     event?: string;
-    /** Required number of active pointers. @default 1 */
+    /** Required number of active pointers (`0` matches any count). @default 1 */
     pointers?: number;
     /** Hold duration in milliseconds (`ms`) before emitting `press` (`0` fires synchronously). @default 251 */
     time?: number;
@@ -25,30 +25,19 @@ export class Press extends Recognizer<PressOptions> {
     };
 
     /** @internal */
-    _timer: ReturnType<typeof setTimeout> | null;
+    _timer: ReturnType<typeof setTimeout> | null = null;
     /** @internal */
-    _input: PointerFrame | null;
+    _input: PointerFrame | null = null;
     /** @internal */
-    private _recognized: boolean;
+    private _recognized = false;
     /** @internal */
-    private _startNow: number;
-
-    constructor(options?: PressOptions) {
-        super(options);
-
-        this._timer = null;
-        this._input = null;
-        this._recognized = false;
-        this._startNow = 0;
-    }
-
-    override getTouchAction(): string[] {
-        return ['auto'];
-    }
+    private _startNow = 0;
 
     override process(input: PointerFrame): RecognizerState {
         const { options } = this;
-        const validPointers = input.pointers.length === options.pointers;
+        const validPointers = options.pointers === 0
+            ? input.pointers.length > 0
+            : input.pointers.length === options.pointers;
         const validMovement = input.distance < options.threshold!;
 
         if (
@@ -69,7 +58,9 @@ export class Press extends Recognizer<PressOptions> {
             }
             this._timer = setTimeout(() => {
                 this._timer = null;
-                this.manager?.completeAsync(this, this._input);
+                if (this._input) {
+                    this.manager?.completeAsync(this, this._input);
+                }
             }, holdTime);
             return 'possible';
         }
@@ -98,7 +89,7 @@ export class Press extends Recognizer<PressOptions> {
         this._startNow = 0;
     }
 
-    override emit(input?: PointerFrame): void {
+    override emit(input: PointerFrame): void {
         if (
             this.state !== 'recognized' || !this.manager ||
             this.manager.session?.stopped === 'forced'
@@ -106,7 +97,7 @@ export class Press extends Recognizer<PressOptions> {
             return;
         }
 
-        if (input?.phase === 'end') {
+        if (input.phase === 'end') {
             this.manager.emit(`${this.options.event!}up`, input);
         } else if (this._input) {
             const pressInput = this._input;

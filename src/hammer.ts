@@ -8,16 +8,6 @@ import { Rotate } from './recognizers/rotate.ts';
 import { Swipe } from './recognizers/swipe.ts';
 import { Tap } from './recognizers/tap.ts';
 
-export interface HammerFactory {
-    (element: EventTarget, options?: ManagerOptions): Manager;
-    new (element: EventTarget, options?: ManagerOptions): Manager;
-}
-
-/**
- * Instance type returned by `new Hammer(element, options)` (alias of `Manager`).
- */
-export type Hammer = Manager;
-
 function createDefaultRecognizers(): Recognizer[] {
     const rotate = new Rotate({ enable: false });
     const pinch = new Pinch({ enable: false });
@@ -35,17 +25,14 @@ function createDefaultRecognizers(): Recognizer[] {
 }
 
 /**
- * Create a `Manager` pre-configured with the default gesture preset
- * (`Rotate`, `Pinch`, `Swipe`, `Pan`, `Tap`, `doubletap`, `Press`).
- * Callable both with and without `new`.
+ * `Manager` pre-configured with the default gesture preset
+ * (`Rotate`, `Pinch`, `Swipe`, `Pan`, `doubletap`, `Tap`, `Press`).
  */
-export const Hammer: HammerFactory = (function (
-    element: EventTarget,
-    options?: ManagerOptions,
-): Manager {
-    const opts: ManagerOptions = options ? { ...options } : {};
-    if (opts.recognizers === undefined) {
-        opts.recognizers = createDefaultRecognizers();
+export class Hammer extends Manager {
+    constructor(element: EventTarget, options?: ManagerOptions) {
+        const opts: ManagerOptions = options?.recognizers === undefined
+            ? { ...options, recognizers: createDefaultRecognizers() }
+            : options;
+        super(element, opts);
     }
-    return new Manager(element, opts);
-}) as unknown as HammerFactory;
+}

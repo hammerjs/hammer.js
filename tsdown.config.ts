@@ -22,9 +22,9 @@ const banner = [
 ].join('\n');
 
 const globalDts = [
-    "import type { AttrRecognizer, HammerFactory, Manager, Pan, Pinch, Press, Recognizer, RecognizerEvent, Rotate, Swipe, Tap } from './index.js';",
+    "import type { AttrRecognizer, Hammer, Manager, Pan, Pinch, Press, Recognizer, RecognizerEvent, Rotate, Swipe, Tap } from './index.js';",
     '',
-    'export interface HammerGlobal extends HammerFactory {',
+    'export type HammerGlobal = typeof Hammer & {',
     '    VERSION: string;',
     '    Manager: typeof Manager;',
     '    RecognizerEvent: typeof RecognizerEvent;',
@@ -36,7 +36,7 @@ const globalDts = [
     '    Rotate: typeof Rotate;',
     '    Swipe: typeof Swipe;',
     '    Tap: typeof Tap;',
-    '}',
+    '};',
     '',
     'declare global {',
     '    interface Window {',

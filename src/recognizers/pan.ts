@@ -37,28 +37,12 @@ export class Pan extends AttrRecognizer<PanOptions> {
         direction: 'all',
     };
 
-    /** @internal */
-    private _direction: number;
-
-    constructor(options?: PanOptions) {
-        super(options);
-        this._direction = resolveDirection(this.options.direction);
-    }
-
-    override set(options?: Partial<PanOptions>): this {
-        if (options?.direction !== undefined) {
-            this._direction = resolveDirection(options.direction);
-        }
-        return super.set(options);
-    }
-
     override getTouchAction(): string[] {
-        return getDirectionTouchAction(this._direction);
+        return getDirectionTouchAction(resolveDirection(this.options.direction));
     }
 
     /** @internal */
-    private _resolveDirection(input: PointerFrame, useOffset: boolean): GestureDirection {
-        const optDirection = this._direction;
+    private _resolveDirection(input: PointerFrame, optDirection: number, useOffset: boolean): GestureDirection {
         const isHorizontal = Boolean(optDirection & DIR_HORIZONTAL);
         const isVertical = Boolean(optDirection & DIR_VERTICAL);
 
@@ -80,9 +64,12 @@ export class Pan extends AttrRecognizer<PanOptions> {
         return input.direction;
     }
 
-    directionTest(input: PointerFrame): boolean {
-        const optDirection = this._direction;
-        if (!(optDirection & DIR_ALL)) {
+    override attrTest(input: PointerFrame): boolean {
+        if (!super.attrTest(input)) {
+            return false;
+        }
+        const optDirection = resolveDirection(this.options.direction);
+        if (!optDirection) {
             return false;
         }
         const isHorizontal = Boolean(optDirection & DIR_HORIZONTAL);
@@ -91,20 +78,12 @@ export class Pan extends AttrRecognizer<PanOptions> {
             ? Math.abs(input.deltaX)
             : (isVertical && !isHorizontal ? Math.abs(input.deltaY) : input.distance);
 
-        const direction = this._resolveDirection(input, true);
+        const direction = this._resolveDirection(input, optDirection, true);
         return distance > this.options.threshold! && matchesDirection(optDirection, direction);
     }
 
-    override attrTest(input: PointerFrame): boolean {
-        return super.attrTest(input) &&
-            (this.state === 'began' || this.state === 'changed' || this.directionTest(input));
-    }
-
-    override emit(input?: PointerFrame): void {
-        if (!input) {
-            return;
-        }
-        const direction = this._resolveDirection(input, this.state === 'began');
+    override emit(input: PointerFrame): void {
+        const direction = this._resolveDirection(input, resolveDirection(this.options.direction), this.state === 'began');
         const additionalEvent = direction !== 'none' ? this.options.event! + direction : undefined;
         super.emit(input, additionalEvent, { direction });
     }

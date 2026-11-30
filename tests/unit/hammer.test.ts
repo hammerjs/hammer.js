@@ -57,7 +57,8 @@ describe('Hammer & Manager', () => {
     });
 
     it('Hammer/Manager constructors, defaults, options immutability, and recognizer add/replace/move/remove', () => {
-        hammer = Hammer(el);
+        hammer = new Hammer(el);
+        expect(hammer).toBeInstanceOf(Hammer);
         expect(hammer).toBeInstanceOf(Manager);
         expect(hammer.touchAction).toBe('pan-y pinch-zoom');
         expect(hammer.recognizers).toHaveLength(7);
@@ -99,7 +100,7 @@ describe('Hammer & Manager', () => {
         tap.requireFailure(dt);
         expect(hammer.add(tap)).toBe(hammer);
         expect(tap.canRecognizeWith(dt)).toBe(true);
-        expect(tap.requireFail).toHaveLength(1);
+        expect(tap.requireFail.size).toBe(1);
 
         expect(hammer.add(new Tap({ time: 1337 }))).toBe(hammer);
         expect(hammer.recognizers).toHaveLength(presetLen);
@@ -137,7 +138,7 @@ describe('Hammer & Manager', () => {
         expect(hammer.recognizers).toHaveLength(4);
         expect(hammer.get('pan')?.options.direction).toBe('up');
         expect(pan.simultaneous.size).toBe(2);
-        expect(pan.requireFail).toHaveLength(1);
+        expect(pan.requireFail.size).toBe(1);
         hammer.destroy();
 
         const doubletap = new Tap({ event: 'doubletap', taps: 2 });
@@ -146,7 +147,7 @@ describe('Hammer & Manager', () => {
         hammer = new Manager(el).add(doubletap, tap, press);
         doubletap.recognizeWith('tap').requireFailure('press');
         expect(hammer.get('doubletap')?.canRecognizeWith(hammer.get('tap')!)).toBe(true);
-        expect(hammer.get('doubletap')?.requireFail[0]).toBe(hammer.get('press'));
+        expect(hammer.get('doubletap')?.requireFail.has(hammer.get('press')!)).toBe(true);
         hammer.destroy();
 
         const oldTap = new Tap({ event: 'tap', time: 100 });
@@ -159,10 +160,10 @@ describe('Hammer & Manager', () => {
         });
         expect(hammer.get('tap')?.options.time).toBe(500);
         expect(hammer.get('pan')!.simultaneous.size).toBe(0);
-        expect(hammer.get('tap')?.requireFail).toHaveLength(0);
+        expect(hammer.get('tap')?.requireFail.size).toBe(0);
     });
 
-    it('Manager cssProps applies, clones, updates, restores on destroy/disable, and guards unsupported/method/null targets', () => {
+    it('Manager cssProps applies, updates, restores on destroy/disable, and guards unsupported/method/null targets', () => {
         const defaultCssProps: CssProps = {
             userSelect: 'none',
             touchCallout: 'none',
@@ -181,7 +182,7 @@ describe('Hammer & Manager', () => {
             }
         }
 
-        hammer = Hammer(el);
+        hammer = new Hammer(el);
         expect(hammer.options.cssProps).toEqual(defaultCssProps);
         expect((hammer.options.cssProps as Record<string, unknown>).userDrag).toBeUndefined();
         hammer.destroy();
@@ -192,7 +193,7 @@ describe('Hammer & Manager', () => {
             }
         }
 
-        hammer = Hammer(el, { cssProps: { unsupportedFakeCssProp: 'none' } });
+        hammer = new Hammer(el, { cssProps: { unsupportedFakeCssProp: 'none' } });
         expect('undefined' in el.style).toBe(false);
         hammer.destroy();
         expect('undefined' in el.style).toBe(false);
@@ -206,11 +207,7 @@ describe('Hammer & Manager', () => {
             expect(styleRec[userSelectProp]).toBe('none');
         }
 
-        const updatedCss = { userSelect: 'all' };
-        hammer.set({ cssProps: updatedCss });
-        expect(hammer.options.cssProps).not.toBe(updatedCss);
-        updatedCss.userSelect = 'auto';
-        expect((hammer.options.cssProps as CssProps).userSelect).toBe('all');
+        hammer.set({ cssProps: { userSelect: 'all' } });
         if (userSelectProp) {
             expect(styleRec[userSelectProp]).toBe('all');
         }
@@ -578,16 +575,11 @@ describe('Hammer & Manager', () => {
         hammer.destroy();
 
         hammer = new Manager(el, { recognizers: [], domEvents: true, touchAction: 'pan-y' });
-        expect(hammer.set()).toBe(hammer);
-        expect(hammer.set(null as unknown as ManagerOptions)).toBe(hammer);
+        expect(hammer.set({})).toBe(hammer);
         hammer.set({ enable: undefined, domEvents: undefined, touchAction: undefined });
         expect(hammer.options.enable).toBe(true);
         expect(hammer.options.domEvents).toBe(true);
         expect(hammer.options.touchAction).toBe('pan-y');
-
-        expect(hammer.on(null as unknown as string, () => {})).toBe(hammer);
-        expect(hammer.on('tap', null as unknown as () => void)).toBe(hammer);
-        expect(hammer.off(null as unknown as string)).toBe(hammer);
 
         let jsCalledAfterDomDestroy = 0;
         const onDomDestroy = () => {

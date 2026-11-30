@@ -2,7 +2,6 @@ export type { CssProps } from './css.ts';
 export { RecognizerEvent } from './event.ts';
 export type {
     GestureDomEvent,
-    GesturePhase,
     RecognizerEventExtra,
     RecognizerEventListener,
     RecognizerEventListenerOptions,
@@ -13,7 +12,6 @@ export type {
     Point,
 } from './geometry.ts';
 export { Hammer, Hammer as default } from './hammer.ts';
-export type { HammerFactory } from './hammer.ts';
 export { Manager } from './manager.ts';
 export type {
     BuiltinRecognizerMap,
@@ -21,7 +19,7 @@ export type {
     RecognizerEventFor,
     RecognizerEventMap,
 } from './manager.ts';
-export type { PointerFrame, PointerLike, PointerType } from './pointer.ts';
+export type { GesturePhase, PointerFrame, PointerLike, PointerType } from './pointer.ts';
 export { Recognizer } from './recognizer.ts';
 export type {
     EnableOption,

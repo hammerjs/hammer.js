@@ -227,7 +227,7 @@ describe('Press Gesture', () => {
 
         manager.remove(press2);
         press2.state = 'recognized';
-        expect(() => press2.emit()).not.toThrow();
+        expect(() => press2.emit(makePressInput())).not.toThrow();
     });
 
     it('Press claims curRecognizer on emit so Tap is blocked and moving past threshold releases Pan', () => {

@@ -185,11 +185,11 @@ describe('Swipe Gesture', () => {
         const events = recordEvents(hammer, 'swipe swiperight');
 
         recognizeSwipe({ maxPointers: 1 });
-        expect(events).toEqual(['swiperight', 'swipe']);
+        expect(events).toEqual(['swipe', 'swiperight']);
 
         events.length = 0;
         recognizeSwipe({ pointers: [{ clientX: 120, clientY: 50 }, { clientX: 130, clientY: 60 }], maxPointers: 2 });
-        expect(events).toEqual(['swiperight', 'swipe']);
+        expect(events).toEqual(['swipe', 'swiperight']);
 
         events.length = 0;
         const f1Start = { clientX: 10, clientY: 50 };
@@ -200,7 +200,7 @@ describe('Swipe Gesture', () => {
         feedInput(hammer, 'move', [f1End, f2End], undefined, { target: el, timeStamp: 1030 });
         feedInput(hammer, 'end', [f1End, f2End], [f2End], { target: el, timeStamp: 1035 });
         feedInput(hammer, 'end', [f1End], undefined, { target: el, timeStamp: 1040 });
-        expect(events).toEqual(['swiperight', 'swipe']);
+        expect(events).toEqual(['swipe', 'swiperight']);
 
         events.length = 0;
         const swipe = new Swipe({ pointers: 2, threshold: 10, velocity: 0.3 });
@@ -209,7 +209,7 @@ describe('Swipe Gesture', () => {
         expect(events).toHaveLength(0);
 
         recognizeSwipe({ pointers: [{ clientX: 120, clientY: 50 }, { clientX: 130, clientY: 60 }], maxPointers: 2 });
-        expect(events).toEqual(['swiperight', 'swipe']);
+        expect(events).toEqual(['swipe', 'swiperight']);
 
         events.length = 0;
         hammer.session!.stopped = 'forced';

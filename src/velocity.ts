@@ -7,21 +7,24 @@ export interface VelocityEstimate {
     speed: number;
 }
 
-export const VELOCITY_HORIZON_MS = 100;
-export const VELOCITY_ASSUME_STOPPED_MS = 40;
-export const VELOCITY_MIN_COALESCED_INTERVAL_MS = 4;
-export const VELOCITY_MIN_SAMPLE_INTERVAL_MS = 1;
+const VELOCITY_HORIZON_MS = 100;
+const VELOCITY_ASSUME_STOPPED_MS = 40;
+const VELOCITY_MIN_COALESCED_INTERVAL_MS = 4;
+const VELOCITY_MIN_SAMPLE_INTERVAL_MS = 1;
+/** Max VSync delivery lag (ms) where an identical outer frame sample duplicates the last coalesced event. */
+const VSYNC_DUPLICATE_WINDOW_MS = 20;
 
-const VELOCITY_HISTORY_CAPACITY = 32;
+const CAPACITY = 32;
+const CAPACITY_MASK = CAPACITY - 1;
 
 /**
  * Tracks a bounded rolling window of `(timeStamp, x, y)` samples in flat typed arrays
  * and computes recency-weighted 1st-order least-squares (LSQ1) velocity in `px/ms`.
  */
 export class VelocityTracker {
-    private readonly _t = new Float64Array(VELOCITY_HISTORY_CAPACITY);
-    private readonly _x = new Float64Array(VELOCITY_HISTORY_CAPACITY);
-    private readonly _y = new Float64Array(VELOCITY_HISTORY_CAPACITY);
+    private readonly _t = new Float64Array(CAPACITY);
+    private readonly _x = new Float64Array(CAPACITY);
+    private readonly _y = new Float64Array(CAPACITY);
     private _head = 0;
     private _size = 0;
 
@@ -37,9 +40,7 @@ export class VelocityTracker {
 
     /** Timestamp of the newest sample in the rolling window, or `undefined` if empty. */
     get latestTime(): number | undefined {
-        return this._size > 0
-            ? this._t[(this._head + this._size - 1) % VELOCITY_HISTORY_CAPACITY]
-            : undefined;
+        return this._size > 0 ? this._t[(this._head + this._size - 1) & CAPACITY_MASK] : undefined;
     }
 
     /**
@@ -60,7 +61,7 @@ export class VelocityTracker {
         }
 
         if (this._size > 0) {
-            const lastIdx = (this._head + this._size - 1) % VELOCITY_HISTORY_CAPACITY;
+            const lastIdx = (this._head + this._size - 1) & CAPACITY_MASK;
             const dt = timeStamp - this._t[lastIdx];
             if (dt > VELOCITY_ASSUME_STOPPED_MS || dt < -VELOCITY_HORIZON_MS) {
                 this.reset();
@@ -76,16 +77,69 @@ export class VelocityTracker {
         }
 
         let writeIdx: number;
-        if (this._size < VELOCITY_HISTORY_CAPACITY) {
-            writeIdx = (this._head + this._size) % VELOCITY_HISTORY_CAPACITY;
+        if (this._size < CAPACITY) {
+            writeIdx = (this._head + this._size) & CAPACITY_MASK;
             this._size++;
         } else {
             writeIdx = this._head;
-            this._head = (this._head + 1) % VELOCITY_HISTORY_CAPACITY;
+            this._head = (this._head + 1) & CAPACITY_MASK;
         }
         this._t[writeIdx] = timeStamp;
         this._x[writeIdx] = x;
         this._y[writeIdx] = y;
+    }
+
+    /**
+     * Ingest sub-frame coalesced pointermove samples (if available), then record the outer frame sample
+     * unless it is a VSync-delayed duplicate of the last recorded coalesced point.
+     */
+    addMoveSample(
+        srcEvent: PointerEvent | FocusEvent,
+        singlePointer: boolean,
+        timeStamp: number,
+        x: number,
+        y: number,
+    ): void {
+        // getCoalescedEvents() landed in Safari 18.2 (Baseline Newly available), so keep the runtime guard
+        const getCoalesced = (srcEvent as PointerEvent).getCoalescedEvents;
+        if (singlePointer && srcEvent.timeStamp > 0 && typeof getCoalesced === 'function') {
+            const coalesced = getCoalesced.call(srcEvent);
+            if (coalesced.length > 1) {
+                let lastRecordedT = -1;
+                let lastRecordedX = 0;
+                let lastRecordedY = 0;
+                const pe = srcEvent as PointerEvent;
+
+                for (const c of coalesced) {
+                    const cTime = c.timeStamp;
+                    const latestT = this.latestTime;
+                    if (
+                        cTime > 0 &&
+                        (timeStamp - cTime) >= VELOCITY_MIN_SAMPLE_INTERVAL_MS &&
+                        (timeStamp - cTime) <= VELOCITY_HORIZON_MS &&
+                        (latestT === undefined || (cTime - latestT) >= VELOCITY_MIN_COALESCED_INTERVAL_MS)
+                    ) {
+                        const cx = x + (c.clientX - pe.clientX);
+                        const cy = y + (c.clientY - pe.clientY);
+                        if (Number.isFinite(cx) && Number.isFinite(cy)) {
+                            this.addSample(cTime, cx, cy);
+                            lastRecordedT = cTime;
+                            lastRecordedX = cx;
+                            lastRecordedY = cy;
+                        }
+                    }
+                }
+
+                if (
+                    lastRecordedT !== -1 &&
+                    lastRecordedX === x && lastRecordedY === y &&
+                    (timeStamp - lastRecordedT) <= VSYNC_DUPLICATE_WINDOW_MS
+                ) {
+                    return;
+                }
+            }
+        }
+        this.addSample(timeStamp, x, y);
     }
 
     /**
@@ -97,7 +151,7 @@ export class VelocityTracker {
         if (this._size === 0 || !Number.isFinite(timeStamp)) {
             return;
         }
-        const lastIdx = (this._head + this._size - 1) % VELOCITY_HISTORY_CAPACITY;
+        const lastIdx = (this._head + this._size - 1) & CAPACITY_MASK;
         const lastT = this._t[lastIdx];
         const lastX = this._x[lastIdx];
         const lastY = this._y[lastIdx];
@@ -125,7 +179,7 @@ export class VelocityTracker {
 
         if (len >= 2) {
             const { _t, _x, _y, _head } = this;
-            const newestIdx = (_head + len - 1) % VELOCITY_HISTORY_CAPACITY;
+            const newestIdx = (_head + len - 1) & CAPACITY_MASK;
             const newestTime = _t[newestIdx];
             const newestX = _x[newestIdx];
             const newestY = _y[newestIdx];
@@ -133,12 +187,12 @@ export class VelocityTracker {
             let startOffset = len - 1;
             while (
                 startOffset > 0 &&
-                (newestTime - _t[(_head + startOffset - 1) % VELOCITY_HISTORY_CAPACITY]) <= VELOCITY_HORIZON_MS
+                (newestTime - _t[(_head + startOffset - 1) & CAPACITY_MASK]) <= VELOCITY_HORIZON_MS
             ) {
                 startOffset--;
             }
 
-            const oldestIdx = (_head + startOffset) % VELOCITY_HISTORY_CAPACITY;
+            const oldestIdx = (_head + startOffset) & CAPACITY_MASK;
             const span = newestTime - _t[oldestIdx];
             if (span > 0) {
                 const invSpan = 1 / span;
@@ -155,7 +209,7 @@ export class VelocityTracker {
                     let sty = 0;
 
                     for (let i = startOffset; i < len - 1; i++) {
-                        const idx = (_head + i) % VELOCITY_HISTORY_CAPACITY;
+                        const idx = (_head + i) & CAPACITY_MASK;
                         const tau = (_t[idx] - newestTime) * invSpan;
                         const u = 1 + tau;
                         const w = 0.1 + 0.9 * u * u;
@@ -194,7 +248,7 @@ export class VelocityTracker {
         const { _t, _x, _y, _head } = this;
         const cutoff = refT - VELOCITY_HORIZON_MS;
         for (let i = this._size - 2; i >= 0; i--) {
-            const idx = (_head + i) % VELOCITY_HISTORY_CAPACITY;
+            const idx = (_head + i) & CAPACITY_MASK;
             if (_t[idx] < cutoff) {
                 break;
             }

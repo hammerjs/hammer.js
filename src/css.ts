@@ -2,10 +2,6 @@ export type CssProps = Record<string, string>;
 
 const VENDOR_PREFIXES = ['', '-webkit-'] as const;
 
-function getElementStyle(target: EventTarget | null): CSSStyleDeclaration | null {
-    return (target as (EventTarget & { style?: CSSStyleDeclaration }) | null)?.style ?? null;
-}
-
 function toKebabCase(prop: string): string {
     if (prop.startsWith('--')) {
         return prop;
@@ -14,17 +10,13 @@ function toKebabCase(prop: string): string {
 }
 
 function resolveCssProp(property: string, value: string): string | undefined {
-    const css = globalThis.CSS;
-    if (!property || typeof css?.supports !== 'function') {
-        return undefined;
-    }
     const kebab = toKebabCase(property);
     if (kebab.startsWith('-')) {
-        return css.supports(kebab, value) ? kebab : undefined;
+        return CSS.supports(kebab, value) ? kebab : undefined;
     }
     for (const prefix of VENDOR_PREFIXES) {
         const prop = prefix + kebab;
-        if (css.supports(prop, value)) {
+        if (CSS.supports(prop, value)) {
             return prop;
         }
     }
@@ -44,18 +36,18 @@ function restoreProperty(style: CSSStyleDeclaration, prop: string, saved: [strin
  * Applies inline CSS properties to an element while tracking original inline values for clean restoration.
  */
 export class InlineStyles {
-    private _element: EventTarget | null;
+    private _style: CSSStyleDeclaration | null;
     private readonly _saved = new Map<string, [string, string]>();
 
     constructor(element: EventTarget | null) {
-        this._element = element;
+        this._style = (element as (EventTarget & { style?: CSSStyleDeclaration }) | null)?.style ?? null;
     }
 
     /**
      * Apply inline CSS properties, saving each property's original inline value and priority on first write.
      */
     apply(props: CssProps): void {
-        const style = getElementStyle(this._element);
+        const style = this._style;
         if (!style) {
             return;
         }
@@ -78,38 +70,42 @@ export class InlineStyles {
      * Restore saved inline CSS properties (all, or a single property name) and clear their backup.
      */
     restore(prop?: string): void {
-        if (!this._saved.size) {
+        const style = this._style;
+        if (!style || !this._saved.size) {
             return;
         }
-        const style = getElementStyle(this._element);
         if (prop !== undefined) {
             const kebab = toKebabCase(prop);
-            const candidates = kebab.startsWith('-') ? [kebab] : VENDOR_PREFIXES.map((p) => p + kebab);
-            for (const key of candidates) {
+            if (kebab.startsWith('-')) {
+                const saved = this._saved.get(kebab);
+                if (saved !== undefined) {
+                    restoreProperty(style, kebab, saved);
+                    this._saved.delete(kebab);
+                }
+                return;
+            }
+            for (const prefix of VENDOR_PREFIXES) {
+                const key = prefix + kebab;
                 const saved = this._saved.get(key);
                 if (saved !== undefined) {
-                    if (style) {
-                        restoreProperty(style, key, saved);
-                    }
+                    restoreProperty(style, key, saved);
                     this._saved.delete(key);
-                    break;
+                    return;
                 }
             }
             return;
         }
-        if (style) {
-            for (const [key, saved] of this._saved) {
-                restoreProperty(style, key, saved);
-            }
+        for (const [key, saved] of this._saved) {
+            restoreProperty(style, key, saved);
         }
         this._saved.clear();
     }
 
     /**
-     * Restore all saved inline CSS properties and release the element reference.
+     * Restore all saved inline CSS properties and release the style reference.
      */
     destroy(): void {
         this.restore();
-        this._element = null;
+        this._style = null;
     }
 }

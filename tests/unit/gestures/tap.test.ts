@@ -9,6 +9,7 @@ import type { PointerLike } from '../../../src/pointer.ts';
 import {
     cleanupHitAreas,
     createHitArea,
+    createInputData,
     dispatchPointerEvent,
     dispatchTap,
     feedInput,
@@ -97,7 +98,7 @@ describe('Tap Gesture', () => {
 
         const detachedTap = new Tap();
         detachedTap.state = 'recognized';
-        expect(() => detachedTap.emit()).not.toThrow();
+        expect(() => detachedTap.emit(createInputData())).not.toThrow();
     });
 
     it('Tap checks maxPointers, preserves tapCount with requireFailure, and resets on stop or intervening Pan', () => {
@@ -171,7 +172,7 @@ describe('Tap Gesture', () => {
         expect(panned.counts).toEqual([1]);
     });
 
-    it('Multi-pointer Tap handles sequential liftoff, trailing move/cancel/drag, and clears _input', () => {
+    it('Multi-pointer Tap handles sequential liftoff and trailing move/cancel/drag', () => {
         vi.useFakeTimers();
 
         const localEl = createHitArea();
@@ -199,22 +200,15 @@ describe('Tap Gesture', () => {
             feed(mgr, trailingCancel ? 'cancel' : 'end', [secondLift], [secondLift], t0 + 25);
         };
 
-        const mgr0 = track(new Hammer(localEl));
-        feed(mgr0, 'start', [f1], [f1], 10);
-        feed(mgr0, 'end', [f1], [f1], 20);
-        expect((mgr0.get('doubletap') as Tap)._input).toBeNull();
-
         const mgr1 = track(new Manager(localEl, { recognizers: [new Tap({ event: 'twofingerdouble', pointers: 2, taps: 2 })] }));
         const d1 = recordEvents(mgr1, 'twofingerdouble');
         feedTwoFingerTap(mgr1, 10, f2, false, false);
         feedTwoFingerTap(mgr1, 110, f2, false, false);
         expect(d1).toHaveLength(1);
-        expect((mgr1.get('twofingerdouble') as Tap)._input).toBeNull();
 
         const mgr2 = track(new Manager(localEl, { recognizers: [new Tap({ event: 'twofingerdouble', pointers: 2, taps: 2 })] }));
         const d2 = recordEvents(mgr2, 'twofingerdouble');
         feedTwoFingerTap(mgr2, 10, f1, false, false);
-        expect((mgr2.get('twofingerdouble') as Tap)._input).toBeNull();
         feedTwoFingerTap(mgr2, 110, f1, false, false);
         expect(d2).toHaveLength(1);
 
@@ -258,7 +252,6 @@ describe('Tap Gesture', () => {
 
         vi.advanceTimersByTime(80);
         expect(countsA).toEqual([1]);
-        expect(pairA.st._input).toBeNull();
         expect(tapsB).toHaveLength(1);
         expect(tapsC).toHaveLength(0);
         expect(tapsD).toHaveLength(0);
@@ -323,7 +316,6 @@ describe('Tap Gesture', () => {
 
         vi.advanceTimersByTime(60);
         expect(fired1).toHaveLength(0);
-        expect(st1._input).toBeNull();
         expect(st1.state).toBe('failed');
         expect(mgr1.session?.curRecognizer).toBeNull();
         expect(fired2).toHaveLength(0);

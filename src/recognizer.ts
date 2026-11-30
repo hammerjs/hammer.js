@@ -16,7 +16,7 @@ export type RecognizerState =
 
 export type EnableOption<TContext = unknown> =
     | boolean
-    | ((context: TContext, frame?: PointerFrame | null) => boolean);
+    | ((context: TContext, frame?: PointerFrame) => boolean);
 
 export interface RecognizerOptions {
     /** Base event name emitted by this recognizer. */
@@ -32,53 +32,31 @@ export function isTerminalState(state: RecognizerState): boolean {
     return state === 'recognized' || state === 'ended' || state === 'cancelled' || state === 'failed';
 }
 
-const STATE_SUFFIX: Partial<Record<RecognizerState, string>> = {
-    began: 'start',
-    changed: 'move',
-    ended: 'end',
-    cancelled: 'cancel',
-};
-
 /**
  * Base class for all gesture recognizers.
  */
 export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> {
-    static defaults: RecognizerOptions = {};
+    static defaults: RecognizerOptions = { enable: true };
 
     options: TOptions;
-    manager: Manager | null;
-    state: RecognizerState;
+    manager: Manager | null = null;
+    state: RecognizerState = 'possible';
     /** @internal */
-    simultaneous: Set<Recognizer>;
+    simultaneous = new Set<Recognizer>();
     /** @internal */
-    requireFail: Recognizer[];
+    requireFail = new Set<Recognizer>();
     /** @internal */
-    _requiredBy: Set<Recognizer>;
+    _requiredBy = new Set<Recognizer>();
 
     constructor(options?: TOptions) {
         const ctor = this.constructor as { defaults?: TOptions };
-        this.options = assignDefined({ ...ctor?.defaults } as TOptions, options);
-
-        this.manager = null;
-
-        if (this.options.enable === undefined) {
-            this.options.enable = true;
-        }
-
-        this.state = 'possible';
-
-        this.simultaneous = new Set();
-        this.requireFail = [];
-        this._requiredBy = new Set();
+        this.options = assignDefined({ enable: true, ...ctor.defaults } as TOptions, options);
     }
 
     /**
      * Update recognizer options (ignores explicit `undefined` values).
      */
-    set(options?: Partial<TOptions>): this {
-        if (!options) {
-            return this;
-        }
+    set(options: Partial<TOptions>): this {
         assignDefined(this.options, options);
 
         if (options.enable !== undefined && !isEnabled(this.options.enable, this)) {
@@ -95,12 +73,11 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
      * Allow simultaneous recognition with one or more other recognizers (bidirectional).
      */
     recognizeWith(...otherRecognizers: RecognizerRef[]): this {
-        const { simultaneous } = this;
         for (const other of otherRecognizers) {
             const resolved = resolveRecognizerRef(other, this);
-            if (resolved && resolved !== this && !simultaneous.has(resolved)) {
-                simultaneous.add(resolved);
-                resolved.recognizeWith(this);
+            if (resolved && resolved !== this) {
+                this.simultaneous.add(resolved);
+                resolved.simultaneous.add(this);
             }
         }
         return this;
@@ -124,11 +101,10 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
      * Require one or more other recognizers to fail before this recognizer can emit (one-way).
      */
     requireFailure(...otherRecognizers: RecognizerRef[]): this {
-        const { requireFail } = this;
         for (const other of otherRecognizers) {
             const resolved = resolveRecognizerRef(other, this);
-            if (resolved && resolved !== this && !requireFail.includes(resolved)) {
-                requireFail.push(resolved);
+            if (resolved && resolved !== this) {
+                this.requireFail.add(resolved);
                 resolved._requiredBy.add(this);
             }
         }
@@ -142,10 +118,7 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
         for (const other of otherRecognizers) {
             const resolved = resolveRecognizerRef(other, this);
             if (resolved) {
-                const index = this.requireFail.indexOf(resolved);
-                if (index > -1) {
-                    this.requireFail.splice(index, 1);
-                }
+                this.requireFail.delete(resolved);
                 resolved._requiredBy.delete(this);
             }
         }
@@ -158,46 +131,45 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
      */
     detachLinks(): void {
         for (const dependent of this._requiredBy) {
-            dependent.dropRequireFailure(this);
+            dependent.requireFail.delete(this);
         }
-        for (const required of this.requireFail.slice()) {
-            this.dropRequireFailure(required);
+        this._requiredBy.clear();
+        for (const required of this.requireFail) {
+            required._requiredBy.delete(this);
         }
+        this.requireFail.clear();
         for (const sim of this.simultaneous) {
             sim.simultaneous.delete(this);
         }
         this.simultaneous.clear();
     }
 
-    hasRequireFailures(): boolean {
-        return this.requireFail.length > 0;
-    }
-
+    /** @internal */
     canRecognizeWith(otherRecognizer: Recognizer): boolean {
         return this.simultaneous.has(otherRecognizer);
     }
 
     /**
-     * Emit gesture events via the attached manager. Prefer `tryEmit()` to honor `requireFailure`.
+     * Emit gesture events via the attached manager.
      */
-    emit(input?: PointerFrame, additionalEvent?: string, extra?: RecognizerEventExtra): void {
+    emit(input: PointerFrame, additionalEvent?: string, extra?: RecognizerEventExtra): void {
         const { manager } = this;
-        if (!manager || !input) {
+        if (!manager) {
             return;
         }
         const event = this.options.event!;
         const { state } = this;
-        const suffix = stateStr(state);
-        const startOrMove = (state === 'began' || state === 'changed') ? event + suffix : undefined;
-        const endOrCancel = (state === 'ended' || state === 'cancelled') ? event + suffix : undefined;
+        const startOrMove = state === 'began' ? `${event}start` : (state === 'changed' ? `${event}move` : undefined);
+        const endOrCancel = state === 'ended' ? `${event}end` : (state === 'cancelled' ? `${event}cancel` : undefined);
 
         manager.emitSequence(this, [startOrMove, event, additionalEvent, endOrCancel], input, extra);
     }
 
     /**
      * Emit if all `requireFailure` recognizers have failed; otherwise reset and fail.
+     * @internal
      */
-    tryEmit(input?: PointerFrame): void {
+    tryEmit(input: PointerFrame): void {
         if (this.canEmit()) {
             this.emit(input);
             return;
@@ -206,6 +178,7 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
         this.state = 'failed';
     }
 
+    /** @internal */
     canEmit(): boolean {
         for (const req of this.requireFail) {
             if (req.state !== 'failed' && req.state !== 'possible') {
@@ -217,6 +190,7 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
 
     /**
      * Evaluate `inputData` and update recognizer state.
+     * @internal
      */
     recognize(inputData: PointerFrame): void {
         if (!isEnabled(this.options.enable, this, inputData)) {
@@ -231,11 +205,7 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
 
         this.state = this.process(inputData);
 
-        if (
-            this.state === 'began' || this.state === 'changed' ||
-            this.state === 'ended' || this.state === 'recognized' ||
-            this.state === 'cancelled'
-        ) {
+        if (this.state !== 'possible' && this.state !== 'pending' && this.state !== 'failed') {
             this.tryEmit(inputData);
         }
     }
@@ -250,19 +220,14 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
     /**
      * Return preferred CSS `touch-action` tokens for this recognizer.
      */
-    getTouchAction(): string[] | undefined {
-        return undefined;
+    getTouchAction(): string[] {
+        return [];
     }
 
     /**
      * Reset internal recognizer state.
      */
     reset(): void {}
-}
-
-/** @internal */
-export function stateStr(state: RecognizerState): string {
-    return STATE_SUFFIX[state] ?? '';
 }
 
 function resolveRecognizerRef(

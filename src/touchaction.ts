@@ -15,11 +15,7 @@ export function computeTouchAction(recognizers: readonly Recognizer[]): string {
         if (!isEnabled(recognizer.options.enable, recognizer)) {
             continue;
         }
-        const actions = recognizer.getTouchAction();
-        if (!actions?.length) {
-            continue;
-        }
-        for (const token of actions) {
+        for (const token of recognizer.getTouchAction()) {
             if (token === 'none') {
                 return 'none';
             }
@@ -40,7 +36,7 @@ export function computeTouchAction(recognizers: readonly Recognizer[]): string {
     }
 
     // pinch-zoom restricts panning (strictly narrower than pan-x/pan-y)
-    if (hasPinchZoom && supportsTouchAction('pinch-zoom')) {
+    if (hasPinchZoom && CSS.supports('touch-action', 'pinch-zoom')) {
         return 'pinch-zoom';
     }
 
@@ -48,7 +44,7 @@ export function computeTouchAction(recognizers: readonly Recognizer[]): string {
     if (hasPanX || hasPanY) {
         const panAction = hasPanX ? 'pan-x' : 'pan-y';
         const withPinchZoom = `${panAction} pinch-zoom`;
-        return supportsTouchAction(withPinchZoom) ? withPinchZoom : panAction;
+        return CSS.supports('touch-action', withPinchZoom) ? withPinchZoom : panAction;
     }
 
     if (hasManipulation) {
@@ -56,21 +52,6 @@ export function computeTouchAction(recognizers: readonly Recognizer[]): string {
     }
 
     return 'auto';
-}
-
-export function supportsTouchAction(value: string): boolean {
-    if (!value) {
-        return false;
-    }
-    const css = globalThis.CSS;
-    return typeof css?.supports === 'function' && Boolean(css.supports('touch-action', value));
-}
-
-/**
- * Normalize a `touch-action` option string.
- */
-export function normalizeTouchAction(value: string): string {
-    return value.toLowerCase().trim().replace(/\s+/g, ' ');
 }
 
 /**

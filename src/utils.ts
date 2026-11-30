@@ -6,10 +6,7 @@ export function isEnabled<TContext, TFrame = undefined>(
     context: TContext,
     frame?: TFrame,
 ): boolean {
-    if (typeof option === 'function') {
-        return Boolean(option.call(context, context, frame));
-    }
-    return Boolean(option);
+    return Boolean(typeof option === 'function' ? option.call(context, context, frame) : option);
 }
 
 /**
@@ -17,12 +14,10 @@ export function isEnabled<TContext, TFrame = undefined>(
  */
 export function assignDefined<T extends object>(target: T, source?: Partial<T>): T {
     if (source) {
-        for (const key in source) {
-            if (Object.hasOwn(source, key)) {
-                const value = source[key];
-                if (value !== undefined) {
-                    (target as Record<string, unknown>)[key] = value;
-                }
+        for (const key of Object.keys(source) as Array<keyof T>) {
+            const value = source[key];
+            if (value !== undefined) {
+                target[key] = value as T[keyof T];
             }
         }
     }
