@@ -12,7 +12,7 @@ import { Manager } from '../../../src/manager.ts';
 import { PanRecognizer } from '../../../src/recognizers/pan.ts';
 import { PressRecognizer } from '../../../src/recognizers/press.ts';
 import { TapRecognizer } from '../../../src/recognizers/tap.ts';
-import type { HammerInput } from '../../../src/types.ts';
+import type { PointerFrame } from '../../../src/types.ts';
 import {
     cleanupHitAreas,
     createHitArea,
@@ -26,7 +26,7 @@ describe('Press Gesture', () => {
     let el: HTMLDivElement;
     let manager: Manager | null = null;
 
-    function makePressInput(overrides?: Partial<HammerInput>): HammerInput {
+    function makePressInput(overrides?: Partial<PointerFrame>): PointerFrame {
         return createInputData({
             eventType: INPUT_START,
             pointers: [{ pointerId: 1, clientX: 0, clientY: 0 }],

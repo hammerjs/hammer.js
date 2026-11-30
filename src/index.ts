@@ -19,11 +19,11 @@ export {
     STATE_POSSIBLE,
     STATE_RECOGNIZED,
 } from './constants.ts';
-export { HammerEvent, HammerInput } from './event.ts';
+export { HammerEvent, PointerFrame } from './event.ts';
 export { Hammer, Hammer as default } from './hammer.ts';
 export { Manager } from './manager.ts';
 export type { ResolvedManagerOptions } from './manager.ts';
-export { PointerEvents } from './pointerevents.ts';
+export { PointerTracker } from './pointer.ts';
 export { Recognizer } from './recognizer.ts';
 export { AttrRecognizer } from './recognizers/attribute.ts';
 export { PanRecognizer as Pan } from './recognizers/pan.ts';
@@ -37,25 +37,22 @@ export { VelocityTracker } from './velocity.ts';
 export type {
     AttrRecognizerOptions,
     BuiltinRecognizerMap,
-    ClonedInputData,
     CssProps,
     DirectionName,
     DirectionOption,
     EnableOption,
     GestureDirection,
     GestureDomEvent,
+    GesturePhase,
     HammerDefaults,
     HammerEventExtra,
     HammerEventFor,
     HammerEventMap,
-    HammerInputEvent,
     HammerListener,
     HammerListenerOptions,
     HammerOptions,
     HammerSession,
     HammerStatic,
-    InputCallback,
-    InputPhase,
     ManagerOptions,
     PanOptions,
     PinchEvent,
@@ -64,7 +61,6 @@ export type {
     PointerLike,
     PointerType,
     PressOptions,
-    RawInputData,
     RecognizerConstructor,
     RecognizerOptions,
     RecognizerRef,

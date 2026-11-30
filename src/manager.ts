@@ -14,8 +14,8 @@ import {
 } from './constants.ts';
 import { InlineStyles } from './css.ts';
 import { HAMMER_DEFAULTS } from './defaults.ts';
-import { HammerEvent, HammerInput, triggerDomEvent } from './event.ts';
-import { PointerEvents } from './pointerevents.ts';
+import { HammerEvent, PointerFrame, triggerDomEvent } from './event.ts';
+import { PointerTracker } from './pointer.ts';
 import { Recognizer } from './recognizer.ts';
 import { TouchAction } from './touchaction.ts';
 import type {
@@ -30,7 +30,7 @@ import type {
     HammerSession,
     ManagerOptions,
     PointerType,
-    RawInputData,
+    RawPointerData,
     RecognizerRef,
     RecognizerTuple,
 } from './types.ts';
@@ -64,7 +64,7 @@ export class Manager {
     /** @internal */
     private _cssProps: InlineStyles;
     element: EventTarget | null;
-    input: PointerEvents | null;
+    pointers: PointerTracker | null;
     touchAction!: TouchAction;
 
     constructor(element: EventTarget, options?: ManagerOptions) {
@@ -92,7 +92,7 @@ export class Manager {
         this._cssProps = new InlineStyles(element);
 
         this.element = element;
-        this.input = null;
+        this.pointers = null;
 
         if (this.options.cssProps) {
             this._cssProps.apply(this.options.cssProps);
@@ -119,7 +119,7 @@ export class Manager {
         }
 
         this.touchAction = new TouchAction(this, this.options.touchAction);
-        this.input = new PointerEvents(this, inputHandler);
+        this.pointers = new PointerTracker(this, inputHandler);
     }
 
     /**
@@ -142,20 +142,20 @@ export class Manager {
         if (options.touchAction !== undefined) {
             this.touchAction.update();
         }
-        if (options.inputTarget !== undefined && this.input) {
+        if (options.inputTarget !== undefined && this.pointers) {
             this.options.inputTarget = options.inputTarget || this.element;
             this.stop(true);
             // Clean up existing event listeners and reinitialize
-            this.input.destroy();
-            this.input.target = this.options.inputTarget;
-            this.input.init();
+            this.pointers.destroy();
+            this.pointers.target = this.options.inputTarget;
+            this.pointers.init();
         }
         if (
             (options.enable !== undefined && !boolOrFn(this.options.enable, [this])) ||
             options.pointerTypes !== undefined
         ) {
             this.stop(true);
-            this.input?.reset();
+            this.pointers?.reset();
         }
         return this;
     }
@@ -180,9 +180,9 @@ export class Manager {
     }
 
     /**
-     * Run the recognizers for the current input frame.
+     * Run the recognizers for the current pointer frame.
      */
-    recognize(inputData: HammerInput): void {
+    recognize(inputData: PointerFrame): void {
         const { session } = this;
         if (session.stopped || !this.element) {
             return;
@@ -414,7 +414,7 @@ export class Manager {
      * Emit an event to listeners (and optionally as a composed DOM event).
      * Always delivers a clean, immutable-per-emit `HammerEvent` snapshot.
      */
-    emit(event: string, data: HammerInput | HammerEvent, extra?: HammerEventExtra): void {
+    emit(event: string, data: PointerFrame | HammerEvent, extra?: HammerEventExtra): void {
         if (!this.element) {
             return;
         }
@@ -462,7 +462,7 @@ export class Manager {
     }
 
     /**
-     * Destroy the manager, restore element styles, and unbind input listeners.
+     * Destroy the manager, restore element styles, and unbind pointer listeners.
      */
     destroy(): void {
         this.touchAction?.destroy();
@@ -477,8 +477,8 @@ export class Manager {
         this._onceHandlers.clear();
         this.handlers.clear();
         this.session = {};
-        this.input?.destroy();
-        this.input = null;
+        this.pointers?.destroy();
+        this.pointers = null;
         this.element = null;
         this.options.inputTarget = null;
     }
@@ -519,10 +519,10 @@ function detachRecognizerLinks(recognizer: Recognizer): void {
 }
 
 /**
- * Process a normalized raw input frame from `PointerEvents`, reset session state on first pointer,
- * enrich gesture data, emit `hammer.input`, and run manager recognition.
+ * Process a normalized raw pointer batch from `PointerTracker`, reset session state on first pointer,
+ * compute the `PointerFrame`, and run manager recognition.
  */
-export function inputHandler(manager: Manager, eventType: number, rawInput: RawInputData): void {
+export function inputHandler(manager: Manager, eventType: number, rawInput: RawPointerData): void {
     const pointersLen = rawInput.pointers.length;
     const changedPointersLen = rawInput.changedPointers.length;
     const isFirst = Boolean(eventType & INPUT_START && (pointersLen - changedPointersLen === 0));
@@ -548,18 +548,14 @@ export function inputHandler(manager: Manager, eventType: number, rawInput: RawI
         manager.session = {};
     }
 
-    const input = new HammerInput(manager, eventType, rawInput, isFirst, isFinal);
+    const frame = new PointerFrame(manager, eventType, rawInput, isFirst, isFinal);
 
     try {
-        manager.emit('hammer.input', input, {
-            scale: input.scale,
-            rotation: input.rotation,
-        });
-        manager.recognize(input);
+        manager.recognize(frame);
     } finally {
         if (manager.element) {
             manager.session.prevInput =
-                (input.isFinal || manager.session.stopped === FORCED_STOP) ? null : input;
+                (frame.isFinal || manager.session.stopped === FORCED_STOP) ? null : frame;
         }
     }
 }

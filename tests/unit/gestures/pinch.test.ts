@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { INPUT_CANCEL, INPUT_END, INPUT_MOVE, INPUT_START } from '../../../src/constants.ts';
-import { HammerInput } from '../../../src/event.ts';
+import { PointerFrame } from '../../../src/event.ts';
 import { Hammer } from '../../../src/hammer.ts';
 import type { Manager } from '../../../src/manager.ts';
 import { PanRecognizer } from '../../../src/recognizers/pan.ts';
@@ -50,11 +50,11 @@ describe('Pinch Gesture', () => {
         expect(events).toEqual(['pinchstart', 'pinchout', 'pinchout', 'pinchcancel']);
     });
 
-    it('HammerInput guards overlapping start pointers for scale, and PinchRecognizer.emit skips pinchin/pinchout on NaN scale', () => {
+    it('PointerFrame guards overlapping start pointers for scale, and PinchRecognizer.emit skips pinchin/pinchout on NaN scale', () => {
         const overlapping = [{ pointerId: 1, clientX: 50, clientY: 50 }, { pointerId: 2, clientX: 50, clientY: 50 }];
         const spread = [{ pointerId: 1, clientX: 20, clientY: 50 }, { pointerId: 2, clientX: 80, clientY: 50 }];
 
-        const startOverlap = new HammerInput(hammer, INPUT_START, {
+        const startOverlap = new PointerFrame(hammer, INPUT_START, {
             pointers: overlapping,
             changedPointers: overlapping,
             pointerType: 'touch',
@@ -63,7 +63,7 @@ describe('Pinch Gesture', () => {
         hammer.session.prevInput = startOverlap;
         expect(startOverlap.scale).toBe(1);
 
-        const moveFromOverlap = new HammerInput(hammer, INPUT_MOVE, {
+        const moveFromOverlap = new PointerFrame(hammer, INPUT_MOVE, {
             pointers: spread,
             changedPointers: spread,
             pointerType: 'touch',
@@ -74,7 +74,7 @@ describe('Pinch Gesture', () => {
         hammer.session = {};
         const startPair = [{ pointerId: 1, clientX: 0, clientY: 0 }, { pointerId: 2, clientX: 10, clientY: 0 }];
         const doubledPair = [{ pointerId: 1, clientX: 0, clientY: 0 }, { pointerId: 2, clientX: 20, clientY: 0 }];
-        const startNormal = new HammerInput(hammer, INPUT_START, {
+        const startNormal = new PointerFrame(hammer, INPUT_START, {
             pointers: startPair,
             changedPointers: startPair,
             pointerType: 'touch',
@@ -82,7 +82,7 @@ describe('Pinch Gesture', () => {
         });
         hammer.session.prevInput = startNormal;
 
-        const moveDoubled = new HammerInput(hammer, INPUT_MOVE, {
+        const moveDoubled = new PointerFrame(hammer, INPUT_MOVE, {
             pointers: doubledPair,
             changedPointers: doubledPair,
             pointerType: 'touch',

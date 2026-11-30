@@ -1,5 +1,5 @@
 import { INPUT_CANCEL, INPUT_END, INPUT_MOVE } from './constants.ts';
-import type { HammerInput, VelocityEstimate } from './types.ts';
+import type { PointerFrame, VelocityEstimate } from './types.ts';
 
 interface VelocitySample {
     t: number;
@@ -124,10 +124,10 @@ export class VelocityTracker {
     }
 
     /**
-     * Ingest a normalized `HammerInput` frame, including coalesced sub-frame
+     * Ingest a normalized `PointerFrame` frame, including coalesced sub-frame
      * `PointerEvent`s and `INPUT_END` liftoff peel-off protection.
      */
-    addInput(input: HammerInput, prevInput?: HammerInput | null): void {
+    addInput(input: PointerFrame, prevInput?: PointerFrame | null): void {
         const { eventType, deltaX: x, deltaY: y } = input;
         if (eventType === INPUT_CANCEL) {
             this.reset();
@@ -234,7 +234,7 @@ export class VelocityTracker {
 
     /** @internal */
     private ingestCoalescedSamples(
-        input: HammerInput,
+        input: PointerFrame,
         srcEvent: PointerEvent | FocusEvent,
         timeStamp: number,
         x: number,

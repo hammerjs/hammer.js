@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { page } from 'vitest/browser';
-import { DIRECTION_ALL, DIRECTION_HORIZONTAL, Hammer, Manager, Pan, PointerEvents, Tap } from '../../src/index.ts';
-import type { GestureDirection, HammerEvent, InputPhase } from '../../src/types.ts';
+import { DIRECTION_ALL, DIRECTION_HORIZONTAL, Hammer, Manager, Pan, PointerTracker, Tap } from '../../src/index.ts';
+import type { GestureDirection, GesturePhase, HammerEvent } from '../../src/types.ts';
 import {
     isChromium,
     realMouseClick,
@@ -19,7 +19,7 @@ import {
 
 interface CapturedEvent {
     type: string;
-    phase: InputPhase;
+    phase: GesturePhase;
     direction: GestureDirection;
     offsetDirection: GestureDirection;
     isTrusted: boolean;
@@ -85,7 +85,7 @@ describe('Real browser-trusted Pointer Events E2E', () => {
 
         const mc = track(new Hammer(box));
         mc.get('pan')?.set({ direction: DIRECTION_ALL });
-        expect(mc.input).toBeInstanceOf(PointerEvents);
+        expect(mc.pointers).toBeInstanceOf(PointerTracker);
 
         const events: CapturedEvent[] = [];
         mc.on('tap panstart panmove panend panright', (ev) => events.push(summarize(ev)));
@@ -391,7 +391,7 @@ describe('Real browser-trusted Pointer Events E2E', () => {
             expect(panStart?.pointerType).toBe('pen');
             expect(panEnd?.isTrusted).toBe(true);
             expect(panEnd?.pointerType).toBe('pen');
-            expect(mc.input?.store).toHaveLength(0);
+            expect(mc.pointers?.store).toHaveLength(0);
         });
     });
 });

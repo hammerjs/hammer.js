@@ -11,7 +11,7 @@ import {
     STATE_RECOGNIZED,
 } from '../constants.ts';
 import { canContinueEmit, directionStr, resolveDirection } from '../recognizer.ts';
-import type { HammerInput, SwipeOptions } from '../types.ts';
+import type { PointerFrame, SwipeOptions } from '../types.ts';
 import { AttrRecognizer } from './attribute.ts';
 import { getDirectionTouchAction } from './pan.ts';
 
@@ -32,7 +32,7 @@ export class SwipeRecognizer extends AttrRecognizer<SwipeOptions> {
         return getDirectionTouchAction(resolveDirection(this.options.direction));
     }
 
-    override attrTest(input: HammerInput): boolean {
+    override attrTest(input: PointerFrame): boolean {
         if (!(input.eventType & INPUT_END)) {
             return false;
         }
@@ -61,7 +61,7 @@ export class SwipeRecognizer extends AttrRecognizer<SwipeOptions> {
             (!(maxVelocity! > 0) || velocity <= maxVelocity!);
     }
 
-    override recognize(inputData: HammerInput): void {
+    override recognize(inputData: PointerFrame): void {
         if (typeof this.options.enable !== 'function' && !(inputData.eventType & INPUT_END)) {
             this.state = STATE_FAILED;
             return;
@@ -69,11 +69,11 @@ export class SwipeRecognizer extends AttrRecognizer<SwipeOptions> {
         super.recognize(inputData);
     }
 
-    override process(input: HammerInput): number {
+    override process(input: PointerFrame): number {
         return this.attrTest(input) ? STATE_RECOGNIZED : STATE_FAILED;
     }
 
-    override emit(input?: HammerInput): void {
+    override emit(input?: PointerFrame): void {
         const { manager } = this;
         if (!manager || manager.session.stopped === FORCED_STOP || !input) {
             return;

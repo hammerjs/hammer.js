@@ -13,7 +13,7 @@ import {
 } from '../constants.ts';
 import { getDirection } from '../event.ts';
 import { directionStr, directionToName, resolveDirection } from '../recognizer.ts';
-import type { HammerInput, PanOptions } from '../types.ts';
+import type { PointerFrame, PanOptions } from '../types.ts';
 import { AttrRecognizer } from './attribute.ts';
 
 function getAxisDirection(value: number, negDir: number, posDir: number): number {
@@ -49,7 +49,7 @@ export class PanRecognizer extends AttrRecognizer<PanOptions> {
         return getDirectionTouchAction(resolveDirection(this.options.direction));
     }
 
-    directionTest(input: HammerInput): boolean {
+    directionTest(input: PointerFrame): boolean {
         const { options } = this;
         const optDirection = resolveDirection(options.direction);
         if (!(optDirection & DIRECTION_ALL)) {
@@ -77,7 +77,7 @@ export class PanRecognizer extends AttrRecognizer<PanOptions> {
         return matched;
     }
 
-    override attrTest(input: HammerInput): boolean {
+    override attrTest(input: PointerFrame): boolean {
         return super.attrTest(input) &&
             (Boolean(this.state & STATE_BEGAN) || this.directionTest(input));
     }
@@ -86,7 +86,7 @@ export class PanRecognizer extends AttrRecognizer<PanOptions> {
         this._startDirection = null;
     }
 
-    override emit(input?: HammerInput): void {
+    override emit(input?: PointerFrame): void {
         if (!input) {
             return;
         }

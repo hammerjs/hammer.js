@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DIRECTION_RIGHT, INPUT_CANCEL, INPUT_END, INPUT_MOVE, INPUT_START } from '../../src/constants.ts';
 import { computeIntervalInputData } from '../../src/event.ts';
-import type { HammerInput, HammerSession, PointerLike } from '../../src/types.ts';
+import type { PointerFrame, HammerSession, PointerLike } from '../../src/types.ts';
 import { SampleRingBuffer, VelocityTracker } from '../../src/velocity.ts';
 import { createInputData, createSrcEvent } from '../helpers/dom.ts';
 
@@ -17,8 +17,8 @@ function feedInterval(
     timeStamp: number,
     deltaX: number,
     deltaY: number,
-    extra?: Partial<HammerInput>,
-): HammerInput {
+    extra?: Partial<PointerFrame>,
+): PointerFrame {
     const inp = createInputData({
         eventType,
         timeStamp,
@@ -44,7 +44,7 @@ function feedFrame(
     domTimeStamp?: number,
     coalesced?: CoalescedSample[] | (() => CoalescedSample[]) | null,
     pointers?: PointerLike[],
-): HammerInput {
+): PointerFrame {
     const srcExtra: Record<string, unknown> = {
         timeStamp: domTimeStamp !== undefined ? domTimeStamp : timeStamp,
         clientX: x,
@@ -72,7 +72,7 @@ describe('Velocity Tracker', () => {
         // 1. Constant velocity (0.8 px/ms X, -0.4 px/ms Y) with uneven intervals
         const s1: HammerSession = {};
         const times = [0, 8, 21, 33, 50, 66, 85, 100];
-        let out!: HammerInput;
+        let out!: PointerFrame;
         for (let i = 0; i < times.length; i++) {
             out = feedInterval(s1, i === 0 ? INPUT_START : INPUT_MOVE, times[i], times[i] * 0.8, times[i] * -0.4);
         }
@@ -247,7 +247,7 @@ describe('Velocity Tracker', () => {
 
         feedFrame(session, INPUT_START, t0, 0, 0, 0, 0, domT0);
 
-        let out!: HammerInput;
+        let out!: PointerFrame;
         for (let frame = 1; frame <= 5; frame++) {
             const frameEnd = frame * 16;
             const coalesced: CoalescedSample[] = [];
@@ -299,7 +299,7 @@ describe('Velocity Tracker', () => {
             { wall: 1042, hw: 5032, x: 32 },
             { wall: 1048, hw: 5048, x: 48 },
         ];
-        let lastFrame!: HammerInput;
+        let lastFrame!: PointerFrame;
         for (const f of frames) {
             const sub: CoalescedSample[] = [];
             for (let s = 4; s <= 16; s += 4) {

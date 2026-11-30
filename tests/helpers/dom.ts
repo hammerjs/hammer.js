@@ -1,7 +1,7 @@
 import { DIRECTION_RIGHT, INPUT_MOVE } from '../../src/constants.ts';
 import { inputHandler } from '../../src/manager.ts';
 import type { Manager } from '../../src/manager.ts';
-import type { HammerInput, PointerLike, PointerType } from '../../src/types.ts';
+import type { PointerFrame, PointerLike, PointerType } from '../../src/types.ts';
 
 const POINTER_EVENT_TYPES: Record<string, string> = {
     start: 'pointerdown',
@@ -47,7 +47,7 @@ export function createSrcEvent(extra?: Record<string, unknown>): PointerEvent & 
     return srcEvent as unknown as PointerEvent & { prevented: boolean };
 }
 
-export function createInputData(overrides?: Partial<HammerInput>): HammerInput {
+export function createInputData(overrides?: Partial<PointerFrame>): PointerFrame {
     return {
         eventType: INPUT_MOVE,
         pointers: [{ clientX: 0, clientY: 0 }],

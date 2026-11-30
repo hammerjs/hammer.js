@@ -1,6 +1,6 @@
-import type { HammerEvent, HammerInput } from './event.ts';
+import type { HammerEvent, PointerFrame } from './event.ts';
 import type { Manager } from './manager.ts';
-import type { PointerEvents } from './pointerevents.ts';
+import type { PointerTracker } from './pointer.ts';
 import type { Recognizer } from './recognizer.ts';
 import type { AttrRecognizer } from './recognizers/attribute.ts';
 import type { PanRecognizer } from './recognizers/pan.ts';
@@ -36,17 +36,17 @@ export type DirectionName = GestureDirection | 'horizontal' | 'vertical' | 'all'
 /** Direction option accepting either a readable string (`'horizontal'`, `'all'`, ...) or a `DIRECTION_*` bitmask. */
 export type DirectionOption = DirectionName | number;
 
-/** Lifecycle phase of the underlying input frame that triggered an event. */
-export type InputPhase = 'start' | 'move' | 'end' | 'cancel';
+/** Lifecycle phase of the pointer frame that triggered a gesture event. */
+export type GesturePhase = 'start' | 'move' | 'end' | 'cancel';
 
-export interface RawInputData {
+export interface RawPointerData {
     pointers: PointerLike[];
     changedPointers: PointerLike[];
     pointerType: PointerType;
     srcEvent: PointerEvent | FocusEvent;
 }
 
-export type { HammerEvent, HammerInput };
+export type { HammerEvent, PointerFrame };
 
 /** Event payload emitted by `Tap` (`tap`, `doubletap`). */
 export interface TapEvent extends HammerEvent {
@@ -66,14 +66,6 @@ export interface RotateEvent extends HammerEvent {
     readonly rotation: number;
 }
 
-/** Raw per-frame event emitted on `'hammer.input'` before recognizers run. */
-export interface HammerInputEvent extends HammerEvent {
-    /** Cumulative two-pointer scale factor (`1` when fewer than two pointers are active). */
-    readonly scale: number;
-    /** Continuous unwrapped two-pointer rotation in degrees (`0` when fewer than two pointers are active). */
-    readonly rotation: number;
-}
-
 export interface HammerEventExtra {
     timeStamp?: number;
     deltaTime?: number;
@@ -85,8 +77,6 @@ export interface HammerEventExtra {
 }
 
 export interface HammerEventMap {
-    'hammer.input': HammerInputEvent;
-
     tap: TapEvent;
     doubletap: TapEvent;
 
@@ -168,7 +158,7 @@ export type HammerListener<TEvent extends HammerEvent = HammerEvent> = (event: T
 
 export type EnableOption<TContext = unknown> =
     | boolean
-    | ((context: TContext, input?: HammerInput | null) => boolean);
+    | ((context: TContext, frame?: PointerFrame | null) => boolean);
 
 export type CssProps = Record<string, string>;
 
@@ -308,7 +298,7 @@ export interface VelocityEstimate {
     speed: number;
 }
 
-export interface ClonedInputData {
+export interface SessionAnchor {
     timeStamp: number;
     pointers: Array<{ clientX: number; clientY: number; pointerId?: number }>;
     center: Point;
@@ -321,15 +311,15 @@ export interface ClonedInputData {
 export interface HammerSession {
     stopped?: number;
     curRecognizer?: Recognizer | null;
-    firstInput?: ClonedInputData;
-    firstMultiple?: ClonedInputData | null;
-    prevInput?: HammerInput | null;
+    firstInput?: SessionAnchor;
+    firstMultiple?: SessionAnchor | null;
+    prevInput?: PointerFrame | null;
     offsetDelta?: Point;
     prevDelta?: Point;
     velocityTracker?: VelocityTracker;
 }
 
-export type InputCallback = (manager: Manager, eventType: number, input: RawInputData) => void;
+export type PointerTrackerHandler = (manager: Manager, eventType: number, raw: RawPointerData) => void;
 
 export interface HammerStatic {
     (element: EventTarget, options?: HammerOptions): Manager;
@@ -362,8 +352,8 @@ export interface HammerStatic {
 
     Manager: typeof Manager;
     HammerEvent: typeof HammerEvent;
-    HammerInput: typeof HammerInput;
-    PointerEvents: typeof PointerEvents;
+    PointerFrame: typeof PointerFrame;
+    PointerTracker: typeof PointerTracker;
     TouchAction: typeof TouchAction;
     VelocityTracker: typeof VelocityTracker;
 

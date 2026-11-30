@@ -70,11 +70,7 @@
     mc.on("tap", onTap);
     mc.on("doubletap", onDoubleTap);
 
-    mc.on("hammer.input", function(ev) {
-        if (ev.phase === 'end' || ev.phase === 'cancel') {
-            resetElement();
-        }
-    });
+    mc.on("panend pancancel rotateend rotatecancel pinchend pinchcancel", resetElement);
 
 
     function resetElement() {

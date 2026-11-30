@@ -8,7 +8,7 @@ import {
     STATE_FAILED,
 } from '../constants.ts';
 import { Recognizer } from '../recognizer.ts';
-import type { AttrRecognizerOptions, HammerInput } from '../types.ts';
+import type { AttrRecognizerOptions, PointerFrame } from '../types.ts';
 
 /**
  * Base class for attribute-driven continuous recognizers (`Pan`, `Pinch`, `Rotate`, `Swipe`).
@@ -18,12 +18,12 @@ export class AttrRecognizer<TOptions extends AttrRecognizerOptions = AttrRecogni
         pointers: 1,
     };
 
-    attrTest(input: HammerInput): boolean {
+    attrTest(input: PointerFrame): boolean {
         const optionPointers = this.options.pointers;
         return optionPointers === 0 || input.pointers.length === optionPointers;
     }
 
-    override process(input: HammerInput): number {
+    override process(input: PointerFrame): number {
         const { state } = this;
         const { eventType } = input;
 

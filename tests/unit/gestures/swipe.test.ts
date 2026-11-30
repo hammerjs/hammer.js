@@ -16,7 +16,7 @@ import {
 import { Hammer } from '../../../src/hammer.ts';
 import type { Manager } from '../../../src/manager.ts';
 import { SwipeRecognizer } from '../../../src/recognizers/swipe.ts';
-import type { HammerInput } from '../../../src/types.ts';
+import type { PointerFrame } from '../../../src/types.ts';
 import {
     cleanupHitAreas,
     createHitArea,
@@ -31,7 +31,7 @@ describe('Swipe Gesture', () => {
     let hammer: Manager;
     let swipeCount: number;
 
-    function recognizeSwipe(overrides?: Partial<HammerInput>): void {
+    function recognizeSwipe(overrides?: Partial<PointerFrame>): void {
         const pointer = { clientX: 120, clientY: 50 };
         hammer.recognize(createInputData({
             pointers: [pointer],
@@ -116,7 +116,7 @@ describe('Swipe Gesture', () => {
         expect(events).toEqual(['swiperight']);
 
         events.length = 0;
-        const curved: Partial<HammerInput> = {
+        const curved: Partial<PointerFrame> = {
             distance: 98,
             deltaX: 92,
             deltaY: 34,

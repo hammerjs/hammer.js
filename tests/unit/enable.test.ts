@@ -4,7 +4,7 @@ import { Manager } from '../../src/manager.ts';
 import { PanRecognizer } from '../../src/recognizers/pan.ts';
 import { PressRecognizer } from '../../src/recognizers/press.ts';
 import { TapRecognizer } from '../../src/recognizers/tap.ts';
-import type { HammerInput } from '../../src/types.ts';
+import type { PointerFrame } from '../../src/types.ts';
 import {
     cleanupHitAreas,
     createHitArea,
@@ -72,7 +72,7 @@ describe('Recognizer & Manager enable', () => {
 
     it('enable constructor callback toggles recognition and receives recognizer and optional input', () => {
         let canRecognize = false;
-        const seenCalls: Array<{ recognizer: unknown; input: HammerInput | null | undefined }> = [];
+        const seenCalls: Array<{ recognizer: unknown; input: PointerFrame | null | undefined }> = [];
         let count = 0;
 
         const tap = new TapRecognizer({
@@ -132,7 +132,7 @@ describe('Recognizer & Manager enable', () => {
 
     it('statically disabled recognizer exits without reading or cloning inputData properties', () => {
         let getterReads = 0;
-        const input = {} as HammerInput;
+        const input = {} as PointerFrame;
         Object.defineProperty(input, 'distance', {
             enumerable: true,
             get() {
@@ -158,7 +158,7 @@ describe('Recognizer & Manager enable', () => {
             recognizers: [[PressRecognizer, { time: 20 }]],
         }));
         const pressEvents = recordEvents(mgr1, 'press');
-        mgr1.input!.domHandler({
+        mgr1.pointers!.domHandler({
             type: 'pointerdown',
             pointerId: 1,
             pointerType: 'touch',
@@ -203,14 +203,14 @@ describe('Recognizer & Manager enable', () => {
         }));
         const tapEvents = recordEvents(mgr, 'tap');
 
-        const origReset = mgr.input!.reset;
-        mgr.input!.reset = function (...args) {
+        const origReset = mgr.pointers!.reset;
+        mgr.pointers!.reset = function (...args) {
             resetCalls++;
             return origReset.apply(this, args);
         };
 
         const sendPtr = (type: string, id: number, x: number, pointerType = 'mouse', buttons = 0) => {
-            mgr.input!.domHandler({
+            mgr.pointers!.domHandler({
                 type,
                 pointerId: id,
                 pointerType,
@@ -229,13 +229,13 @@ describe('Recognizer & Manager enable', () => {
 
         enabled = true;
         sendPtr('pointerdown', 2, 10, 'mouse', 1);
-        expect(mgr.input!.store).toHaveLength(1);
+        expect(mgr.pointers!.store).toHaveLength(1);
 
         enabled = false;
         sendPtr('pointerup', 2, 10);
         sendPtr('pointermove', 2, 30);
         expect(resetCalls).toBe(2);
-        expect(mgr.input!.store).toHaveLength(0);
+        expect(mgr.pointers!.store).toHaveLength(0);
 
         enabled = true;
         sendPtr('pointermove', 2, 30);
@@ -243,6 +243,6 @@ describe('Recognizer & Manager enable', () => {
 
         sendPtr('pointerdown', 3, 10, 'touch', 1);
         mgr.set({ enable: false });
-        expect(mgr.input!.store).toHaveLength(0);
+        expect(mgr.pointers!.store).toHaveLength(0);
     });
 });

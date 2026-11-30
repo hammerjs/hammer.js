@@ -12,7 +12,7 @@ import { getCenter, getDirection, simpleCloneInputData } from '../../src/event.t
 import { Manager } from '../../src/manager.ts';
 import { Recognizer } from '../../src/recognizer.ts';
 import { AttrRecognizer } from '../../src/recognizers/attribute.ts';
-import type { AttrRecognizerOptions, HammerInput } from '../../src/types.ts';
+import type { AttrRecognizerOptions, PointerFrame } from '../../src/types.ts';
 import { boolOrFn, filterUndefined, now } from '../../src/utils.ts';
 import { cleanupHitAreas, createHitArea } from '../helpers/dom.ts';
 
@@ -76,7 +76,7 @@ describe('utils', () => {
         class CustomRecognizer extends AttrRecognizer<CustomOptions> {
             static override defaults: CustomOptions = { event: 'custom', pointers: 1, threshold: 5 };
 
-            override attrTest(input: HammerInput): boolean {
+            override attrTest(input: PointerFrame): boolean {
                 return super.attrTest(input) && input.distance > this.options.threshold!;
             }
         }
@@ -227,7 +227,7 @@ describe('utils', () => {
         for (const name of removedExports) {
             expect(hammerRecord[name]).toBeUndefined();
         }
-        expect(typeof Hammer.PointerEvents).toBe('function');
+        expect(typeof Hammer.PointerTracker).toBe('function');
     });
 
     it('getDirection handles cardinal, diagonal, and zero inputs', () => {
@@ -267,7 +267,7 @@ describe('utils', () => {
         expect(Hammer.Recognizer.prototype.constructor).toBe(Hammer.Recognizer);
         expect(new Hammer.Recognizer().constructor).toBe(Hammer.Recognizer);
         expect(Hammer.Manager.prototype.constructor).toBe(Hammer.Manager);
-        expect(Hammer.PointerEvents.prototype.constructor).toBe(Hammer.PointerEvents);
+        expect(Hammer.PointerTracker.prototype.constructor).toBe(Hammer.PointerTracker);
         expect(Hammer.TouchAction.prototype.constructor).toBe(Hammer.TouchAction);
     });
 });

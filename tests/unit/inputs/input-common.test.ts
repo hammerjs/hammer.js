@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { INPUT_TYPE_PEN } from '../../../src/constants.ts';
 import { Hammer } from '../../../src/hammer.ts';
 import { Manager } from '../../../src/manager.ts';
-import { PointerEvents, isAllowedPointerType } from '../../../src/pointerevents.ts';
+import { PointerTracker, isAllowedPointerType } from '../../../src/pointer.ts';
 import { PanRecognizer } from '../../../src/recognizers/pan.ts';
 import { TapRecognizer } from '../../../src/recognizers/tap.ts';
 import type { PointerType } from '../../../src/types.ts';
@@ -49,9 +49,9 @@ describe('Input: Common (pointerTypes, lifecycle & inputTarget)', () => {
         cleanupHitAreas();
     });
 
-    it('default Hammer(el) instantiates PointerEvents', () => {
+    it('default Hammer(el) instantiates PointerTracker', () => {
         manager = new Hammer(el);
-        expect(manager.input).toBeInstanceOf(PointerEvents);
+        expect(manager.pointers).toBeInstanceOf(PointerTracker);
     });
 
     it('Input domHandler ignores events after destroy and resets Input store on set({inputTarget})', () => {
@@ -61,16 +61,16 @@ describe('Input: Common (pointerTypes, lifecycle & inputTarget)', () => {
             domEvents: true,
             recognizers: [[TapRecognizer]],
         });
-        const domHandler = manager.input!.domHandler;
+        const domHandler = manager.pointers!.domHandler;
         domHandler(createPointerEvent('start', 10, 10, 1));
         manager.destroy();
         expect(() => domHandler(createPointerEvent('end', 10, 10, 1))).not.toThrow();
 
         manager = new Manager(el, { recognizers: [] });
-        manager.input!.handler(createPointerEvent('start', 10, 10, 1));
-        expect(manager.input!.store).toHaveLength(1);
+        manager.pointers!.handler(createPointerEvent('start', 10, 10, 1));
+        expect(manager.pointers!.store).toHaveLength(1);
         manager.set({ inputTarget: newTarget });
-        expect(manager.input!.store).toHaveLength(0);
+        expect(manager.pointers!.store).toHaveLength(0);
     });
 
     it('Input binds to options.inputTarget and rebinds on Manager.set({inputTarget})', () => {
@@ -112,7 +112,7 @@ describe('Input: Common (pointerTypes, lifecycle & inputTarget)', () => {
             pointerTypes: ['touch'],
         });
 
-        const pe = new PointerEvents(manager, (_mgr, type, data) => {
+        const pe = new PointerTracker(manager, (_mgr, type, data) => {
             calls.push({ type, pointerType: data.pointerType });
         });
 
@@ -138,13 +138,12 @@ describe('Input: Common (pointerTypes, lifecycle & inputTarget)', () => {
             manager.set({ pointerTypes: ['touch'] });
             expect(isAllowedPointerType(manager, 'touch')).toBe(true);
 
+            manager.add(new TapRecognizer());
             manager.set({ pointerTypes: ['mouse'] });
-            const inputEvents: PointerType[] = [];
-            manager.on('hammer.input', (ev) => {
-                inputEvents.push(ev.pointerType);
-            });
-            manager.input!.handler(createPointerEvent('start', 10, 10, 5, { pointerType: 'touch' }));
-            expect(inputEvents).toHaveLength(0);
+            const taps = recordEvents(manager, 'tap');
+            manager.pointers!.handler(createPointerEvent('start', 10, 10, 5, { pointerType: 'touch' }));
+            manager.pointers!.handler(createPointerEvent('end', 10, 10, 5, { pointerType: 'touch' }));
+            expect(taps).toHaveLength(0);
         } finally {
             pe.destroy();
         }
@@ -161,18 +160,18 @@ describe('Input: Common (pointerTypes, lifecycle & inputTarget)', () => {
         });
         const panEvents = recordEvents(manager, 'panstart panmove panend');
 
-        manager.input!.handler({ type: 'pointerdown', pointerId: 1, pointerType: 'touch', isPrimary: true, button: 0, buttons: 1, clientX: 10, clientY: 10, target: el } as unknown as PointerEvent);
-        manager.input!.handler({ type: 'pointermove', pointerId: 1, pointerType: 'touch', isPrimary: true, button: 0, buttons: 1, clientX: 30, clientY: 10, target: el } as unknown as PointerEvent);
-        expect(manager.input!.store).toHaveLength(1);
+        manager.pointers!.handler({ type: 'pointerdown', pointerId: 1, pointerType: 'touch', isPrimary: true, button: 0, buttons: 1, clientX: 10, clientY: 10, target: el } as unknown as PointerEvent);
+        manager.pointers!.handler({ type: 'pointermove', pointerId: 1, pointerType: 'touch', isPrimary: true, button: 0, buttons: 1, clientX: 30, clientY: 10, target: el } as unknown as PointerEvent);
+        expect(manager.pointers!.store).toHaveLength(1);
 
         manager.set({ pointerTypes: ['pen'] });
-        expect(manager.input!.store).toHaveLength(0);
+        expect(manager.pointers!.store).toHaveLength(0);
 
-        manager.input!.handler({ type: 'pointerup', pointerId: 1, pointerType: 'touch', isPrimary: true, button: 0, buttons: 0, clientX: 30, clientY: 10, target: el } as unknown as PointerEvent);
-        expect(manager.input!.store).toHaveLength(0);
+        manager.pointers!.handler({ type: 'pointerup', pointerId: 1, pointerType: 'touch', isPrimary: true, button: 0, buttons: 0, clientX: 30, clientY: 10, target: el } as unknown as PointerEvent);
+        expect(manager.pointers!.store).toHaveLength(0);
 
-        manager.input!.handler({ type: 'pointerdown', pointerId: 2, pointerType: 'pen', isPrimary: true, button: 0, buttons: 1, clientX: 50, clientY: 50, target: el } as unknown as PointerEvent);
-        manager.input!.handler({ type: 'pointerup', pointerId: 2, pointerType: 'pen', isPrimary: true, button: 0, buttons: 0, clientX: 50, clientY: 50, target: el } as unknown as PointerEvent);
+        manager.pointers!.handler({ type: 'pointerdown', pointerId: 2, pointerType: 'pen', isPrimary: true, button: 0, buttons: 1, clientX: 50, clientY: 50, target: el } as unknown as PointerEvent);
+        manager.pointers!.handler({ type: 'pointerup', pointerId: 2, pointerType: 'pen', isPrimary: true, button: 0, buttons: 0, clientX: 50, clientY: 50, target: el } as unknown as PointerEvent);
         expect(penTaps).toBe(1);
         expect(panEvents).toEqual(['panstart']);
     });
@@ -190,21 +189,21 @@ describe('Input: Common (pointerTypes, lifecycle & inputTarget)', () => {
             expect(frameA.added).toHaveLength(0);
 
             // Pointer down attaches window listeners lazily; pointer up detaches them
-            manager.input!.handler(createPointerEvent('start', 10, 10, 1));
+            manager.pointers!.handler(createPointerEvent('start', 10, 10, 1));
             expect(frameA.added).toHaveLength(4);
             expect(frameA.removed).toHaveLength(0);
 
-            manager.input!.handler(createPointerEvent('end', 10, 10, 1));
+            manager.pointers!.handler(createPointerEvent('end', 10, 10, 1));
             expect(frameA.removed).toHaveLength(4);
 
             // Active pointer during set({ inputTarget }) detaches frameA listeners and binds frameB on next pointerdown
-            manager.input!.handler(createPointerEvent('start', 10, 10, 2));
+            manager.pointers!.handler(createPointerEvent('start', 10, 10, 2));
             expect(frameA.added).toHaveLength(8);
             manager.set({ inputTarget: frameB.target });
             expect(frameA.removed).toHaveLength(8);
             expect(frameB.added).toHaveLength(0);
 
-            manager.input!.handler(createPointerEvent('start', 10, 10, 3));
+            manager.pointers!.handler(createPointerEvent('start', 10, 10, 3));
             expect(frameB.added).toHaveLength(4);
 
             manager.destroy();

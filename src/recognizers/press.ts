@@ -10,7 +10,7 @@ import {
     TOUCH_ACTION_AUTO,
 } from '../constants.ts';
 import { isRecognizerActive, Recognizer } from '../recognizer.ts';
-import type { HammerInput, PressOptions } from '../types.ts';
+import type { PointerFrame, PressOptions } from '../types.ts';
 import { now } from '../utils.ts';
 
 /**
@@ -27,7 +27,7 @@ export class PressRecognizer extends Recognizer<PressOptions> {
     /** @internal */
     _timer: ReturnType<typeof setTimeout> | null;
     /** @internal */
-    override _input: HammerInput | null;
+    override _input: PointerFrame | null;
     /** @internal */
     private _recognized: boolean;
     /** @internal */
@@ -46,7 +46,7 @@ export class PressRecognizer extends Recognizer<PressOptions> {
         return [TOUCH_ACTION_AUTO];
     }
 
-    override process(input: HammerInput): number {
+    override process(input: PointerFrame): number {
         const { options } = this;
         const validPointers = input.pointers.length === options.pointers;
         const validMovement = input.distance < options.threshold!;
@@ -95,7 +95,7 @@ export class PressRecognizer extends Recognizer<PressOptions> {
         this._startNow = 0;
     }
 
-    override emit(input?: HammerInput): void {
+    override emit(input?: PointerFrame): void {
         if (
             this.state !== STATE_RECOGNIZED || !this.manager ||
             this.manager.session.stopped === FORCED_STOP

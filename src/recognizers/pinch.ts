@@ -1,5 +1,5 @@
 import { STATE_BEGAN, TOUCH_ACTION_NONE } from '../constants.ts';
-import type { HammerInput, PinchOptions } from '../types.ts';
+import type { PointerFrame, PinchOptions } from '../types.ts';
 import { AttrRecognizer } from './attribute.ts';
 
 /**
@@ -16,12 +16,12 @@ export class PinchRecognizer extends AttrRecognizer<PinchOptions> {
         return [TOUCH_ACTION_NONE];
     }
 
-    override attrTest(input: HammerInput): boolean {
+    override attrTest(input: PointerFrame): boolean {
         return super.attrTest(input) &&
             (Math.abs(input.scale - 1) > this.options.threshold! || Boolean(this.state & STATE_BEGAN));
     }
 
-    override emit(input?: HammerInput): void {
+    override emit(input?: PointerFrame): void {
         if (!input) {
             return;
         }

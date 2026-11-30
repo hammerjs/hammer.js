@@ -13,16 +13,16 @@ import { getWindowForElement, hasParent } from './dom.ts';
 import type { Manager } from './manager.ts';
 import { directionToName } from './recognizer.ts';
 import type {
-    ClonedInputData,
     GestureDirection,
     GestureDomEvent,
+    GesturePhase,
     HammerEventExtra,
     HammerSession,
-    InputPhase,
     Point,
     PointerLike,
     PointerType,
-    RawInputData,
+    RawPointerData,
+    SessionAnchor,
     VelocityEstimate,
 } from './types.ts';
 import { now } from './utils.ts';
@@ -47,9 +47,9 @@ function hasSamePrimaryPointerPair(
 }
 
 /**
- * Computed per-frame input state passed to `Recognizer` instances during recognition.
+ * Computed per-frame pointer geometry and motion state passed to `Recognizer` instances.
  */
-export class HammerInput implements RawInputData {
+export class PointerFrame implements RawPointerData {
     readonly pointers: PointerLike[];
     readonly changedPointers: PointerLike[];
     readonly pointerType: PointerType;
@@ -78,7 +78,7 @@ export class HammerInput implements RawInputData {
     constructor(
         manager: Manager,
         eventType: number,
-        rawInput: RawInputData,
+        rawInput: RawPointerData,
         isFirst = Boolean(eventType & INPUT_START && (rawInput.pointers.length - rawInput.changedPointers.length === 0)),
         isFinal = Boolean(eventType & (INPUT_END | INPUT_CANCEL) && (rawInput.pointers.length - rawInput.changedPointers.length === 0)),
     ) {
@@ -218,7 +218,7 @@ function computeScaleAndRotation(
  */
 export function computeIntervalInputData(
     session: HammerSession,
-    input: HammerInput,
+    input: PointerFrame,
 ): VelocityEstimate & { direction: number } {
     const tracker = (session.velocityTracker ||= new VelocityTracker());
     const { eventType, deltaX: x, deltaY: y } = input;
@@ -270,7 +270,7 @@ function resolveEventTarget(srcEvent: PointerEvent | FocusEvent, managerElement:
 export function simpleCloneInputData(
     input: { pointers: PointerLike[] },
     timeStamp: number = now(),
-): ClonedInputData {
+): SessionAnchor {
     const pointers = input.pointers.map(({ clientX, clientY, pointerId }) => ({
         clientX,
         clientY,
@@ -353,7 +353,7 @@ export function normalizeAngle(angle: number): number {
     return angle || 0;
 }
 
-function inputPhaseStr(eventType: number): InputPhase {
+function gesturePhaseStr(eventType: number): GesturePhase {
     if (eventType & INPUT_CANCEL) {
         return 'cancel';
     }
@@ -377,8 +377,8 @@ export class HammerEvent {
     /** Underlying native DOM event (`PointerEvent` or `FocusEvent` on window blur). */
     readonly srcEvent: PointerEvent | FocusEvent;
 
-    /** Input lifecycle phase of this frame (`'start' | 'move' | 'end' | 'cancel'`). */
-    readonly phase: InputPhase;
+    /** Lifecycle phase of this frame (`'start' | 'move' | 'end' | 'cancel'`). */
+    readonly phase: GesturePhase;
     /** Monotonic timestamp in milliseconds (`DOMHighResTimeStamp`). */
     readonly timeStamp: number;
     /** Elapsed time in milliseconds since the first pointer of the gesture went down. */
@@ -412,7 +412,7 @@ export class HammerEvent {
     /** Overall displacement direction from gesture start (`'none' | 'left' | 'right' | 'up' | 'down'`). */
     readonly offsetDirection: GestureDirection;
 
-    constructor(type: string, data: HammerInput | HammerEvent, extra?: HammerEventExtra) {
+    constructor(type: string, data: PointerFrame | HammerEvent, extra?: HammerEventExtra) {
         this.type = type;
         this.target = data.target;
         this.srcEvent = data.srcEvent;
@@ -430,7 +430,7 @@ export class HammerEvent {
         this.speed = data.speed;
 
         if ('eventType' in data) {
-            this.phase = inputPhaseStr(data.eventType);
+            this.phase = gesturePhaseStr(data.eventType);
             this.direction = directionToName(data.direction);
             this.offsetDirection = directionToName(data.offsetDirection);
         } else {

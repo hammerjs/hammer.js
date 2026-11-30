@@ -15,7 +15,7 @@ import {
 import { Hammer } from '../../../src/hammer.ts';
 import type { Manager } from '../../../src/manager.ts';
 import { PanRecognizer } from '../../../src/recognizers/pan.ts';
-import type { HammerInput } from '../../../src/types.ts';
+import type { PointerFrame } from '../../../src/types.ts';
 import {
     cleanupHitAreas,
     createHitArea,
@@ -26,7 +26,7 @@ import {
     recordEvents,
 } from '../../helpers/dom.ts';
 
-function makePanInput(overrides?: Partial<HammerInput>): HammerInput {
+function makePanInput(overrides?: Partial<PointerFrame>): PointerFrame {
     return createInputData({
         eventType: INPUT_MOVE,
         pointers: [{ clientX: 0, clientY: 0 }],
@@ -128,7 +128,7 @@ describe('Pan Gesture', () => {
     });
 
     it('single-axis and directional Pan enforce axis threshold and reject perpendicular or opposite wiggles', () => {
-        const cases: Array<[number, string, Array<{ input: Partial<HammerInput>; expected: string[] }>]> = [
+        const cases: Array<[number, string, Array<{ input: Partial<PointerFrame>; expected: string[] }>]> = [
             [DIRECTION_HORIZONTAL, 'panstart', [
                 { input: { distance: 25, deltaX: 1, deltaY: 25, direction: DIRECTION_RIGHT }, expected: [] },
                 { input: { distance: 28, deltaX: 12, deltaY: 25, direction: DIRECTION_RIGHT }, expected: ['panstart'] },

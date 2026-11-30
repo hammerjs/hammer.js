@@ -21,7 +21,7 @@ import type {
     DirectionOption,
     GestureDirection,
     HammerEventExtra,
-    HammerInput,
+    PointerFrame,
     RecognizerOptions,
     RecognizerRef,
 } from './types.ts';
@@ -44,7 +44,7 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
     /** @internal */
     _requiredBy: Set<Recognizer>;
     /** @internal */
-    _input?: HammerInput | null;
+    _input?: PointerFrame | null;
 
     constructor(options?: TOptions) {
         const ctor = this.constructor as { defaults?: TOptions };
@@ -157,7 +157,7 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
     /**
      * Emit gesture events via the attached manager. Prefer `tryEmit()` to honor `requireFailure`.
      */
-    emit(input?: HammerInput, additionalEvent?: string, extra?: HammerEventExtra): void {
+    emit(input?: PointerFrame, additionalEvent?: string, extra?: HammerEventExtra): void {
         const { manager } = this;
         if (!manager || manager.session.stopped === FORCED_STOP || !input) {
             return;
@@ -186,7 +186,7 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
     /**
      * Emit if all `requireFailure` recognizers have failed; otherwise reset and fail.
      */
-    tryEmit(input?: HammerInput): void {
+    tryEmit(input?: PointerFrame): void {
         if (this.canEmit()) {
             this.emit(input);
             return;
@@ -207,7 +207,7 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
     /**
      * Evaluate `inputData` and update recognizer state.
      */
-    recognize(inputData: HammerInput): void {
+    recognize(inputData: PointerFrame): void {
         const { enable } = this.options;
         if (!enable) {
             this.reset();
@@ -235,7 +235,7 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
     /**
      * Process an input frame and return the next recognizer state.
      */
-    process(_inputData: HammerInput): number {
+    process(_inputData: PointerFrame): number {
         return STATE_FAILED;
     }
 

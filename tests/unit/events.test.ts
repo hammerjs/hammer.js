@@ -9,7 +9,7 @@ import { PressRecognizer } from '../../src/recognizers/press.ts';
 import { RotateRecognizer } from '../../src/recognizers/rotate.ts';
 import { SwipeRecognizer } from '../../src/recognizers/swipe.ts';
 import { TapRecognizer } from '../../src/recognizers/tap.ts';
-import type { GestureDomEvent, HammerInput } from '../../src/types.ts';
+import type { GestureDomEvent, PointerFrame } from '../../src/types.ts';
 import {
     cleanupHitAreas,
     createHitArea,
@@ -19,7 +19,7 @@ import {
     feedPoint,
 } from '../helpers/dom.ts';
 
-function makeEventData(target: EventTarget = document.body, onPrevent?: () => void): HammerInput {
+function makeEventData(target: EventTarget = document.body, onPrevent?: () => void): PointerFrame {
     return createInputData({
         target,
         srcEvent: createSrcEvent({
@@ -296,20 +296,12 @@ describe('EventEmitter & DOM Events', () => {
             ],
         }));
         const panCaptured: HammerEvent[] = [];
-        const inputPhases: string[] = [];
         panMgr.on('panstart pan panright panend', (ev) => panCaptured.push(ev));
-        panMgr.on('hammer.input', (ev) => {
-            inputPhases.push(ev.phase);
-            expect(ev).toBeInstanceOf(HammerEvent);
-            expect(typeof ev.scale).toBe('number');
-            expect(typeof ev.rotation).toBe('number');
-        });
 
         feedPoint(panMgr, INPUT_START, 10, 50, { target: el, timeStamp: 1000 });
         feedPoint(panMgr, INPUT_MOVE, 40, 50, { target: el, timeStamp: 1016 });
         feedPoint(panMgr, INPUT_END, 80, 50, { target: el, timeStamp: 1032 });
 
-        expect(inputPhases).toEqual(['start', 'move', 'end']);
         expect(panCaptured.map((ev) => ev.type)).toEqual(['panstart', 'pan', 'panright', 'pan', 'panright', 'panend']);
         expect(new Set(panCaptured).size).toBe(panCaptured.length);
         expect(panCaptured[0].phase).toBe('move');

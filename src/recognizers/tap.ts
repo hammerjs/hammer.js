@@ -10,7 +10,7 @@ import {
 } from '../constants.ts';
 import { getDistance } from '../event.ts';
 import { isRecognizerActive, Recognizer } from '../recognizer.ts';
-import type { HammerInput, Point, TapOptions } from '../types.ts';
+import type { PointerFrame, Point, TapOptions } from '../types.ts';
 
 /**
  * Recognized when the pointer performs one or more short taps within `time`, `threshold`, and `interval`.
@@ -33,7 +33,7 @@ export class TapRecognizer extends Recognizer<TapOptions> {
     /** @internal */
     _timer: ReturnType<typeof setTimeout> | null;
     /** @internal */
-    override _input: HammerInput | null;
+    override _input: PointerFrame | null;
     count: number;
 
     constructor(options?: TapOptions) {
@@ -51,7 +51,7 @@ export class TapRecognizer extends Recognizer<TapOptions> {
         return [TOUCH_ACTION_MANIPULATION];
     }
 
-    override process(input: HammerInput): number {
+    override process(input: PointerFrame): number {
         const { options } = this;
 
         const validPointers = input.pointers.length === options.pointers &&

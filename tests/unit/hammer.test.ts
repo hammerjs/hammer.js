@@ -256,13 +256,13 @@ describe('Hammer & Manager', () => {
         expect(hammer.touchAction.actions).toBe('none');
 
         hammer.set({ inputTarget: el2 });
-        expect(hammer.input?.target).toBe(el2);
+        expect(hammer.pointers?.target).toBe(el2);
         dispatchTap(el2, 20, 20);
         expect(taps).toHaveLength(1);
 
         hammer.set({ inputTarget: null });
         expect(hammer.options.inputTarget).toBe(el);
-        expect(hammer.input?.target).toBe(el);
+        expect(hammer.pointers?.target).toBe(el);
 
         hammer.destroy();
         hammer.set({ inputTarget: el2, touchAction: 'pan-y' });
@@ -286,7 +286,7 @@ describe('Hammer & Manager', () => {
         expect(secondCalled).toBe(0);
         expect(tapRec.manager).toBeNull();
         expect(hammer.element).toBeNull();
-        expect(hammer.input).toBeNull();
+        expect(hammer.pointers).toBeNull();
         expect(hammer.options.inputTarget).toBeNull();
         expect(hammer.session.prevInput).toBeUndefined();
 
@@ -648,7 +648,7 @@ describe('Hammer & Manager', () => {
             hammer = new Hammer(el);
             hammer[Symbol.dispose]();
             expect(hammer.element).toBeNull();
-            expect(hammer.input).toBeNull();
+            expect(hammer.pointers).toBeNull();
         }
 
         // 2. stop(true) clears session.curRecognizer

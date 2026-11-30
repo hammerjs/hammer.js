@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { INPUT_CANCEL, INPUT_END, INPUT_MOVE, INPUT_START } from '../../../src/constants.ts';
-import { HammerInput } from '../../../src/event.ts';
+import { PointerFrame } from '../../../src/event.ts';
 import { Manager } from '../../../src/manager.ts';
 import { RotateRecognizer } from '../../../src/recognizers/rotate.ts';
 import type { PointerLike } from '../../../src/types.ts';
@@ -63,12 +63,12 @@ describe('Rotate Gesture', () => {
         expect(events).toEqual(['rotatestart', 'rotatecancel']);
     });
 
-    it('HammerInput computes rotation angles, unwraps across +-180deg, and preserves rotation across overlapping pointers', () => {
+    it('PointerFrame computes rotation angles, unwraps across +-180deg, and preserves rotation across overlapping pointers', () => {
         manager = new Manager(el, { recognizers: [] });
         let t = 10;
         const feedPair = (type: number, pair: PointerLike[]) => {
             t += 10;
-            const inp = new HammerInput(manager!, type, {
+            const inp = new PointerFrame(manager!, type, {
                 pointers: pair,
                 changedPointers: pair,
                 pointerType: 'touch',

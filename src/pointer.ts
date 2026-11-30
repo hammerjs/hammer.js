@@ -9,7 +9,7 @@ import {
 } from './constants.ts';
 import { getWindowForElement } from './dom.ts';
 import type { Manager } from './manager.ts';
-import type { InputCallback, PointerType } from './types.ts';
+import type { PointerTrackerHandler, PointerType } from './types.ts';
 
 const POINTER_INPUT_MAP: Map<string, number> = new Map([
     ['pointerdown', INPUT_START],
@@ -21,11 +21,11 @@ const POINTER_INPUT_MAP: Map<string, number> = new Map([
 const POINTER_WINDOW_EVENTS = ['pointermove', 'pointerup', 'pointercancel', 'blur'] as const;
 
 /**
- * DOM Pointer Events tracker and normalizer.
+ * Tracks active DOM Pointer Events and forwards normalized pointer batches to `Manager`.
  */
-export class PointerEvents {
+export class PointerTracker {
     manager: Manager;
-    callback: InputCallback;
+    callback: PointerTrackerHandler;
     element: EventTarget;
     target: EventTarget;
     store: PointerEvent[];
@@ -40,7 +40,7 @@ export class PointerEvents {
     /** @internal */
     private _wasDisabled: boolean;
 
-    constructor(manager: Manager, callback: InputCallback) {
+    constructor(manager: Manager, callback: PointerTrackerHandler) {
         this.manager = manager;
         this.callback = callback;
         this.element = manager.element!;

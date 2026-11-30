@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { INPUT_CANCEL, INPUT_END, INPUT_MOVE, INPUT_START } from '../../src/constants.ts';
 import {
-    HammerInput,
+    PointerFrame,
     computeDeltaXY,
     normalizeAngle,
 } from '../../src/event.ts';
@@ -29,8 +29,8 @@ describe('Input Data & Session', () => {
         pointers: PointerLike[],
         changed?: PointerLike[] | null,
         t?: number,
-    ): HammerInput {
-        const inp = new HammerInput(mgr as Manager, type, {
+    ): PointerFrame {
+        const inp = new PointerFrame(mgr as Manager, type, {
             pointers,
             changedPointers: changed ?? pointers,
             pointerType: 'touch',
@@ -53,12 +53,12 @@ describe('Input Data & Session', () => {
         cleanupHitAreas();
     });
 
-    it('HammerInput resolves Shadow DOM targets via composedPath and skips it for Light DOM', () => {
+    it('PointerFrame resolves Shadow DOM targets via composedPath and skips it for Light DOM', () => {
         const parent = document.createElement('div');
         const child = document.createElement('span');
         parent.appendChild(child);
         let composedCalls = 0;
-        const lightInput = new HammerInput({ element: parent, session: {} } as unknown as Manager, INPUT_MOVE, {
+        const lightInput = new PointerFrame({ element: parent, session: {} } as unknown as Manager, INPUT_MOVE, {
             pointers: [{ clientX: 10, clientY: 10 }],
             changedPointers: [{ clientX: 10, clientY: 10 }],
             pointerType: 'touch',
@@ -70,7 +70,7 @@ describe('Input Data & Session', () => {
                 },
             }),
         });
-        expect(lightInput).toBeInstanceOf(HammerInput);
+        expect(lightInput).toBeInstanceOf(PointerFrame);
         expect(composedCalls).toBe(0);
         expect(lightInput.target).toBe(child);
 
@@ -84,7 +84,7 @@ describe('Input Data & Session', () => {
         shadow.appendChild(shadowContainer);
 
         const fullPath = [shadowLeaf, shadowContainer, shadow, host, outer];
-        const inputInside = new HammerInput({ element: shadowContainer, session: {} } as unknown as Manager, INPUT_MOVE, {
+        const inputInside = new PointerFrame({ element: shadowContainer, session: {} } as unknown as Manager, INPUT_MOVE, {
             pointers: [{ clientX: 10, clientY: 10 }],
             changedPointers: [{ clientX: 10, clientY: 10 }],
             pointerType: 'touch',
@@ -92,7 +92,7 @@ describe('Input Data & Session', () => {
         });
         expect(inputInside.target).toBe(shadowLeaf);
 
-        const inputHost = new HammerInput({ element: host, session: {} } as unknown as Manager, INPUT_MOVE, {
+        const inputHost = new PointerFrame({ element: host, session: {} } as unknown as Manager, INPUT_MOVE, {
             pointers: [{ clientX: 10, clientY: 10 }],
             changedPointers: [{ clientX: 10, clientY: 10 }],
             pointerType: 'touch',
@@ -100,7 +100,7 @@ describe('Input Data & Session', () => {
         });
         expect(inputHost.target).toBe(shadowLeaf);
 
-        const inputEmptyPath = new HammerInput({ element: shadowContainer, session: {} } as unknown as Manager, INPUT_MOVE, {
+        const inputEmptyPath = new PointerFrame({ element: shadowContainer, session: {} } as unknown as Manager, INPUT_MOVE, {
             pointers: [{ clientX: 10, clientY: 10 }],
             changedPointers: [{ clientX: 10, clientY: 10 }],
             pointerType: 'touch',
@@ -109,7 +109,7 @@ describe('Input Data & Session', () => {
         expect(inputEmptyPath.target).toBe(shadowLeaf);
     });
 
-    it('HammerInput uses monotonic srcEvent.timeStamp and guards zero or backward deltaTime', () => {
+    it('PointerFrame uses monotonic srcEvent.timeStamp and guards zero or backward deltaTime', () => {
         const mgr = { element: el, session: {} as HammerSession };
         const startInput = feed(mgr, INPUT_START, [{ clientX: 10, clientY: 50 }], null, 1000);
         const moveInput = feed(mgr, INPUT_MOVE, [{ clientX: 60, clientY: 20 }], null, 1000);
@@ -234,7 +234,7 @@ describe('Input Data & Session', () => {
         expect(Math.round(backMove.angle)).toBe(180);
     });
 
-    it('3-finger Tap recognizes without distance jump; pointers[1] replacement rebases scale; non-finite coords and throwing hammer.input listeners are guarded', () => {
+    it('3-finger Tap recognizes without distance jump; pointers[1] replacement rebases scale; non-finite coords and throwing gesture listeners are guarded', () => {
         // 1. 3-finger Tap with sequential touchdowns
         manager = new Manager(el, { recognizers: [[TapRecognizer, { pointers: 3 }]] });
         const taps = recordEvents(manager, 'tap');
@@ -262,15 +262,14 @@ describe('Input Data & Session', () => {
         expect(Math.abs(replaced.scale - 2)).toBeLessThan(1e-6);
         expect(Math.abs(replaced.rotation)).toBeLessThan(1e-6);
 
-        // 3. Throwing hammer.input listener still clears session.prevInput on end phase
-        manager.session = {};
-        manager.on('hammer.input', (ev) => {
-            if (ev.phase === 'end' || ev.phase === 'cancel') {
-                throw new Error('hammer.input boom');
-            }
+        // 3. Throwing gesture listener still clears session.prevInput on end phase
+        manager.destroy();
+        manager = new Manager(el, { recognizers: [[TapRecognizer]] });
+        manager.on('tap', () => {
+            throw new Error('tap boom');
         });
         feedPoint(manager, INPUT_START, 10, 10, { target: el, timeStamp: 10 });
-        expect(() => feedPoint(manager!, INPUT_END, 10, 10, { target: el, timeStamp: 20 })).toThrow('hammer.input boom');
+        expect(() => feedPoint(manager!, INPUT_END, 10, 10, { target: el, timeStamp: 20 })).toThrow('tap boom');
         expect(manager.session.prevInput).toBeNull();
     });
 });
