@@ -89,8 +89,7 @@ export class Tap extends Recognizer<TapOptions> {
             options.pointers! > 1 && (input.phase === 'move' || input.phase === 'end') &&
             input.pointers.length < options.pointers! && input.maxPointers === options.pointers
         ) {
-            const validTrailingMove = validTouchTime && Math.hypot(input.deltaX, input.deltaY) < options.threshold!;
-            if (validTrailingMove) {
+            if (validTouchTime && validMovement) {
                 return this.state === 'pending' ? 'pending' : 'failed';
             }
             this.reset();

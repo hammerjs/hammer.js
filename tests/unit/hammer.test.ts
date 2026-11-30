@@ -684,4 +684,87 @@ describe('Hammer & Manager', () => {
         expect(hammer.get(r1)).toBeNull();
         expect(hammer.get(r3)).toBe(r3);
     });
+
+    it('Manager enforces completeAsync exclusivity, simultaneous promotion, add deduplication, re-entrant off(), disable touchAction, and doubletap preset order', () => {
+        vi.useFakeTimers();
+
+        // 1. completeAsync does not fire after an exclusive recognizer already won the session
+        const tap = new Tap({ event: 'tap', interval: 40 });
+        const doubletap = new Tap({ event: 'doubletap', taps: 2, interval: 40 });
+        const triple = new Tap({ event: 'triple', taps: 3, interval: 40 });
+        tap.requireFailure(triple);
+        hammer = new Manager(el, { recognizers: [tap, doubletap, triple] });
+        const tapEvents = recordEvents(hammer, 'tap doubletap');
+        feedPoint(hammer, 'start', 20, 20, { target: el, timeStamp: 10 });
+        feedPoint(hammer, 'end', 20, 20, { target: el, timeStamp: 20 });
+        feedPoint(hammer, 'start', 20, 20, { target: el, timeStamp: 30 });
+        feedPoint(hammer, 'end', 20, 20, { target: el, timeStamp: 40 });
+        vi.advanceTimersByTime(60);
+        expect(tapEvents).toEqual(['doubletap']);
+        hammer.destroy();
+
+        // 2. Simultaneous partner promoted to curRecognizer when primary ends/cancels
+        const pinch = new Pinch({ enable: true, pointers: 2, threshold: 0 });
+        const pan = new Pan({ pointers: 0, threshold: 5 }).recognizeWith(pinch);
+        const press = new Press({ pointers: 1, time: 0 });
+        hammer = new Manager(el, { recognizers: [pinch, press, pan] });
+        const seq = recordEvents(hammer, 'pinchstart panstart pinchend press');
+        const p1 = { pointerId: 1, clientX: 10, clientY: 10 };
+        const p2 = { pointerId: 2, clientX: 50, clientY: 10 };
+        const p1m = { pointerId: 1, clientX: 30, clientY: 10 };
+        const p2m = { pointerId: 2, clientX: 90, clientY: 10 };
+        feedInput(hammer, 'start', [p1, p2], [p1, p2], { target: el, timeStamp: 10 });
+        feedInput(hammer, 'move', [p1m, p2m], [p1m, p2m], { target: el, timeStamp: 20 });
+        feedInput(hammer, 'end', [p1m, p2m], [p2m], { target: el, timeStamp: 30 });
+        feedInput(hammer, 'move', [{ pointerId: 1, clientX: 45, clientY: 10 }], [{ pointerId: 1, clientX: 45, clientY: 10 }], { target: el, timeStamp: 40 });
+        expect(seq).toContain('pinchstart');
+        expect(seq).toContain('panstart');
+        expect(seq).toContain('pinchend');
+        expect(seq).not.toContain('press');
+        hammer.destroy();
+
+        // 3. Manager.add does not insert duplicate instances after event rename
+        const pA = new Pan({ event: 'pan1' });
+        const pB = new Pan({ event: 'pan2' });
+        hammer = new Manager(el, { recognizers: [pA, pB] });
+        pB.set({ event: 'pan1' });
+        hammer.add(pB);
+        expect(hammer.recognizers).toEqual([pB]);
+        hammer.destroy();
+
+        // 4. Re-entrant off() during multi-listener emit prevents removed listener from running
+        hammer = new Manager(el, { recognizers: [new Tap()] });
+        const seen: string[] = [];
+        const listener2 = () => seen.push('second');
+        hammer.on('tap', () => {
+            seen.push('first');
+            hammer!.off('tap', listener2);
+        });
+        hammer.on('tap', listener2);
+        dispatchTap(el, 20, 20);
+        expect(seen).toEqual(['first']);
+        hammer.destroy();
+
+        // 5. Disabling Manager restores touch-action and re-enabling reapplies it
+        el.style.touchAction = 'auto';
+        hammer = new Manager(el, { recognizers: [new Pan({ direction: 'all' })] });
+        expect(el.style.touchAction).toBe('none');
+        hammer.set({ enable: false });
+        expect(el.style.touchAction).toBe('auto');
+        hammer.set({ enable: true });
+        expect(el.style.touchAction).toBe('none');
+        hammer.destroy();
+
+        // 6. Default Hammer preset orders doubletap before tap so tap.requireFailure('doubletap') works cleanly
+        hammer = new Hammer(el);
+        hammer.get('tap')!.requireFailure('doubletap');
+        const presetTaps = recordEvents(hammer, 'tap doubletap');
+        feedPoint(hammer, 'start', 20, 20, { target: el, timeStamp: 10 });
+        feedPoint(hammer, 'end', 20, 20, { target: el, timeStamp: 20 });
+        feedPoint(hammer, 'start', 20, 20, { target: el, timeStamp: 40 });
+        feedPoint(hammer, 'end', 20, 20, { target: el, timeStamp: 50 });
+        expect((hammer.get('tap') as Tap)._timer).toBeNull();
+        vi.advanceTimersByTime(400);
+        expect(presetTaps).toEqual(['doubletap']);
+    });
 });

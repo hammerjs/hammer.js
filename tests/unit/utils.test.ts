@@ -244,7 +244,8 @@ describe('utils', () => {
             pointerType: 'touch',
             srcEvent: createSrcEvent({ timeStamp: 100 }),
         }, document.body);
-        expect(session.startTime).toBe(100);
+        expect(frame.timeStamp).toBe(100);
+        expect(frame.deltaTime).toBe(0);
         expect(frame.pointers[0].clientX).toBe(12.4);
         expect(frame.pointers[0].clientY).toBe(34.6);
         expect(frame.center.x).toBe(12.4);

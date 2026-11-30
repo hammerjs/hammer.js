@@ -67,8 +67,10 @@ export class VelocityTracker {
             } else if (dt < 0) {
                 return;
             } else if (dt < VELOCITY_MIN_SAMPLE_INTERVAL_MS) {
-                this._x[lastIdx] = x;
-                this._y[lastIdx] = y;
+                if (dt === 0 || this._size > 1) {
+                    this._x[lastIdx] = x;
+                    this._y[lastIdx] = y;
+                }
                 return;
             }
         }
@@ -92,7 +94,7 @@ export class VelocityTracker {
      * and records 1-frame or stationary-then-flick liftoffs.
      */
     endSample(timeStamp: number, x: number, y: number): void {
-        if (this._size === 0) {
+        if (this._size === 0 || !Number.isFinite(timeStamp)) {
             return;
         }
         const lastIdx = (this._head + this._size - 1) % VELOCITY_HISTORY_CAPACITY;

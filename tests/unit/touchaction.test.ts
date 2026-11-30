@@ -82,6 +82,8 @@ describe('TouchAction', () => {
             expect(combineActions('pinch-zoom', 'auto')).toBe('pinch-zoom');
             expect(combineActions('manipulation', 'pinch-zoom')).toBe('pinch-zoom');
             expect(combineActions('pinch-zoom', 'manipulation')).toBe('pinch-zoom');
+            expect(combineActions('pan-y', 'pinch-zoom')).toBe('pinch-zoom');
+            expect(combineActions('pan-x', 'pinch-zoom')).toBe('pinch-zoom');
         });
     });
 

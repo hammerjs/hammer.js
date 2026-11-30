@@ -26,12 +26,12 @@ export interface RawPointerData {
  * Immutable per-frame pointer geometry and motion snapshot passed to `Recognizer` instances.
  */
 export interface PointerFrame {
-    readonly pointers: PointerLike[];
-    readonly changedPointers: PointerLike[];
+    readonly pointers: readonly PointerLike[];
+    readonly changedPointers: readonly PointerLike[];
     readonly pointerType: PointerType;
     readonly srcEvent: PointerEvent | FocusEvent;
     readonly phase: GesturePhase;
-    readonly center: Point;
+    readonly center: Readonly<Point>;
     readonly timeStamp: number;
     readonly deltaTime: number;
     readonly deltaX: number;
@@ -73,6 +73,8 @@ export class PointerTracker {
     /** @internal */
     private _winBound = false;
     /** @internal */
+    private _destroyed = false;
+    /** @internal */
     private readonly _onDomEvent: (ev: Event) => void;
 
     constructor(
@@ -91,7 +93,7 @@ export class PointerTracker {
      * Bind the target `pointerdown` listener (`window` move/up/cancel/blur listeners are attached lazily while a pointer is down).
      */
     init(): void {
-        this._evWinTarget = getWindowForElement(this.target);
+        this._destroyed = false;
         this.target.addEventListener('pointerdown', this._onDomEvent);
     }
 
@@ -108,18 +110,23 @@ export class PointerTracker {
      * Unbind listeners and clear active pointer state.
      */
     destroy(): void {
+        this._destroyed = true;
         this.reset();
         this.target.removeEventListener('pointerdown', this._onDomEvent);
-        this._evWinTarget = null;
     }
 
     /** @internal */
     private _bindWindowEvents(): void {
-        if (this._winBound || !this._evWinTarget) {
+        if (this._winBound) {
             return;
         }
+        const win = getWindowForElement(this.target);
+        if (!win) {
+            return;
+        }
+        this._evWinTarget = win;
         for (const type of POINTER_WINDOW_EVENTS) {
-            this._evWinTarget.addEventListener(type, this._onDomEvent);
+            win.addEventListener(type, this._onDomEvent);
         }
         this._winBound = true;
     }
@@ -132,6 +139,7 @@ export class PointerTracker {
         for (const type of POINTER_WINDOW_EVENTS) {
             this._evWinTarget.removeEventListener(type, this._onDomEvent);
         }
+        this._evWinTarget = null;
         this._winBound = false;
     }
 
@@ -175,11 +183,28 @@ export class PointerTracker {
                 return;
             }
             // Per W3C Pointer Events, a primary pointerdown only occurs when no other
-            // pointer of that type is active; purge any leaked pointers of the same type.
+            // pointer of that type is active; cancel and purge any leaked pointers of the same type.
             if (pe.isPrimary && store.length) {
+                const purged: PointerEvent[] = [];
+                const prevPointers = store.slice();
                 for (let i = store.length - 1; i >= 0; i--) {
                     if (store[i].pointerType === pointerType) {
+                        purged.push(store[i]);
                         store.splice(i, 1);
+                    }
+                }
+                if (purged.length) {
+                    if (!store.length) {
+                        this._unbindWindowEvents();
+                    }
+                    this.callback('cancel', {
+                        pointers: prevPointers,
+                        changedPointers: purged,
+                        pointerType,
+                        srcEvent: pe,
+                    });
+                    if (this._destroyed) {
+                        return;
                     }
                 }
             }

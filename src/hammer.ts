@@ -31,7 +31,7 @@ function createDefaultRecognizers(): Recognizer[] {
     pan.recognizeWith(swipe);
     doubletap.recognizeWith(tap);
 
-    return [rotate, pinch, swipe, pan, tap, doubletap, press];
+    return [rotate, pinch, swipe, pan, doubletap, tap, press];
 }
 
 /**

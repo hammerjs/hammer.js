@@ -101,6 +101,10 @@ describe('Swipe Gesture', () => {
         expect(events).toEqual(['swiperight']);
 
         events.length = 0;
+        let emittedDir: string | null = null;
+        hammer.on('swiperight', (ev) => {
+            emittedDir = ev.direction;
+        });
         const curved: Partial<PointerFrame> = {
             distance: 98,
             deltaX: 92,
@@ -113,6 +117,7 @@ describe('Swipe Gesture', () => {
         };
         recognizeSwipe(curved);
         expect(events).toEqual(['swiperight']);
+        expect(emittedDir).toBe('right');
 
         events.length = 0;
         hammer.add(new Swipe({ direction: 'all', threshold: 10, velocity: 0.3 }));

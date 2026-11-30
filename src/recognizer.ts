@@ -219,14 +219,7 @@ export class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> 
      * Evaluate `inputData` and update recognizer state.
      */
     recognize(inputData: PointerFrame): void {
-        const { enable } = this.options;
-        if (!enable) {
-            this.reset();
-            this.state = 'failed';
-            return;
-        }
-
-        if (typeof enable === 'function' && !enable.call(this, this, inputData)) {
+        if (!isEnabled(this.options.enable, this, inputData)) {
             this.reset();
             this.state = 'failed';
             return;

@@ -161,4 +161,25 @@ describe('InlineStyles (src/css.ts)', () => {
         styles.apply({ color: 'green' });
         expect(el.style.color).toBe('red');
     });
+
+    it('InlineStyles preserves !important priority, custom property casing, and camelCase restore()', () => {
+        const el = createHitArea();
+        el.style.setProperty('touch-action', 'pan-y', 'important');
+        el.style.setProperty('--gestureActive', '0');
+
+        const styles = new InlineStyles(el);
+        styles.apply({ touchAction: 'none', '--gestureActive': '1', userSelect: 'none' });
+        expect(el.style.getPropertyValue('touch-action')).toBe('none');
+        expect(el.style.getPropertyPriority('touch-action')).toBe('');
+        expect(el.style.getPropertyValue('--gestureActive')).toBe('1');
+
+        styles.restore('userSelect');
+        expect(el.style.getPropertyValue('user-select')).toBe('');
+        expect(el.style.getPropertyValue('-webkit-user-select')).toBe('');
+
+        styles.restore();
+        expect(el.style.getPropertyValue('touch-action')).toBe('pan-y');
+        expect(el.style.getPropertyPriority('touch-action')).toBe('important');
+        expect(el.style.getPropertyValue('--gestureActive')).toBe('0');
+    });
 });

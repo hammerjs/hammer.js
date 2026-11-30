@@ -122,4 +122,21 @@ describe('Pinch Gesture', () => {
         expect(events).toEqual(['panstart', 'pancancel', 'pinchstart', 'pinchout', 'pinchout', 'pinchend']);
         expect(hammer.session?.curRecognizer?.options.event).toBe('pinch');
     });
+
+    it('Pinch with pointers: 0 ignores 1-finger frames and ends when dropping from 2 fingers to 1', () => {
+        const pinch = new Pinch({ enable: true, pointers: 0, threshold: 0.1 });
+        hammer.add(pinch);
+        const events = recordEvents(hammer, 'pinchstart pinchmove pinchend pinchcancel');
+        const p1 = { pointerId: 1, clientX: 0, clientY: 0 };
+        const p2 = { pointerId: 2, clientX: 10, clientY: 0 };
+        const p3 = { pointerId: 3, clientX: 20, clientY: 0 };
+
+        pinch.recognize(createInputData({ phase: 'move', pointers: [p1], scale: 1.5 }));
+        expect(events).toEqual([]);
+
+        pinch.recognize(createInputData({ phase: 'move', pointers: [p1, p2, p3], scale: 1.5 }));
+        pinch.recognize(createInputData({ phase: 'end', pointers: [p1, p2, p3], changedPointers: [p3], scale: 1.5 }));
+        pinch.recognize(createInputData({ phase: 'end', pointers: [p1, p2], changedPointers: [p2], scale: 1.5 }));
+        expect(events).toEqual(['pinchstart', 'pinchmove', 'pinchend']);
+    });
 });

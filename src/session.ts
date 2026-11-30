@@ -1,16 +1,16 @@
-import { hasParent } from './dom.ts';
+import { hasParent, isWindow } from './dom.ts';
 import {
     getCenter,
     getDirection,
     normalizeAngle,
     pointerAngle,
     pointerDistance,
+    RAD_TO_DEG,
 } from './geometry.ts';
 import type { GestureDirection, Point } from './geometry.ts';
 import type { GesturePhase, PointerFrame, PointerLike, RawPointerData } from './pointer.ts';
 import type { Recognizer } from './recognizer.ts';
 import {
-    VELOCITY_ASSUME_STOPPED_MS,
     VELOCITY_HORIZON_MS,
     VELOCITY_MIN_COALESCED_INTERVAL_MS,
     VELOCITY_MIN_SAMPLE_INTERVAL_MS,
@@ -18,12 +18,15 @@ import {
 } from './velocity.ts';
 import type { VelocityEstimate } from './velocity.ts';
 
+/** Max VSync delivery lag (ms) where an identical outer frame sample is treated as a duplicate of the last coalesced event. */
+const VSYNC_DUPLICATE_WINDOW_MS = 20;
+
 /**
  * Resolve the deepest DOM target within `managerElement`, supporting Shadow DOM retargeting and slots.
  */
 function resolveEventTarget(srcEvent: PointerEvent | FocusEvent, managerElement: EventTarget): EventTarget {
     let srcEventTarget = srcEvent.target;
-    if (srcEventTarget && (srcEventTarget as Window).window === srcEventTarget) {
+    if (isWindow(srcEventTarget)) {
         return managerElement;
     }
     let path: EventTarget[] | undefined;
@@ -49,13 +52,17 @@ function resolveEventTarget(srcEvent: PointerEvent | FocusEvent, managerElement:
 export class GestureSession {
     stopped: 'stop' | 'forced' | null = null;
     curRecognizer: Recognizer | null = null;
-    startTime: number | null = null;
     prevFrame: PointerFrame | null = null;
-    offsetDelta: Point | null = null;
-    prevDelta: Point | null = null;
-    maxPointers = 0;
     velocityTracker: VelocityTracker | null = null;
 
+    /** @internal */
+    private _startTime: number | null = null;
+    /** @internal */
+    private _offsetDelta: Point | null = null;
+    /** @internal */
+    private _prevDelta: Point | null = null;
+    /** @internal */
+    private _maxPointers = 0;
     /** @internal */
     private _multiActive = false;
     /** @internal */
@@ -82,16 +89,16 @@ export class GestureSession {
         const { pointers, changedPointers, pointerType, srcEvent } = rawInput;
         const timeStamp = srcEvent.timeStamp > 0 ? srcEvent.timeStamp : performance.now();
 
-        if (this.startTime === null) {
-            this.startTime = timeStamp;
+        if (this._startTime === null) {
+            this._startTime = timeStamp;
         }
 
         const center = getCenter(pointers);
-        const deltaTime = Math.max(0, timeStamp - this.startTime);
+        const deltaTime = Math.max(0, timeStamp - this._startTime);
         const delta = this._computeDeltaXY(phase, center);
         const transform = this._computeScaleAndRotation(phase, pointers, changedPointers);
 
-        this.maxPointers = Math.max(this.maxPointers, pointers.length);
+        this._maxPointers = Math.max(this._maxPointers, pointers.length);
 
         const interval = this._computeVelocityAndDirection(
             phase,
@@ -102,7 +109,7 @@ export class GestureSession {
             srcEvent,
         );
 
-        return {
+        const frame: PointerFrame = {
             pointers,
             changedPointers,
             pointerType,
@@ -114,17 +121,22 @@ export class GestureSession {
             deltaX: delta.x,
             deltaY: delta.y,
             offsetDirection: getDirection(delta.x, delta.y),
-            angle: Math.atan2(delta.y, delta.x) * 180 / Math.PI,
+            angle: Math.atan2(delta.y, delta.x) * RAD_TO_DEG,
             distance: Math.hypot(delta.x, delta.y),
             scale: transform.scale,
             rotation: transform.rotation,
-            maxPointers: this.maxPointers,
+            maxPointers: this._maxPointers,
             target: resolveEventTarget(srcEvent, managerElement),
             velocityX: interval.velocityX,
             velocityY: interval.velocityY,
             speed: interval.speed,
             direction: interval.direction,
         };
+
+        const isFinal = (phase === 'end' || phase === 'cancel') && pointers.length === changedPointers.length;
+        this.prevFrame = isFinal ? null : frame;
+
+        return frame;
     }
 
     /**
@@ -134,16 +146,16 @@ export class GestureSession {
     private _computeDeltaXY(phase: GesturePhase, center: Point): Point {
         const prevFrame = this.prevFrame;
 
-        let offset = this.offsetDelta;
-        let prevDelta = this.prevDelta;
+        let offset = this._offsetDelta;
+        let prevDelta = this._prevDelta;
 
         if (!offset || phase === 'start' || (prevFrame && (prevFrame.phase === 'end' || prevFrame.phase === 'cancel'))) {
-            prevDelta = this.prevDelta = {
+            prevDelta = this._prevDelta = {
                 x: prevFrame ? prevFrame.deltaX : 0,
                 y: prevFrame ? prevFrame.deltaY : 0,
             };
 
-            offset = this.offsetDelta = {
+            offset = this._offsetDelta = {
                 x: center.x,
                 y: center.y,
             };
@@ -174,11 +186,13 @@ export class GestureSession {
                 this._multiId0 === p0.pointerId &&
                 this._multiId1 === p1.pointerId;
             if (!samePair) {
-                const prevForRebase = this._multiActive && this.prevFrame;
+                const prevForRebase = this._multiActive ? this.prevFrame : null;
                 this._multiActive = true;
                 this._multiId0 = p0.pointerId;
                 this._multiId1 = p1.pointerId;
-                this._baseScale = prevForRebase ? prevForRebase.scale : 1;
+                this._baseScale = prevForRebase
+                    ? (prevForRebase.scale > 0 ? prevForRebase.scale : this._baseScale)
+                    : 1;
                 this._baseRotation = prevForRebase ? prevForRebase.rotation : 0;
                 this._startDist = pointerDistance(p0, p1);
                 this._startAngle = this._startDist ? pointerAngle(p1, p0) : 0;
@@ -311,14 +325,16 @@ export class GestureSession {
             ) {
                 const cx = x + (c.clientX - srcEvent.clientX);
                 const cy = y + (c.clientY - srcEvent.clientY);
-                tracker.addSample(cTime, cx, cy);
-                lastRecordedT = cTime;
-                lastRecordedX = cx;
-                lastRecordedY = cy;
+                if (Number.isFinite(cx) && Number.isFinite(cy)) {
+                    tracker.addSample(cTime, cx, cy);
+                    lastRecordedT = cTime;
+                    lastRecordedX = cx;
+                    lastRecordedY = cy;
+                }
             }
         }
 
         return lastRecordedT !== -1 && lastRecordedX === x && lastRecordedY === y &&
-            (timeStamp - lastRecordedT) <= VELOCITY_ASSUME_STOPPED_MS;
+            (timeStamp - lastRecordedT) <= VSYNC_DUPLICATE_WINDOW_MS;
     }
 }

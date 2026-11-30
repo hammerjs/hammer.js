@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { getDirection } from '../../../src/geometry.ts';
 import { Hammer } from '../../../src/hammer.ts';
 import type { Manager } from '../../../src/manager.ts';
-import { Pan } from '../../../src/recognizers/pan.ts';
 import type { PointerFrame } from '../../../src/pointer.ts';
+import { Pan } from '../../../src/recognizers/pan.ts';
 import {
     cleanupHitAreas,
     createHitArea,
@@ -14,12 +15,15 @@ import {
 } from '../../helpers/dom.ts';
 
 function makePanInput(overrides?: Partial<PointerFrame>): PointerFrame {
+    const deltaX = overrides?.deltaX ?? 0;
+    const deltaY = overrides?.deltaY ?? 0;
     return createInputData({
         phase: 'move',
         pointers: [{ clientX: 0, clientY: 0 }],
         distance: 20,
-        deltaX: 0,
-        deltaY: 0,
+        deltaX,
+        deltaY,
+        offsetDirection: getDirection(deltaX, deltaY),
         direction: 'right',
         ...overrides,
     });

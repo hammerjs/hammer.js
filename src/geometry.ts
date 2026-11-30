@@ -99,11 +99,14 @@ export function pointerDistance(
     return Math.hypot(p2.clientX - p1.clientX, p2.clientY - p1.clientY);
 }
 
+/** @internal */
+export const RAD_TO_DEG = 180 / Math.PI;
+
 export function pointerAngle(
     p1: { clientX: number; clientY: number },
     p2: { clientX: number; clientY: number },
 ): number {
-    return Math.atan2(p2.clientY - p1.clientY, p2.clientX - p1.clientX) * 180 / Math.PI;
+    return Math.atan2(p2.clientY - p1.clientY, p2.clientX - p1.clientX) * RAD_TO_DEG;
 }
 
 export function normalizeAngle(angle: number): number {

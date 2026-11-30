@@ -2,7 +2,6 @@ import {
     DIR_ALL,
     DIR_HORIZONTAL,
     DIR_VERTICAL,
-    getDirection,
     matchesDirection,
     resolveDirection,
 } from '../geometry.ts';
@@ -76,7 +75,7 @@ export class Pan extends AttrRecognizer<PanOptions> {
             return input.direction;
         }
         if (useOffset && (optDirection !== DIR_ALL || !matchesDirection(optDirection, input.direction))) {
-            return getDirection(input.deltaX, input.deltaY);
+            return input.offsetDirection;
         }
         return input.direction;
     }

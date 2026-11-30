@@ -160,6 +160,9 @@ export class Manager {
         if (opts.cssProps) {
             opts.cssProps = { ...opts.cssProps };
         }
+        if (opts.pointerTypes) {
+            opts.pointerTypes = [...opts.pointerTypes];
+        }
         opts.inputTarget = opts.inputTarget || element;
         this.options = opts;
 
@@ -177,9 +180,9 @@ export class Manager {
 
         if (recognizers?.length) {
             this.add(...recognizers);
+        } else {
+            this.updateTouchAction();
         }
-
-        this.updateTouchAction();
         this.pointers = new PointerTracker(
             this.options.inputTarget || element,
             (phase, raw) => this.handlePointer(phase, raw),
@@ -193,6 +196,11 @@ export class Manager {
      */
     updateTouchAction(): void {
         if (!this.element) {
+            return;
+        }
+        if (!isEnabled(this.options.enable, this)) {
+            this.touchAction = '';
+            this._styles.restore('touch-action');
             return;
         }
         const normalized = normalizeTouchAction(this.options.touchAction);
@@ -225,19 +233,6 @@ export class Manager {
             this.options.cssProps = { ...this.options.cssProps };
             this._styles.apply(this.options.cssProps);
         }
-        if (cssPropsChanged || options.touchAction !== undefined) {
-            this.updateTouchAction();
-        }
-        if (options.inputTarget !== undefined && this.pointers) {
-            this.options.inputTarget = options.inputTarget || this.element;
-            this.stop(true);
-            this.pointers.setTarget(this.options.inputTarget);
-        }
-        if (options.pointerTypes !== undefined && this.pointers) {
-            this.pointers.pointerTypes = this.options.pointerTypes;
-            this.stop(true);
-            this.pointers.reset();
-        }
         if (options.enable !== undefined) {
             if (!isEnabled(this.options.enable, this)) {
                 this._wasDisabled = true;
@@ -246,6 +241,20 @@ export class Manager {
             } else {
                 this._wasDisabled = false;
             }
+        }
+        if (cssPropsChanged || options.touchAction !== undefined || options.enable !== undefined) {
+            this.updateTouchAction();
+        }
+        if (options.inputTarget !== undefined && this.pointers) {
+            this.options.inputTarget = options.inputTarget || this.element;
+            this.stop(true);
+            this.pointers.setTarget(this.options.inputTarget);
+        }
+        if (options.pointerTypes !== undefined && this.pointers) {
+            this.options.pointerTypes = this.options.pointerTypes ? [...this.options.pointerTypes] : null;
+            this.pointers.pointerTypes = this.options.pointerTypes;
+            this.stop(true);
+            this.pointers.reset();
         }
         return this;
     }
@@ -291,9 +300,7 @@ export class Manager {
             return;
         }
         this._wasDisabled = false;
-        const allChanged = rawInput.pointers.length === rawInput.changedPointers.length;
-        const isFirst = phase === 'start' && allChanged;
-        const isFinal = (phase === 'end' || phase === 'cancel') && allChanged;
+        const isFirst = phase === 'start' && rawInput.pointers.length === rawInput.changedPointers.length;
 
         if (isFirst || !this.session) {
             if (isFirst) {
@@ -307,7 +314,8 @@ export class Manager {
                         if (
                             req.manager && req.manager !== this &&
                             !req.manager.session?.prevFrame &&
-                            req.state !== 'possible' && req.state !== 'failed'
+                            req.state !== 'failed' &&
+                            (isTerminalState(req.state) || Boolean(req.manager.session?.stopped))
                         ) {
                             req.state = 'possible';
                         }
@@ -317,17 +325,33 @@ export class Manager {
             this.session = new GestureSession();
         }
 
-        const session = this.session;
-        const frame = session.createFrame(phase, rawInput, this.element);
+        const frame = this.session.createFrame(phase, rawInput, this.element);
+        this.recognize(frame);
+    }
 
-        try {
-            this.recognize(frame);
-        } finally {
-            if (this.element && this.session === session) {
-                session.prevFrame =
-                    (isFinal || session.stopped === 'forced') ? null : frame;
+    /** @internal */
+    private _findActiveRecognizer(exclude?: Recognizer | null): Recognizer | null {
+        for (const r of this.recognizers) {
+            if (r !== exclude && (r.state === 'began' || r.state === 'changed')) {
+                return r;
             }
         }
+        return null;
+    }
+
+    /** @internal */
+    private _detachRecognizer(target: Recognizer): boolean {
+        const index = this.recognizers.indexOf(target);
+        if (index === -1) {
+            return false;
+        }
+        this.recognizers.splice(index, 1);
+        this.releaseRecognizer(target);
+        target.detachLinks();
+        target.reset();
+        target.state = 'possible';
+        target.manager = null;
+        return true;
     }
 
     /**
@@ -346,9 +370,9 @@ export class Manager {
         // Holds the recognizer that is currently active or recognized in this frame
         let curRecognizer = session.curRecognizer ?? null;
 
-        // Reset when the last recognizer is completed, cancelled, or failed
+        // Reset when the last recognizer is completed, cancelled, or failed (promoting any simultaneous active recognizer)
         if (!curRecognizer || isTerminalState(curRecognizer.state)) {
-            curRecognizer = session.curRecognizer = null;
+            curRecognizer = session.curRecognizer = this._findActiveRecognizer(curRecognizer);
         }
 
         for (const recognizer of this.recognizers.slice()) {
@@ -368,7 +392,7 @@ export class Manager {
                 recognizer.recognize(inputData);
                 curRecognizer = session.curRecognizer ?? null;
                 if (curRecognizer === recognizer && (recognizer.state === 'cancelled' || recognizer.state === 'failed')) {
-                    curRecognizer = session.curRecognizer = null;
+                    curRecognizer = session.curRecognizer = this._findActiveRecognizer(recognizer);
                 } else if (
                     !curRecognizer && recognizer.manager === this &&
                     (recognizer.state === 'began' || recognizer.state === 'changed' ||
@@ -411,31 +435,34 @@ export class Manager {
             return this;
         }
 
-        let added = false;
+        let changed = false;
         for (const recognizer of recognizers) {
             if (!recognizer) {
                 continue;
             }
-            // Re-adding an already attached recognizer is a no-op (preserves links)
             const existing = recognizer.options.event ? this.get(recognizer.options.event) : null;
             if (existing === recognizer) {
                 continue;
             }
             if (existing) {
-                this.remove(existing);
+                this._detachRecognizer(existing);
+                changed = true;
+            }
+            if (recognizer.manager === this) {
+                continue;
             }
 
             // Detach cleanly if moving from another manager
-            if (recognizer.manager && recognizer.manager !== this) {
+            if (recognizer.manager) {
                 recognizer.manager.remove(recognizer);
             }
 
             this.recognizers.push(recognizer);
             recognizer.manager = this;
-            added = true;
+            changed = true;
         }
 
-        if (added) {
+        if (changed) {
             this.updateTouchAction();
         }
         return this;
@@ -448,17 +475,8 @@ export class Manager {
         let removed = false;
         for (const ref of recognizers) {
             const target = this.get(ref);
-            if (target) {
-                const index = this.recognizers.indexOf(target);
-                if (index !== -1) {
-                    this.recognizers.splice(index, 1);
-                    this.releaseRecognizer(target);
-                    target.detachLinks();
-                    target.reset();
-                    target.state = 'possible';
-                    target.manager = null;
-                    removed = true;
-                }
+            if (target && this._detachRecognizer(target)) {
+                removed = true;
             }
         }
         if (removed) {
@@ -488,7 +506,7 @@ export class Manager {
      */
     releaseRecognizer(recognizer: Recognizer): void {
         if (this.session?.curRecognizer === recognizer) {
-            this.session.curRecognizer = null;
+            this.session.curRecognizer = this._findActiveRecognizer(recognizer);
         }
     }
 
@@ -504,7 +522,7 @@ export class Manager {
             !session?.stopped &&
             isEnabled(this.options.enable, this) &&
             isEnabled(recognizer.options.enable, recognizer, input) &&
-            (!cur || cur === recognizer || isTerminalState(cur.state) || recognizer.canRecognizeWith(cur)),
+            (!cur || cur === recognizer || cur.state === 'failed' || cur.state === 'cancelled' || recognizer.canRecognizeWith(cur)),
         );
         if (!active) {
             recognizer.reset();
@@ -645,11 +663,15 @@ export class Manager {
             handler(emitted);
             return;
         }
-        for (const [handler, once] of Array.from(bucket)) {
+        for (const [handler] of Array.from(bucket)) {
             if (!this.element) {
                 break;
             }
-            if (once) {
+            const curOnce = this.handlers.get(event)?.get(handler);
+            if (curOnce === undefined) {
+                continue;
+            }
+            if (curOnce) {
                 this.off(event, handler);
             }
             handler(emitted);

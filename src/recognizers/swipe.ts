@@ -91,7 +91,8 @@ export class Swipe extends Recognizer<SwipeOptions> {
             return;
         }
         const event = this.options.event!;
-        const dirEvent = input.offsetDirection !== 'none' ? event + input.offsetDirection : undefined;
-        manager.emitSequence(this, [dirEvent, event], input);
+        const direction = input.offsetDirection;
+        const dirEvent = direction !== 'none' ? event + direction : undefined;
+        manager.emitSequence(this, [dirEvent, event], input, { direction });
     }
 }

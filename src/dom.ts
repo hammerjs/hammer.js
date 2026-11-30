@@ -1,7 +1,7 @@
 const nodeContains = typeof Node !== 'undefined' ? Node.prototype.contains : null;
 const nodeGetRootNode = typeof Node !== 'undefined' ? Node.prototype.getRootNode : null;
 
-function isWindow(value: unknown): value is Window {
+export function isWindow(value: unknown): value is Window {
     return value != null && (value as Window).window === value;
 }
 
@@ -52,9 +52,10 @@ export function hasParent(node: EventTarget | null, parent: EventTarget | null):
                 return true;
             }
             const root: Node = nodeGetRootNode.call(cur);
-            cur = root !== cur && root.nodeType === 11 /* DOCUMENT_FRAGMENT_NODE */ && 'host' in root
+            const host = root.nodeType === 11 /* DOCUMENT_FRAGMENT_NODE */ && 'host' in root
                 ? (root as ShadowRoot).host
                 : null;
+            cur = host && host !== cur ? host : null;
         }
         return false;
     } catch {

@@ -39,16 +39,16 @@ export function computeTouchAction(recognizers: readonly Recognizer[]): string {
         return 'none';
     }
 
+    // pinch-zoom restricts panning (strictly narrower than pan-x/pan-y)
+    if (hasPinchZoom && supportsTouchAction('pinch-zoom')) {
+        return 'pinch-zoom';
+    }
+
     // pan-x OR pan-y (preserve native pinch-zoom when supported and no multi-touch recognizer blocked it)
     if (hasPanX || hasPanY) {
         const panAction = hasPanX ? 'pan-x' : 'pan-y';
         const withPinchZoom = `${panAction} pinch-zoom`;
         return supportsTouchAction(withPinchZoom) ? withPinchZoom : panAction;
-    }
-
-    // pinch-zoom (more restrictive than manipulation; falls through when unsupported, e.g. Safari)
-    if (hasPinchZoom && supportsTouchAction('pinch-zoom')) {
-        return 'pinch-zoom';
     }
 
     if (hasManipulation) {

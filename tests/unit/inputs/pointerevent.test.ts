@@ -237,7 +237,7 @@ describe('PointerTracker: lifecycle & edge cases', () => {
         events = [];
         manager.pointers!.handler(pe('pointerdown', 11, 10, 10, { isPrimary: true, target: el }));
         manager.pointers!.handler(pe('pointerup', 11, 10, 10, { isPrimary: true, target: el }));
-        expect(events.map((e) => e.type)).toEqual(['tap']);
+        expect(events.map((e) => e.type)).toEqual(['pancancel', 'tap']);
 
         events = [];
         manager.pointers!.handler(pe('pointerdown', 1, 10, 20, { isPrimary: true, target: el }));

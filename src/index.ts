@@ -3,6 +3,7 @@ export { RecognizerEvent } from './event.ts';
 export type {
     GestureDomEvent,
     GesturePhase,
+    RecognizerEventExtra,
     RecognizerEventListener,
     RecognizerEventListenerOptions,
 } from './event.ts';

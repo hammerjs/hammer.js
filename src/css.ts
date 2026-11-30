@@ -7,6 +7,9 @@ function getElementStyle(target: EventTarget | null): CSSStyleDeclaration | null
 }
 
 function toKebabCase(prop: string): string {
+    if (prop.startsWith('--')) {
+        return prop;
+    }
     return prop.replace(/[A-Z]/g, (ch) => `-${ch.toLowerCase()}`).replace(/^webkit-/, '-webkit-');
 }
 
@@ -28,19 +31,28 @@ function resolveCssProp(property: string, value: string): string | undefined {
     return undefined;
 }
 
+function restoreProperty(style: CSSStyleDeclaration, prop: string, saved: [string, string]): void {
+    const [value, priority] = saved;
+    if (value) {
+        style.setProperty(prop, value, priority);
+    } else {
+        style.removeProperty(prop);
+    }
+}
+
 /**
  * Applies inline CSS properties to an element while tracking original inline values for clean restoration.
  */
 export class InlineStyles {
     private _element: EventTarget | null;
-    private readonly _saved = new Map<string, string>();
+    private readonly _saved = new Map<string, [string, string]>();
 
     constructor(element: EventTarget | null) {
         this._element = element;
     }
 
     /**
-     * Apply inline CSS properties, saving each property's original inline value on first write.
+     * Apply inline CSS properties, saving each property's original inline value and priority on first write.
      */
     apply(props: CssProps): void {
         const style = getElementStyle(this._element);
@@ -51,10 +63,11 @@ export class InlineStyles {
             const prop = resolveCssProp(key, value);
             if (prop) {
                 const current = style.getPropertyValue(prop);
+                const priority = style.getPropertyPriority(prop);
                 if (!this._saved.has(prop)) {
-                    this._saved.set(prop, current);
+                    this._saved.set(prop, [current, priority]);
                 }
-                if (current !== value) {
+                if (current !== value || priority) {
                     style.setProperty(prop, value);
                 }
             }
@@ -62,7 +75,7 @@ export class InlineStyles {
     }
 
     /**
-     * Restore saved inline CSS properties (all, or a single resolved property name) and clear their backup.
+     * Restore saved inline CSS properties (all, or a single property name) and clear their backup.
      */
     restore(prop?: string): void {
         if (!this._saved.size) {
@@ -70,16 +83,23 @@ export class InlineStyles {
         }
         const style = getElementStyle(this._element);
         if (prop !== undefined) {
-            const saved = this._saved.get(prop);
-            if (saved !== undefined) {
-                style?.setProperty(prop, saved);
-                this._saved.delete(prop);
+            const kebab = toKebabCase(prop);
+            const candidates = kebab.startsWith('-') ? [kebab] : VENDOR_PREFIXES.map((p) => p + kebab);
+            for (const key of candidates) {
+                const saved = this._saved.get(key);
+                if (saved !== undefined) {
+                    if (style) {
+                        restoreProperty(style, key, saved);
+                    }
+                    this._saved.delete(key);
+                    break;
+                }
             }
             return;
         }
         if (style) {
-            for (const [key, value] of this._saved) {
-                style.setProperty(key, value);
+            for (const [key, saved] of this._saved) {
+                restoreProperty(style, key, saved);
             }
         }
         this._saved.clear();

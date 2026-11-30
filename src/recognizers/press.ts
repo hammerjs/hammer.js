@@ -55,8 +55,11 @@ export class Press extends Recognizer<PressOptions> {
             !validMovement || !validPointers || input.phase === 'cancel' ||
             (input.phase === 'end' && !this._recognized)
         ) {
+            const wasRecognized = this._recognized;
             this.reset();
-        } else if (input.phase === 'start') {
+            return wasRecognized ? 'cancelled' : 'failed';
+        }
+        if (input.phase === 'start') {
             this.reset();
             const holdTime = options.time!;
             this._input = input;
@@ -68,14 +71,19 @@ export class Press extends Recognizer<PressOptions> {
                 this._timer = null;
                 this.manager?.completeAsync(this, this._input);
             }, holdTime);
-        } else if (input.phase === 'end') {
+            return 'possible';
+        }
+        if (input.phase === 'end') {
             this.reset();
             return 'recognized';
-        } else if (this._recognized) {
+        }
+        if (this._recognized) {
             return 'pending';
-        } else if (this._timer !== null) {
+        }
+        if (this._timer !== null) {
             this._input = input;
             this._startNow = performance.now();
+            return 'possible';
         }
         return 'failed';
     }

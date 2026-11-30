@@ -328,4 +328,24 @@ describe('Press Gesture', () => {
         expect(press2.state).toBe('failed');
         expect(manager.session.curRecognizer).toBeNull();
     });
+
+    it('Press reports possible while waiting on timer and cancelled when invalidated after emitting', () => {
+        vi.useFakeTimers();
+
+        const press = new Press({ time: 30, threshold: 9 });
+        const pan = new Pan({ threshold: 10 }).requireFailure(press);
+        manager = new Manager(el, { recognizers: [press, pan] });
+        const events = recordEvents(manager, 'press panstart');
+
+        feedPoint(manager, 'start', 50, 50, { target: el, timeStamp: 10 });
+        expect(press.state).toBe('possible');
+
+        vi.advanceTimersByTime(40);
+        expect(events).toEqual(['press']);
+
+        // Moving past threshold after press already fired cancels press (does not allow pan.requireFailure(press))
+        feedPoint(manager, 'move', 80, 50, { target: el, timeStamp: 60 });
+        expect(press.state).toBe('cancelled');
+        expect(events).toEqual(['press']);
+    });
 });
