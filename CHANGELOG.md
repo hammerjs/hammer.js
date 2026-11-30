@@ -2,55 +2,53 @@
 
 ### 3.0.0-alpha.1, 2026-11-29
 
-> **Breaking Release:** Hammer.js `3.0` drops legacy browser support to target **Baseline Widely available** browsers (`Chrome >= 111`, `Edge >= 111`, `Firefox >= 114`, `Safari >= 16.4`, `iOS >= 16.4`) with **ES2022** output, **Pointer Events only**, and **native CSS `touch-action` only**. The UMD bundle format (`hammer.js` / `hammer.min.js`) and core gesture/recognizer API are preserved; legacy browser users should stay on `hammerjs@2`.
+> **Breaking Release:** Hammer.js `3.0` is rewritten in **TypeScript**, ships as a **pure ES Module (`"type": "module"`)** with first-party `.d.ts` declarations and tree-shakeable named exports (plus an opt-in `dist/hammer.global.min.js` browser global bundle), and targets **Baseline Widely available** browsers (`Chrome >= 111`, `Edge >= 111`, `Firefox >= 114`, `Safari >= 16.4`, `iOS >= 16.4`) with **ES2022** output, **Pointer Events only**, and **native CSS `touch-action` only**. Legacy browser users should stay on `hammerjs@2`.
 
 ##### Breaking Changes
-- **Pointer Events only (merged into `Hammer.Input`):** Removed `TouchInput`, `MouseInput`, `TouchMouseInput`, `SingleTouchInput`, and `PointerEventInput` exports, the `inputClass` option, IE10 `MSPointer*` event names, and legacy feature/UA probing. Pointer Events handling is now built directly into `Hammer.Input` as the sole input driver.
-- **Native CSS `touch-action` only:** Removed the JavaScript `preventDefault()` `touch-action` polyfill (`TouchAction.prototype.preventDefaults`, `TouchAction.prototype.preventSrc`, `appliedNative`) and vendor-prefixed `touch-action` probing. Hammer sets standard `element.style.touchAction` directly (preserving `CSS.supports('touch-action', ...)` checks so Safari gracefully degrades `pan-x/y pinch-zoom` to `pan-x/y`).
+- **TypeScript rewrite & pure ESM package (`"type": "module"`):** Moved the entire source tree to strict TypeScript (`src/*.ts`) built with `tsdown` (Rolldown + Oxc), publishing `dist/index.js` + `dist/index.d.ts` via `package.json` `"exports"`. Default (`Hammer`) and tree-shakeable named exports (`Hammer`, `VERSION`, `Manager`, `Input`, `TouchAction`, `Recognizer`, `AttrRecognizer`, `Tap`, `Pan`, `Swipe`, `Pinch`, `Rotate`, `Press`, constants, and TypeScript types) never pollute `window.Hammer`.
+- **Opt-in browser global build (`hammerjs/global`):** Standalone `<script>` / CDN global exposure (`window.Hammer` / `self.Hammer`) is now opt-in via `dist/hammer.global.js` and `dist/hammer.global.min.js` (`"exports"."./global"`, `"jsdelivr"`, `"unpkg"`, `"sideEffects": ["./dist/hammer.global.js", "./dist/hammer.global.min.js"]`). Dropped AMD/UMD and CommonJS wrapper boilerplate.
+- **Pointer Events only (merged into `Hammer.Input`):** Removed `TouchInput`, `MouseInput`, `TouchMouseInput`, `SingleTouchInput`, and `PointerEventInput` exports, the `inputClass` option, IE10 `MSPointer*` event names, and legacy feature/UA probing. Pointer Events handling is built directly into `Input` as the sole input driver.
+- **Native CSS `touch-action` only:** Removed the JavaScript `preventDefault()` `touch-action` polyfill (`TouchAction.prototype.preventDefaults`, `TouchAction.prototype.preventSrc`, `appliedNative`) and vendor-prefixed `touch-action` probing. Hammer sets standard `element.style.touchAction` directly (preserving `CSS.supports('touch-action', ...)` checks so Safari gracefully degrades `pan-x/y pinch-zoom` and `pinch-zoom`).
 - **Removed public utility exports:** Dropped `Hammer.on`, `Hammer.off`, `Hammer.each`, `Hammer.merge`, `Hammer.extend`, `Hammer.assign`, `Hammer.inherit`, `Hammer.bindFn`, and `Hammer.prefixed` from the public `Hammer` namespace.
-- **ES2022 output & native classes:** `Manager`, `Input`, `TouchAction`, `Recognizer`, `AttrRecognizer`, and all built-in recognizers (`Tap`, `Pan`, `Swipe`, `Pinch`, `Rotate`, `Press`) are now native ES2022 `class` declarations and must be constructed with `new` (and subclassed with `extends` / `super`). The `Hammer(element, options)` shortcut remains callable with or without `new`.
+- **ES2022 output & native classes:** `Manager`, `Input`, `TouchAction`, `Recognizer`, `AttrRecognizer`, and all built-in recognizers (`Tap`, `Pan`, `Swipe`, `Pinch`, `Rotate`, `Press`) are native ES2022 `class` declarations and must be constructed with `new` (and subclassed with `extends` / `super`, supporting both ES2022 `static defaults` and legacy `prototype.defaults`). The `Hammer(element, options)` shortcut remains callable with or without `new`.
 - **Internal collections (`Map` / `Set`):** `Manager.handlers` is now a native `Map` (mapping event names to handler arrays) instead of a plain object.
 - **Dropped legacy DOM/CSS fallbacks:** Removed IE10/Windows Phone `touchSelect` and `contentZooming` and non-standard WebKit-only `userDrag` from `Hammer.defaults.cssProps`, narrowed internal CSS prefixing to `['', 'webkit']`, removed `document.createEvent('Event')` / `initEvent()` fallback in `triggerDomEvent()`, and removed IE8 `document.parentWindow` fallbacks.
-- **Runtime / tooling floor:** Raised `engines.node` to `>=20.19.0`, added `browserslist` targeting Baseline Widely available (`Chrome >= 111`, `Edge >= 111`, `Firefox >= 114`, `Safari >= 16.4`, `iOS >= 16.4`), replaced UglifyJS with Terser targeting ES2022, and replaced `hammer-simulator` and `jquery-hammerjs` with an in-repo `PointerEvent` simulator.
+- **Runtime / tooling floor:** Raised `engines.node` to `>=22.18.0`, added `browserslist` targeting Baseline Widely available (`Chrome >= 111`, `Edge >= 111`, `Firefox >= 114`, `Safari >= 16.4`, `iOS >= 16.4`), replaced Grunt, Terser, and ESLint with `tsdown`, `oxlint`, `publint`, and lightweight Node test runners (`scripts/`), and replaced `hammer-simulator` and `jquery-hammerjs` with an in-repo `PointerEvent` simulator.
+
+##### Security & Bug Fixes
+- **DOM clobbering immunity:** Cached native WebIDL prototype getters (`Node.prototype.nodeType`/`parentNode`/`ownerDocument`, `Element`/`Text.prototype.assignedSlot`, `ShadowRoot.prototype.host`, `Document.prototype.defaultView`) with a traversal cycle bound and `typeof win?.Event === 'function'` guard so named `<form>`/`<img>` elements cannot hang `hasParent()` or break `getWindowForElement()` / `triggerDomEvent()`.
+- **Hardened `toggleCssProps()`:** Rejected non-object `cssProps` before spreading, skipped prototype keys (`__proto__`, `constructor`, `prototype`), numeric indices, and non-string `CSSStyleDeclaration` properties (`length`, `parentRule`, methods).
+- **Multi-pointer & pen fixes:** Computed `input.distance` and `input.angle` uniformly from rebased `deltaX`/`deltaY` (fixing 3+ finger `Tap`, `Press`, and `Swipe`), checked `!(ev.buttons & 1)` for chorded pen barrel-button releases, kept `AttrRecognizer` with `pointers: 0` in `STATE_CHANGED` on partial multi-finger liftoff, and guarded non-finite coordinates and overflowing pointer distances.
+- **Recognizer & Manager lifecycle fixes:** Supported ES2022 `static defaults` in custom `Recognizer` subclasses, made `dropRecognizeWith()` symmetric, prevented cross-manager `requireFailure()` deadlocks after non-forced `Manager.stop()`, guarded `Manager.set()` / `Recognizer.set()` against null/missing arguments and explicit `undefined` keys, guarded post-`destroy()` `add()`/`on()`/`emit()`, guarded `on()`/`off()` against null/non-function arguments, cleared `session.prevInput` reliably in `try/finally` and on `FORCED_STOP`, guarded Safari `pinch-zoom` fallback and SSR `TOUCH_ACTION_MAP` caching, and hardened `PressRecognizer` non-finite `time` and post-invalidation `_input` handling.
 
 ##### Migration Guide (`2.x` -> `3.0`)
+- **ESM & browser global loading:**
+  - Bundlers / ESM: `import Hammer from 'hammerjs'` or tree-shakeable `import { Manager, Pan, Tap } from 'hammerjs'` (no `window.Hammer` side effect).
+  - CDN / `<script>` global: switch from `hammer.min.js` to `dist/hammer.global.min.js` (or `import 'hammerjs/global'`).
 - **Custom recognizers (`Hammer.inherit` -> ES2022 `class extends`):**
-  ```js
-  // 2.x
-  function CustomRecognizer() { Hammer.AttrRecognizer.apply(this, arguments); }
-  Hammer.inherit(CustomRecognizer, Hammer.AttrRecognizer, {
-      defaults: { event: 'custom', pointers: 1, threshold: 5 },
-      attrTest: function(input) {
-          return this._super.attrTest.call(this, input) && input.distance > this.options.threshold;
-      }
-  });
+  ```ts
+  import { AttrRecognizer, type HammerInput } from 'hammerjs';
 
-  // 3.0
-  class CustomRecognizer extends Hammer.AttrRecognizer {
-      attrTest(input) {
-          return super.attrTest(input) && input.distance > this.options.threshold;
+  class CustomRecognizer extends AttrRecognizer {
+      static override defaults = { event: 'custom', pointers: 1, threshold: 5 };
+
+      override attrTest(input: HammerInput): boolean {
+          return super.attrTest(input) && input.distance > this.options.threshold!;
       }
   }
-  CustomRecognizer.prototype.defaults = { event: 'custom', pointers: 1, threshold: 5 };
   ```
-- **Custom `inputClass` / legacy input drivers:** Custom input classes and non-Pointer Events drivers are no longer supported; Hammer `3.0` uses `Hammer.Input` (standard Pointer Events) exclusively.
-- **Removed `Hammer.*` utility helpers:** Replace with standard JS/DOM APIs:
-  - `Hammer.assign` / `Hammer.extend` -> `Object.assign` or object spread (`{ ...a, ...b }`)
-  - `Hammer.each` -> `for...of`, `Array.prototype.forEach`, or `Object.entries`
-  - `Hammer.bindFn(fn, ctx)` -> `fn.bind(ctx)` or arrow functions
-  - `Hammer.on` / `Hammer.off` -> `element.addEventListener` / `element.removeEventListener`
-  - `Hammer.prefixed` -> unprefixed standard CSS/DOM properties (or WebKit prefix directly where needed)
-- **Removed `userDrag` default in `cssProps`:** If you relied on `-webkit-user-drag: none`, use standard HTML `draggable="false"` or pass `cssProps: { ...Hammer.defaults.cssProps, userDrag: 'none' }`.
-- **Targets without `.style` (`window`, `document`):** Without the JS `preventDefault()` polyfill, attach CSS `touch-action` directly to a styled container element if you need to suppress browser scrolling/zooming.
+- **Custom `inputClass` / legacy input drivers:** Custom input classes and non-Pointer Events drivers are no longer supported; Hammer `3.0` uses `Input` (standard Pointer Events) exclusively.
+- **Removed `Hammer.*` utility helpers:** Replace with standard JS/DOM APIs (`Object.assign` / spread, `for...of`, `fn.bind(ctx)`, `addEventListener` / `removeEventListener`, standard CSS properties).
+- **Removed `userDrag` default in `cssProps`:** Use standard HTML `draggable="false"` or pass `cssProps: { ...Hammer.defaults.cssProps, userDrag: 'none' }`.
+- **Targets without `.style` (`window`, `document`):** Attach CSS `touch-action` directly to a styled container element if you need to suppress browser scrolling/zooming.
 
 ##### Build, Tests & Bundle Size
-- Replaced `hammer-simulator` (legacy git dependency) and `jquery-hammerjs` with an in-repo `PointerEvent` gesture simulator (`tests/simulator.js`)
-- Switched minifier from `grunt-contrib-uglify` to `terser` (`ecma: 2022`) and bumped ESLint to `ecmaVersion: 2022` with `no-var` and `prefer-const` enforced across `src/`, `Gruntfile.js`, `eslint.config.js`, `tests/grunt/`, `tests/simulator.js`, and `hammer.js`
-- Expanded real-browser CDP Pointer Events E2E tests (`test-cdp-touch`) to cover mouse click/drag alongside multi-touch, scroll, and Shadow DOM (10/10 scenarios)
-- Bundle size reduction vs `2.1.0-rc.2`:
-  - `hammer.js`: `113.7 kB` -> `78.3 kB` (`-31.1%`)
-  - `hammer.min.js`: `33.3 kB` -> `23.1 kB` (`-30.7%`)
-  - `hammer.min.js` (gzip): `11.2 kB` -> `7.7 kB` (`-31.1%`)
+- Replaced Grunt, ESLint, UglifyJS/Terser, `hammer-simulator`, and `jquery-hammerjs` with `tsdown` (`rolldown`), `oxlint`, `publint`, TypeScript 7, an in-repo `PointerEvent` simulator (`tests/simulator.js`), and Node test runners (`scripts/`)
+- Expanded verification to include `tsc --noEmit`, `oxlint`, `publint`, Rolldown tree-shaking checks, 807 QUnit assertions, and 11 real-browser CDP trusted Pointer Events scenarios (10 against `dist/hammer.global.min.js` + native browser `<script type="module">` against `dist/index.js`)
+- Bundle size vs `2.1.0-rc.2` (`33.3 kB` min / `11.2 kB` gzip):
+  - Full browser global (`dist/hammer.global.min.js`): `24.9 kB` (`8.3 kB` gzip, `-26%` gzip)
+  - Tree-shaken ESM (`import { Manager, Pan }`): `19.9 kB` (`6.9 kB` gzip, `-38%` gzip)
+
 
 ### 2.1.0-rc.2, 2026-11-29
 

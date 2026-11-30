@@ -3,7 +3,7 @@
 [![CI](https://github.com/hammerjs/hammer.js/actions/workflows/ci.yml/badge.svg)](https://github.com/hammerjs/hammer.js/actions/workflows/ci.yml)
 [![npm version](https://img.shields.io/npm/v/hammerjs.svg)](https://www.npmjs.com/package/hammerjs)
 
-A JavaScript library for multi-touch gestures.
+A TypeScript-authored JavaScript library for multi-touch gestures.
 
 Visit [hammerjs.github.io](https://hammerjs.github.io) for detailed documentation.
 
@@ -13,38 +13,42 @@ Visit [hammerjs.github.io](https://hammerjs.github.io) for detailed documentatio
 npm install hammerjs
 ```
 
-Or download the pre-built bundle from [GitHub Releases](https://github.com/hammerjs/hammer.js/releases) or load it from a CDN:
+Or load the opt-in browser global bundle (`window.Hammer`) from a CDN or [GitHub Releases](https://github.com/hammerjs/hammer.js/releases):
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/hammerjs/hammer.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/hammerjs@3/dist/hammer.global.min.js"></script>
 ```
 
 ## Usage
 
+### ES Modules & TypeScript (default)
+
 Create a `Hammer` instance on a DOM element to listen for the default gestures (`pan`, `swipe`, `tap`, `doubletap`, and `press`):
 
-```js
+```ts
 import Hammer from 'hammerjs';
 
-const element = document.getElementById('my-element');
+const element = document.getElementById('my-element')!;
 const mc = new Hammer(element);
 
 mc.on('panleft panright tap press', (ev) => {
-    console.log(ev.type + ' gesture detected.');
+    console.log(`${ev.type} gesture detected.`);
 });
 ```
 
-For full control over recognizers and how they interact (such as simultaneous gestures or requiring another gesture to fail), use `Hammer.Manager`:
+For tree-shaking and full control over recognizers and how they interact (such as simultaneous gestures or requiring another gesture to fail), import `Manager` and only the recognizers you need:
 
-```js
-const mc = new Hammer.Manager(element);
+```ts
+import { Manager, Pan, Tap, DIRECTION_ALL } from 'hammerjs';
 
-mc.add(new Hammer.Pan({ direction: Hammer.DIRECTION_ALL, threshold: 0 }));
-mc.add(new Hammer.Tap({ event: 'doubletap', taps: 2 }));
-mc.add(new Hammer.Tap());
+const mc = new Manager(element);
 
-mc.get('doubletap').recognizeWith('tap');
-mc.get('tap').requireFailure('doubletap');
+mc.add(new Pan({ direction: DIRECTION_ALL, threshold: 0 }));
+mc.add(new Tap({ event: 'doubletap', taps: 2 }));
+mc.add(new Tap());
+
+mc.get('doubletap')?.recognizeWith('tap');
+mc.get('tap')?.requireFailure('doubletap');
 
 mc.on('doubletap', (ev) => {
     console.log('doubletap', ev);
@@ -55,26 +59,50 @@ mc.on('tap', (ev) => {
 });
 ```
 
-## Browser Support
+### Opt-in Browser Global (`window.Hammer`)
 
-Hammer.js `3.x` targets **Baseline Widely available** browsers and ships **ES2022** output (UMD bundle) built exclusively on standard **Pointer Events** and native CSS **`touch-action`** (with no Touch/Mouse fallback drivers or JS `touch-action` polyfill):
+Importing `hammerjs` as an ES module **does not** pollute `window.Hammer`. If you explicitly want the global script bundle:
+
+```html
+<script src="https://cdn.jsdelivr.net/npm/hammerjs@3/dist/hammer.global.min.js"></script>
+<script>
+    const mc = new Hammer(document.getElementById('my-element'));
+    mc.on('tap', (ev) => console.log(ev));
+</script>
+```
+
+Or import the global side-effect entry in a bundler:
+
+```js
+import 'hammerjs/global';
+```
+
+## Browser Support & Module Formats
+
+Hammer.js `3.x` is written in **TypeScript**, ships **pure ESM (`"type": "module"`)** with bundled `.d.ts` declarations, targets **Baseline Widely available** browsers (`ES2022`), and is built exclusively on standard **Pointer Events** and native CSS **`touch-action`** (no legacy Touch/Mouse fallback drivers or JS `touch-action` polyfill):
 
 - **Chrome / Edge** `>= 111`
 - **Firefox** `>= 114`
 - **Safari / iOS Safari** `>= 16.4`
 
-If you need ES5 output, legacy Touch/Mouse event fallbacks, or the JS `touch-action` polyfill for older browsers, stay on `hammerjs@2` (`npm install hammerjs@^2.1.0`).
+Distribution files in `dist/`:
+
+- **`dist/index.js` + `dist/index.d.ts`** — pure ESM default (`Hammer`) and tree-shakeable named exports (`Manager`, `Input`, `TouchAction`, `Recognizer`, `AttrRecognizer`, `Tap`, `Pan`, `Swipe`, `Pinch`, `Rotate`, `Press`, `VERSION`, constants, and TypeScript types) with zero `window.Hammer` global side effects
+- **`dist/hammer.global.js` / `dist/hammer.global.min.js`** — opt-in standalone browser/CDN IIFE bundle exposing `window.Hammer` (or `self.Hammer` in Web Workers)
+
+If you need ES5 output, CommonJS `require('hammerjs')` on older Node versions, legacy Touch/Mouse event fallbacks, or the JS `touch-action` polyfill for older browsers, stay on `hammerjs@2` (`npm install hammerjs@^2.1.0`).
 
 ## Building & Testing
 
-Requires **Node.js >= 20.19** (Node 22+ recommended for running tests).
+Requires **Node.js >= 22.18.0** (Node 24 is used in CI).
 
 ```bash
-npm install
-npm run dist   # builds hammer.js, hammer.min.js, and sourcemaps
-npm run lint   # runs ESLint on built bundles, src, and tests
-npm test       # builds dist, runs ESLint, SSR checks, and the headless Chrome QUnit suite
-npm run build  # alias for npm test
+npm ci
+npm run typecheck  # TypeScript strict type checking (tsc --noEmit)
+npm run lint       # oxlint across src/, scripts/, tests/simulator.js, and tsdown.config.ts
+npm run dist       # tsdown build: dist/index.js, dist/index.d.ts, dist/hammer.global(.min).js, and sourcemaps
+npm test           # typecheck, lint, dist, publint, ESM/SSR/tree-shaking, QUnit, and CDP E2E tests
+npm run build      # alias for npm test
 ```
 
 ## Contributing
@@ -84,9 +112,9 @@ Read the [contributing guidelines](./CONTRIBUTING.md) before opening an issue or
 For pull requests:
 
 - Use [Angular-style commit messages](https://github.com/angular/angular.js/blob/v1.4.8/CONTRIBUTING.md#commit)
-- Make changes in `src/` and `tests/` (do not commit rebuilt `hammer.js` / `hammer.min.js` bundles)
+- Make changes in `src/` and `tests/` (do not commit generated `dist/` bundles)
 - Add or update unit tests for any bug fix or behavior change
-- Run `npm test` to verify linting and all unit tests pass
+- Run `npm test` to verify typechecking, linting, packaging, and all tests pass
 
 For maintainers cutting a release, see [RELEASING.md](./RELEASING.md).
 

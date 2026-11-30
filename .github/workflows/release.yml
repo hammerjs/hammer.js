@@ -17,6 +17,8 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+    outputs:
+      dist_sha256: ${{ steps.verify.outputs.dist_sha256 }}
 
     steps:
       - name: Checkout repository
@@ -29,6 +31,7 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
+          cache: npm
 
       - name: Verify release tag format, branch ancestry, and package.json version
         env:
@@ -52,32 +55,45 @@ jobs:
           fi
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: Audit devDependencies
         run: npm audit --audit-level=moderate
 
-      - name: Build, lint, and run tests
+      - name: Typecheck, lint, build, and run tests
         run: npm run build
 
-      - name: Verify release artifacts and package contents
+      - name: Verify release artifacts, version banners, and SHA-256 digest
+        id: verify
         run: |
           PKG_VERSION="$(node -p "require('./package.json').version")"
-          test -s hammer.js
-          test -s hammer.min.js
-          test -s hammer.min.js.map
-          grep -Fq "Hammer.VERSION = '${PKG_VERSION}';" hammer.js
-          ls -lh hammer.js hammer.min.js hammer.min.js.map
+          FILES=(
+            dist/index.js
+            dist/index.js.map
+            dist/index.d.ts
+            dist/hammer.global.js
+            dist/hammer.global.js.map
+            dist/hammer.global.min.js
+            dist/hammer.global.min.js.map
+          )
+          for f in "${FILES[@]}"; do
+            test -s "$f"
+          done
+          grep -Fq "/*! Hammer.JS - v${PKG_VERSION}" dist/index.js
+          grep -Fq "/*! Hammer.JS - v${PKG_VERSION}" dist/hammer.global.js
+          grep -Fq "/*! Hammer.JS - v${PKG_VERSION}" dist/hammer.global.min.js
+          grep -Fq "export declare class Manager" dist/index.d.ts
+          ls -lh "${FILES[@]}"
+          DIST_SHA256="$(sha256sum "${FILES[@]}" | sha256sum | awk '{print $1}')"
+          echo "dist_sha256=${DIST_SHA256}" >> "${GITHUB_OUTPUT}"
+          echo "Verified dist SHA-256: ${DIST_SHA256}"
           npm pack --dry-run --ignore-scripts
 
       - name: Upload verified build artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-dist
-          path: |
-            hammer.js
-            hammer.min.js
-            hammer.min.js.map
+          path: dist/
           if-no-files-found: error
           retention-days: 1
 
@@ -121,14 +137,34 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-dist
+          path: dist
 
-      - name: Re-verify downloaded artifacts match package.json version
+      - name: Re-verify downloaded artifacts SHA-256 digest and version
+        env:
+          EXPECTED_SHA256: ${{ needs.build.outputs.dist_sha256 }}
         run: |
           PKG_VERSION="$(node -p "require('./package.json').version")"
-          test -s hammer.js
-          test -s hammer.min.js
-          test -s hammer.min.js.map
-          grep -Fq "Hammer.VERSION = '${PKG_VERSION}';" hammer.js
+          FILES=(
+            dist/index.js
+            dist/index.js.map
+            dist/index.d.ts
+            dist/hammer.global.js
+            dist/hammer.global.js.map
+            dist/hammer.global.min.js
+            dist/hammer.global.min.js.map
+          )
+          for f in "${FILES[@]}"; do
+            test -s "$f"
+          done
+          grep -Fq "/*! Hammer.JS - v${PKG_VERSION}" dist/index.js
+          grep -Fq "/*! Hammer.JS - v${PKG_VERSION}" dist/hammer.global.js
+          grep -Fq "/*! Hammer.JS - v${PKG_VERSION}" dist/hammer.global.min.js
+          ACTUAL_SHA256="$(sha256sum "${FILES[@]}" | sha256sum | awk '{print $1}')"
+          if [ "${ACTUAL_SHA256}" != "${EXPECTED_SHA256}" ]; then
+            echo "::error::Artifact SHA-256 mismatch! expected=${EXPECTED_SHA256} actual=${ACTUAL_SHA256}"
+            exit 1
+          fi
+          echo "SHA-256 digest verified: ${ACTUAL_SHA256}"
 
       - name: Upload build assets to GitHub Release
         env:
@@ -136,9 +172,11 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           gh release upload "${RELEASE_TAG}" \
-            hammer.js \
-            hammer.min.js \
-            hammer.min.js.map \
+            dist/index.js \
+            dist/index.d.ts \
+            dist/hammer.global.js \
+            dist/hammer.global.min.js \
+            dist/hammer.global.min.js.map \
             --clobber
 
       - name: Publish to npm via OIDC Trusted Publishing
@@ -146,8 +184,17 @@ jobs:
           IS_PRERELEASE: ${{ github.event.release.prerelease }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
+          TAG_VERSION="${RELEASE_TAG#v}"
+          TAG_MAJOR="${TAG_VERSION%%.*}"
           if [ "${IS_PRERELEASE}" = "true" ] || [[ "${RELEASE_TAG}" == *-* ]]; then
             npm publish --provenance --access public --ignore-scripts --tag next
           else
-            npm publish --provenance --access public --ignore-scripts
+            LATEST_VERSION="$(npm view hammerjs dist-tags.latest 2>/dev/null || true)"
+            LATEST_MAJOR="${LATEST_VERSION%%.*}"
+            if [[ "${LATEST_MAJOR}" =~ ^[0-9]+$ ]] && [ "${TAG_MAJOR}" -lt "${LATEST_MAJOR}" ]; then
+              echo "Publishing maintenance release ${TAG_VERSION} under dist-tag legacy-${TAG_MAJOR} (latest is ${LATEST_VERSION})"
+              npm publish --provenance --access public --ignore-scripts --tag "legacy-${TAG_MAJOR}"
+            else
+              npm publish --provenance --access public --ignore-scripts
+            fi
           fi
