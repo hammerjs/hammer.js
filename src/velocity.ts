@@ -7,9 +7,73 @@ const VELOCITY_ASSUME_STOPPED_MS = 40;
 const VELOCITY_MIN_COALESCED_INTERVAL_MS = 4;
 const VELOCITY_MIN_SAMPLE_INTERVAL_MS = 1;
 
-function hasSampleMotion(samples: VelocitySample[], ref: VelocitySample): boolean {
-    for (let i = 0; i < samples.length - 1; i++) {
-        if (samples[i].x !== ref.x || samples[i].y !== ref.y) {
+/**
+ * Fixed-capacity O(1) circular buffer for `VelocitySample` records.
+ * Reuses allocated sample objects in place to avoid GC churn on pointer move hot paths.
+ */
+export class SampleRingBuffer {
+    readonly capacity: number;
+    private readonly _slots: VelocitySample[] = [];
+    private _head = 0;
+    private _size = 0;
+
+    constructor(capacity: number = VELOCITY_HISTORY_CAPACITY) {
+        this.capacity = Math.max(1, capacity);
+    }
+
+    get length(): number {
+        return this._size;
+    }
+
+    get latest(): VelocitySample | undefined {
+        return this._size > 0
+            ? this._slots[(this._head + this._size - 1) % this.capacity]
+            : undefined;
+    }
+
+    at(index: number): VelocitySample {
+        return this._slots[(this._head + index) % this.capacity];
+    }
+
+    push(t: number, x: number, y: number): void {
+        let writeIdx: number;
+        if (this._size < this.capacity) {
+            writeIdx = (this._head + this._size) % this.capacity;
+            this._size++;
+        } else {
+            writeIdx = this._head;
+            this._head = (this._head + 1) % this.capacity;
+        }
+
+        const slot = this._slots[writeIdx];
+        if (slot) {
+            slot.t = t;
+            slot.x = x;
+            slot.y = y;
+        } else {
+            this._slots[writeIdx] = { t, x, y };
+        }
+    }
+
+    clear(): void {
+        this._head = 0;
+        this._size = 0;
+    }
+
+    toArray(): VelocitySample[] {
+        const result: VelocitySample[] = [];
+        for (let i = 0; i < this._size; i++) {
+            const { t, x, y } = this.at(i);
+            result.push({ t, x, y });
+        }
+        return result;
+    }
+}
+
+function hasSampleMotion(buffer: SampleRingBuffer, ref: VelocitySample): boolean {
+    for (let i = 0; i < buffer.length - 1; i++) {
+        const sample = buffer.at(i);
+        if (sample.x !== ref.x || sample.y !== ref.y) {
             return true;
         }
     }
@@ -21,30 +85,38 @@ function hasSampleMotion(samples: VelocitySample[], ref: VelocitySample): boolea
  * 1st-order least-squares (LSQ1) velocity in px/ms.
  */
 export class VelocityTracker {
-    samples: VelocitySample[] = [];
+    /** @internal */
+    private readonly _buffer = new SampleRingBuffer(VELOCITY_HISTORY_CAPACITY);
+
+    /**
+     * Chronological snapshot of currently buffered velocity samples.
+     */
+    get samples(): readonly VelocitySample[] {
+        return this._buffer.toArray();
+    }
 
     /**
      * Clear all recorded velocity samples.
      */
     reset(): void {
-        this.samples.length = 0;
+        this._buffer.clear();
     }
 
     /**
      * Record a single `(timeStamp, x, y)` sample (ms and px), handling pauses,
-     * backward clock jumps, sub-ms deduplication, and bounded buffer recycling.
+     * backward clock jumps, sub-ms deduplication, and bounded ring-buffer recycling.
      */
     addSample(timeStamp: number, x: number, y: number): void {
         if (!Number.isFinite(timeStamp) || !Number.isFinite(x) || !Number.isFinite(y)) {
             return;
         }
 
-        const { samples } = this;
-        if (samples.length > 0) {
-            const lastSample = samples[samples.length - 1];
+        const buffer = this._buffer;
+        const lastSample = buffer.latest;
+        if (lastSample) {
             const dt = timeStamp - lastSample.t;
             if (dt > VELOCITY_ASSUME_STOPPED_MS || dt < -VELOCITY_HORIZON_MS) {
-                samples.length = 0;
+                buffer.clear();
             } else if (dt < 0) {
                 return;
             } else if (dt < VELOCITY_MIN_SAMPLE_INTERVAL_MS) {
@@ -54,15 +126,7 @@ export class VelocityTracker {
             }
         }
 
-        if (samples.length >= VELOCITY_HISTORY_CAPACITY) {
-            const recycled = samples.shift()!;
-            recycled.t = timeStamp;
-            recycled.x = x;
-            recycled.y = y;
-            samples.push(recycled);
-        } else {
-            samples.push({ t: timeStamp, x, y });
-        }
+        buffer.push(timeStamp, x, y);
     }
 
     /**
@@ -83,16 +147,16 @@ export class VelocityTracker {
         const hasFiniteSample = Number.isFinite(timeStamp) && Number.isFinite(x) && Number.isFinite(y);
 
         if (eventType === INPUT_END) {
-            const { samples } = this;
-            if (samples.length > 0 && hasFiniteSample) {
-                const lastSample = samples[samples.length - 1];
+            const buffer = this._buffer;
+            const lastSample = buffer.latest;
+            if (lastSample && hasFiniteSample) {
                 const dt = timeStamp - lastSample.t;
                 if (dt > VELOCITY_ASSUME_STOPPED_MS || dt < -VELOCITY_HORIZON_MS) {
-                    samples.length = 0;
+                    buffer.clear();
                 } else if (
                     dt >= VELOCITY_MIN_SAMPLE_INTERVAL_MS &&
                     (x !== lastSample.x || y !== lastSample.y) &&
-                    (samples.length < 3 || !hasSampleMotion(samples, lastSample))
+                    (buffer.length < 3 || !hasSampleMotion(buffer, lastSample))
                 ) {
                     this.addSample(timeStamp, x, y);
                 }
@@ -113,20 +177,20 @@ export class VelocityTracker {
      * over samples within the 100ms horizon.
      */
     compute(): VelocityEstimate {
-        const { samples } = this;
-        const len = samples.length;
+        const buffer = this._buffer;
+        const len = buffer.length;
         let velocityX = 0;
         let velocityY = 0;
 
         if (len >= 2) {
-            const newest = samples[len - 1];
+            const newest = buffer.at(len - 1);
             const newestTime = newest.t;
             let startIdx = len - 1;
-            while (startIdx > 0 && (newestTime - samples[startIdx - 1].t) <= VELOCITY_HORIZON_MS) {
+            while (startIdx > 0 && (newestTime - buffer.at(startIdx - 1).t) <= VELOCITY_HORIZON_MS) {
                 startIdx--;
             }
 
-            const oldest = samples[startIdx];
+            const oldest = buffer.at(startIdx);
             const span = newestTime - oldest.t;
             if (span > 0) {
                 const invSpan = 1 / span;
@@ -143,7 +207,7 @@ export class VelocityTracker {
                     let sty = 0;
 
                     for (let i = startIdx; i < len - 1; i++) {
-                        const s = samples[i];
+                        const s = buffer.at(i);
                         const tau = (s.t - newestTime) * invSpan;
                         const u = 1 + tau;
                         const w = 0.1 + 0.9 * u * u;
@@ -201,19 +265,20 @@ export class VelocityTracker {
             return false;
         }
 
-        const { samples } = this;
+        const buffer = this._buffer;
         let lastRecordedT = -1;
         let lastRecordedX = 0;
         let lastRecordedY = 0;
 
         for (const c of coalesced) {
             const cTime = c.timeStamp;
+            const latest = buffer.latest;
             if (
                 Number.isFinite(cTime) && cTime > 0 &&
                 (timeStamp - cTime) >= VELOCITY_MIN_SAMPLE_INTERVAL_MS &&
                 (timeStamp - cTime) <= VELOCITY_HORIZON_MS &&
                 Number.isFinite(c.clientX) && Number.isFinite(c.clientY) &&
-                (samples.length === 0 || (cTime - samples[samples.length - 1].t) >= VELOCITY_MIN_COALESCED_INTERVAL_MS)
+                (!latest || (cTime - latest.t) >= VELOCITY_MIN_COALESCED_INTERVAL_MS)
             ) {
                 const cx = x + (c.clientX - (srcEvent.clientX as number));
                 const cy = y + (c.clientY - (srcEvent.clientY as number));

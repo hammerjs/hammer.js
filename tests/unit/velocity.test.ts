@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DIRECTION_RIGHT, INPUT_CANCEL, INPUT_END, INPUT_MOVE, INPUT_START } from '../../src/constants.ts';
 import { computeIntervalInputData } from '../../src/input.ts';
 import type { HammerInput, HammerSession, PointerLike } from '../../src/types.ts';
-import { VelocityTracker } from '../../src/velocity.ts';
+import { SampleRingBuffer, VelocityTracker } from '../../src/velocity.ts';
 import { createInputData, createSrcEvent } from '../helpers/dom.ts';
 
 interface CoalescedSample {
@@ -396,5 +396,41 @@ describe('Velocity Tracker', () => {
         tracker.reset();
         expect(tracker.samples).toHaveLength(0);
         expect(tracker.compute()).toEqual({ velocityX: 0, velocityY: 0, speed: 0 });
+    });
+
+    it('SampleRingBuffer wraps in O(1), preserves chronological order, reuses slots, and clears cleanly', () => {
+        const ring = new SampleRingBuffer(3);
+        expect(ring.length).toBe(0);
+        expect(ring.latest).toBeUndefined();
+        expect(ring.toArray()).toEqual([]);
+
+        ring.push(1, 10, 20);
+        ring.push(2, 30, 40);
+        ring.push(3, 50, 60);
+        expect(ring.length).toBe(3);
+        expect(ring.at(0)).toEqual({ t: 1, x: 10, y: 20 });
+        expect(ring.latest).toEqual({ t: 3, x: 50, y: 60 });
+
+        // Overwrite oldest slot in place
+        const firstSlotRef = ring.at(0);
+        ring.push(4, 70, 80);
+        expect(ring.length).toBe(3);
+        expect(ring.latest).toBe(firstSlotRef);
+        expect(ring.toArray()).toEqual([
+            { t: 2, x: 30, y: 40 },
+            { t: 3, x: 50, y: 60 },
+            { t: 4, x: 70, y: 80 },
+        ]);
+
+        // Snapshot returned by toArray() does not alias internal slots
+        const snap = ring.toArray();
+        snap[0].x = 999;
+        expect(ring.at(0).x).toBe(30);
+
+        ring.clear();
+        expect(ring.length).toBe(0);
+        expect(ring.latest).toBeUndefined();
+        ring.push(10, 1, 2);
+        expect(ring.toArray()).toEqual([{ t: 10, x: 1, y: 2 }]);
     });
 });
