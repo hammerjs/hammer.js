@@ -14,7 +14,7 @@ import {
 } from './constants.ts';
 import { InlineStyles } from './css.ts';
 import { HAMMER_DEFAULTS } from './defaults.ts';
-import { buildEmittedEvent, computeInputData, triggerDomEvent } from './event.ts';
+import { HammerEvent, computeInputData, triggerDomEvent } from './event.ts';
 import { Input } from './input.ts';
 import { Recognizer } from './recognizer.ts';
 import { TouchAction } from './touchaction.ts';
@@ -22,7 +22,6 @@ import type {
     BuiltinRecognizerMap,
     CssProps,
     EnableOption,
-    HammerEvent,
     HammerEventExtra,
     HammerEventFor,
     HammerEventMap,
@@ -426,7 +425,7 @@ export class Manager {
             return;
         }
 
-        const emitted = buildEmittedEvent(event, data, extra);
+        const emitted = new HammerEvent(event, data, extra);
 
         // Optionally dispatch a composed DOM Event
         if (domEvents) {

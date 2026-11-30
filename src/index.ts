@@ -19,6 +19,7 @@ export {
     STATE_POSSIBLE,
     STATE_RECOGNIZED,
 } from './constants.ts';
+export { HammerEvent } from './event.ts';
 export { Hammer, Hammer as default } from './hammer.ts';
 export { Input } from './input.ts';
 export { Manager } from './manager.ts';
@@ -44,7 +45,6 @@ export type {
     GestureDirection,
     GestureDomEvent,
     HammerDefaults,
-    HammerEvent,
     HammerEventExtra,
     HammerEventFor,
     HammerEventMap,

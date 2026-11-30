@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DIRECTION_ALL, INPUT_CANCEL, INPUT_END, INPUT_MOVE, INPUT_START } from '../../src/constants.ts';
+import { HammerEvent } from '../../src/event.ts';
 import { Hammer } from '../../src/hammer.ts';
 import { Manager } from '../../src/manager.ts';
 import { PanRecognizer } from '../../src/recognizers/pan.ts';
@@ -8,7 +9,7 @@ import { PressRecognizer } from '../../src/recognizers/press.ts';
 import { RotateRecognizer } from '../../src/recognizers/rotate.ts';
 import { SwipeRecognizer } from '../../src/recognizers/swipe.ts';
 import { TapRecognizer } from '../../src/recognizers/tap.ts';
-import type { GestureDomEvent, HammerEvent, HammerInput } from '../../src/types.ts';
+import type { GestureDomEvent, HammerInput } from '../../src/types.ts';
 import {
     cleanupHitAreas,
     createHitArea,
@@ -19,15 +20,13 @@ import {
 } from '../helpers/dom.ts';
 
 function makeEventData(target: EventTarget = document.body, onPrevent?: () => void): HammerInput {
-    const data = createInputData({
+    return createInputData({
         target,
         srcEvent: createSrcEvent({
             preventDefault: onPrevent ?? (() => {}),
             target,
         }),
     });
-    delete data.preventDefault;
-    return data;
 }
 
 function unregisteredHandler(): void {}
@@ -53,10 +52,11 @@ describe('EventEmitter & DOM Events', () => {
         cleanupHitAreas();
     });
 
-    it('on, off, emit, destroy lifecycle, duplicate/unregistered guards, empty buckets, and preventDefault reuse', () => {
+    it('on, off, emit, destroy lifecycle, duplicate/unregistered guards, empty buckets, and HammerEvent prototype preventDefault', () => {
         const ee = track(new Manager(el));
         let calls: string[] = [];
         let prevented = 0;
+        const seenEvents: HammerEvent[] = [];
         const inputData = makeEventData(document.body, () => {
             prevented++;
         });
@@ -66,6 +66,9 @@ describe('EventEmitter & DOM Events', () => {
         };
         const onEvent2 = (ev: HammerEvent) => {
             calls.push('event2');
+            seenEvents.push(ev);
+            expect(ev).toBeInstanceOf(HammerEvent);
+            expect(ev.preventDefault).toBe(HammerEvent.prototype.preventDefault);
             ev.preventDefault();
             expect(ev.target).toBe(document.body);
         };
@@ -86,10 +89,10 @@ describe('EventEmitter & DOM Events', () => {
         ee.emit('testEvent3', inputData);
         expect(calls).toEqual(['event1', 'event2', 'event1', 'event3']);
 
-        const seenPreventDefault = inputData.preventDefault;
-        expect(typeof seenPreventDefault).toBe('function');
         ee.emit('testEvent2', inputData);
-        expect(inputData.preventDefault).toBe(seenPreventDefault);
+        expect(seenEvents).toHaveLength(2);
+        expect(seenEvents[0]).not.toBe(seenEvents[1]);
+        expect(seenEvents[0].preventDefault).toBe(seenEvents[1].preventDefault);
         expect(prevented).toBe(2);
 
         calls = [];
@@ -156,6 +159,7 @@ describe('EventEmitter & DOM Events', () => {
         const onDomTap = (ev: Event) => {
             const g = (ev as GestureDomEvent).gesture;
             seenTypes.push(g.type);
+            expect(g).toBeInstanceOf(HammerEvent);
             expect(g.target).toBe(el);
             expect(typeof g.preventDefault).toBe('function');
             g.preventDefault();
@@ -168,7 +172,6 @@ describe('EventEmitter & DOM Events', () => {
         el.addEventListener('custom', onDomCustom, false);
         try {
             const payload = createInputData({ target: el, srcEvent: srcEv });
-            delete payload.preventDefault;
             manager.emit('tap', payload);
             manager.emit('custom', payload);
 
@@ -267,7 +270,6 @@ describe('EventEmitter & DOM Events', () => {
             'type',
             'target',
             'srcEvent',
-            'preventDefault',
             'phase',
             'timeStamp',
             'deltaTime',
@@ -298,6 +300,7 @@ describe('EventEmitter & DOM Events', () => {
         panMgr.on('panstart pan panright panend', (ev) => panCaptured.push(ev));
         panMgr.on('hammer.input', (ev) => {
             inputPhases.push(ev.phase);
+            expect(ev).toBeInstanceOf(HammerEvent);
             expect(typeof ev.scale).toBe('number');
             expect(typeof ev.rotation).toBe('number');
         });
@@ -317,6 +320,7 @@ describe('EventEmitter & DOM Events', () => {
         expect(panCaptured[panCaptured.length - 1].phase).toBe('end');
 
         for (const ev of panCaptured) {
+            expect(ev).toBeInstanceOf(HammerEvent);
             expect(new Set(Object.keys(ev))).toEqual(baseKeySet);
             for (const key of removedKeys) {
                 expect(key in ev).toBe(false);

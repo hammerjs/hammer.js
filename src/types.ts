@@ -1,3 +1,4 @@
+import type { HammerEvent } from './event.ts';
 import type { Input } from './input.ts';
 import type { Manager } from './manager.ts';
 import type { Recognizer } from './recognizer.ts';
@@ -68,56 +69,9 @@ export interface HammerInput extends RawInputData {
     rotation: number;
     maxPointers: number;
     target: EventTarget;
-    preventDefault?: () => void;
 }
 
-/**
- * Clean, immutable-per-emit gesture event delivered to listeners and composed DOM events.
- */
-export interface HammerEvent {
-    /** Emitted gesture event name (e.g. `'tap'`, `'panmove'`, `'swiperight'`). */
-    readonly type: string;
-    /** Deepest DOM target inside the manager element (Shadow DOM aware via `composedPath()`). */
-    readonly target: EventTarget;
-    /** Underlying native DOM event (`PointerEvent` or `FocusEvent` on window blur). */
-    readonly srcEvent: PointerEvent | FocusEvent;
-    /** Calls `srcEvent.preventDefault()`. */
-    preventDefault(): void;
-
-    /** Input lifecycle phase of this frame (`'start' | 'move' | 'end' | 'cancel'`). */
-    readonly phase: InputPhase;
-    /** Monotonic timestamp in milliseconds (`DOMHighResTimeStamp`). */
-    readonly timeStamp: number;
-    /** Elapsed time in milliseconds since the first pointer of the gesture went down. */
-    readonly deltaTime: number;
-
-    /** Pointer device type (`'touch' | 'pen' | 'mouse'` or custom string). */
-    readonly pointerType: PointerType;
-    /** Snapshot of all currently active pointers in this frame. */
-    readonly pointers: readonly PointerLike[];
-
-    /** Centroid of active pointers in viewport coordinates (`px`). */
-    readonly center: Readonly<Point>;
-    /** Cumulative horizontal displacement from gesture start in CSS pixels (`px`). */
-    readonly deltaX: number;
-    /** Cumulative vertical displacement from gesture start in CSS pixels (`px`). */
-    readonly deltaY: number;
-    /** Euclidean displacement from gesture start (`Math.hypot(deltaX, deltaY)`) in CSS pixels (`px`). */
-    readonly distance: number;
-    /** Angle of `(deltaX, deltaY)` in degrees (`-180` to `180`, `0` is right, `90` is down). */
-    readonly angle: number;
-
-    /** Recency-weighted horizontal velocity in `px/ms` (signed). */
-    readonly velocityX: number;
-    /** Recency-weighted vertical velocity in `px/ms` (signed). */
-    readonly velocityY: number;
-    /** Unsigned movement speed (`Math.hypot(velocityX, velocityY)`) in `px/ms`. */
-    readonly speed: number;
-    /** Instantaneous movement direction (`'none' | 'left' | 'right' | 'up' | 'down'`). */
-    readonly direction: GestureDirection;
-    /** Overall displacement direction from gesture start (`'none' | 'left' | 'right' | 'up' | 'down'`). */
-    readonly offsetDirection: GestureDirection;
-}
+export type { HammerEvent };
 
 /** Event payload emitted by `Tap` (`tap`, `doubletap`). */
 export interface TapEvent extends HammerEvent {
@@ -430,6 +384,7 @@ export interface HammerStatic {
     DIRECTION_ALL: number;
 
     Manager: typeof Manager;
+    HammerEvent: typeof HammerEvent;
     Input: typeof Input;
     TouchAction: typeof TouchAction;
     VelocityTracker: typeof VelocityTracker;

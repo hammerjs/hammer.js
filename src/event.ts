@@ -14,14 +14,15 @@ import type { Manager } from './manager.ts';
 import { directionToName } from './recognizer.ts';
 import type {
     ClonedInputData,
+    GestureDirection,
     GestureDomEvent,
-    HammerEvent,
     HammerEventExtra,
     HammerInput,
     HammerSession,
     InputPhase,
     Point,
     PointerLike,
+    PointerType,
 } from './types.ts';
 import { now } from './utils.ts';
 import { VelocityTracker } from './velocity.ts';
@@ -302,59 +303,93 @@ function inputPhaseStr(eventType: number): InputPhase {
 }
 
 /**
- * Build a clean, immutable-per-emit `HammerEvent` snapshot from internal `HammerInput` or an existing `HammerEvent`.
+ * Clean, immutable-per-emit gesture event delivered to listeners and composed DOM events.
  */
-export function buildEmittedEvent(
-    type: string,
-    data: HammerInput | HammerEvent,
-    extra?: HammerEventExtra,
-): HammerEvent {
-    const { srcEvent } = data;
-    let preventDefault = data.preventDefault;
-    if (!preventDefault) {
-        preventDefault = () => {
-            srcEvent?.preventDefault?.();
-        };
+export class HammerEvent {
+    /** Emitted gesture event name (e.g. `'tap'`, `'panmove'`, `'swiperight'`). */
+    readonly type: string;
+    /** Deepest DOM target inside the manager element (Shadow DOM aware via `composedPath()`). */
+    readonly target: EventTarget;
+    /** Underlying native DOM event (`PointerEvent` or `FocusEvent` on window blur). */
+    readonly srcEvent: PointerEvent | FocusEvent;
+
+    /** Input lifecycle phase of this frame (`'start' | 'move' | 'end' | 'cancel'`). */
+    readonly phase: InputPhase;
+    /** Monotonic timestamp in milliseconds (`DOMHighResTimeStamp`). */
+    readonly timeStamp: number;
+    /** Elapsed time in milliseconds since the first pointer of the gesture went down. */
+    readonly deltaTime: number;
+
+    /** Pointer device type (`'touch' | 'pen' | 'mouse'` or custom string). */
+    readonly pointerType: PointerType;
+    /** Snapshot of all currently active pointers in this frame. */
+    readonly pointers: readonly PointerLike[];
+
+    /** Centroid of active pointers in viewport coordinates (`px`). */
+    readonly center: Readonly<Point>;
+    /** Cumulative horizontal displacement from gesture start in CSS pixels (`px`). */
+    readonly deltaX: number;
+    /** Cumulative vertical displacement from gesture start in CSS pixels (`px`). */
+    readonly deltaY: number;
+    /** Euclidean displacement from gesture start (`Math.hypot(deltaX, deltaY)`) in CSS pixels (`px`). */
+    readonly distance: number;
+    /** Angle of `(deltaX, deltaY)` in degrees (`-180` to `180`, `0` is right, `90` is down). */
+    readonly angle: number;
+
+    /** Recency-weighted horizontal velocity in `px/ms` (signed). */
+    readonly velocityX: number;
+    /** Recency-weighted vertical velocity in `px/ms` (signed). */
+    readonly velocityY: number;
+    /** Unsigned movement speed (`Math.hypot(velocityX, velocityY)`) in `px/ms`. */
+    readonly speed: number;
+
+    /** Instantaneous movement direction (`'none' | 'left' | 'right' | 'up' | 'down'`). */
+    readonly direction: GestureDirection;
+    /** Overall displacement direction from gesture start (`'none' | 'left' | 'right' | 'up' | 'down'`). */
+    readonly offsetDirection: GestureDirection;
+
+    constructor(type: string, data: HammerInput | HammerEvent, extra?: HammerEventExtra) {
+        this.type = type;
+        this.target = data.target;
+        this.srcEvent = data.srcEvent;
+        this.timeStamp = data.timeStamp;
+        this.deltaTime = data.deltaTime;
+        this.pointerType = data.pointerType;
+        this.pointers = data.pointers;
+        this.center = data.center;
+        this.deltaX = data.deltaX;
+        this.deltaY = data.deltaY;
+        this.distance = data.distance;
+        this.angle = data.angle;
+        this.velocityX = data.velocityX;
+        this.velocityY = data.velocityY;
+        this.speed = data.speed;
+
         if ('eventType' in data) {
-            data.preventDefault = preventDefault;
+            this.phase = inputPhaseStr(data.eventType);
+            this.direction = directionToName(data.direction);
+            this.offsetDirection = directionToName(data.offsetDirection);
+        } else {
+            this.phase = data.phase;
+            this.direction = data.direction;
+            this.offsetDirection = data.offsetDirection;
+            for (const [key, value] of Object.entries(data)) {
+                if (!(key in this)) {
+                    (this as Record<string, unknown>)[key] = value;
+                }
+            }
         }
-    }
 
-    if ('eventType' in data) {
-        const event: Record<string, unknown> = {
-            type,
-            target: data.target,
-            srcEvent,
-            preventDefault,
-            phase: inputPhaseStr(data.eventType),
-            timeStamp: data.timeStamp,
-            deltaTime: data.deltaTime,
-            pointerType: data.pointerType,
-            pointers: data.pointers,
-            center: data.center,
-            deltaX: data.deltaX,
-            deltaY: data.deltaY,
-            distance: data.distance,
-            angle: data.angle,
-            velocityX: data.velocityX,
-            velocityY: data.velocityY,
-            speed: data.speed,
-            direction: directionToName(data.direction),
-            offsetDirection: directionToName(data.offsetDirection),
-        };
         if (extra) {
-            Object.assign(event, extra);
-            event.type = type;
+            Object.assign(this, extra);
+            (this as { type: string }).type = type;
         }
-        return event as unknown as HammerEvent;
     }
 
-    return {
-        ...data,
-        ...extra,
-        type,
-        preventDefault,
-    };
+    /** Calls `srcEvent.preventDefault()`. */
+    preventDefault(): void {
+        this.srcEvent?.preventDefault?.();
+    }
 }
 
 /**

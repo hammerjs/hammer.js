@@ -71,7 +71,6 @@ export function createInputData(overrides?: Partial<HammerInput>): HammerInput {
         rotation: 0,
         maxPointers: 1,
         target: document.body,
-        preventDefault: () => {},
         srcEvent: createSrcEvent(),
         ...overrides,
     };
