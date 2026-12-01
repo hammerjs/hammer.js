@@ -190,9 +190,9 @@ const mc2 = new Hammer(el, {
 });
 ```
 
-### Read-Only Views, Frozen `defaults`, and `Press` States
+### Read-Only Options, `defaults`, and `Press` States
 
-- `mc.options`, `mc.recognizers`, `mc.element`, `mc.touchAction`, `rec.options`, `rec.manager`, `rec.state`, and `*.defaults` are read-only/frozen. Always update options via `mc.set(...)` / `rec.set(...)` and attach/remove recognizers via `mc.add(...)` / `mc.remove(...)`.
+- `mc.options`, `mc.recognizers`, `mc.touchAction`, `rec.options`, and `*.defaults` are read-only in TypeScript. Always update options via `mc.set(...)` / `rec.set(...)` and attach/remove recognizers via `mc.add(...)` / `mc.remove(...)`.
 - `Manager.set()` does not accept `recognizers` — use `mc.add(...)` / `mc.remove(...)`.
 - `Press` uses continuous lifecycle states: `'possible'` (timer armed) → `'began'` (hold recognized, `'press'` emitted) → `'ended'` (`'pressup'` emitted) or `'cancelled'` (invalidated while held).
 

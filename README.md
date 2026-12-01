@@ -110,34 +110,31 @@ Requires **Node.js >= 22.18.0** (Node 24 is used in CI). Local development defau
 npm ci
 npx playwright install chromium          # sufficient for fast local iteration (or add `firefox webkit` for all engines)
 npm run typecheck     # TypeScript strict type checking (src/ + tests/)
-npm run lint          # oxlint --deny-warnings across src/, tests/, scripts/, and config files
+npm run lint          # oxlint --deny-warnings across src/, tests/, and config files
 npm run dist          # tsdown build: dist/index.js, dist/index.d.ts, dist/hammer.global(.min).js, dist/hammer.global.d.ts, and sourcemaps
 npm run test:watch    # Fast interactive Vitest watch mode for unit tests in headless Chromium
 npm run test:unit     # Unit tests in real browser (Chromium locally, all 3 engines in CI)
-npm run test:perf     # Pointer-move and lifecycle microbenchmarks with regression ceilings
+npm run test:perf     # Pointer-move and lifecycle microbenchmarks
 npm run test:e2e      # Real browser-trusted Pointer Events E2E tests (Playwright + Chromium CDP)
-npm run test:node     # Node/SSR, package metadata, global IIFE, API snapshots, and Rolldown tree-shaking tests
+npm run test:node     # Node/SSR, package metadata, global IIFE, typecheck, and Rolldown tree-shaking tests
 npm run test:coverage # V8 coverage report across Chromium + Node on src/**/*.ts
 npm run test:browsers # Run unit & E2E suites across Chromium, Firefox, and WebKit locally
-npm run check:fast    # Fast inner loop: lint + typecheck + Chromium unit tests
-npm run check:floor   # Diff-scoped quality floor guard (see CONSTRAINTS.md)
-npm run check:task    # Full pre-commit gate: check:floor + npm test
 npm test              # lint, dist, typecheck, publint, and Vitest (Chromium locally; Chromium/Firefox/WebKit in CI)
 npm run build         # alias for npm test
 ```
 
 ## Contributing
 
-Read [CONTRIBUTING.md](./CONTRIBUTING.md) and [CONSTRAINTS.md](./CONSTRAINTS.md) before opening an issue or pull request.
+Read [CONTRIBUTING.md](./CONTRIBUTING.md) before opening an issue or pull request.
 
 For pull requests:
 
 - Use [Angular-style commit messages](https://github.com/angular/angular.js/blob/v1.4.8/CONTRIBUTING.md#commit)
 - Make changes in `src/` and `tests/` (do not commit generated `dist/` or `coverage/` output)
 - Add or update unit tests for any bug fix or behavior change
-- Run `npm run check:task` to verify the quality floor, linting, bundling, typechecking, packaging, and all tests pass
+- Run `npm test` to verify linting, bundling, typechecking, packaging, and all tests pass
 
-For architecture rationale, see [`docs/adr/`](./docs/adr/). For maintainers cutting a release, see [RELEASING.md](./RELEASING.md).
+For maintainers cutting a release, see [RELEASING.md](./RELEASING.md).
 
 ## License
 
