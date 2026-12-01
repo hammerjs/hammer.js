@@ -1,6 +1,6 @@
 # Changelog
 
-### 2.1.0-rc.2, 2026-11-29
+### 2.1.0-rc.3, 2026-11-30
 
 > **Note:** `2.1.0` introduces a recency-weighted LSQ1 velocity tracker, updates `SwipeRecognizer` defaults (`threshold: 30`, `maxVelocity: 80`), and makes `Recognizer.requireFailure()` strictly one-way (directed) rather than bidirectional. Please test gesture feel and recognizer interactions with this release candidate before `2.1.0` final.
 
@@ -15,7 +15,7 @@
 
 ##### Input
 - Continuously unwrap multi-touch `rotation` across the `±180°` boundary and rebase `baseScale`/`baseRotation` when the active pointer pair changes mid-gesture; clear stale `firstMultiple` on lift
-- Self-heal leaked pointers on primary `pointerdown` / fresh multi-touch start and cancel active `MouseInput` / `PointerEventInput` pointers on window `blur`
+- Self-heal leaked pointers on primary `pointerdown` / fresh multi-touch start (including multi-touch `TouchInput` pruning and `TouchMouseInput` `_touchActive` timeout recovery) and cancel active `MouseInput` / `PointerEventInput` pointers on window `blur`
 - Ignore non-primary mouse/pen buttons on start, handle chorded mouse/pen button release via `ev.buttons`, and dedupe bubbled `touchstart` / guard empty touches in `SingleTouchInput`
 - Use passive `touchstart`/`touchmove` listeners when native `touch-action` handles scrolling, dynamically rebinding to non-passive only when the JS polyfill is active
 - Replace per-touch `setTimeout` churn in `TouchMouseInput` with timestamp-based pruning and reset child mouse state on synthetic/overlapping touch
@@ -28,7 +28,7 @@
 - Simplify single-axis `PanRecognizer` threshold and direction clamping and remove unused `pX`/`pY` state
 - Require `press` to have emitted before firing `pressup`, invalidate on multi-touch/movement, and claim `session.curRecognizer` on press emit
 - Remove dead `failTimeout` timer churn in `TapRecognizer`, enforce `maxPointers`, and handle staggered multi-pointer tap liftoff
-- Skip cloning `inputData` when a recognizer is statically disabled and guard async timers via `isRecognizerActive()`
+- Skip cloning `inputData` when a recognizer is statically disabled (and on non-end events in `SwipeRecognizer`) and guard async timers and secondary emits via `isRecognizerActive()` / `canContinueEmit()`
 
 ##### Manager
 - Deduplicate identical handler registrations in `Manager.on()` and avoid per-emit closure/slice allocations in `Manager.emit()`
