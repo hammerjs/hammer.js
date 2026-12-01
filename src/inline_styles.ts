@@ -87,11 +87,19 @@ export class InlineStyles {
         if (prop !== undefined) {
             const kebab = toKebabCase(prop);
             if (kebab.startsWith('-')) {
-                this.restoreKey(style, kebab);
+                const saved = this.saved.get(kebab);
+                if (saved !== undefined) {
+                    restoreProperty(style, kebab, saved);
+                    this.saved.delete(kebab);
+                }
                 return;
             }
             for (const prefix of VENDOR_PREFIXES) {
-                if (this.restoreKey(style, prefix + kebab)) {
+                const key = prefix + kebab;
+                const saved = this.saved.get(key);
+                if (saved !== undefined) {
+                    restoreProperty(style, key, saved);
+                    this.saved.delete(key);
                     return;
                 }
             }
@@ -101,16 +109,6 @@ export class InlineStyles {
             restoreProperty(style, key, saved);
         }
         this.saved.clear();
-    }
-
-    private restoreKey(style: CSSStyleDeclaration, key: string): boolean {
-        const saved = this.saved.get(key);
-        if (saved === undefined) {
-            return false;
-        }
-        restoreProperty(style, key, saved);
-        this.saved.delete(key);
-        return true;
     }
 
     /**

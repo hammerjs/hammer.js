@@ -70,17 +70,16 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
     private updateLinks(refs: readonly RecognizerRef[], isSimultaneous: boolean, add: boolean): this {
         for (const other of refs) {
             const resolved = resolveRecognizerRef(other, this);
-            if (!resolved || (add && resolved === this)) {
-                continue;
-            }
-            const ownSet = isSimultaneous ? this.simultaneous : this.requireFail;
-            const otherSet = isSimultaneous ? resolved.simultaneous : resolved.requiredBy;
-            if (add) {
-                ownSet.add(resolved);
-                otherSet.add(this);
-            } else {
-                ownSet.delete(resolved);
-                otherSet.delete(this);
+            if (resolved && (!add || resolved !== this)) {
+                const ownSet = isSimultaneous ? this.simultaneous : this.requireFail;
+                const otherSet = isSimultaneous ? resolved.simultaneous : resolved.requiredBy;
+                if (add) {
+                    ownSet.add(resolved);
+                    otherSet.add(this);
+                } else {
+                    ownSet.delete(resolved);
+                    otherSet.delete(this);
+                }
             }
         }
         return this;

@@ -268,27 +268,26 @@ export class Manager {
         this.wasDisabled = false;
         const isFirst = phase === 'start' && snapshot.pointers.length === snapshot.changedPointers.length;
 
-        if (isFirst) {
-            const stopped = Boolean(this.stopped);
-            for (const recognizer of this.recognizers) {
-                if (stopped || recognizer.isActive()) {
-                    recognizer.reset();
-                }
-                recognizer.state = 'possible';
-                for (const req of recognizer.requireFail) {
-                    if (
-                        req.manager && req.manager !== this &&
-                        !req.manager.session?.prevFrame &&
-                        req.state !== 'failed' &&
-                        (isTerminalState(req.state) || Boolean(req.manager.stopped))
-                    ) {
-                        req.reset();
-                        req.state = 'possible';
+        if (isFirst || !this.session) {
+            if (isFirst) {
+                const stopped = Boolean(this.stopped);
+                for (const recognizer of this.recognizers) {
+                    if (stopped || recognizer.isActive()) {
+                        recognizer.reset();
+                    }
+                    recognizer.state = 'possible';
+                    for (const req of recognizer.requireFail) {
+                        if (
+                            req.manager && req.manager !== this &&
+                            !req.manager.session?.prevFrame &&
+                            req.state !== 'failed' &&
+                            (isTerminalState(req.state) || Boolean(req.manager.stopped))
+                        ) {
+                            req.state = 'possible';
+                        }
                     }
                 }
             }
-        }
-        if (isFirst || !this.session) {
             this.session = new GestureSession();
             this.stopped = null;
             this.curRecognizer = null;
@@ -353,22 +352,27 @@ export class Manager {
             if (recognizer.manager !== this) {
                 continue;
             }
-            // Allow recognition if no active recognizer yet, this is the active recognizer, or simultaneous
-            if (curRecognizer && recognizer !== curRecognizer && !recognizer.canRecognizeWith(curRecognizer)) {
+            // Allow recognition if:
+            // 1. No active recognizer yet, or this is the active recognizer
+            // 2. This recognizer is allowed to run simultaneously with curRecognizer
+            if (
+                !curRecognizer || recognizer === curRecognizer ||
+                recognizer.canRecognizeWith(curRecognizer)
+            ) {
+                recognizer.recognize(frame);
+                curRecognizer = this.curRecognizer;
+                if (curRecognizer === recognizer && (recognizer.state === 'cancelled' || recognizer.state === 'failed')) {
+                    curRecognizer = this.curRecognizer = this.findActiveRecognizer(recognizer);
+                } else if (
+                    !curRecognizer && recognizer.manager === this &&
+                    (recognizer.state === 'began' || recognizer.state === 'changed' ||
+                        recognizer.state === 'ended' || recognizer.state === 'recognized')
+                ) {
+                    curRecognizer = this.curRecognizer = recognizer;
+                }
+            } else {
                 recognizer.reset();
                 recognizer.state = 'possible';
-                continue;
-            }
-            recognizer.recognize(frame);
-            curRecognizer = this.curRecognizer;
-            if (curRecognizer === recognizer && (recognizer.state === 'cancelled' || recognizer.state === 'failed')) {
-                curRecognizer = this.curRecognizer = this.findActiveRecognizer(recognizer);
-            } else if (
-                !curRecognizer && recognizer.manager === this &&
-                (recognizer.state === 'began' || recognizer.state === 'changed' ||
-                    recognizer.state === 'ended' || recognizer.state === 'recognized')
-            ) {
-                curRecognizer = this.curRecognizer = recognizer;
             }
         }
     }
@@ -482,19 +486,15 @@ export class Manager {
         const cur = this.curRecognizer;
         const active = Boolean(
             this.element &&
-            recognizer.manager === this &&
             !this.stopped &&
             isEnabled(this.options.enable, this) &&
             isEnabled(recognizer.options.enable, recognizer, frame) &&
-            recognizer.manager === this &&
             (!cur || cur === recognizer || cur.state === 'failed' || cur.state === 'cancelled' || recognizer.canRecognizeWith(cur)),
         );
         if (!active) {
-            if (recognizer.manager === this) {
-                recognizer.reset();
-                recognizer.state = 'failed';
-                this.releaseRecognizer(recognizer);
-            }
+            recognizer.reset();
+            recognizer.state = 'failed';
+            this.releaseRecognizer(recognizer);
             return;
         }
         recognizer.state = 'recognized';

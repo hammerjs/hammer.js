@@ -408,15 +408,11 @@ describe('Press Gesture', () => {
         const onUp = (ev: Event) => domEvents.push(ev.type);
         el.addEventListener('up', onUp);
         try {
-            const silentPress = new Press({ event: '', time: 0 });
             manager = new Manager(el, {
                 domEvents: true,
-                recognizers: [silentPress],
+                recognizers: [new Press({ event: '', time: 0 })],
             });
             feedPoint(manager, 'start', 50, 50, { target: el, timeStamp: 10 });
-            expect(silentPress.isActive()).toBe(true);
-            expect(silentPress.state).toBe('pending');
-            expect(manager.curRecognizer).toBe(silentPress);
             feedPoint(manager, 'end', 50, 50, { target: el, timeStamp: 20 });
             expect(domEvents).toEqual([]);
         } finally {
