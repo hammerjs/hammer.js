@@ -26,11 +26,11 @@ export class Press extends Recognizer<PressOptions> {
 
     private timer: ReturnType<typeof setTimeout> | null = null;
     private frame: GestureFrame | null = null;
-    private recognized = false;
     private startNow = 0;
 
     override process(frame: GestureFrame): RecognizerState {
         const { options } = this;
+        const isRecognized = this.state === 'pending';
         const validPointers = options.pointers === 0
             ? frame.pointers.length > 0
             : frame.pointers.length === options.pointers;
@@ -40,17 +40,16 @@ export class Press extends Recognizer<PressOptions> {
 
         if (
             !validMovement || !validPointers || frame.phase === 'cancel' ||
-            (frame.phase === 'end' && !isPartialEnd && !this.recognized)
+            (frame.phase === 'end' && !isPartialEnd && !isRecognized)
         ) {
-            const wasRecognized = this.recognized;
             this.reset();
-            return wasRecognized ? 'cancelled' : 'failed';
+            return isRecognized ? 'cancelled' : 'failed';
         }
         if (frame.phase === 'end' && !isPartialEnd) {
             this.reset();
             return 'recognized';
         }
-        if (this.recognized) {
+        if (isRecognized) {
             return 'pending';
         }
         if (frame.phase === 'start' && this.timer === null) {
@@ -83,14 +82,13 @@ export class Press extends Recognizer<PressOptions> {
             clearTimeout(this.timer);
             this.timer = null;
         }
-        this.recognized = false;
         this.frame = null;
         this.startNow = 0;
     }
 
     /** @internal */
     override isActive(): boolean {
-        return this.recognized;
+        return this.state === 'pending';
     }
 
     override emit(frame: GestureFrame): void {
@@ -103,7 +101,6 @@ export class Press extends Recognizer<PressOptions> {
             const pressFrame = this.frame;
             const elapsed = Math.max(0, performance.now() - this.startNow);
             this.frame = null;
-            this.recognized = true;
             this.state = 'pending';
             this.claim();
             if (event) {
