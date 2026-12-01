@@ -30,7 +30,7 @@ export class Press extends Recognizer<PressOptions> {
 
     override process(frame: GestureFrame): RecognizerState {
         const { options } = this;
-        const isRecognized = this.state === 'pending';
+        const isRecognized = this.state === 'began';
         const validPointers = options.pointers === 0
             ? frame.pointers.length > 0
             : frame.pointers.length === options.pointers;
@@ -47,22 +47,22 @@ export class Press extends Recognizer<PressOptions> {
         }
         if (frame.phase === 'end' && !isPartialEnd) {
             this.reset();
-            return 'recognized';
+            return 'ended';
         }
         if (isRecognized) {
-            return 'pending';
+            return 'began';
         }
         if (frame.phase === 'start' && this.timer === null) {
             const holdTime = options.time!;
             this.frame = frame;
             this.startNow = performance.now();
             if (holdTime <= 0) {
-                return 'recognized';
+                return 'began';
             }
             this.timer = setTimeout(() => {
                 this.timer = null;
                 if (this.frame) {
-                    this.completeAsync(this.frame);
+                    this.completeAsync(this.frame, 'began');
                 }
             }, holdTime);
             return 'possible';
@@ -86,30 +86,23 @@ export class Press extends Recognizer<PressOptions> {
         this.startNow = 0;
     }
 
-    /** @internal */
-    override isActive(): boolean {
-        return this.state === 'pending';
-    }
-
     override emit(frame: GestureFrame): void {
-        if (this.state !== 'recognized' || !this.manager || this.isStopped()) {
+        if (!this.manager || this.isStopped()) {
             return;
         }
 
         const event = this.options.event;
-        if (this.frame) {
-            const pressFrame = this.frame;
-            const elapsed = Math.max(0, performance.now() - this.startNow);
+        if (this.state === 'began') {
+            const pressFrame = this.frame ?? frame;
+            const elapsed = this.frame ? Math.max(0, performance.now() - this.startNow) : 0;
             this.frame = null;
-            this.state = 'pending';
-            this.claim();
             if (event) {
                 this.emitEvent(event, pressFrame, {
                     timeStamp: pressFrame.timeStamp + elapsed,
                     deltaTime: pressFrame.deltaTime + elapsed,
                 });
             }
-        } else if (frame.phase === 'end' && event) {
+        } else if (this.state === 'ended' && event) {
             this.emitEvent(`${event}up`, frame);
         }
     }

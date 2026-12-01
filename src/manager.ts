@@ -10,7 +10,7 @@ import type {
 import { PointerTracker } from './pointer_tracker.ts';
 import type { GesturePhase, PointerType, PointerSnapshot } from './pointer_tracker.ts';
 import { isTerminalState, Recognizer } from './recognizer.ts';
-import type { RecognizerRef } from './recognizer.ts';
+import type { RecognizerRef, RecognizerState } from './recognizer.ts';
 import type { Pan } from './recognizers/pan.ts';
 import type { Pinch, PinchEvent } from './recognizers/pinch.ts';
 import type { Press } from './recognizers/press.ts';
@@ -453,20 +453,6 @@ export class Manager {
     }
 
     /**
-     * Claim `curRecognizer` if no active non-terminal recognizer holds it.
-     * @internal
-     */
-    claimRecognizer(recognizer: Recognizer): void {
-        if (!this.session) {
-            return;
-        }
-        const cur = this.curRecognizer;
-        if (!cur || isTerminalState(cur.state)) {
-            this.curRecognizer = recognizer;
-        }
-    }
-
-    /**
      * Release `curRecognizer` if currently held by `recognizer`.
      * @internal
      */
@@ -480,7 +466,7 @@ export class Manager {
      * Complete a delayed async recognition (`Tap`, `Press`) if the manager and recognizer are still active.
      * @internal
      */
-    completeAsync(recognizer: Recognizer, frame: GestureFrame): void {
+    completeAsync(recognizer: Recognizer, frame: GestureFrame, state: RecognizerState = 'recognized'): void {
         const cur = this.curRecognizer;
         const active = Boolean(
             this.element &&
@@ -495,10 +481,13 @@ export class Manager {
             this.releaseRecognizer(recognizer);
             return;
         }
-        recognizer.state = 'recognized';
+        recognizer.state = state;
         recognizer.tryEmit(frame);
-        if (recognizer.manager === this && recognizer.state === 'recognized') {
-            this.claimRecognizer(recognizer);
+        if (!this.stopped && this.session && recognizer.manager === this && recognizer.state === state) {
+            const nextCur = this.curRecognizer;
+            if (!nextCur || isTerminalState(nextCur.state)) {
+                this.curRecognizer = recognizer;
+            }
         }
     }
 

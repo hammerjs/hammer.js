@@ -146,16 +146,12 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
         this.manager?.emitFrame(eventName, frame, extra);
     }
 
-    protected completeAsync(frame: GestureFrame): void {
-        this.manager?.completeAsync(this, frame);
+    protected completeAsync(frame: GestureFrame, state: RecognizerState = 'recognized'): void {
+        this.manager?.completeAsync(this, frame, state);
     }
 
     protected isStopped(): boolean {
         return Boolean(this.manager?.isForcedStopped());
-    }
-
-    protected claim(): void {
-        this.manager?.claimRecognizer(this);
     }
 
     /**
@@ -220,13 +216,17 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
             return;
         }
 
-        if (isTerminalState(this.state)) {
+        const prevState = this.state;
+        if (isTerminalState(prevState)) {
             this.state = 'possible';
         }
 
         this.state = this.process(frame);
 
-        if (this.state !== 'possible' && this.state !== 'pending' && this.state !== 'failed') {
+        if (
+            this.state !== 'possible' && this.state !== 'pending' && this.state !== 'failed' &&
+            !(prevState === 'began' && this.state === 'began')
+        ) {
             this.tryEmit(frame);
         }
     }

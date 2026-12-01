@@ -310,15 +310,16 @@ describe('Press Gesture', () => {
         press.recognize(makePressInput({ phase: 'start', distance: 0 }));
         vi.advanceTimersByTime(30);
         expect(events).toEqual(['press']);
-        expect(press.state).toBe('pending');
+        expect(press.state).toBe('began');
 
         blocker.state = 'began';
         press.recognize(makePressInput({ phase: 'move', distance: 5 }));
-        expect(press.state).toBe('pending');
+        expect(press.state).toBe('began');
 
         blocker.state = 'failed';
         press.recognize(makePressInput({ phase: 'end', distance: 5 }));
         expect(events).toEqual(['press', 'pressup']);
+        expect(press.state).toBe('ended');
         manager.destroy();
 
         // 2. Inactive timer fire transitions Press to 'failed' and clears session.curRecognizer
@@ -415,9 +416,10 @@ describe('Press Gesture', () => {
             });
             feedPoint(manager, 'start', 50, 50, { target: el, timeStamp: 10 });
             expect(silentPress.isActive()).toBe(true);
-            expect(silentPress.state).toBe('pending');
+            expect(silentPress.state).toBe('began');
             expect(manager.curRecognizer).toBe(silentPress);
             feedPoint(manager, 'end', 50, 50, { target: el, timeStamp: 20 });
+            expect(silentPress.state).toBe('ended');
             expect(domEvents).toEqual([]);
         } finally {
             el.removeEventListener('up', onUp);

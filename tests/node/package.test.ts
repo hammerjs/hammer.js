@@ -157,7 +157,7 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
             }
             const GlobalRecognizer = winHammer.Recognizer as { prototype: Record<string, unknown> };
             const GlobalSimple = winHammer.SimpleRecognizer as new () => Record<string, unknown>;
-            for (const hook of ['emitEvent', 'completeAsync', 'isStopped', 'claim']) {
+            for (const hook of ['emitEvent', 'completeAsync', 'isStopped']) {
                 expect(typeof GlobalRecognizer.prototype[hook]).toBe('function');
             }
             expect(new GlobalSimple().minPointers).toBe(1);
