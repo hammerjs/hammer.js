@@ -26,7 +26,7 @@ export const DIR_HORIZONTAL = DIR_LEFT | DIR_RIGHT;
 export const DIR_VERTICAL = DIR_UP | DIR_DOWN;
 export const DIR_ALL = DIR_HORIZONTAL | DIR_VERTICAL;
 
-const DIRECTION_MASK: Record<string, number> = {
+const DIRECTION_MASK: Record<string, number> = /* @__PURE__ */ Object.assign(/* @__PURE__ */ Object.create(null) as Record<string, number>, {
     none: DIR_NONE,
     left: DIR_LEFT,
     right: DIR_RIGHT,
@@ -35,7 +35,7 @@ const DIRECTION_MASK: Record<string, number> = {
     horizontal: DIR_HORIZONTAL,
     vertical: DIR_VERTICAL,
     all: DIR_ALL,
-};
+});
 
 export function getCenter(pointers: readonly { clientX: number; clientY: number }[]): Point {
     const pointersLength = pointers.length;
@@ -117,11 +117,14 @@ export function resolveDirection(direction: DirectionOption | undefined): number
         return DIR_NONE;
     }
     if (typeof direction === 'string') {
-        return DIRECTION_MASK[direction] | 0;
+        return DIRECTION_MASK[direction] ?? DIR_NONE;
+    }
+    if (!Array.isArray(direction)) {
+        return DIR_NONE;
     }
     let mask = DIR_NONE;
     for (const item of direction) {
-        mask |= DIRECTION_MASK[item];
+        mask |= DIRECTION_MASK[item] ?? DIR_NONE;
     }
     return mask;
 }

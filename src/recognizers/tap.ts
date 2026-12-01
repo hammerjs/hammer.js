@@ -1,4 +1,4 @@
-import type { RecognizerEvent } from '../recognizer_event.ts';
+import type { RecognizerEvent, RecognizerEventExtra } from '../recognizer_event.ts';
 import type { Point } from '../geometry.ts';
 import type { GestureFrame } from '../gesture_session.ts';
 import { Recognizer } from '../recognizer.ts';
@@ -31,7 +31,7 @@ export interface TapOptions extends RecognizerOptions {
  * Recognized when the pointer performs one or more short taps within `time`, `threshold`, and `interval`.
  */
 export class Tap extends Recognizer<TapOptions> {
-    static override defaults: TapOptions = {
+    static override readonly defaults: Readonly<TapOptions> = /* @__PURE__ */ Object.freeze({
         event: 'tap',
         pointers: 1,
         taps: 1,
@@ -39,7 +39,7 @@ export class Tap extends Recognizer<TapOptions> {
         time: 250,
         threshold: 9,
         posThreshold: 10,
-    };
+    });
 
     private pTime: number | null = null;
     private pCenter: Point | null = null;
@@ -57,7 +57,7 @@ export class Tap extends Recognizer<TapOptions> {
         }
     }
 
-    override process(frame: GestureFrame): RecognizerState {
+    protected override process(frame: GestureFrame): RecognizerState {
         const { options } = this;
         const reqPointers = options.pointers!;
 
@@ -127,9 +127,9 @@ export class Tap extends Recognizer<TapOptions> {
         this.pCenter = null;
     }
 
-    override emit(frame: GestureFrame): void {
+    protected override emit(frame: GestureFrame, extra?: RecognizerEventExtra): void {
         if (this.state === 'recognized') {
-            super.emit(frame, { tapCount: this.count });
+            super.emit(frame, extra ? { tapCount: this.count, ...extra } : { tapCount: this.count });
         }
     }
 }

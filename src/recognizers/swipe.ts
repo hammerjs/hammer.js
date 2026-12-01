@@ -1,6 +1,7 @@
 import { matchesDirection, resolveDirection } from '../geometry.ts';
 import type { DirectionOption } from '../geometry.ts';
 import type { GestureFrame } from '../gesture_session.ts';
+import type { RecognizerEventExtra } from '../recognizer_event.ts';
 import { Recognizer } from '../recognizer.ts';
 import type { RecognizerOptions, RecognizerState } from '../recognizer.ts';
 import { getDirectionTouchAction } from '../touch_action.ts';
@@ -24,20 +25,20 @@ export interface SwipeOptions extends RecognizerOptions {
  * Recognized when the pointer moves fast enough over a minimum distance in an allowed direction.
  */
 export class Swipe extends Recognizer<SwipeOptions> {
-    static override defaults: SwipeOptions = {
+    static override readonly defaults: Readonly<SwipeOptions> = /* @__PURE__ */ Object.freeze({
         event: 'swipe',
         threshold: 30,
         velocity: 0.3,
         maxVelocity: 80,
         direction: 'all',
         pointers: 1,
-    };
+    });
 
     override getTouchAction(): string[] {
         return getDirectionTouchAction(resolveDirection(this.options.direction));
     }
 
-    override process(frame: GestureFrame): RecognizerState {
+    protected override process(frame: GestureFrame): RecognizerState {
         if (frame.phase !== 'end') {
             return 'failed';
         }
@@ -70,8 +71,9 @@ export class Swipe extends Recognizer<SwipeOptions> {
         return matched ? 'recognized' : 'failed';
     }
 
-    override emit(frame: GestureFrame): void {
+    protected override emit(frame: GestureFrame, extra?: RecognizerEventExtra): void {
         const direction = frame.offsetDirection;
-        super.emit(frame, direction !== frame.direction ? { direction } : undefined);
+        const swipeExtra = direction !== frame.direction ? (extra ? { direction, ...extra } : { direction }) : extra;
+        super.emit(frame, swipeExtra);
     }
 }

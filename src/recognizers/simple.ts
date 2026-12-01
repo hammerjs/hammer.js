@@ -11,20 +11,20 @@ export interface SimpleRecognizerOptions extends RecognizerOptions {
  * Base class for attribute-driven continuous recognizers (`Pan`, `Pinch`, `Rotate`).
  */
 export class SimpleRecognizer<TOptions extends SimpleRecognizerOptions = SimpleRecognizerOptions> extends Recognizer<TOptions> {
-    static override defaults: SimpleRecognizerOptions = {
+    static override readonly defaults: Readonly<SimpleRecognizerOptions> = /* @__PURE__ */ Object.freeze({
         pointers: 1,
-    };
+    });
 
     protected minPointers = 1;
 
-    test(frame: GestureFrame): boolean {
+    protected test(frame: GestureFrame): boolean {
         const optionPointers = this.options.pointers;
         return optionPointers === 0
             ? frame.pointers.length >= this.minPointers
             : frame.pointers.length === optionPointers;
     }
 
-    override process(frame: GestureFrame): RecognizerState {
+    protected override process(frame: GestureFrame): RecognizerState {
         const { state } = this;
         const { phase } = frame;
 

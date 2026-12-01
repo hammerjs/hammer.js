@@ -57,13 +57,13 @@ describe('utils', () => {
             threshold?: number;
         }
         class CustomRecognizer extends SimpleRecognizer<CustomOptions> {
-            static override defaults: CustomOptions = { event: 'custom', pointers: 1, threshold: 5 };
+            static override readonly defaults: Readonly<CustomOptions> = Object.freeze({ event: 'custom', pointers: 1, threshold: 5 });
 
-            override test(frame: GestureFrame): boolean {
+            protected override test(frame: GestureFrame): boolean {
                 return super.test(frame) && frame.distance > this.options.threshold!;
             }
 
-            override emit(frame: GestureFrame): void {
+            protected override emit(frame: GestureFrame): void {
                 super.emit(frame, { customMetric: frame.distance, omitted: undefined });
             }
         }

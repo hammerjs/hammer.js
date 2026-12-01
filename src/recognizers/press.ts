@@ -1,4 +1,5 @@
 import type { GestureFrame } from '../gesture_session.ts';
+import type { RecognizerEventExtra } from '../recognizer_event.ts';
 import { Recognizer } from '../recognizer.ts';
 import type { RecognizerOptions, RecognizerState } from '../recognizer.ts';
 
@@ -17,18 +18,18 @@ export interface PressOptions extends RecognizerOptions {
  * Recognized when the pointer is held down for `time` ms without moving past `threshold`.
  */
 export class Press extends Recognizer<PressOptions> {
-    static override defaults: PressOptions = {
+    static override readonly defaults: Readonly<PressOptions> = /* @__PURE__ */ Object.freeze({
         event: 'press',
         pointers: 1,
         time: 251,
         threshold: 9,
-    };
+    });
 
     private timer: ReturnType<typeof setTimeout> | null = null;
     private frame: GestureFrame | null = null;
     private startNow = 0;
 
-    override process(frame: GestureFrame): RecognizerState {
+    protected override process(frame: GestureFrame): RecognizerState {
         const { options } = this;
         const isRecognized = this.state === 'began';
         const validPointers = options.pointers === 0
@@ -86,7 +87,7 @@ export class Press extends Recognizer<PressOptions> {
         this.startNow = 0;
     }
 
-    override emit(frame: GestureFrame): void {
+    protected override emit(frame: GestureFrame, extra?: RecognizerEventExtra): void {
         if (!this.manager || this.isStopped()) {
             return;
         }
@@ -97,13 +98,14 @@ export class Press extends Recognizer<PressOptions> {
             const elapsed = this.frame ? Math.max(0, performance.now() - this.startNow) : 0;
             this.frame = null;
             if (event) {
-                this.emitEvent(event, pressFrame, {
+                const timing = {
                     timeStamp: pressFrame.timeStamp + elapsed,
                     deltaTime: pressFrame.deltaTime + elapsed,
-                });
+                };
+                this.emitEvent(event, pressFrame, extra ? { ...timing, ...extra } : timing);
             }
         } else if (this.state === 'ended' && event) {
-            this.emitEvent(`${event}up`, frame);
+            this.emitEvent(`${event}up`, frame, extra);
         }
     }
 }

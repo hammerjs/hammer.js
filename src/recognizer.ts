@@ -14,7 +14,7 @@ export type RecognizerState =
     | 'cancelled'
     | 'failed';
 
-export type EnableOption<TContext = unknown> =
+export type EnableOption<TContext = Recognizer> =
     | boolean
     | ((context: TContext, frame?: GestureFrame) => boolean);
 
@@ -35,35 +35,60 @@ export function isTerminalState(state: RecognizerState): boolean {
  * Abstract base class for all gesture recognizers.
  */
 export abstract class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> {
-    static defaults: RecognizerOptions = { enable: true };
+    static readonly defaults: Readonly<RecognizerOptions> = /* @__PURE__ */ Object.freeze({ enable: true });
 
-    options: TOptions;
-    manager: Manager | null = null;
-    state: RecognizerState = 'possible';
+    private readonly opts: TOptions;
+    private owner: Manager | null = null;
+    private currentState: RecognizerState = 'possible';
     /** @internal */
     simultaneous = new Set<Recognizer>();
     /** @internal */
     requireFail = new Set<Recognizer>();
     private requiredBy = new Set<Recognizer>();
 
+    /** Current recognizer options (read-only view; update via `set()`). */
+    get options(): Readonly<TOptions> {
+        return this.opts;
+    }
+
+    /** Manager this recognizer is attached to, or `null` when detached. */
+    get manager(): Manager | null {
+        return this.owner;
+    }
+
+    /** Current lifecycle state of this recognizer. */
+    get state(): RecognizerState {
+        return this.currentState;
+    }
+
     constructor(options?: TOptions) {
-        const ctor = this.constructor as { defaults?: TOptions };
-        this.options = assignDefined({ enable: true, ...ctor.defaults } as TOptions, options);
+        const ctor = this.constructor as { defaults?: Readonly<TOptions> };
+        this.opts = assignDefined({ enable: true, ...ctor.defaults } as TOptions, options);
+    }
+
+    /** @internal */
+    setManager(manager: Manager | null): void {
+        this.owner = manager;
+    }
+
+    /** @internal */
+    setState(state: RecognizerState): void {
+        this.currentState = state;
     }
 
     /**
      * Update recognizer options (ignores explicit `undefined` values).
      */
     set(options: Partial<TOptions>): this {
-        assignDefined(this.options, options);
+        assignDefined(this.opts, options);
 
-        if (options.enable !== undefined && !isEnabled(this.options.enable, this)) {
+        if (options.enable !== undefined && !isEnabled(this.opts.enable, this)) {
             this.reset();
-            this.state = 'failed';
-            this.manager?.releaseRecognizer(this);
+            this.currentState = 'failed';
+            this.owner?.releaseRecognizer(this);
         }
 
-        this.manager?.updateTouchAction();
+        this.owner?.updateTouchAction();
         return this;
     }
 
@@ -139,31 +164,31 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
 
     /** @internal */
     isActive(): boolean {
-        return this.state === 'began' || this.state === 'changed';
+        return this.currentState === 'began' || this.currentState === 'changed';
     }
 
     protected emitEvent(eventName: string, frame: GestureFrame, extra?: RecognizerEventExtra): void {
-        this.manager?.emitFrame(eventName, frame, extra);
+        this.owner?.emitFrame(eventName, frame, extra);
     }
 
     protected completeAsync(frame: GestureFrame, state: RecognizerState = 'recognized'): void {
-        this.manager?.completeAsync(this, frame, state);
+        this.owner?.completeAsync(this, frame, state);
     }
 
     protected isStopped(): boolean {
-        return Boolean(this.manager?.isForcedStopped());
+        return Boolean(this.owner?.isForcedStopped());
     }
 
     /**
      * Emit gesture events via the attached manager.
      */
-    emit(frame: GestureFrame, extra?: RecognizerEventExtra): void {
-        const { manager } = this;
-        const event = this.options.event;
+    protected emit(frame: GestureFrame, extra?: RecognizerEventExtra): void {
+        const manager = this.owner;
+        const event = this.opts.event;
         if (!manager || !event || this.isStopped()) {
             return;
         }
-        const { state } = this;
+        const state = this.currentState;
         if (state === 'began' || state === 'changed') {
             this.emitEvent(state === 'began' ? `${event}start` : `${event}move`, frame, extra);
             if (!canContinueEmit(this, manager)) {
@@ -189,7 +214,7 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
             return;
         }
         this.reset();
-        this.state = 'failed';
+        this.currentState = 'failed';
     }
 
     /** @internal */
@@ -210,22 +235,22 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
      * @internal
      */
     recognize(frame: GestureFrame): void {
-        if (!isEnabled(this.options.enable, this, frame)) {
+        if (!isEnabled(this.opts.enable, this, frame)) {
             this.reset();
-            this.state = 'failed';
+            this.currentState = 'failed';
             return;
         }
 
-        const prevState = this.state;
+        const prevState = this.currentState;
         if (isTerminalState(prevState)) {
-            this.state = 'possible';
+            this.currentState = 'possible';
         }
 
-        this.state = this.process(frame);
+        this.currentState = this.process(frame);
 
         if (
-            this.state !== 'possible' && this.state !== 'pending' && this.state !== 'failed' &&
-            !(prevState === 'began' && this.state === 'began')
+            this.currentState !== 'possible' && this.currentState !== 'pending' && this.currentState !== 'failed' &&
+            !(prevState === 'began' && this.currentState === 'began')
         ) {
             this.tryEmit(frame);
         }
@@ -234,7 +259,7 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
     /**
      * Process a gesture frame and return the next recognizer state.
      */
-    abstract process(frame: GestureFrame): RecognizerState;
+    protected abstract process(frame: GestureFrame): RecognizerState;
 
     /**
      * Return preferred CSS `touch-action` tokens for this recognizer.

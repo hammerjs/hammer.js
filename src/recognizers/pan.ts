@@ -7,6 +7,7 @@ import {
 } from '../geometry.ts';
 import type { DirectionOption, GestureDirection } from '../geometry.ts';
 import type { GestureFrame } from '../gesture_session.ts';
+import type { RecognizerEventExtra } from '../recognizer_event.ts';
 import { getDirectionTouchAction } from '../touch_action.ts';
 import { SimpleRecognizer } from './simple.ts';
 import type { SimpleRecognizerOptions } from './simple.ts';
@@ -52,18 +53,18 @@ function resolvePanDirection(frame: GestureFrame, optDirection: number, useOffse
  * Recognized when the pointer is down and moved in the allowed direction.
  */
 export class Pan extends SimpleRecognizer<PanOptions> {
-    static override defaults: PanOptions = {
+    static override readonly defaults: Readonly<PanOptions> = /* @__PURE__ */ Object.freeze({
         event: 'pan',
         threshold: 10,
         pointers: 1,
         direction: 'all',
-    };
+    });
 
     override getTouchAction(): string[] {
         return getDirectionTouchAction(resolveDirection(this.options.direction));
     }
 
-    override test(frame: GestureFrame): boolean {
+    protected override test(frame: GestureFrame): boolean {
         if (!super.test(frame)) {
             return false;
         }
@@ -86,8 +87,9 @@ export class Pan extends SimpleRecognizer<PanOptions> {
         return matchesDirection(optDirection, resolvePanDirection(frame, optDirection, true));
     }
 
-    override emit(frame: GestureFrame): void {
+    protected override emit(frame: GestureFrame, extra?: RecognizerEventExtra): void {
         const direction = resolvePanDirection(frame, resolveDirection(this.options.direction), this.state === 'began');
-        super.emit(frame, direction !== frame.direction ? { direction } : undefined);
+        const panExtra = direction !== frame.direction ? (extra ? { direction, ...extra } : { direction }) : extra;
+        super.emit(frame, panExtra);
     }
 }

@@ -64,8 +64,8 @@ export class InlineStyles {
     /**
      * Apply inline CSS properties, saving each property's original inline value and priority on first write.
      */
-    apply(props: CssProps): void {
-        if (!this.style) {
+    apply(props: Readonly<CssProps>): void {
+        if (!this.style || typeof props !== 'object' || props === null) {
             return;
         }
         for (const [key, value] of Object.entries(props)) {

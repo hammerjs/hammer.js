@@ -271,11 +271,17 @@ describe('Pan Gesture', () => {
         pan.set({ direction: 'vertical' });
         expect(pan.getTouchAction()).toEqual(['pan-x']);
 
-        // Empty array and unknown strings fail closed
+        // Empty array, unknown strings, prototype keys, and legacy numeric bitmasks fail closed
         pan.set({ direction: [] });
         expect(pan.getTouchAction()).toEqual([]);
         pan.set({ direction: 'diagonal' as unknown as 'all' });
         expect(pan.getTouchAction()).toEqual([]);
+        pan.set({ direction: 'toString' as unknown as 'all' });
+        expect(pan.getTouchAction()).toEqual([]);
+        pan.set({ direction: 6 as unknown as 'all' });
+        expect(pan.getTouchAction()).toEqual([]);
+        pan.set({ direction: ['left', 'constructor' as unknown as 'left'] });
+        expect(pan.getTouchAction()).toEqual(['pan-y']);
     });
 
     it('SimpleRecognizer re-evaluates test() on active frames (dynamic empty direction and custom subclasses)', () => {
@@ -292,8 +298,8 @@ describe('Pan Gesture', () => {
         // 2. Custom SimpleRecognizer subclass overriding test() cancels when test() turns false mid-gesture
         let allowActive = true;
         class BoundedRecognizer extends SimpleRecognizer {
-            static override defaults = { event: 'bounded', pointers: 1 };
-            override test(frame: GestureFrame): boolean {
+            static override readonly defaults = Object.freeze({ event: 'bounded', pointers: 1 });
+            protected override test(frame: GestureFrame): boolean {
                 return super.test(frame) && allowActive && frame.distance >= 5;
             }
         }
@@ -306,5 +312,25 @@ describe('Pan Gesture', () => {
         allowActive = false;
         feedPoint(hammer, 'move', 55, 10, { target: el, timeStamp: 130 });
         expect(customEvents).toEqual(['boundedstart', 'boundedmove', 'boundedcancel']);
+
+        // 3. Built-in recognizer subclasses preserve extra payload via protected super.emit(frame, extra)
+        class TaggedPan extends Pan {
+            static override readonly defaults = Object.freeze({ ...Pan.defaults, event: 'taggedpan', threshold: 5, direction: 'horizontal' as const });
+            protected override emit(frame: GestureFrame): void {
+                super.emit(frame, { tag: 'custom' });
+            }
+        }
+        hammer.remove('bounded');
+        hammer.add(new TaggedPan());
+        let seenTag: unknown;
+        let seenDir: string | undefined;
+        hammer.on('taggedpanstart', (ev) => {
+            seenTag = (ev as unknown as Record<string, unknown>).tag;
+            seenDir = ev.direction;
+        });
+        feedPoint(hammer, 'start', 10, 10, { target: el, timeStamp: 200 });
+        feedPoint(hammer, 'move', 30, 10, { target: el, timeStamp: 210 });
+        expect(seenTag).toBe('custom');
+        expect(seenDir).toBe('right');
     });
 });

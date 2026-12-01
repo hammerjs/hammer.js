@@ -4,17 +4,15 @@ import type { GesturePhase } from './pointer_tracker.ts';
 import type { GestureFrame } from './gesture_session.ts';
 import { assignDefined } from './utils.ts';
 
-export interface RecognizerEventExtra {
-    timeStamp?: number;
-    deltaTime?: number;
-    direction?: GestureDirection;
+export type RecognizerEventExtra = Partial<Omit<RecognizerEvent, 'type'>> & {
+    type?: never;
     [key: string]: unknown;
-}
+};
 
 export type RecognizerEventListener<TEvent extends RecognizerEvent = RecognizerEvent> = (event: TEvent) => void;
 
 export interface GestureDomEvent<TEvent extends RecognizerEvent = RecognizerEvent> extends Event {
-    gesture: TEvent;
+    readonly gesture: TEvent;
 }
 
 const DOM_EVENT_INIT: EventInit = {
@@ -103,7 +101,7 @@ export function triggerDomEvent(event: string, data: RecognizerEvent, fallbackTa
         return;
     }
     const EventCtor = (getWindowForElement(target) as Window & typeof globalThis).Event;
-    const gestureEvent = new EventCtor(event, DOM_EVENT_INIT) as GestureDomEvent;
+    const gestureEvent = new EventCtor(event, DOM_EVENT_INIT) as Event & { gesture: RecognizerEvent };
     gestureEvent.gesture = data;
     target.dispatchEvent(gestureEvent);
 }

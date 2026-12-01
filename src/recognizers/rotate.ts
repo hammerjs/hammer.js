@@ -1,4 +1,4 @@
-import type { RecognizerEvent } from '../recognizer_event.ts';
+import type { RecognizerEvent, RecognizerEventExtra } from '../recognizer_event.ts';
 import type { GestureFrame } from '../gesture_session.ts';
 import { SimpleRecognizer } from './simple.ts';
 import type { SimpleRecognizerOptions } from './simple.ts';
@@ -22,11 +22,11 @@ export interface RotateOptions extends SimpleRecognizerOptions {
  * Recognized when two or more pointers move in a circular motion.
  */
 export class Rotate extends SimpleRecognizer<RotateOptions> {
-    static override defaults: RotateOptions = {
+    static override readonly defaults: Readonly<RotateOptions> = /* @__PURE__ */ Object.freeze({
         event: 'rotate',
         threshold: 0,
         pointers: 2,
-    };
+    });
 
     protected override minPointers = 2;
 
@@ -34,12 +34,12 @@ export class Rotate extends SimpleRecognizer<RotateOptions> {
         return ['none'];
     }
 
-    override test(frame: GestureFrame): boolean {
+    protected override test(frame: GestureFrame): boolean {
         return super.test(frame) &&
             (this.state === 'began' || this.state === 'changed' || Math.abs(frame.rotation) > this.options.threshold!);
     }
 
-    override emit(frame: GestureFrame): void {
-        super.emit(frame, { rotation: frame.rotation });
+    protected override emit(frame: GestureFrame, extra?: RecognizerEventExtra): void {
+        super.emit(frame, extra ? { rotation: frame.rotation, ...extra } : { rotation: frame.rotation });
     }
 }

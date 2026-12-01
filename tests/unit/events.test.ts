@@ -113,7 +113,7 @@ describe('EventEmitter & DOM Events', () => {
         expect(hm.off('swipe', handler)).toBe(hm);
 
         const data = makeEventData(hm.element!);
-        hm.emit('tap', data);
+        hm.emit('tap', { ...data, tapCount: 1 });
         expect(called).toBe(1);
         expect(hm.off('tap', handler)).toBe(hm);
 
@@ -152,7 +152,7 @@ describe('EventEmitter & DOM Events', () => {
         el.addEventListener('custom', onDomCustom, false);
         try {
             const payload = createRecognizerEvent('tap', createInputData({ target: el, srcEvent: srcEv }));
-            manager.emit('tap', payload);
+            manager.emit('tap', { ...payload, tapCount: 1 });
             manager.emit('custom', payload);
 
             expect(seenTypes).toEqual(['tap', 'custom']);
@@ -397,6 +397,7 @@ describe('EventEmitter & DOM Events', () => {
     it('Manager.on supports { once: true } with clean off() and destroy() teardown', () => {
         const mgr = track(new Manager(el, { recognizers: [] }));
         const data = makeEventData(el);
+        const tapData = { ...data, tapCount: 1 };
 
         // 1. once: true fires exactly once per bound event name
         const onceSeen: string[] = [];
@@ -405,8 +406,8 @@ describe('EventEmitter & DOM Events', () => {
         };
         mgr.on('tap', onceFn, { once: true });
         mgr.on('press', onceFn, { once: true });
-        mgr.emit('tap', data);
-        mgr.emit('tap', data);
+        mgr.emit('tap', tapData);
+        mgr.emit('tap', tapData);
         mgr.emit('press', data);
         mgr.emit('press', data);
         expect(onceSeen).toEqual(['tap', 'press']);
@@ -418,7 +419,7 @@ describe('EventEmitter & DOM Events', () => {
         };
         mgr.on('tap', cancelFn, { once: true });
         mgr.off('tap', cancelFn);
-        mgr.emit('tap', data);
+        mgr.emit('tap', tapData);
         expect(cancelledOnce).toBe(0);
 
         // 3. Re-registering an existing listener with a different `once` flag updates it cleanly
@@ -429,15 +430,15 @@ describe('EventEmitter & DOM Events', () => {
         mgr.on('tap', fnB);
         // Upgrade fnA from once: true -> once: false while preserving order (A before B)
         mgr.on('tap', fnA);
-        mgr.emit('tap', data);
-        mgr.emit('tap', data);
+        mgr.emit('tap', tapData);
+        mgr.emit('tap', tapData);
         expect(order).toEqual(['A', 'B', 'A', 'B']);
 
         // Downgrade fnA from once: false -> once: true
         order.length = 0;
         mgr.on('tap', fnA, { once: true });
-        mgr.emit('tap', data);
-        mgr.emit('tap', data);
+        mgr.emit('tap', tapData);
+        mgr.emit('tap', tapData);
         expect(order).toEqual(['A', 'B', 'B']);
 
         // 4. Re-entrant off(), on(), nested emit() with once, and 3->2->1 listener transitions
