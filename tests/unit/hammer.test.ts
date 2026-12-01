@@ -61,7 +61,8 @@ describe('Hammer & Manager', () => {
         expect(hammer).toBeInstanceOf(Hammer);
         expect(hammer).toBeInstanceOf(Manager);
         expect(hammer.touchAction).toBe('pan-y pinch-zoom');
-        expect(hammer.recognizers).toHaveLength(7);
+        expect(hammer.recognizers).toHaveLength(8);
+        expect(hammer.get('quickscale')?.options.enable).toBe(false);
         expect(hammer.get('pinch')?.canRecognizeWith(hammer.get('rotate')!)).toBe(true);
         expect(hammer.get('pan')?.canRecognizeWith(hammer.get('swipe')!)).toBe(true);
         expect(hammer.get('doubletap')?.canRecognizeWith(hammer.get('tap')!)).toBe(true);

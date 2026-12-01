@@ -37,6 +37,8 @@ export { Pinch } from './recognizers/pinch.ts';
 export type { PinchEvent, PinchOptions } from './recognizers/pinch.ts';
 export { Press } from './recognizers/press.ts';
 export type { PressOptions } from './recognizers/press.ts';
+export { QuickScale } from './recognizers/quick_scale.ts';
+export type { QuickScaleEvent, QuickScaleOptions } from './recognizers/quick_scale.ts';
 export { Rotate } from './recognizers/rotate.ts';
 export type { RotateEvent, RotateOptions } from './recognizers/rotate.ts';
 export { Swipe } from './recognizers/swipe.ts';

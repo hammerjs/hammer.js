@@ -14,6 +14,7 @@ import type { RecognizerRef, RecognizerState } from './recognizer.ts';
 import type { Pan } from './recognizers/pan.ts';
 import type { Pinch, PinchEvent } from './recognizers/pinch.ts';
 import type { Press } from './recognizers/press.ts';
+import type { QuickScale, QuickScaleEvent } from './recognizers/quick_scale.ts';
 import type { Rotate, RotateEvent } from './recognizers/rotate.ts';
 import type { Swipe } from './recognizers/swipe.ts';
 import type { Tap, TapEvent } from './recognizers/tap.ts';
@@ -32,6 +33,12 @@ export interface RecognizerEventMap {
     pinchmove: PinchEvent;
     pinchend: PinchEvent;
     pinchcancel: PinchEvent;
+
+    quickscale: QuickScaleEvent;
+    quickscalestart: QuickScaleEvent;
+    quickscalemove: QuickScaleEvent;
+    quickscaleend: QuickScaleEvent;
+    quickscalecancel: QuickScaleEvent;
 
     rotate: RotateEvent;
     rotatestart: RotateEvent;
@@ -63,6 +70,7 @@ export interface BuiltinRecognizerMap {
     pan: Pan;
     pinch: Pinch;
     press: Press;
+    quickscale: QuickScale;
     rotate: Rotate;
     swipe: Swipe;
     tap: Tap;
@@ -569,6 +577,7 @@ export class Manager {
     destroy(): void {
         this.styles.destroy();
         this.currentTouchAction = '';
+        this.element = null;
 
         this.stop(true);
         for (const recognizer of this.recognizerList) {
@@ -583,7 +592,6 @@ export class Manager {
         this.curRecognizer = null;
         this.pointers?.destroy();
         this.pointers = null;
-        this.element = null;
         (this.options as Required<Omit<ManagerOptions, 'recognizers'>>).inputTarget = null;
     }
 }

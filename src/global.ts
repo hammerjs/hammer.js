@@ -5,6 +5,7 @@ import { SimpleRecognizer } from './recognizers/simple.ts';
 import { Pan } from './recognizers/pan.ts';
 import { Pinch } from './recognizers/pinch.ts';
 import { Press } from './recognizers/press.ts';
+import { QuickScale } from './recognizers/quick_scale.ts';
 import { Rotate } from './recognizers/rotate.ts';
 import { Swipe } from './recognizers/swipe.ts';
 import { Tap } from './recognizers/tap.ts';
@@ -17,6 +18,7 @@ class HammerGlobal extends Hammer {
     static Pan = Pan;
     static Pinch = Pinch;
     static Press = Press;
+    static QuickScale = QuickScale;
     static Rotate = Rotate;
     static Swipe = Swipe;
     static Tap = Tap;

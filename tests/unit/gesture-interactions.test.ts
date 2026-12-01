@@ -86,6 +86,7 @@ describe('Gesture Interactions', () => {
         feed('move', 220, 2040);
         feed('end', 220, 2050);
         expect(new Set(events)).toEqual(new Set(['panend', 'pan:right', 'panstart', 'swipe:right']));
+        expect(events.indexOf('panend')).toBeLessThan(events.indexOf('swipe:right'));
 
         // 3. Mid-drag reverse
         events.length = 0;

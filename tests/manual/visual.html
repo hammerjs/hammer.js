@@ -52,14 +52,10 @@
     var transform;
     var timer;
 
-    var mc = new Hammer.Manager(el);
-
-    var pan = new Hammer.Pan({ threshold: 0, pointers: 0 });
-    var swipe = new Hammer.Swipe().recognizeWith(pan);
-    var rotate = new Hammer.Rotate({ threshold: 0 }).recognizeWith(pan);
-    var pinch = new Hammer.Pinch({ threshold: 0 }).recognizeWith(pan, rotate);
-
-    mc.add(pan, swipe, rotate, pinch, new Hammer.Tap({ event: 'doubletap', taps: 2 }), new Hammer.Tap());
+    var mc = new Hammer(el);
+    mc.get('pinch').set({ enable: true });
+    mc.get('rotate').set({ enable: true });
+    mc.get('quickscale').set({ enable: true });
 
     mc.on("panstart", onPan);
     mc.on("panmove", onPan);
@@ -67,11 +63,13 @@
     mc.on("rotatemove", onRotate);
     mc.on("pinchstart", onPinch);
     mc.on("pinchmove", onPinch);
+    mc.on("quickscalestart", onQuickScale);
+    mc.on("quickscalemove", onQuickScale);
     mc.on("swipe", onSwipe);
     mc.on("tap", onTap);
     mc.on("doubletap", onDoubleTap);
 
-    for (const name of ['panend', 'pancancel', 'rotateend', 'rotatecancel', 'pinchend', 'pinchcancel']) {
+    for (const name of ['panend', 'pancancel', 'rotateend', 'rotatecancel', 'pinchend', 'pinchcancel', 'quickscaleend', 'quickscalecancel']) {
         mc.on(name, resetElement);
     }
 
@@ -115,7 +113,7 @@
     }
 
     function logEvent(str) {
-        //log.insertBefore(document.createTextNode(str +"\n"), log.firstChild);
+        log.textContent = str + ' | touch-action: ' + mc.touchAction;
     }
 
     function onPan(ev) {
@@ -140,6 +138,23 @@
 
         requestElementUpdate();
         logEvent(ev.type);
+    }
+
+    function onQuickScale(ev) {
+        if (ev.type == 'quickscalestart') {
+            clearTimeout(timer);
+            initScale = transform.scale || 1;
+            transform.angle = 0;
+            transform.rx = 0;
+            transform.ry = 0;
+            transform.rz = 0;
+        }
+
+        el.className = '';
+        transform.scale = initScale * ev.scale;
+
+        requestElementUpdate();
+        logEvent(ev.type + ' (scale: ' + ev.scale.toFixed(2) + ', anchor: ' + Math.round(ev.center.x) + ',' + Math.round(ev.center.y) + ')');
     }
 
     var initAngle = 0;

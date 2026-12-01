@@ -129,6 +129,7 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
             'Pan',
             'Swipe',
             'Pinch',
+            'QuickScale',
             'Rotate',
             'Press',
         ];
@@ -174,6 +175,7 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
                 'Pan',
                 'Pinch',
                 'Press',
+                'QuickScale',
                 'Rotate',
                 'Swipe',
                 'Tap',
@@ -242,7 +244,7 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
             const globalMinCode = readFileSync(path.join(distDir, 'hammer.global.min.js'), 'utf8');
 
             expect(shakenCode.includes('panstart') || shakenCode.includes('pan')).toBe(true);
-            for (const forbidden of ['"pinch"', "'pinch'", 'rotate', 'doubletap', 'pressup', 'posThreshold', 'swipe']) {
+            for (const forbidden of ['"pinch"', "'pinch'", 'quickscale', 'rotate', 'doubletap', 'pressup', 'posThreshold', 'swipe']) {
                 expect(shakenCode.includes(forbidden)).toBe(false);
             }
             const globalMinBuf = Buffer.from(globalMinCode);
@@ -288,7 +290,7 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
             writeFileSync(
                 path.join(tmpDir, 'esm.ts'),
                 [
-                    "import Hammer, { SimpleRecognizer, Manager, Pan, Pinch, Press, Rotate, Swipe, Tap, VERSION, type EnableOption, type ManagerOptions, type SimpleRecognizerOptions, type CardinalDirection, type DirectionOption, type GestureDirection, type GesturePhase, type PanOptions, type PinchEvent, type GestureFrame, type RecognizerEvent, type RecognizerEventListener, type RecognizerState, type RotateEvent, type TapEvent, type TouchAction } from 'hammerjs';",
+                    "import Hammer, { SimpleRecognizer, Manager, Pan, Pinch, Press, QuickScale, Rotate, Swipe, Tap, VERSION, type EnableOption, type ManagerOptions, type SimpleRecognizerOptions, type CardinalDirection, type DirectionOption, type GestureDirection, type GesturePhase, type PanOptions, type PinchEvent, type QuickScaleEvent, type QuickScaleOptions, type GestureFrame, type RecognizerEvent, type RecognizerEventListener, type RecognizerState, type RotateEvent, type TapEvent, type TouchAction } from 'hammerjs';",
                     '',
                     'interface CustomOptions extends SimpleRecognizerOptions {',
                     '    threshold?: number;',
@@ -307,6 +309,8 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
                     'export function setup(el: HTMLElement): Hammer {',
                     '    const mc: Hammer = new Hammer(el);',
                     '    const pan: Pan | null = mc.get("pan");',
+                    '    const qs: QuickScale | null = mc.get("quickscale");',
+                    '    qs?.set({ enable: true, sensitivity: 200 });',
                     '    pan?.set({ direction: "horizontal", threshold: 5 });',
                     '    const card: CardinalDirection = "left";',
                     '    const dirs: DirectionOption = [card, "right"];',
@@ -335,8 +339,9 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
                     '    new Pan({ thresold: 5 });',
                     '    const enableCheck: EnableOption = (rec) => rec.options.event === "pan";',
                     '    const panOpts: PanOptions = { direction: "all", threshold: 5, enable: enableCheck };',
+                    '    const qsOpts: QuickScaleOptions = { sensitivity: 150, threshold: 10 };',
                     '    const readonlyTypes = ["touch", "pen"] as const;',
-                    '    const readonlyRecs = [new Pan(panOpts), new Swipe({ direction: "vertical" }), new Pinch(), new Rotate(), new Press(), new Tap(), new CustomRecognizer()] as const;',
+                    '    const readonlyRecs = [new Pan(panOpts), new Swipe({ direction: "vertical" }), new Pinch(), new QuickScale(qsOpts), new Rotate(), new Press(), new Tap(), new CustomRecognizer()] as const;',
                     '    const custom = new Manager(el, {',
                     '        pointerTypes: readonlyTypes,',
                     '        cssProps: { userSelect: "none" },',
@@ -349,7 +354,7 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
                     '        const dir: GestureDirection = ev.direction;',
                     '        const spd: number = ev.speed;',
                     '        const pressure: number | undefined = ev.pointers[0]?.pressure;',
-                    '        // @ts-expect-error scale is only present on PinchEvent',
+                    '        // @ts-expect-error scale is only present on PinchEvent / QuickScaleEvent',
                     '        void ev.scale;',
                     '        // @ts-expect-error offsetDirection was removed from RecognizerEvent',
                     '        void ev.offsetDirection;',
@@ -358,6 +363,8 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
                     '        custom.emit("tap", ev);',
                     '        // @ts-expect-error emitting pinch requires PinchEvent with scale',
                     '        custom.emit("pinch", ev);',
+                    '        // @ts-expect-error emitting quickscale requires QuickScaleEvent with scale',
+                    '        custom.emit("quickscale", ev);',
                     '        custom.emit("tap", { ...ev, tapCount: 1 });',
                     '        void [phase, dir, spd, pressure];',
                     '    };',
@@ -374,6 +381,13 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
                     '        const scale: number = p.scale;',
                     '        // @ts-expect-error rotation is not on PinchEvent',
                     '        void p.rotation;',
+                    '        void scale;',
+                    '    });',
+                    '    custom.on("quickscalemove", (ev) => {',
+                    '        const q: QuickScaleEvent = ev;',
+                    '        const scale: number = q.scale;',
+                    '        // @ts-expect-error rotation is not on QuickScaleEvent',
+                    '        void q.rotation;',
                     '        void scale;',
                     '    });',
                     '    custom.on("rotatemove", (ev) => {',
