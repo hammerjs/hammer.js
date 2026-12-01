@@ -53,8 +53,8 @@
 
         function addHammer(el) {
             var mc = new Hammer(el);
-            mc.get('pan').set({ direction: Hammer.DIRECTION_ALL });
-            mc.get('swipe').set({ direction: Hammer.DIRECTION_ALL });
+            mc.get('pan').set({ direction: 'all' });
+            mc.get('swipe').set({ direction: 'all' });
             mc.get('pinch').set({ enable: true });
             mc.get('rotate').set({ enable: true });
 

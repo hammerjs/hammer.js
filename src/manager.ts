@@ -82,7 +82,7 @@ export interface ManagerOptions {
     inputTarget?: EventTarget | null;
     /** Initial recognizer instances to attach to this manager. */
     recognizers?: readonly Recognizer[];
-    /** Inline CSS properties applied while active and restored on `destroy()`, or `false` to disable. */
+    /** Inline CSS properties applied while active and restored on `destroy()`, or `false` to disable. @default { userSelect: 'none', touchCallout: 'none', tapHighlightColor: 'rgba(0,0,0,0)' } */
     cssProps?: Readonly<CssProps> | false;
 }
 
@@ -146,7 +146,10 @@ export class Manager {
         return this.targetElement;
     }
 
-    /** Computed CSS `touch-action` value currently applied by this manager. */
+    /**
+     * Computed CSS `touch-action` value for the current options and recognizers
+     * (applied inline when `CSS.supports('touch-action', value)` is true; `''` when disabled or destroyed).
+     */
     get touchAction(): string {
         return this.currentTouchAction;
     }
@@ -225,6 +228,7 @@ export class Manager {
 
     /**
      * Update manager options (ignores explicit `undefined` values).
+     * Force-stops any active gesture session when disabling or changing `inputTarget`/`pointerTypes`.
      */
     set(options: Omit<ManagerOptions, 'recognizers'> & { recognizers?: never }): this {
         if (!this.targetElement) {
@@ -546,7 +550,7 @@ export class Manager {
     }
 
     /**
-     * Bind a gesture event listener.
+     * Bind a listener to a single gesture event name (space-separated lists are not supported).
      * Supports `{ once: true }` to automatically unbind after the first firing.
      */
     on<S extends keyof RecognizerEventMap | (string & {})>(
@@ -570,7 +574,7 @@ export class Manager {
     }
 
     /**
-     * Unbind a gesture event listener.
+     * Unbind a listener from a single gesture event name (space-separated lists are not supported).
      * Omit `handler` to remove all listeners for the given event.
      */
     off<S extends keyof RecognizerEventMap | (string & {})>(

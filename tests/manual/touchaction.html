@@ -45,7 +45,7 @@
         <div class="tester azure" id="auto"></div>
 
         <h2>touch-action: pan-y</h2>
-        <p>Should prevent scrolling on horizontal movement. This is set by default when creating a Hammer instance.</p>
+        <p>Should prevent scrolling on horizontal movement. By default, a new Hammer instance computes <code>pan-y pinch-zoom</code>.</p>
         <div class="tester azure" id="pan-y"></div>
 
         <h2>touch-action: pan-x</h2>
@@ -69,10 +69,10 @@
         for (const touchAction of touchActions) {
             const el = document.getElementById(touchAction.replace(' ', '-'));
 
-            const mc = Hammer(el, {
+            const mc = new Hammer(el, {
                 touchAction: touchAction
             });
-            mc.get('pan').set({ direction: Hammer.DIRECTION_ALL });
+            mc.get('pan').set({ direction: 'all' });
             mc.get('pinch').set({ enable: true });
             mc.get('rotate').set({ enable: true });
 

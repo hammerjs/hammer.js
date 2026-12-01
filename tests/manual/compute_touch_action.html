@@ -9,8 +9,8 @@
     <script src="../../dist/hammer.global.min.js"></script>
     <script>
         var mc = new Hammer(document.body);
-        mc.add(new Hammer.Swipe({ direction: Hammer.DIRECTION_HORIZONTAL }));
-        mc.add(new Hammer.Pan({ direction: Hammer.DIRECTION_HORIZONTAL }));
+        mc.add(new Hammer.Swipe({ direction: 'horizontal' }));
+        mc.add(new Hammer.Pan({ direction: 'horizontal' }));
 
         console.log(document.body.style.touchAction)
     </script>

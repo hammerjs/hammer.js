@@ -27,6 +27,8 @@ function createDefaultRecognizers(): Recognizer[] {
 /**
  * `Manager` pre-configured with the default gesture preset
  * (`Rotate`, `Pinch`, `Swipe`, `Pan`, `doubletap`, `Tap`, `Press`).
+ * By default, `Rotate` and `Pinch` are disabled (`enable: false`) and
+ * `Pan` and `Swipe` are configured for `'horizontal'` movement so vertical page scrolling remains native.
  */
 export class Hammer extends Manager {
     constructor(element: EventTarget, options?: ManagerOptions) {

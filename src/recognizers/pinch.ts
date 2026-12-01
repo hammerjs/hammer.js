@@ -5,7 +5,7 @@ import type { SimpleRecognizerOptions } from './simple.ts';
 
 /** Event payload emitted by `Pinch` (`pinch`, `pinchstart`, `pinchmove`, `pinchend`, `pinchcancel`). */
 export interface PinchEvent extends RecognizerEvent {
-    /** Cumulative scale factor relative to the initial two-pointer distance (`1` = unchanged, `> 1` = zoom out, `< 1` = zoom in). */
+    /** Cumulative scale factor relative to the initial two-pointer distance (`1` = unchanged, `> 1` = spread / zoom in, `< 1` = pinch / zoom out). */
     readonly scale: number;
 }
 
@@ -19,7 +19,7 @@ export interface PinchOptions extends SimpleRecognizerOptions {
 }
 
 /**
- * Recognized when two or more pointers move toward (zoom-in) or away from each other (zoom-out).
+ * Recognized when two or more pointers move toward (pinch / zoom out) or away from each other (spread / zoom in).
  */
 export class Pinch extends SimpleRecognizer<PinchOptions> {
     static override readonly defaults: Readonly<PinchOptions> = /* @__PURE__ */ Object.freeze({

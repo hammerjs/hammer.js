@@ -104,7 +104,7 @@
     <script>
 
         function dirProp(direction, hProp, vProp) {
-            return (direction & Hammer.DIRECTION_HORIZONTAL) ? hProp : vProp
+            return direction === 'horizontal' ? hProp : vProp;
         }
 
 
@@ -149,7 +149,7 @@
 
                 for (let paneIndex = 0; paneIndex < this.panes.length; paneIndex++) {
                     const pos = (this.containerSize / 100) * (((paneIndex - showIndex) * 100) + percent);
-                    const translate = (this.direction & Hammer.DIRECTION_HORIZONTAL)
+                    const translate = this.direction === 'horizontal'
                         ? `translate3d(${pos}px, 0, 0)`
                         : `translate3d(0, ${pos}px, 0)`;
                     this.panes[paneIndex].style.transform = translate;
@@ -180,14 +180,14 @@
         };
 
         // the horizontal pane scroller
-        var outer = new HammerCarousel(document.querySelector(".panes.wrapper"), Hammer.DIRECTION_HORIZONTAL);
+        var outer = new HammerCarousel(document.querySelector(".panes.wrapper"), 'horizontal');
 
         // each pane should contain a vertical pane scroller
         document.querySelectorAll(".pane .panes").forEach(function(container) {
             // setup the inner scroller
-            var inner = new HammerCarousel(container, Hammer.DIRECTION_VERTICAL);
+            var inner = new HammerCarousel(container, 'vertical');
 
-            // only recognize the inner pan when the outer is failing.
+            // only recognize the outer horizontal pan when the inner vertical pan is failing.
             // they both have a threshold of some px
             outer.hammer.get('pan').requireFailure(inner.hammer.get('pan'));
         });

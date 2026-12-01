@@ -15,8 +15,10 @@ export class SimpleRecognizer<TOptions extends SimpleRecognizerOptions = SimpleR
         pointers: 1,
     });
 
+    /** Minimum active pointer count required when `options.pointers` is `0`. */
     protected minPointers = 1;
 
+    /** Return `true` when `frame` satisfies this recognizer's activation and continuation criteria. */
     protected test(frame: GestureFrame): boolean {
         const optionPointers = this.options.pointers;
         return optionPointers === 0

@@ -15,25 +15,45 @@ import { VelocityTracker } from './velocity_tracker.ts';
  * Immutable per-frame pointer geometry and motion snapshot passed to `Recognizer` instances.
  */
 export interface GestureFrame {
+    /** Snapshot of all currently active pointers in this frame. */
     readonly pointers: readonly PointerEvent[];
+    /** Pointers that changed in this native DOM event. */
     readonly changedPointers: readonly PointerEvent[];
+    /** Underlying native DOM event (`PointerEvent` or `FocusEvent` on window blur). */
     readonly srcEvent: PointerEvent | FocusEvent;
+    /** Lifecycle phase of this frame (`'start' | 'move' | 'end' | 'cancel'`). */
     readonly phase: GesturePhase;
+    /** Centroid of active pointers in viewport coordinates (`px`). */
     readonly center: Readonly<Point>;
+    /** Monotonic timestamp in milliseconds (`DOMHighResTimeStamp`). */
     readonly timeStamp: number;
+    /** Elapsed time in milliseconds since the first pointer of the gesture went down. */
     readonly deltaTime: number;
+    /** Cumulative horizontal displacement from gesture start in CSS pixels (`px`). */
     readonly deltaX: number;
+    /** Cumulative vertical displacement from gesture start in CSS pixels (`px`). */
     readonly deltaY: number;
+    /** Cardinal direction of the cumulative `(deltaX, deltaY)` displacement vector. */
     readonly offsetDirection: GestureDirection;
+    /** Angle of `(deltaX, deltaY)` in degrees (`-180` to `180`, `0` is right, `90` is down). */
     readonly angle: number;
+    /** Euclidean displacement from gesture start (`Math.hypot(deltaX, deltaY)`) in CSS pixels (`px`). */
     readonly distance: number;
+    /** Rebased cumulative scale factor between the primary two-pointer pair (`1` for single-pointer frames). */
     readonly scale: number;
+    /** Continuous unwrapped rotation in degrees between the primary two-pointer pair (`0` for single-pointer frames). */
     readonly rotation: number;
+    /** Peak simultaneous pointer count observed in the current gesture session. */
     readonly maxPointers: number;
+    /** Deepest DOM target inside the manager element (Shadow DOM aware via `composedPath()`). */
     readonly target: EventTarget;
+    /** Recency-weighted horizontal velocity in `px/ms` (signed). */
     readonly velocityX: number;
+    /** Recency-weighted vertical velocity in `px/ms` (signed). */
     readonly velocityY: number;
+    /** Unsigned movement speed (`Math.hypot(velocityX, velocityY)`) in `px/ms`. */
     readonly speed: number;
+    /** Instantaneous movement direction derived from recent velocity (falling back to frame delta). */
     readonly direction: GestureDirection;
 }
 

@@ -112,6 +112,7 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
 
     /**
      * Allow simultaneous recognition with one or more other recognizers (bidirectional).
+     * String references resolve by event name against the attached `Manager`.
      */
     recognizeWith(...otherRecognizers: RecognizerRef[]): this {
         return this.updateLinks(otherRecognizers, true, true);
@@ -119,6 +120,7 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
 
     /**
      * Drop the simultaneous recognition link symmetrically on both recognizers.
+     * String references resolve by event name against the attached `Manager`.
      */
     dropRecognizeWith(...otherRecognizers: RecognizerRef[]): this {
         return this.updateLinks(otherRecognizers, true, false);
@@ -126,6 +128,7 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
 
     /**
      * Require one or more other recognizers to fail before this recognizer can emit (one-way).
+     * String references resolve by event name against the attached `Manager`.
      */
     requireFailure(...otherRecognizers: RecognizerRef[]): this {
         return this.updateLinks(otherRecognizers, false, true);
@@ -133,6 +136,7 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
 
     /**
      * Drop one or more `requireFailure` links.
+     * String references resolve by event name against the attached `Manager`.
      */
     dropRequireFailure(...otherRecognizers: RecognizerRef[]): this {
         return this.updateLinks(otherRecognizers, false, false);
@@ -167,20 +171,25 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
         return this.currentState === 'began' || this.currentState === 'changed';
     }
 
+    /** Emit a single named event derived from `frame` through the attached `Manager`. */
     protected emitEvent(eventName: string, frame: GestureFrame, extra?: RecognizerEventExtra): void {
         this.owner?.emitFrame(eventName, frame, extra);
     }
 
+    /** Complete a deferred asynchronous recognition (such as a hold or multi-tap timer) via the attached `Manager`. */
     protected completeAsync(frame: GestureFrame, state: RecognizerState = 'recognized'): void {
         this.owner?.completeAsync(this, frame, state);
     }
 
+    /** Return `true` when the attached `Manager` has been force-stopped for the current session. */
     protected isStopped(): boolean {
         return Boolean(this.owner?.isForcedStopped());
     }
 
     /**
-     * Emit gesture events via the attached manager.
+     * Emit gesture events via the attached manager for the current `state`:
+     * emits `${event}start`/`${event}move` before `${event}` on `'began'`/`'changed'`,
+     * and `${event}end`/`${event}cancel` after `${event}` on `'ended'`/`'cancelled'`.
      */
     protected emit(frame: GestureFrame, extra?: RecognizerEventExtra): void {
         const manager = this.owner;
@@ -257,7 +266,8 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
     }
 
     /**
-     * Process a gesture frame and return the next recognizer state.
+     * Evaluate `frame` and return the next recognizer state.
+     * Returning `'began'` while already in `'began'` holds the active state without re-emitting.
      */
     protected abstract process(frame: GestureFrame): RecognizerState;
 
