@@ -1,3 +1,4 @@
+import { EventEmitter } from './event_emitter.ts';
 import { InlineStyles } from './inline_styles.ts';
 import type { CssProps } from './inline_styles.ts';
 import { createRecognizerEvent, triggerDomEvent } from './recognizer_event.ts';
@@ -114,17 +115,12 @@ const DEFAULT_CSS_PROPS: CssProps = {
     tapHighlightColor: 'rgba(0,0,0,0)',
 };
 
-function splitStr(str: string): string[] {
-    const trimmed = str.trim();
-    return trimmed ? trimmed.split(/\s+/) : [];
-}
-
 /**
  * Manager
  */
 export class Manager {
     options: Required<Omit<ManagerOptions, 'recognizers'>>;
-    private readonly _handlers = new Map<string, Map<RecognizerEventListener, boolean>>();
+    private readonly _events = new EventEmitter<RecognizerEvent>();
     _session: GestureSession | null = null;
     _stopped: 'stop' | 'forced' | null = null;
     _curRecognizer: Recognizer | null = null;
@@ -525,20 +521,8 @@ export class Manager {
         options?: RecognizerEventListenerOptions,
     ): this;
     on(events: string, handler: RecognizerEventListener<any>, options?: RecognizerEventListenerOptions): this {
-        if (!this.element) {
-            return this;
-        }
-
-        const once = Boolean(options?.once);
-        const handlers = this._handlers;
-
-        for (const event of splitStr(events)) {
-            let bucket = handlers.get(event);
-            if (!bucket) {
-                bucket = new Map();
-                handlers.set(event, bucket);
-            }
-            bucket.set(handler, once);
+        if (this.element) {
+            this._events.on(events, handler, options);
         }
         return this;
     }
@@ -556,17 +540,7 @@ export class Manager {
         handler?: RecognizerEventListener<NoInfer<TEvent>>,
     ): this;
     off(events: string, handler?: RecognizerEventListener<any>): this {
-        const handlers = this._handlers;
-        for (const event of splitStr(events)) {
-            if (!handler) {
-                handlers.delete(event);
-            } else {
-                const bucket = handlers.get(event);
-                if (bucket?.delete(handler) && !bucket.size) {
-                    handlers.delete(event);
-                }
-            }
-        }
+        this._events.off(events, handler);
         return this;
     }
 
@@ -575,7 +549,7 @@ export class Manager {
     }
 
     _emitFrame(event: string, frame: GestureFrame, extra?: RecognizerEventExtra): void {
-        if (this.element && (this.options.domEvents || this._handlers.get(event)?.size)) {
+        if (this.element && (this.options.domEvents || this._events.has(event))) {
             this.emit(event, createRecognizerEvent(event, frame, extra));
         }
     }
@@ -588,9 +562,7 @@ export class Manager {
             return;
         }
         const { domEvents } = this.options;
-        const handlers = this._handlers;
-        let bucket = handlers.get(event);
-        if (!domEvents && !bucket?.size) {
+        if (!domEvents && !this._events.has(event)) {
             return;
         }
 
@@ -602,38 +574,9 @@ export class Manager {
             if (!this.element) {
                 return;
             }
-            bucket = handlers.get(event);
         }
 
-        if (!bucket?.size) {
-            return;
-        }
-        if (bucket.size === 1) {
-            for (const [handler, once] of bucket) {
-                if (once) {
-                    handlers.delete(event);
-                }
-                handler(emitted);
-                return;
-            }
-        }
-        for (const handler of Array.from(bucket.keys())) {
-            if (!this.element) {
-                break;
-            }
-            const curBucket = handlers.get(event);
-            const curOnce = curBucket?.get(handler);
-            if (curOnce === undefined) {
-                continue;
-            }
-            if (curOnce) {
-                curBucket!.delete(handler);
-                if (!curBucket!.size) {
-                    handlers.delete(event);
-                }
-            }
-            handler(emitted);
-        }
+        this._events.emit(event, emitted);
     }
 
     /**
@@ -650,7 +593,7 @@ export class Manager {
         }
         this.recognizers.length = 0;
         this._recognizersSnapshot = null;
-        this._handlers.clear();
+        this._events.clear();
         this._session = null;
         this._stopped = null;
         this._curRecognizer = null;
