@@ -105,7 +105,7 @@ export class Tap extends Recognizer<TapOptions> {
                 }
                 this._timer = setTimeout(() => {
                     this._timer = null;
-                    this.manager?._completeAsync(this, frame);
+                    this.completeAsync(frame);
                 }, options.interval);
                 return 'pending';
             }
@@ -128,10 +128,7 @@ export class Tap extends Recognizer<TapOptions> {
     }
 
     override emit(frame: GestureFrame): void {
-        if (
-            this.state === 'recognized' && this.manager &&
-            this.manager._session?.stopped !== 'forced'
-        ) {
+        if (this.state === 'recognized' && this.manager && !this.isStopped()) {
             this.emitEvent(this.options.event!, frame, { tapCount: this._count });
         }
     }

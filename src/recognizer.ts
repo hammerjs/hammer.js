@@ -1,4 +1,3 @@
-import { createRecognizerEvent } from './recognizer_event.ts';
 import type { RecognizerEventExtra } from './recognizer_event.ts';
 import type { Manager } from './manager.ts';
 import type { GestureFrame } from './gesture_session.ts';
@@ -135,10 +134,19 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
     }
 
     protected emitEvent(eventName: string, frame: GestureFrame, extra?: RecognizerEventExtra): void {
-        const { manager } = this;
-        if (manager?._hasListeners(eventName)) {
-            manager.emit(eventName, createRecognizerEvent(eventName, frame, extra));
-        }
+        this.manager?._emitFrame(eventName, frame, extra);
+    }
+
+    protected completeAsync(frame: GestureFrame): void {
+        this.manager?._completeAsync(this, frame);
+    }
+
+    protected isStopped(): boolean {
+        return Boolean(this.manager?._isForcedStopped());
+    }
+
+    protected claim(): void {
+        this.manager?._claimRecognizer(this);
     }
 
     /**
@@ -147,7 +155,7 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
     emit(frame: GestureFrame, additionalEvent?: string, extra?: RecognizerEventExtra): void {
         const { manager } = this;
         const event = this.options.event;
-        if (!manager || !event || manager._session?.stopped === 'forced') {
+        if (!manager || !event || this.isStopped()) {
             return;
         }
         const { state } = this;
@@ -236,7 +244,7 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
 }
 
 function canContinueEmit(recognizer: Recognizer, manager: Manager): boolean {
-    return manager._session?.stopped !== 'forced' &&
+    return !manager._isForcedStopped() &&
         recognizer.manager === manager &&
         recognizer.state !== 'failed' &&
         recognizer.state !== 'possible';

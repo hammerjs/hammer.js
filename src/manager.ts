@@ -1,8 +1,9 @@
 import { InlineStyles } from './inline_styles.ts';
 import type { CssProps } from './inline_styles.ts';
-import { triggerDomEvent } from './recognizer_event.ts';
+import { createRecognizerEvent, triggerDomEvent } from './recognizer_event.ts';
 import type {
     RecognizerEvent,
+    RecognizerEventExtra,
     RecognizerEventListener,
     RecognizerEventListenerOptions,
 } from './recognizer_event.ts';
@@ -567,8 +568,14 @@ export class Manager {
         return this;
     }
 
-    _hasListeners(event: string): boolean {
-        return this.options.domEvents || Boolean(this._handlers.get(event)?.size);
+    _isForcedStopped(): boolean {
+        return this._session?.stopped === 'forced';
+    }
+
+    _emitFrame(event: string, frame: GestureFrame, extra?: RecognizerEventExtra): void {
+        if (this.element && (this.options.domEvents || this._handlers.get(event)?.size)) {
+            this.emit(event, createRecognizerEvent(event, frame, extra));
+        }
     }
 
     /**
