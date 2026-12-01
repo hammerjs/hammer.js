@@ -76,6 +76,7 @@
     "lint": "oxlint src tests tsdown.config.ts vitest.config.ts",
     "test:node": "vitest run --project node",
     "test:unit": "vitest run --project browser tests/unit",
+    "test:perf": "vitest run --project browser tests/unit/performance.test.ts",
     "test:e2e": "vitest run --project browser tests/e2e",
     "test:browsers": "VITEST_BROWSERS=chromium,firefox,webkit vitest run --project browser",
     "test:watch": "vitest --project browser tests/unit",
