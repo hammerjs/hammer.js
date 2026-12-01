@@ -63,6 +63,28 @@ export async function realMouseDrag(
 }
 
 /**
+ * Real browser-trusted mouse QuickScale (click + wait + vertical drag) in a single IPC command.
+ */
+export async function realMouseQuickScale(
+    el: Element,
+    opts: { at?: [number, number]; deltaY: number; gapMs?: number; steps?: number; settleMs?: number },
+): Promise<void> {
+    const start = elementPoint(el, opts.at?.[0], opts.at?.[1]);
+    const end = { x: start.x, y: Math.round(start.y + opts.deltaY) };
+    const chain: RealMouseStep[] = [
+        { type: 'click', x: start.x, y: start.y },
+        { type: 'wait', ms: opts.gapMs ?? 50 },
+        { type: 'down', button: 'left' },
+        { type: 'move', x: end.x, y: end.y, steps: opts.steps ?? 8 },
+        { type: 'up', button: 'left' },
+    ];
+    if (opts.settleMs) {
+        chain.push({ type: 'wait', ms: opts.settleMs });
+    }
+    await commands.realMouse(chain);
+}
+
+/**
  * Low-level Chromium CDP multi-touch sequence using element-local coordinates.
  */
 export async function realTouchSequence(el: Element, steps: RealTouchStep[]): Promise<void> {

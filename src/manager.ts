@@ -253,6 +253,8 @@ export class Manager {
             if (force) {
                 this.curRecognizer = null;
                 this.session.end();
+            } else {
+                this.updateTouchAction();
             }
         }
         if (force) {
@@ -531,6 +533,11 @@ export class Manager {
     off(event: string, handler?: RecognizerEventListener<any>): this {
         this.events.off(event, handler);
         return this;
+    }
+
+    /** @internal */
+    isStopped(): boolean {
+        return this.stopped !== null;
     }
 
     /** @internal */

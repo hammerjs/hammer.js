@@ -71,7 +71,7 @@ In TypeScript, the compiler catches almost every v2 → v3 breaking change immed
 | `if (ev.isFirst)` / `if (ev.isFinal)` | Always `undefined` (falsy) | `ev.phase === 'start'` / `ev.phase === 'end' \|\| ev.phase === 'cancel'` |
 | `ev.velocity` / `ev.overallVelocity` / `ev.pointerType` | Always `undefined` | `ev.speed` (unsigned), `ev.velocityX`/`ev.velocityY` (signed), `ev.srcEvent.pointerType` |
 | `Date.now() - ev.timeStamp` | `ev.timeStamp` is a monotonic `DOMHighResTimeStamp` (like `performance.now()`), not Unix epoch ms — subtraction produces nonsense | Compare against `performance.now()` or another `ev.timeStamp`, or use `ev.deltaTime` |
-| `ev.scale` on `pan`, or `ev.tapCount` on `pan` | Gesture-specific fields only exist on their own event payloads (`PinchEvent`, `RotateEvent`, `TapEvent`) | Read `ev.scale` in `pinch*`, `ev.rotation` in `rotate*`, `ev.tapCount` in `tap`/`doubletap` |
+| `ev.scale` on `pan`, or `ev.tapCount` on `pan` | Gesture-specific fields only exist on their own event payloads (`PinchEvent`, `QuickScaleEvent`, `RotateEvent`, `TapEvent`) | Read `ev.scale` in `pinch*`/`quickscale*`, `ev.rotation` in `rotate*`, `ev.tapCount` in `tap`/`doubletap` |
 | `mc.add(new Pan()).recognizeWith(...)` | `Manager.add()` returns `Manager` (not the recognizer); calling `.recognizeWith()` throws `TypeError` | Create the recognizer first: `const pan = new Pan(); pan.recognizeWith(...); mc.add(pan);` |
 
 ---
@@ -222,7 +222,7 @@ const mc2 = new Hammer(el, {
 | `ev.overallVelocity*` | *(removed)* | Compute `ev.deltaX / ev.deltaTime` if average speed over the full gesture is needed |
 | `ev.direction` (`DIRECTION_*`) | `ev.direction` | `'none' \| 'left' \| 'right' \| 'up' \| 'down'` |
 | `ev.offsetDirection` | *(removed on event)* | Use `ev.direction` (still available on `GestureFrame` in custom recognizers) |
-| `ev.scale` | `ev.scale` (`PinchEvent` only) | Present only on `pinch*` events (`> 1` spread/zoom-in, `< 1` pinch/zoom-out) |
+| `ev.scale` | `ev.scale` (`PinchEvent` / `QuickScaleEvent`) | Present only on `pinch*` and `quickscale*` events (`> 1` zoom in, `< 1` zoom out) |
 | `ev.rotation` | `ev.rotation` (`RotateEvent` only) | Present only on `rotate*` events (continuously unwrapped degrees across `±180°`) |
 | `ev.tapCount` | `ev.tapCount` (`TapEvent` only) | Present only on `tap` / `doubletap` events |
 | `ev.additionalEvent` | *(removed)* | Listen directly to `panstart` / `panmove` / `panend` / `pancancel` |

@@ -89,6 +89,7 @@ export function createRecognizerEvent(
     if (extra) {
         assignDefined(event as unknown as Record<string, unknown>, extra);
     }
+    (event as { center: Point }).center = { x: event.center.x, y: event.center.y };
     return event;
 }
 

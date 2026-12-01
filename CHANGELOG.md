@@ -46,9 +46,9 @@
 - Replaced Grunt, ESLint, UglifyJS/Terser, QUnit, Puppeteer, `hammer-simulator`, and `jquery-hammerjs` with `tsdown` (`rolldown`), `oxlint --deny-warnings`, `publint`, TypeScript 7, and **Vitest 5 Browser Mode** (`@vitest/browser-playwright` + `@vitest/coverage-v8`), running in headless Chromium locally and across **Chromium, Firefox, and WebKit** in CI.
 - Added package tests verifying ESM/SSR safety, `HammerGlobal` `.d.ts` key parity, Rolldown tree-shaking, bundle-size budgets, stale-`dist/` detection, and external TypeScript consumer checks (`NodeNext` + `Bundler`).
 - Measured bundle sizes vs `2.1.0-rc.3` (`33.3 kB` min / `11.2 kB` gzip):
-  - Full browser global (`dist/hammer.global.min.js`): `28.65 kB` raw | `8.81 kB` gzip (`-21%`) | `7.99 kB` brotli
-  - Tree-shaken ESM (`import { Manager, Pan }`, minified): `22.07 kB` raw | `7.16 kB` gzip (`-36%`) | `6.51 kB` brotli
-  - TypeScript declarations (`dist/index.d.ts`): `24.80 kB` raw | `5.92 kB` gzip | `5.14 kB` brotli
+  - Full browser global (`dist/hammer.global.min.js`): `29.25 kB` raw | `8.98 kB` gzip (`-20%`) | `8.15 kB` brotli
+  - Tree-shaken ESM (`import { Manager, Pan }`, minified): `22.17 kB` raw | `7.19 kB` gzip (`-36%`) | `6.56 kB` brotli
+  - TypeScript declarations (`dist/index.d.ts`): `25.19 kB` raw | `6.08 kB` gzip | `5.28 kB` brotli
 
 
 ### 2.1.0-rc.3, 2026-11-30

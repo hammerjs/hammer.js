@@ -8,6 +8,7 @@ import {
     isChromium,
     realMouseClick,
     realMouseDrag,
+    realMouseQuickScale,
     realPenSequence,
     realTap,
     realTouchDoubleTap,
@@ -228,9 +229,7 @@ describe('Real browser-trusted Pointer Events E2E', () => {
                 await sleep(340);
                 await realMouseDrag(box, { from: [40, 120], to: [190, 120], steps: 8, settleMs: 30 });
                 // Real browser-trusted mouse QuickScale (click + quick vertical drag down)
-                await realMouseClick(box, 120, 60);
-                await sleep(50);
-                await realMouseDrag(box, { from: [120, 60], to: [120, 210], steps: 8, settleMs: 30 });
+                await realMouseQuickScale(box, { at: [120, 60], deltaY: 150, steps: 8, settleMs: 30 });
 
                 expect(events.some((e) => e.type === 'tap' && e.isTrusted)).toBe(true);
                 expect(events.some((e) => e.type === 'panend' && e.isTrusted && e.deltaX >= 100)).toBe(true);

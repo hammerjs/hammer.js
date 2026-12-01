@@ -222,20 +222,25 @@ describe('QuickScale Gesture', () => {
         expect(events).toEqual(['pinchstart']);
 
         // 5. stop(true) and set({ enable: false }) while primed cancel timers and restore touch-action cleanly
+        vi.useFakeTimers();
         const isolatedEl = createHitArea();
         const isolatedQs = new QuickScale({ interval: 300 });
         const isolated = new Manager(isolatedEl, { recognizers: [isolatedQs] });
         feedPoint(isolated, 'start', 100, 100, { target: isolatedEl, timeStamp: 10 });
         feedPoint(isolated, 'end', 100, 100, { target: isolatedEl, timeStamp: 40 });
         expect(isolated.touchAction).not.toBe('manipulation');
+        expect(vi.getTimerCount()).toBe(1);
         isolated.stop(true);
         expect(isolated.touchAction).toBe('manipulation');
+        expect(vi.getTimerCount()).toBe(0);
 
         feedPoint(isolated, 'start', 100, 100, { target: isolatedEl, timeStamp: 100 });
         feedPoint(isolated, 'end', 100, 100, { target: isolatedEl, timeStamp: 130 });
         expect(isolated.touchAction).not.toBe('manipulation');
+        expect(vi.getTimerCount()).toBe(1);
         isolatedQs.set({ enable: false });
         expect(isolated.touchAction).toBe('auto');
+        expect(vi.getTimerCount()).toBe(0);
         isolated.destroy();
     });
 
@@ -332,7 +337,6 @@ describe('QuickScale Gesture', () => {
         expect(mapEvents).toEqual(['tap']);
 
         // Standalone Pan({ direction: 'all' }) still works vertically without a priming tap
-        mapEvents.length = 0;
         const verticalPan = new Manager(createHitArea(), { recognizers: [new QuickScale(), new Pan({ direction: 'all' })] });
         const verticalEvents = recordEvents(verticalPan, 'quickscalestart panstart');
         feedPoint(verticalPan, 'start', 100, 100, { target: verticalPan.element, timeStamp: 10 });
@@ -340,5 +344,234 @@ describe('QuickScale Gesture', () => {
         feedPoint(verticalPan, 'end', 100, 200, { target: verticalPan.element, timeStamp: 30 });
         expect(verticalEvents).toEqual(['panstart']);
         verticalPan.destroy();
+    });
+
+    it('handles soft stop(), center mutation isolation, upward non-zero threshold, stale armed sessions, jank races, and pointerType rules', () => {
+        vi.useFakeTimers();
+
+        // 1. Upward drag crossing non-zero threshold computes negative anchorY offset cleanly (no jump)
+        hammer = new Manager(el, { recognizers: [new QuickScale({ threshold: 10, sensitivity: 150 })] });
+        let upScale = 0;
+        hammer.on('quickscaleend', (ev) => {
+            upScale = ev.scale;
+        });
+        primeTap(hammer, 100, 300, 10, 30);
+        feedPoint(hammer, 'start', 100, 300, { target: el, timeStamp: 100 });
+        feedPoint(hammer, 'move', 100, 140, { target: el, timeStamp: 110 }); // anchorY = 290, dy = -150 -> 0.5x
+        feedPoint(hammer, 'end', 100, 140, { target: el, timeStamp: 120 });
+        expect(upScale).toBeCloseTo(0.5, 6);
+        hammer.destroy();
+
+        // 2. Soft mc.stop() inside quickscalestart, panstart, and priming tap immediately restores touch-action and recovers cleanly
+        hammer = new Manager(el, { recognizers: [new QuickScale()] });
+        let stopOnce = true;
+        const postStopEvents: string[] = [];
+        hammer.on('quickscalestart', () => {
+            postStopEvents.push('quickscalestart');
+            if (stopOnce) {
+                stopOnce = false;
+                hammer!.stop();
+            }
+        });
+        hammer.on('quickscaleend', () => postStopEvents.push('quickscaleend'));
+        primeTap(hammer, 100, 100, 10, 30);
+        expect(hammer.touchAction).not.toBe('manipulation');
+        feedPoint(hammer, 'start', 100, 100, { target: el, timeStamp: 100 });
+        feedPoint(hammer, 'move', 100, 160, { target: el, timeStamp: 110 });
+        expect(hammer.touchAction).toBe('manipulation');
+        expect(el.style.touchAction).toBe('manipulation');
+        feedPoint(hammer, 'end', 100, 160, { target: el, timeStamp: 120 });
+        expect(hammer.touchAction).toBe('manipulation');
+        // Fresh QuickScale session works cleanly after soft stop()
+        postStopEvents.length = 0;
+        primeTap(hammer, 100, 100, 400, 30);
+        feedPoint(hammer, 'start', 100, 100, { target: el, timeStamp: 500 });
+        feedPoint(hammer, 'move', 100, 260, { target: el, timeStamp: 510 });
+        feedPoint(hammer, 'end', 100, 260, { target: el, timeStamp: 520 });
+        expect(postStopEvents).toEqual(['quickscalestart', 'quickscaleend']);
+        expect(hammer.touchAction).toBe('manipulation');
+        hammer.destroy();
+
+        hammer = new Hammer(el);
+        hammer.get('quickscale')?.set({ enable: true });
+        hammer.on('panstart', () => {
+            hammer!.stop();
+        });
+        primeTap(hammer, 100, 100, 10, 30);
+        expect(hammer.touchAction).toBe('none');
+        feedPoint(hammer, 'start', 100, 100, { target: el, timeStamp: 100 });
+        feedPoint(hammer, 'move', 140, 100, { target: el, timeStamp: 110 }); // horizontal pan triggers soft stop while qs armed
+        expect(hammer.touchAction).toBe('pan-y pinch-zoom');
+        expect(el.style.touchAction).toBe('pan-y pinch-zoom');
+        feedPoint(hammer, 'end', 140, 100, { target: el, timeStamp: 120 });
+        expect(hammer.touchAction).toBe('pan-y pinch-zoom');
+        hammer.destroy();
+
+        hammer = new Hammer(el);
+        hammer.get('quickscale')?.set({ enable: true });
+        const tapStopEvents = recordEvents(hammer, 'quickscalestart');
+        hammer.on('tap', () => {
+            hammer!.stop();
+        });
+        primeTap(hammer, 100, 100, 10, 30);
+        expect(hammer.touchAction).toBe('pan-y pinch-zoom');
+        feedPoint(hammer, 'start', 100, 100, { target: el, timeStamp: 100 });
+        feedPoint(hammer, 'move', 100, 260, { target: el, timeStamp: 110 });
+        feedPoint(hammer, 'end', 100, 260, { target: el, timeStamp: 120 });
+        expect(tapStopEvents).toEqual([]);
+        hammer.destroy();
+
+        // 3. Mutating ev.center inside tap and quickscalestart does not corrupt posThreshold or subsequent events
+        hammer = new Hammer(el);
+        hammer.get('quickscale')?.set({ enable: true });
+        hammer.on('tap', (ev) => {
+            (ev.center as { x: number; y: number }).x = -999;
+        });
+        const centers: Array<{ type: string; x: number; y: number }> = [];
+        for (const name of ['quickscalestart', 'quickscale', 'quickscalemove', 'quickscaleend'] as const) {
+            hammer.on(name, (ev) => {
+                centers.push({ type: ev.type, x: ev.center.x, y: ev.center.y });
+                (ev.center as { x: number; y: number }).x -= 50;
+            });
+        }
+        primeTap(hammer, 120, 180, 10, 30);
+        feedPoint(hammer, 'start', 120, 180, { target: el, timeStamp: 100 });
+        feedPoint(hammer, 'move', 120, 260, { target: el, timeStamp: 110 });
+        feedPoint(hammer, 'move', 120, 300, { target: el, timeStamp: 120 });
+        feedPoint(hammer, 'end', 120, 300, { target: el, timeStamp: 130 });
+        expect(centers.length).toBeGreaterThanOrEqual(6);
+        for (const c of centers) {
+            expect(c.x).toBe(120);
+            expect(c.y).toBe(180);
+        }
+        hammer.destroy();
+
+        // 4. Unexpected phase === 'start' while armed disarms instead of leaking stale anchor across pointerTypes
+        const qsStale = new QuickScale();
+        hammer = new Manager(el, { recognizers: [qsStale] });
+        const staleEvents = recordEvents(hammer, 'quickscalestart');
+        primeTap(hammer, 100, 100, 10, 30);
+        feedInput(hammer, 'start', [{ pointerId: 1, clientX: 100, clientY: 100, pointerType: 'touch' }], undefined, { target: el, timeStamp: 100 });
+        expect(qsStale.state).toBe('pending');
+        // Unended touch pointerId 1 followed by mouse pointerId 1 far away
+        feedInput(hammer, 'start', [{ pointerId: 1, clientX: 300, clientY: 300, pointerType: 'mouse' }], undefined, { target: el, timeStamp: 5000 });
+        feedInput(hammer, 'move', [{ pointerId: 1, clientX: 300, clientY: 460, pointerType: 'mouse' }], undefined, { target: el, timeStamp: 5020 });
+        feedInput(hammer, 'end', [{ pointerId: 1, clientX: 300, clientY: 460, pointerType: 'mouse' }], undefined, { target: el, timeStamp: 5040 });
+        expect(staleEvents).toEqual([]);
+        hammer.destroy();
+
+        // 5. interval <= 0 never primes (and clears blocking touch-action if set dynamically); jank races & backwards clock
+        const qsInterval = new QuickScale({ interval: 5000 });
+        hammer = new Manager(el, { recognizers: [qsInterval] });
+        primeTap(hammer, 100, 100, 10, 30);
+        expect(hammer.touchAction).not.toBe('manipulation');
+        qsInterval.set({ interval: 0 });
+        expect(hammer.touchAction).toBe('manipulation');
+        primeTap(hammer, 100, 100, 100, 30);
+        expect(hammer.touchAction).toBe('manipulation');
+        hammer.destroy();
+
+        hammer = new Manager(el, { recognizers: [new QuickScale({ interval: 0 })] });
+        primeTap(hammer, 100, 100, 10, 30);
+        expect(hammer.touchAction).toBe('manipulation');
+        expect(vi.getTimerCount()).toBe(0);
+        hammer.destroy();
+
+        hammer = new Manager(el, { recognizers: [new QuickScale({ interval: 300 })] });
+        const jankEvents = recordEvents(hammer, 'quickscalestart quickscaleend');
+        primeTap(hammer, 100, 100, 10, 30); // tapTime = 40
+        vi.advanceTimersByTime(310); // timer restores touch-action
+        expect(hammer.touchAction).toBe('manipulation');
+        feedPoint(hammer, 'start', 100, 100, { target: el, timeStamp: 290 }); // dt = 250 < 300
+        expect(hammer.touchAction).not.toBe('manipulation');
+        feedPoint(hammer, 'move', 100, 260, { target: el, timeStamp: 310 });
+        feedPoint(hammer, 'end', 100, 260, { target: el, timeStamp: 320 });
+        expect(jankEvents).toEqual(['quickscalestart', 'quickscaleend']);
+        expect(hammer.touchAction).toBe('manipulation');
+
+        jankEvents.length = 0;
+        primeTap(hammer, 100, 100, 500, 30); // tapTime = 530
+        feedPoint(hammer, 'start', 100, 100, { target: el, timeStamp: 400 }); // dt < 0
+        feedPoint(hammer, 'move', 100, 260, { target: el, timeStamp: 410 });
+        feedPoint(hammer, 'end', 100, 260, { target: el, timeStamp: 420 });
+        expect(jankEvents).toEqual([]);
+        hammer.destroy();
+
+        // 6. Mouse priming avoids touch-action churn & timers, while mouse QuickScale still works and mismatched pointerTypes are rejected
+        hammer = new Manager(el, { recognizers: [new QuickScale()] });
+        const ptEvents = recordEvents(hammer, 'quickscalestart quickscaleend');
+        feedPoint(hammer, 'start', 100, 100, { target: el, timeStamp: 10, pointerType: 'mouse' });
+        feedPoint(hammer, 'end', 100, 100, { target: el, timeStamp: 40, pointerType: 'mouse' });
+        expect(hammer.touchAction).toBe('manipulation');
+        expect(vi.getTimerCount()).toBe(0);
+        feedPoint(hammer, 'start', 100, 100, { target: el, timeStamp: 100, pointerType: 'touch' });
+        feedPoint(hammer, 'move', 100, 260, { target: el, timeStamp: 110, pointerType: 'touch' });
+        feedPoint(hammer, 'end', 100, 260, { target: el, timeStamp: 120, pointerType: 'touch' });
+        expect(ptEvents).toEqual([]);
+        feedPoint(hammer, 'start', 100, 100, { target: el, timeStamp: 500, pointerType: 'mouse' });
+        feedPoint(hammer, 'end', 100, 100, { target: el, timeStamp: 530, pointerType: 'mouse' });
+        feedPoint(hammer, 'start', 100, 100, { target: el, timeStamp: 590, pointerType: 'mouse' });
+        expect(hammer.touchAction).toBe('manipulation');
+        feedPoint(hammer, 'move', 100, 260, { target: el, timeStamp: 610, pointerType: 'mouse' });
+        feedPoint(hammer, 'end', 100, 260, { target: el, timeStamp: 620, pointerType: 'mouse' });
+        expect(ptEvents).toEqual(['quickscalestart', 'quickscaleend']);
+        hammer.destroy();
+
+        // 7. Hammer preset order ([rotate, pinch, quickscale]) hands off cleanly to Pinch on 2nd pointer
+        hammer = new Hammer(el);
+        hammer.get('pinch')?.set({ enable: true, threshold: 0.1 });
+        hammer.get('quickscale')?.set({ enable: true });
+        const handoff = recordEvents(hammer, 'quickscalestart quickscalecancel pinchstart');
+        primeTap(hammer, 100, 100, 10, 30);
+        const p1a = { pointerId: 1, clientX: 100, clientY: 100 };
+        const p1b = { pointerId: 1, clientX: 100, clientY: 180 };
+        const p2a = { pointerId: 2, clientX: 200, clientY: 180 };
+        const p2b = { pointerId: 2, clientX: 260, clientY: 180 };
+        feedInput(hammer, 'start', [p1a], [p1a], { target: el, timeStamp: 100 });
+        feedInput(hammer, 'move', [p1b], [p1b], { target: el, timeStamp: 110 });
+        feedInput(hammer, 'start', [p1b, p2a], [p2a], { target: el, timeStamp: 120 });
+        feedInput(hammer, 'move', [p1b, p2b], [p2b], { target: el, timeStamp: 130 });
+        expect(handoff).toEqual(['quickscalestart', 'quickscalecancel', 'pinchstart']);
+        hammer.destroy();
+
+        // 8. Angled vertical drags win ahead of Pan({ direction: 'all' }) without scale jump; horizontal drags still Pan
+        hammer = new Hammer(el);
+        hammer.get('quickscale')?.set({ enable: true });
+        hammer.get('pan')?.set({ direction: 'all' });
+        const angledEvents: Array<{ type: string; scale?: number }> = [];
+        hammer.on('quickscalestart', (ev) => angledEvents.push({ type: ev.type, scale: ev.scale }));
+        hammer.on('quickscaleend', (ev) => angledEvents.push({ type: ev.type, scale: ev.scale }));
+        hammer.on('panstart', () => angledEvents.push({ type: 'panstart' }));
+
+        // ~17deg downward thumb drag: distance=10.25 > 10 while |deltaY|=9.8 < 10
+        primeTap(hammer, 100, 100, 10, 30);
+        feedPoint(hammer, 'start', 100, 100, { target: el, timeStamp: 100 });
+        feedPoint(hammer, 'move', 101, 104, { target: el, timeStamp: 110 });
+        feedPoint(hammer, 'move', 103, 109.8, { target: el, timeStamp: 120 });
+        feedPoint(hammer, 'move', 106, 259.8, { target: el, timeStamp: 130 });
+        feedPoint(hammer, 'end', 106, 259.8, { target: el, timeStamp: 140 });
+        expect(angledEvents.map((e) => e.type)).toEqual(['quickscalestart', 'quickscaleend']);
+        expect(angledEvents[0].scale).toBeCloseTo(1, 6);
+        expect(angledEvents[1].scale).toBeCloseTo(2, 6);
+
+        // ~17deg upward thumb drag: distance=10.25 > 10 while |deltaY|=9.8 < 10
+        angledEvents.length = 0;
+        primeTap(hammer, 100, 300, 500, 30);
+        feedPoint(hammer, 'start', 100, 300, { target: el, timeStamp: 590 });
+        feedPoint(hammer, 'move', 97, 290.2, { target: el, timeStamp: 600 });
+        feedPoint(hammer, 'move', 94, 140.2, { target: el, timeStamp: 610 });
+        feedPoint(hammer, 'end', 94, 140.2, { target: el, timeStamp: 620 });
+        expect(angledEvents.map((e) => e.type)).toEqual(['quickscalestart', 'quickscaleend']);
+        expect(angledEvents[0].scale).toBeCloseTo(1, 6);
+        expect(angledEvents[1].scale).toBeCloseTo(0.5, 6);
+
+        // Predominantly horizontal drag after priming tap yields to Pan
+        angledEvents.length = 0;
+        primeTap(hammer, 100, 100, 1000, 30);
+        feedPoint(hammer, 'start', 100, 100, { target: el, timeStamp: 1090 });
+        feedPoint(hammer, 'move', 112, 104, { target: el, timeStamp: 1100 });
+        feedPoint(hammer, 'move', 160, 112, { target: el, timeStamp: 1110 });
+        feedPoint(hammer, 'end', 160, 112, { target: el, timeStamp: 1120 });
+        expect(angledEvents.map((e) => e.type)).toEqual(['panstart']);
     });
 });
