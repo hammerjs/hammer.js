@@ -57,6 +57,9 @@ const shared = {
     banner: {
         js: banner,
     },
+    report: {
+        brotli: true,
+    },
 };
 
 export default defineConfig([
