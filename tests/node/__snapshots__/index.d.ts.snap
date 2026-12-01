@@ -414,7 +414,7 @@ export declare class Manager {
   private pointers;
   /** Current manager options (read-only view; update via `set()`). */
   get options(): Readonly<Required<Omit<ManagerOptions, 'recognizers'>>>;
-  /** Frozen snapshot of attached recognizers in evaluation order. */
+  /** Snapshot of attached recognizers in evaluation order. */
   get recognizers(): readonly Recognizer[];
   /** Target `EventTarget` bound to this manager, or `null` after `destroy()`. */
   get element(): EventTarget | null;

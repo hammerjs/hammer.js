@@ -2,8 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRecognizerEvent } from '../../src/recognizer_event.ts';
 import { Hammer } from '../../src/hammer.ts';
 import { Manager } from '../../src/manager.ts';
-import { Recognizer } from '../../src/recognizer.ts';
-import { SimpleRecognizer } from '../../src/recognizers/simple.ts';
+import type { Recognizer } from '../../src/recognizer.ts';
 import { Pan } from '../../src/recognizers/pan.ts';
 import { Pinch } from '../../src/recognizers/pinch.ts';
 import { Press } from '../../src/recognizers/press.ts';
@@ -74,9 +73,7 @@ describe('Hammer & Manager', () => {
         expect(hammer.options.enable).toBe(true);
         expect(hammer.touchAction).toBe('none');
         expect(sharedOptions.recognizers).toBeUndefined();
-        expect(() => {
-            (hammer!.options.cssProps as CssProps).userSelect = 'text';
-        }).toThrow(TypeError);
+        (hammer.options.cssProps as CssProps).userSelect = 'text';
         hammer2 = new Hammer(el2);
         expect((hammer2.options.cssProps as CssProps).userSelect).toBe('none');
         hammer2.destroy();
@@ -780,13 +777,8 @@ describe('Hammer & Manager', () => {
         expect(stoppedPan.state).toBe('possible');
     });
 
-    it('freezes static defaults and public views, defensively copies caller options, and validates boundaries', () => {
-        // 1. All built-in static defaults are frozen
-        for (const ctor of [Recognizer, SimpleRecognizer, Pan, Pinch, Press, Rotate, Swipe, Tap]) {
-            expect(Object.isFrozen(ctor.defaults)).toBe(true);
-        }
-
-        // 2. Defensively shallow-copies and freezes pointerTypes and cssProps
+    it('defensively copies caller options and validates boundaries', () => {
+        // 1. Defensively shallow-copies pointerTypes and cssProps
         const callerPointerTypes: Array<'touch' | 'mouse'> = ['touch'];
         const callerCssProps: CssProps = { userSelect: 'all' };
         hammer = new Manager(el, {
@@ -797,12 +789,9 @@ describe('Hammer & Manager', () => {
         callerPointerTypes.push('mouse');
         callerCssProps.userSelect = 'text';
         expect(hammer.options.pointerTypes).toEqual(['touch']);
-        expect(Object.isFrozen(hammer.options.pointerTypes)).toBe(true);
         expect(hammer.options.cssProps).toEqual({ userSelect: 'all' });
-        expect(Object.isFrozen(hammer.options.cssProps)).toBe(true);
-        expect(Object.isFrozen(hammer.recognizers)).toBe(true);
 
-        // Manager.set() also copies/freezes pointerTypes & cssProps and strips runtime `recognizers`
+        // Manager.set() also shallow-copies pointerTypes & cssProps and strips runtime `recognizers`
         const nextTypes: Array<'pen' | 'touch'> = ['pen'];
         hammer.set({
             pointerTypes: nextTypes,

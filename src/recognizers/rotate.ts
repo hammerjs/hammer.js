@@ -22,11 +22,11 @@ export interface RotateOptions extends SimpleRecognizerOptions {
  * Recognized when two or more pointers move in a circular motion.
  */
 export class Rotate extends SimpleRecognizer<RotateOptions> {
-    static override readonly defaults: Readonly<RotateOptions> = /* @__PURE__ */ Object.freeze({
+    static override readonly defaults: Readonly<RotateOptions> = {
         event: 'rotate',
         threshold: 0,
         pointers: 2,
-    });
+    };
 
     protected override minPointers = 2;
 

@@ -86,11 +86,11 @@ export interface ManagerOptions {
     cssProps?: Readonly<CssProps> | false;
 }
 
-const DEFAULT_CSS_PROPS: Readonly<CssProps> = /* @__PURE__ */ Object.freeze({
+const DEFAULT_CSS_PROPS: Readonly<CssProps> = {
     userSelect: 'none',
     touchCallout: 'none',
     tapHighlightColor: 'rgba(0,0,0,0)',
-});
+};
 
 function assertEventTarget(target: unknown, name: string): asserts target is EventTarget {
     if (!target || typeof (target as EventTarget).addEventListener !== 'function') {
@@ -106,12 +106,12 @@ function assertRecognizers(recognizers: readonly Recognizer[]): void {
     }
 }
 
-function freezePointerTypes(types: readonly PointerType[] | null): readonly PointerType[] | null {
-    return Array.isArray(types) ? Object.freeze(types.slice()) : types;
+function clonePointerTypes(types: readonly PointerType[] | null): readonly PointerType[] | null {
+    return Array.isArray(types) ? types.slice() : types;
 }
 
-function freezeCssProps(props: Readonly<CssProps> | false): Readonly<CssProps> | false {
-    return props && typeof props === 'object' ? Object.freeze({ ...props }) : props;
+function cloneCssProps(props: Readonly<CssProps> | false): Readonly<CssProps> | false {
+    return props && typeof props === 'object' ? { ...props } : props;
 }
 
 /**
@@ -136,9 +136,9 @@ export class Manager {
         return this.opts;
     }
 
-    /** Frozen snapshot of attached recognizers in evaluation order. */
+    /** Snapshot of attached recognizers in evaluation order. */
     get recognizers(): readonly Recognizer[] {
-        return (this.recognizersSnapshot ??= Object.freeze(this.recognizerList.slice()));
+        return (this.recognizersSnapshot ??= this.recognizerList.slice());
     }
 
     /** Target `EventTarget` bound to this manager, or `null` after `destroy()`. */
@@ -173,14 +173,14 @@ export class Manager {
             enable: true,
             pointerTypes: null,
             inputTarget: null,
-            cssProps: DEFAULT_CSS_PROPS,
+            cssProps: { ...DEFAULT_CSS_PROPS },
         };
         assignDefined(opts, restOptions);
         if (restOptions.pointerTypes !== undefined) {
-            opts.pointerTypes = freezePointerTypes(opts.pointerTypes);
+            opts.pointerTypes = clonePointerTypes(opts.pointerTypes);
         }
         if (restOptions.cssProps !== undefined) {
-            opts.cssProps = freezeCssProps(opts.cssProps);
+            opts.cssProps = cloneCssProps(opts.cssProps);
         }
         this.opts = opts;
 
@@ -250,10 +250,10 @@ export class Manager {
         }
         assignDefined(this.opts, cleanOptions);
         if (cleanOptions.pointerTypes !== undefined) {
-            this.opts.pointerTypes = freezePointerTypes(this.opts.pointerTypes);
+            this.opts.pointerTypes = clonePointerTypes(this.opts.pointerTypes);
         }
         if (cssPropsChanged) {
-            this.opts.cssProps = freezeCssProps(this.opts.cssProps);
+            this.opts.cssProps = cloneCssProps(this.opts.cssProps);
         }
 
         if (cssPropsChanged && this.opts.cssProps) {

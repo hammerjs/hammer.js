@@ -18,12 +18,12 @@ export interface PressOptions extends RecognizerOptions {
  * Recognized when the pointer is held down for `time` ms without moving past `threshold`.
  */
 export class Press extends Recognizer<PressOptions> {
-    static override readonly defaults: Readonly<PressOptions> = /* @__PURE__ */ Object.freeze({
+    static override readonly defaults: Readonly<PressOptions> = {
         event: 'press',
         pointers: 1,
         time: 251,
         threshold: 9,
-    });
+    };
 
     private timer: ReturnType<typeof setTimeout> | null = null;
     private frame: GestureFrame | null = null;

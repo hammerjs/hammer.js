@@ -11,9 +11,9 @@ export interface SimpleRecognizerOptions extends RecognizerOptions {
  * Base class for attribute-driven continuous recognizers (`Pan`, `Pinch`, `Rotate`).
  */
 export class SimpleRecognizer<TOptions extends SimpleRecognizerOptions = SimpleRecognizerOptions> extends Recognizer<TOptions> {
-    static override readonly defaults: Readonly<SimpleRecognizerOptions> = /* @__PURE__ */ Object.freeze({
+    static override readonly defaults: Readonly<SimpleRecognizerOptions> = {
         pointers: 1,
-    });
+    };
 
     /** Minimum active pointer count required when `options.pointers` is `0`. */
     protected minPointers = 1;

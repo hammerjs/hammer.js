@@ -25,14 +25,14 @@ export interface SwipeOptions extends RecognizerOptions {
  * Recognized when the pointer moves fast enough over a minimum distance in an allowed direction.
  */
 export class Swipe extends Recognizer<SwipeOptions> {
-    static override readonly defaults: Readonly<SwipeOptions> = /* @__PURE__ */ Object.freeze({
+    static override readonly defaults: Readonly<SwipeOptions> = {
         event: 'swipe',
         threshold: 30,
         velocity: 0.3,
         maxVelocity: 80,
         direction: 'all',
         pointers: 1,
-    });
+    };
 
     override getTouchAction(): string[] {
         return getDirectionTouchAction(resolveDirection(this.options.direction));

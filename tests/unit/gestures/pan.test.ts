@@ -298,7 +298,7 @@ describe('Pan Gesture', () => {
         // 2. Custom SimpleRecognizer subclass overriding test() cancels when test() turns false mid-gesture
         let allowActive = true;
         class BoundedRecognizer extends SimpleRecognizer {
-            static override readonly defaults = Object.freeze({ event: 'bounded', pointers: 1 });
+            static override readonly defaults = { event: 'bounded', pointers: 1 };
             protected override test(frame: GestureFrame): boolean {
                 return super.test(frame) && allowActive && frame.distance >= 5;
             }
@@ -315,7 +315,7 @@ describe('Pan Gesture', () => {
 
         // 3. Built-in recognizer subclasses preserve extra payload via protected super.emit(frame, extra)
         class TaggedPan extends Pan {
-            static override readonly defaults = Object.freeze({ ...Pan.defaults, event: 'taggedpan', threshold: 5, direction: 'horizontal' as const });
+            static override readonly defaults = { ...Pan.defaults, event: 'taggedpan', threshold: 5, direction: 'horizontal' as const };
             protected override emit(frame: GestureFrame): void {
                 super.emit(frame, { tag: 'custom' });
             }

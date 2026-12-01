@@ -22,11 +22,11 @@ export interface PinchOptions extends SimpleRecognizerOptions {
  * Recognized when two or more pointers move toward (pinch / zoom out) or away from each other (spread / zoom in).
  */
 export class Pinch extends SimpleRecognizer<PinchOptions> {
-    static override readonly defaults: Readonly<PinchOptions> = /* @__PURE__ */ Object.freeze({
+    static override readonly defaults: Readonly<PinchOptions> = {
         event: 'pinch',
         threshold: 0,
         pointers: 2,
-    });
+    };
 
     protected override minPointers = 2;
 

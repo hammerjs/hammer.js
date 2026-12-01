@@ -31,7 +31,7 @@ export interface TapOptions extends RecognizerOptions {
  * Recognized when the pointer performs one or more short taps within `time`, `threshold`, and `interval`.
  */
 export class Tap extends Recognizer<TapOptions> {
-    static override readonly defaults: Readonly<TapOptions> = /* @__PURE__ */ Object.freeze({
+    static override readonly defaults: Readonly<TapOptions> = {
         event: 'tap',
         pointers: 1,
         taps: 1,
@@ -39,7 +39,7 @@ export class Tap extends Recognizer<TapOptions> {
         time: 250,
         threshold: 9,
         posThreshold: 10,
-    });
+    };
 
     private pTime: number | null = null;
     private pCenter: Point | null = null;

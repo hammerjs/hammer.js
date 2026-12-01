@@ -35,7 +35,7 @@ export function isTerminalState(state: RecognizerState): boolean {
  * Abstract base class for all gesture recognizers.
  */
 export abstract class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> {
-    static readonly defaults: Readonly<RecognizerOptions> = /* @__PURE__ */ Object.freeze({ enable: true });
+    static readonly defaults: Readonly<RecognizerOptions> = { enable: true };
 
     private readonly opts: TOptions;
     private owner: Manager | null = null;

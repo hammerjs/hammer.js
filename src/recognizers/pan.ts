@@ -53,12 +53,12 @@ function resolvePanDirection(frame: GestureFrame, optDirection: number, useOffse
  * Recognized when the pointer is down and moved in the allowed direction.
  */
 export class Pan extends SimpleRecognizer<PanOptions> {
-    static override readonly defaults: Readonly<PanOptions> = /* @__PURE__ */ Object.freeze({
+    static override readonly defaults: Readonly<PanOptions> = {
         event: 'pan',
         threshold: 10,
         pointers: 1,
         direction: 'all',
-    });
+    };
 
     override getTouchAction(): string[] {
         return getDirectionTouchAction(resolveDirection(this.options.direction));

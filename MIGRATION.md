@@ -232,7 +232,7 @@ const mc2 = new Hammer(el, {
 
 ## 6. Custom Recognizers (`Hammer.inherit` → ES2022 `class extends`)
 
-Extend `SimpleRecognizer` for continuous gestures (`*start`, `*move`, `*end`, `*cancel`) or `Recognizer` for discrete/timed gestures. Subclass hooks (`test`, `process`, `emit`) are `protected`, and `static override readonly defaults` should be frozen with `Object.freeze(...)`:
+Extend `SimpleRecognizer` for continuous gestures (`*start`, `*move`, `*end`, `*cancel`) or `Recognizer` for discrete/timed gestures. Subclass hooks (`test`, `process`, `emit`) are `protected`:
 
 ```ts
 import {
@@ -252,11 +252,11 @@ interface DragDistanceEvent extends RecognizerEvent {
 }
 
 export class DragDistance extends SimpleRecognizer<DragDistanceOptions> {
-    static override readonly defaults: Readonly<DragDistanceOptions> = Object.freeze({
+    static override readonly defaults: Readonly<DragDistanceOptions> = {
         event: 'dragdist',
         pointers: 1,
         threshold: 24,
-    });
+    };
 
     protected override test(frame: GestureFrame): boolean {
         return super.test(frame) && frame.distance > (this.options.threshold ?? 0);
