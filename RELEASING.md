@@ -38,7 +38,7 @@ rm -rf node_modules
 npm ci
 npx playwright install chromium firefox webkit
 npm audit --audit-level=moderate
-VITEST_BROWSERS=chromium,firefox,webkit npm run build  # typecheck, oxlint, tsdown, publint, and Vitest (Node + Chromium, Firefox, WebKit)
+VITEST_BROWSERS=chromium,firefox,webkit npm run build  # lint, dist, typecheck, publint, and Vitest (Node + Chromium, Firefox, WebKit)
 npm pack --dry-run --ignore-scripts
 ```
 
@@ -76,7 +76,7 @@ Open https://github.com/hammerjs/hammer.js/releases/new:
 Click **Publish release**. GitHub Actions ([`release.yml`](.github/workflows/release.yml)) will automatically:
 
 1. Verify `vX.Y.Z` matches `package.json`'s `"version"` and commit ancestry.
-2. Run `npm ci`, `npm audit --audit-level=moderate`, `npx playwright install --with-deps chromium firefox webkit`, and `npm run build` (`typecheck`, `oxlint`, `tsdown`, `publint`, and Vitest across Node, Chromium, Firefox, and WebKit).
+2. Run `npm ci`, `npm audit --audit-level=moderate`, `npx playwright install --with-deps chromium firefox webkit`, and `npm run build` (`lint`, `dist`, `typecheck`, `publint`, and Vitest across Node, Chromium, Firefox, and WebKit).
 3. Verify all `dist/` artifacts, embedded version banners, `.d.ts` declarations, and compute a cross-job SHA-256 digest.
 4. Re-verify the SHA-256 digest in the `publish` job, upload `dist/index.js`, `dist/index.d.ts`, `dist/hammer.global.js`, `dist/hammer.global.min.js`, `dist/hammer.global.min.js.map`, and `dist/hammer.global.d.ts` as GitHub Release assets.
 5. Publish `hammerjs@X.Y.Z` to npm with `--provenance` via OIDC Trusted Publishing (`latest`, `next` for prereleases, or `legacy-<major>` for maintenance majors).
@@ -94,9 +94,9 @@ npm view hammerjs version dist-tags dist.tarball
 If you ever need to publish manually from a local machine (with npm 2FA):
 
 ```bash
-npm run build
+VITEST_BROWSERS=chromium,firefox,webkit npm run build
 npm publish --dry-run
-npm publish # or: npm publish --tag next
+npm publish # or: npm publish --tag next (use --tag legacy-<major> for lower-major maintenance releases)
 ```
 
 ---

@@ -5,7 +5,7 @@
 
 A TypeScript-authored JavaScript library for multi-touch gestures.
 
-Visit [hammerjs.github.io](https://hammerjs.github.io) for detailed documentation.
+Upgrading from Hammer.js `2.x`? See the [Migration Guide](./MIGRATION.md). *(Note: [hammerjs.github.io](https://hammerjs.github.io) currently documents `2.x`.)*
 
 ## Installation
 
@@ -23,7 +23,7 @@ Or load the opt-in browser global bundle (`window.Hammer`) from a CDN or [GitHub
 
 ### ES Modules & TypeScript (default)
 
-Create a `Hammer` instance on a DOM element to listen for the default gestures (`pan`, `swipe`, `tap`, `doubletap`, and `press`):
+Create a `Hammer` instance on a DOM element to listen for the default gestures (`pan`, `swipe`, `tap`, `doubletap`, and `press`). By default, `Pan` and `Swipe` match `'horizontal'` movement (preserving native vertical scroll) and `Pinch`/`Rotate` start disabled (`enable: false`; enable them with `mc.get('pinch')?.set({ enable: true })`):
 
 ```ts
 import Hammer from 'hammerjs';
@@ -46,9 +46,11 @@ import { Manager, Pan, Tap } from 'hammerjs';
 
 const mc = new Manager(element);
 
-mc.add(new Pan({ direction: 'all', threshold: 0 }));
-mc.add(new Tap({ event: 'doubletap', taps: 2 }));
-mc.add(new Tap());
+mc.add(
+    new Pan({ direction: 'all', threshold: 0 }),
+    new Tap({ event: 'doubletap', taps: 2 }),
+    new Tap(),
+);
 
 mc.get('doubletap')?.recognizeWith('tap');
 mc.get('tap')?.requireFailure('doubletap');
@@ -79,7 +81,7 @@ Importing `hammerjs` as an ES module **does not** pollute `window.Hammer`. If yo
 </script>
 ```
 
-Or import the global side-effect entry in a bundler:
+Or import the global side-effect entry in a bundler (typed via `dist/hammer.global.d.ts`):
 
 ```js
 import 'hammerjs/global';
@@ -98,7 +100,7 @@ Distribution files in `dist/`:
 - **`dist/index.js` + `dist/index.d.ts`** — pure ESM default (`Hammer`) and tree-shakeable named exports (`Manager`, `Recognizer`, `SimpleRecognizer`, `Tap`, `Pan`, `Swipe`, `Pinch`, `Rotate`, `Press`, `VERSION`, and TypeScript types) with zero `window.Hammer` global side effects
 - **`dist/hammer.global.js` / `dist/hammer.global.min.js` + `dist/hammer.global.d.ts`** — opt-in standalone browser/CDN IIFE bundle exposing `window.Hammer` (or `self.Hammer` in Web Workers) with global TypeScript declarations (`import 'hammerjs/global'`)
 
-If you need ES5 output, CommonJS `require('hammerjs')` on older Node versions, legacy Touch/Mouse event fallbacks, or the JS `touch-action` polyfill for older browsers, stay on `hammerjs@2` (`npm install hammerjs@^2.1.0`).
+If you need ES5 output, CommonJS `require('hammerjs')` on older Node versions, legacy Touch/Mouse event fallbacks, or the JS `touch-action` polyfill for older browsers, stay on `hammerjs@2` (`npm install hammerjs@^2.0.10`).
 
 ## Building & Testing
 
@@ -107,30 +109,35 @@ Requires **Node.js >= 22.18.0** (Node 24 is used in CI). Local development defau
 ```bash
 npm ci
 npx playwright install chromium          # sufficient for fast local iteration (or add `firefox webkit` for all engines)
-npm run typecheck    # TypeScript strict type checking (src/ + tests/)
-npm run lint         # oxlint across src/, tests/, tsdown.config.ts, and vitest.config.ts
-npm run dist         # tsdown build: dist/index.js, dist/index.d.ts, dist/hammer.global(.min).js, and sourcemaps
-npm run test:watch   # Fast interactive Vitest watch mode for unit tests in headless Chromium
-npm run test:unit    # Unit tests in real browser (Chromium locally, all 3 engines in CI)
-npm run test:e2e     # Real browser-trusted Pointer Events E2E tests (Playwright + Chromium CDP)
-npm run test:node    # Node/SSR, package metadata, global IIFE, and Rolldown tree-shaking tests
+npm run typecheck     # TypeScript strict type checking (src/ + tests/)
+npm run lint          # oxlint --deny-warnings across src/, tests/, scripts/, and config files
+npm run dist          # tsdown build: dist/index.js, dist/index.d.ts, dist/hammer.global(.min).js, dist/hammer.global.d.ts, and sourcemaps
+npm run test:watch    # Fast interactive Vitest watch mode for unit tests in headless Chromium
+npm run test:unit     # Unit tests in real browser (Chromium locally, all 3 engines in CI)
+npm run test:perf     # Pointer-move and lifecycle microbenchmarks with regression ceilings
+npm run test:e2e      # Real browser-trusted Pointer Events E2E tests (Playwright + Chromium CDP)
+npm run test:node     # Node/SSR, package metadata, global IIFE, API snapshots, and Rolldown tree-shaking tests
+npm run test:coverage # V8 coverage report across Chromium + Node on src/**/*.ts
 npm run test:browsers # Run unit & E2E suites across Chromium, Firefox, and WebKit locally
-npm test             # lint, dist, typecheck, publint, and Vitest (Chromium locally; Chromium/Firefox/WebKit in CI)
-npm run build        # alias for npm test
+npm run check:fast    # Fast inner loop: lint + typecheck + Chromium unit tests
+npm run check:floor   # Diff-scoped quality floor guard (see CONSTRAINTS.md)
+npm run check:task    # Full pre-commit gate: check:floor + npm test
+npm test              # lint, dist, typecheck, publint, and Vitest (Chromium locally; Chromium/Firefox/WebKit in CI)
+npm run build         # alias for npm test
 ```
 
 ## Contributing
 
-Read the [contributing guidelines](./CONTRIBUTING.md) before opening an issue or pull request.
+Read [CONTRIBUTING.md](./CONTRIBUTING.md) and [CONSTRAINTS.md](./CONSTRAINTS.md) before opening an issue or pull request.
 
 For pull requests:
 
 - Use [Angular-style commit messages](https://github.com/angular/angular.js/blob/v1.4.8/CONTRIBUTING.md#commit)
-- Make changes in `src/` and `tests/` (do not commit generated `dist/` bundles)
+- Make changes in `src/` and `tests/` (do not commit generated `dist/` or `coverage/` output)
 - Add or update unit tests for any bug fix or behavior change
-- Run `npm test` to verify typechecking, linting, packaging, and all tests pass
+- Run `npm run check:task` to verify the quality floor, linting, bundling, typechecking, packaging, and all tests pass
 
-For maintainers cutting a release, see [RELEASING.md](./RELEASING.md).
+For architecture rationale, see [`docs/adr/`](./docs/adr/). For maintainers cutting a release, see [RELEASING.md](./RELEASING.md).
 
 ## License
 

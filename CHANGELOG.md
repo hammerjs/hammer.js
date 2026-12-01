@@ -1,85 +1,56 @@
 # Changelog
 
-### 3.0.0-alpha.1, 2026-11-29
+### 3.0.0-alpha.1, 2026-12-01
 
-> **Breaking Release:** Hammer.js `3.0` is rewritten in **TypeScript**, ships as a **pure ES Module (`"type": "module"`)** with first-party `.d.ts` declarations and tree-shakeable named exports (plus an opt-in `dist/hammer.global.min.js` browser global bundle), and targets **Baseline Widely available** browsers (`Chrome >= 111`, `Edge >= 111`, `Firefox >= 114`, `Safari >= 16.4`, `iOS >= 16.4`) with **ES2022** output, **Pointer Events only**, and **native CSS `touch-action` only**. Legacy browser users should stay on `hammerjs@2`.
+> **Breaking Release:** Hammer.js `3.0` is rewritten in **TypeScript**, ships as a **pure ES Module (`"type": "module"`)** with first-party `.d.ts` declarations and tree-shakeable named exports (plus an opt-in `hammerjs/global` browser global bundle), and targets **Baseline Widely available** browsers (`Chrome >= 111`, `Edge >= 111`, `Firefox >= 114`, `Safari >= 16.4`, `iOS >= 16.4`) with **ES2022** output, **Pointer Events only**, and **native CSS `touch-action` only**. See [MIGRATION.md](./MIGRATION.md) for the full `2.x` → `3.0` upgrade guide. Users who need ES5 output, CommonJS `require('hammerjs')`, legacy Touch/Mouse fallbacks, or the JS `touch-action` polyfill should stay on `hammerjs@2`.
 
 ##### Breaking Changes
-- **TypeScript rewrite & pure ESM package (`"type": "module"`):** Moved the entire source tree to strict TypeScript (`src/*.ts`) built with `tsdown` (Rolldown + Oxc), publishing `dist/index.js` + `dist/index.d.ts` via `package.json` `"exports"`. Default (`Hammer`, also exported as the instance type `type Hammer = Manager`) and tree-shakeable named exports (`Hammer`, `VERSION`, `Manager`, `Input`, `TouchAction`, `VelocityTracker`, `Recognizer`, `AttrRecognizer`, `Tap`, `Pan`, `Swipe`, `Pinch`, `Rotate`, `Press`, constants, and TypeScript types) never pollute `window.Hammer`.
-- **Opt-in browser global build (`hammerjs/global`):** Standalone `<script>` / CDN global exposure (`window.Hammer` / `self.Hammer`) is now opt-in via `dist/hammer.global.js`, `dist/hammer.global.min.js`, and `dist/hammer.global.d.ts` (`"exports"."./global"`, `"jsdelivr"`, `"unpkg"`, `"sideEffects": ["./dist/hammer.global.js", "./dist/hammer.global.min.js"]`). Dropped AMD/UMD and CommonJS wrapper boilerplate.
-- **Clean, immutable-per-emit `HammerEvent` payload:**
-  - Every emitted event is now a fresh `HammerEvent` snapshot (fixing shared-object `ev.type` clobbering across multiple emits in the same frame such as `panstart` -> `pan` -> `panright`, and eliminating `additionalEvent` / `direction` leaks between simultaneous recognizers).
-  - Replaced numeric `eventType`, `isFirst`, and `isFinal` with a single `phase: 'start' | 'move' | 'end' | 'cancel'` field (`InputPhase`).
-  - Replaced numeric `direction` and `offsetDirection` on emitted events with readable strings: `'none' | 'left' | 'right' | 'up' | 'down'` (`GestureDirection`). `Pan` and `Swipe` options also accept readable string directions (`'all' | 'horizontal' | 'vertical' | 'left' | 'right' | 'up' | 'down' | 'none'`) alongside `DIRECTION_*` bitmasks.
-  - Replaced the signed dominant-axis `velocity` scalar with unsigned Euclidean `speed` (`Math.hypot(velocityX, velocityY)`), alongside signed `velocityX` and `velocityY`.
-  - Uses a consistent monotonic `DOMHighResTimeStamp` clock (`srcEvent.timeStamp` -> `performance.now()`) for `timeStamp` and `deltaTime` across `Input`, `VelocityTracker`, `Tap`, and `Press`.
-  - Removed deprecated/internal fields from emitted events: `overallVelocity`, `overallVelocityX`, `overallVelocityY`, `additionalEvent`, `changedPointers`, and `maxPointers` (`maxPointers` remains on internal `HammerInput` for recognizer `process()` implementations).
-  - Scoped gesture-specific properties to their respective events with typed `Manager.on()` / `Manager.off()` overloads (`HammerEventMap` + template-literal `HammerEventFor<S>` supporting space-separated strings like `'pinchstart pinchmove'` and `'tap doubletap'`): `tapCount` only on `tap` / `doubletap` (`TapEvent`), `scale` only on `pinch*` (`PinchEvent`) and `hammer.input` (`HammerInputEvent`), and `rotation` only on `rotate*` (`RotateEvent`) and `hammer.input`.
-- **Modern lifecycle, ergonomics & TypeScript DX:**
-  - **Lazy `window` pointer listeners:** `Input` attaches `pointermove` / `pointerup` / `pointercancel` / `blur` on `window` only while at least one pointer is down, eliminating idle `pointermove` overhead when many Hammer instances exist on a page.
-  - **`{ once }` and `Symbol.dispose`:** `mc.on(events, handler, { once: true })` supports one-shot listeners; `Manager` implements `[Symbol.dispose]()` (`using mc = new Hammer(el)`) when `Symbol.dispose` is supported at runtime.
-  - **Variadic batch methods (rest parameters):** `Manager.add(...recognizers)`, `Manager.remove(...recognizers)`, `Recognizer.recognizeWith(...others)`, `dropRecognizeWith(...others)`, `requireFailure(...others)`, and `dropRequireFailure(...others)` accept multiple arguments directly (e.g. `mc.add(pan, tap)` / `tap.requireFailure(doubletap, press)` instead of passing arrays), batching `touchAction.update()` once per call.
-  - **Strict per-recognizer options & typed `Manager.get()`:** Narrowed `RecognizerOptions` to `{ event?, enable? }` (catching option typos and wrong-recognizer options at compile time), added typed `Manager.get()` overloads (`BuiltinRecognizerMap`), stripped `@internal` fields from `dist/index.d.ts`, and added property-level JSDoc with units and `@default` values across public types.
-- **Extracted `VelocityTracker` class (`src/velocity.ts`):** Moved the recency-weighted 1st-order least-squares (LSQ1) velocity tracker into a standalone exported `VelocityTracker` class (`addSample`, `addInput`, `compute`, `reset`) backed by an O(1) circular buffer (`SampleRingBuffer`) returning `{ velocityX, velocityY, speed }`.
-- **Pointer Events only (merged into `Hammer.Input`):** Removed `TouchInput`, `MouseInput`, `TouchMouseInput`, `SingleTouchInput`, and `PointerEventInput` exports, the `inputClass` option, IE10 `MSPointer*` event names, and legacy feature/UA probing. Pointer Events handling is built directly into `Input` as the sole input driver.
-- **Native CSS `touch-action` only:** Removed the JavaScript `preventDefault()` `touch-action` polyfill (`TouchAction.prototype.preventDefaults`, `TouchAction.prototype.preventSrc`, `appliedNative`) and vendor-prefixed `touch-action` probing. Hammer sets standard `element.style.touchAction` directly (preserving `CSS.supports('touch-action', ...)` checks so Safari gracefully degrades `pan-x/y pinch-zoom` and `pinch-zoom`).
-- **Removed public utility exports:** Dropped `Hammer.on`, `Hammer.off`, `Hammer.each`, `Hammer.merge`, `Hammer.extend`, `Hammer.assign`, `Hammer.inherit`, `Hammer.bindFn`, and `Hammer.prefixed` from the public `Hammer` namespace.
-- **ES2022 output & native classes:** `Manager`, `Input`, `TouchAction`, `VelocityTracker`, `Recognizer`, `AttrRecognizer`, and all built-in recognizers (`Tap`, `Pan`, `Swipe`, `Pinch`, `Rotate`, `Press`) are native ES2022 `class` declarations and must be constructed with `new` (and subclassed with `extends` / `super` using `static defaults`). The `Hammer(element, options)` shortcut remains callable with or without `new`.
-- **Internal collections (`Map` / `Set`):** `Manager.handlers` is now a native `Map` (mapping event names to handler arrays) instead of a plain object.
-- **Dropped legacy DOM/CSS fallbacks:** Removed IE10/Windows Phone `touchSelect` and `contentZooming` and non-standard WebKit-only `userDrag` from `Hammer.defaults.cssProps`, narrowed internal CSS prefixing to `['', 'webkit']`, removed `document.createEvent('Event')` / `initEvent()` fallback in `triggerDomEvent()`, and removed IE8 `document.parentWindow` fallbacks.
-- **Runtime / tooling floor:** Raised `engines.node` to `>=22.18.0`, added `browserslist` targeting Baseline Widely available (`Chrome >= 111`, `Edge >= 111`, `Firefox >= 114`, `Safari >= 16.4`, `iOS >= 16.4`), replaced Grunt, Terser, ESLint, QUnit, and Puppeteer with `tsdown`, `oxlint`, `publint`, and Vitest 5 Browser Mode (`@vitest/browser-playwright`), and replaced `hammer-simulator` and `jquery-hammerjs` with an in-repo `PointerEvent` simulator.
+- **TypeScript rewrite & pure ESM package (`"type": "module"`):** Rewrote the entire source tree in strict TypeScript (`src/*.ts`) built with `tsdown` (`rolldown` + `oxc`), publishing `dist/index.js` + `dist/index.d.ts` via `package.json` `"exports"`. Exported runtime surface is strictly lean and tree-shakeable: default (`Hammer`) and named `Hammer`, `Manager`, `Recognizer`, `SimpleRecognizer`, `Tap`, `Pan`, `Swipe`, `Pinch`, `Rotate`, `Press`, `VERSION`, plus public TypeScript types. Importing `hammerjs` never mutates `window.Hammer`.
+- **Opt-in browser global build (`hammerjs/global`):** Standalone `<script>` / CDN global exposure (`window.Hammer` / `self.Hammer`) is opt-in via `dist/hammer.global.js` (`"exports"."./global"`), `dist/hammer.global.min.js` (`"jsdelivr"` / `"unpkg"`), and `dist/hammer.global.d.ts`, with `"sideEffects": ["./dist/hammer.global.js", "./dist/hammer.global.min.js"]`. Dropped AMD/UMD and CommonJS wrappers.
+- **Native ES2022 classes & `new Hammer(el)` required:** `Hammer` (a subclass of `Manager`), `Manager`, `Recognizer`, `SimpleRecognizer` (replacing `AttrRecognizer`), and all built-in recognizers (`Tap`, `Pan`, `Swipe`, `Pinch`, `Rotate`, `Press`) are native ES2022 classes and must be constructed with `new`. Dropped tuple syntax in `ManagerOptions.recognizers` (pass recognizer instances directly, e.g. `[new Pan()]`).
+- **Single event names & no sugar events:**
+  - `Manager.on(event, handler, options?)` and `Manager.off(event, handler?)` accept a **single event name** only (no space-separated event lists like `'panstart panmove'`).
+  - Removed directional and scale sugar events (`panleft`, `panright`, `panup`, `pandown`, `swipeleft`, `swiperight`, `swipeup`, `swipedown`, `pinchin`, `pinchout`) — inspect `ev.direction` on `pan*`/`swipe` and `ev.scale` on `pinch*` instead.
+  - Removed the `hammer.input` meta-event — listen to native DOM Pointer Events (`pointerdown`/`pointermove`/`pointerup`/`pointercancel`) directly when raw pointer frames are needed.
+- **Clean, immutable-per-emit `RecognizerEvent` payload:**
+  - Every emitted event is a fresh plain-object `RecognizerEvent` snapshot (fixing shared-object `ev.type` clobbering across emits within a frame and eliminating cross-recognizer mutation leaks).
+  - Replaced numeric `eventType`, `isFirst`, and `isFinal` with `phase: 'start' | 'move' | 'end' | 'cancel'` (`GesturePhase`).
+  - Replaced numeric `DIRECTION_*`, `STATE_*`, `INPUT_*`, and `TOUCH_ACTION_*` constants with string unions: `direction` is `'none' | 'left' | 'right' | 'up' | 'down'` (`GestureDirection`), and `Pan`/`Swipe` `direction` options accept `'all' | 'horizontal' | 'vertical' | 'left' | 'right' | 'up' | 'down'` or a `readonly CardinalDirection[]` array (`DirectionOption`).
+  - Replaced signed `velocity` and deprecated `overallVelocity*` with unsigned `speed` (`Math.hypot(velocityX, velocityY)`) alongside signed `velocityX` and `velocityY`.
+  - Uses a monotonic `DOMHighResTimeStamp` clock (`srcEvent.timeStamp` → `performance.now()`) for `timeStamp` and `deltaTime` instead of `Date.now()`.
+  - Removed `offsetDirection`, `additionalEvent`, `changedPointers`, `maxPointers`, `pointerType`, and `ev.preventDefault()` from emitted `RecognizerEvent` objects (use `ev.srcEvent.pointerType` and `ev.srcEvent.preventDefault()`; `offsetDirection`, `changedPointers`, and `maxPointers` remain on `GestureFrame` for custom recognizer subclasses).
+  - Scoped gesture-specific properties with typed `Manager.on()` / `Manager.off()` / `Manager.emit()` overloads (`RecognizerEventMap` + `RecognizerEventFor<S>`): `tapCount` only on `TapEvent` (`tap`, `doubletap`), `scale` only on `PinchEvent` (`pinch*`), and `rotation` only on `RotateEvent` (`rotate*`).
+- **Hardened public contract, protected hooks & boundary validation:**
+  - Made `Manager.options`, `Manager.recognizers` (frozen snapshot), `Manager.element`, `Manager.touchAction`, `Recognizer.options`, `Recognizer.manager`, `Recognizer.state`, and all built-in `static readonly defaults` read-only/frozen, and defensively shallow-copied/froze caller-supplied `pointerTypes` and `cssProps`.
+  - Unified `Press` onto continuous recognizer states (`'possible'` → `'began'` while held → `'ended'` on `pressup` / `'cancelled'` on invalidation), eliminating emission-time state mutation.
+  - Narrowed subclass extension hooks `Recognizer.process`, `Recognizer.emit`, and `SimpleRecognizer.test` (and built-in overrides) to `protected` while preserving optional `extra?: RecognizerEventExtra` forwarding on `super.emit(frame, extra)`.
+  - Added up-front `TypeError` boundary validation on `new Manager()` (`element`, `inputTarget`, `recognizers`), `Manager.set({ inputTarget })`, `Manager.add()`, and `Manager.on()`, stripped runtime `recognizers` in `Manager.set()`, and guarded `Manager.get('')`, `Manager.emit('')`, and non-array/prototype inputs in `resolveDirection()`.
+- **Pointer Events & native CSS `touch-action` only:**
+  - Removed `TouchInput`, `MouseInput`, `TouchMouseInput`, `SingleTouchInput`, `PointerEventInput`, `Input`, `TouchAction` class exports, the `inputClass` option, IE10 `MSPointer*` names, and the JS `preventDefault()` `touch-action` polyfill.
+  - Internalized `PointerTracker`, `GestureSession`, `VelocityTracker`, `EventEmitter`, and `InlineStyles` as clean single-responsibility internal modules.
+- **Modern lifecycle & ergonomics:**
+  - **Lazy `window` pointer listeners:** `PointerTracker` attaches `pointermove` / `pointerup` / `pointercancel` / `blur` on `window` only while at least one pointer is active.
+  - **`{ once: true }`:** `mc.on(event, handler, { once: true })` supports one-shot listeners with clean `off()` and `destroy()` teardown.
+  - **Variadic batch methods:** `Manager.add(...recognizers)`, `Manager.remove(...recognizers)`, `Recognizer.recognizeWith(...others)`, `dropRecognizeWith(...others)`, `requireFailure(...others)`, and `dropRequireFailure(...others)` accept rest arguments directly and batch `touch-action` updates once per call.
+  - **Removed public utility & DOM fallback legacy:** Dropped `Hammer.on`, `Hammer.off`, `Hammer.each`, `Hammer.merge`, `Hammer.extend`, `Hammer.assign`, `Hammer.inherit`, `Hammer.bindFn`, `Hammer.prefixed`, `Hammer.defaults`, and legacy IE/WebKit `cssProps` (`touchSelect`, `contentZooming`, `userDrag`).
 
 ##### Security, Performance & Bug Fixes
-- **Event isolation & immutability:** Eliminated shared-object `ev.type` clobbering across emits within a frame, removed `input.additionalEvent` mutation (preventing simultaneous `Pan` + `Rotate` from emitting stray `pan*` events), kept `PanRecognizer`'s axis-clamped direction local instead of mutating `input.direction`, and tightened `ev.srcEvent` to native `PointerEvent | FocusEvent`.
-- **Lean, clobber-safe DOM traversal (`src/dom.ts`):** Extracted DOM containment and window resolution into `src/dom.ts` using native `Node.prototype.contains`, `Node.prototype.getRootNode({ composed: true })`, and `srcEvent.composedPath()` (with a `typeof win?.Event === 'function'` guard), supporting HTML, SVG, Shadow DOM, slotted elements, and cross-realm iframes while resisting named `<form>`/`<img>` DOM clobbering.
-- **Hot-path optimizations:** Cached multi-touch `startDist`/`startAngle` on `session.firstMultiple`, skipped `SwipeRecognizer` input cloning on non-`INPUT_END` frames, reused the 1-pointer array in `Input.handler()`, constructed `TouchAction` after initial recognizers (single DOM write on init without `_batching`), and bounded `hasSampleMotion()` to the 100ms velocity horizon.
-- **Hardened `toggleCssProps()`:** Rejected non-object `cssProps` before spreading, skipped prototype keys (`__proto__`, `constructor`, `prototype`), numeric indices, and non-string `CSSStyleDeclaration` properties (`length`, `parentRule`, methods).
-- **Multi-pointer & pen fixes:** Computed `input.distance` and `input.angle` uniformly from rebased `deltaX`/`deltaY` (fixing 3+ finger `Tap`, `Press`, and `Swipe`), checked `!(ev.buttons & 1)` for chorded pen barrel-button releases, and kept `AttrRecognizer` with `pointers: 0` in `STATE_CHANGED` on partial multi-finger liftoff.
-- **Recognizer & Manager lifecycle fixes:** Reset blocked recognizers to `STATE_POSSIBLE` in `Manager.recognize()`, preserved loop index on mid-cycle `remove()`, cleared `session.curRecognizer` in `Manager.stop(true)`, tore down `touchAction` before `cssProps` in LIFO order in `Manager.destroy()`, supported ES2022 `static defaults` in custom `Recognizer` subclasses, made `dropRecognizeWith()` symmetric, prevented cross-manager `requireFailure()` deadlocks after non-forced `Manager.stop()`, guarded `Manager.set()` / `Recognizer.set()` against null/missing arguments and explicit `undefined` keys, guarded post-`destroy()` `add()`/`on()`/`emit()`, guarded `on()`/`off()` against null/non-function arguments, cleared `session.prevInput` reliably in `try/finally` and on `FORCED_STOP`, guarded Safari `pinch-zoom` fallback and SSR `TOUCH_ACTION_MAP` caching, and hardened `PressRecognizer` post-invalidation `_input` handling.
-
-##### Migration Guide (`2.x` -> `3.0`)
-- **ESM & browser global loading:**
-  - Bundlers / ESM: `import Hammer from 'hammerjs'` or tree-shakeable `import { Manager, Pan, Tap } from 'hammerjs'` (no `window.Hammer` side effect).
-  - CDN / `<script>` global: switch from `hammer.min.js` to `dist/hammer.global.min.js` (or `import 'hammerjs/global'`).
-- **Emitted event properties (`HammerEvent`):**
-  - `ev.isFirst` -> `ev.phase === 'start'`
-  - `ev.isFinal` -> `ev.phase === 'end' || ev.phase === 'cancel'`
-  - `ev.eventType === Hammer.INPUT_END` -> `ev.phase === 'end'` (values: `'start' | 'move' | 'end' | 'cancel'`)
-  - `ev.direction === Hammer.DIRECTION_RIGHT` -> `ev.direction === 'right'` (values: `'none' | 'left' | 'right' | 'up' | 'down'`; same for `ev.offsetDirection`)
-  - `ev.velocity` / `ev.overallVelocity*` -> `ev.speed` (unsigned `Math.hypot(velocityX, velocityY)`) or signed `ev.velocityX` / `ev.velocityY`
-  - `ev.changedPointers` -> use `ev.pointers` or `ev.srcEvent`
-  - `ev.scale` / `ev.rotation` / `ev.tapCount` -> only present on `pinch*` (and `hammer.input`), `rotate*` (and `hammer.input`), and `tap` / `doubletap` events respectively
-  - `ev.timeStamp` -> monotonic `DOMHighResTimeStamp` (matching native `Event.timeStamp`) rather than Unix epoch `Date.now()`
-- **Custom recognizers (`Hammer.inherit` -> ES2022 `class extends`):**
-  ```ts
-  import { AttrRecognizer, type AttrRecognizerOptions, type HammerInput } from 'hammerjs';
-
-  interface CustomOptions extends AttrRecognizerOptions {
-      threshold?: number;
-  }
-
-  class CustomRecognizer extends AttrRecognizer<CustomOptions> {
-      static override defaults: CustomOptions = { event: 'custom', pointers: 1, threshold: 5 };
-
-      override attrTest(input: HammerInput): boolean {
-          return super.attrTest(input) && input.distance > this.options.threshold!;
-      }
-  }
-  ```
-- **Custom `inputClass` / legacy input drivers:** Custom input classes and non-Pointer Events drivers are no longer supported; Hammer `3.0` uses `Input` (standard Pointer Events) exclusively.
-- **Removed `Hammer.*` utility helpers:** Replace with standard JS/DOM APIs (`Object.assign` / spread, `for...of`, `fn.bind(ctx)`, `addEventListener` / `removeEventListener`, standard CSS properties).
-- **Removed `userDrag` default in `cssProps`:** Use standard HTML `draggable="false"` or pass `cssProps: { ...Hammer.defaults.cssProps, userDrag: 'none' }`.
-- **Targets without `.style` (`window`, `document`):** Attach CSS `touch-action` directly to a styled container element if you need to suppress browser scrolling/zooming.
+- **Event isolation & immutability:** Eliminated shared-object `ev.type` clobbering across emits within a frame, kept `Pan`'s axis-clamped direction local to `Pan` without mutating simultaneous `Rotate` frames, and tightened `ev.srcEvent` to `PointerEvent | FocusEvent`.
+- **Lean, clobber-safe DOM target resolution (`src/dom.ts`):** Consolidated `getWindowForElement()` and Shadow DOM/slot/iframe-aware `resolveEventTarget()` using native `Node.prototype.contains`, `getRootNode({ composed: true })`, and `srcEvent.composedPath()`, resisting `<form>`/`<img>` DOM clobbering.
+- **CSS inline style management (`src/inline_styles.ts`):** Uses `CSS.supports()` and `CSSStyleDeclaration.setProperty()` / `removeProperty()`, preserving original inline values and `!important` priorities on restore and ignoring prototype/hostile keys.
+- **Hot-path optimizations:** Reuses cached frozen `recognizers` snapshot during recognition, skips event allocation when no listeners and `domEvents: false`, bounds velocity motion checks to the 100 ms horizon, and keeps `/* @__PURE__ */` annotations on frozen defaults for full ESM tree-shaking.
+- **Multi-pointer & pen fixes:** Uniform rebased `distance`/`angle` across 3+ fingers, chorded pen barrel-button checks via `!(ev.buttons & 1)`, and `SimpleRecognizer` `pointers: 0` continuity across partial liftoff.
 
 ##### Build, Tests & Bundle Size
-- Replaced Grunt, ESLint, UglifyJS/Terser, QUnit, Puppeteer, `hammer-simulator`, and `jquery-hammerjs` with `tsdown` (`rolldown`), `oxlint`, `publint`, TypeScript 7, and **Vitest 5 Browser Mode** (`@vitest/browser-playwright`) — running in lightweight headless Chromium locally for fast iteration and across **Chromium, Firefox, and WebKit** in CI
-- Migrated all unit, Node/SSR/tree-shaking, and real-browser E2E tests to TypeScript (`tests/unit/`, `tests/node/`, `tests/e2e/`) importing directly from `src/` (removing the `src/test-internals.ts` shim), with custom Vitest browser commands (`tests/commands/pointer.ts`) dispatching real browser-trusted `isTrusted: true` Pointer Events (Playwright mouse & touch tap across Chromium/Firefox/WebKit, plus Chromium CDP multi-touch, native `touch-action` scroll, and stylus/pen with pressure, tilt, and chorded barrel buttons)
-- Bundle size vs `2.1.0-rc.2` (`33.3 kB` min / `11.2 kB` gzip):
-  - Full browser global (`dist/hammer.global.min.js`): `26.4 kB` (`8.8 kB` gzip, `-21%` gzip)
-  - Tree-shaken ESM (`import { Manager, Pan }`): `20.9 kB` (`7.3 kB` gzip, `-35%` gzip)
+- Replaced Grunt, ESLint, UglifyJS/Terser, QUnit, Puppeteer, `hammer-simulator`, and `jquery-hammerjs` with `tsdown` (`rolldown`), `oxlint --deny-warnings`, `publint`, TypeScript 7, and **Vitest 5 Browser Mode** (`@vitest/browser-playwright` + `@vitest/coverage-v8`), running in headless Chromium locally and across **Chromium, Firefox, and WebKit** in CI.
+- Added Vitest file snapshots for `dist/index.d.ts`, `dist/hammer.global.d.ts`, and runtime ESM + `window.Hammer` shapes, stale-`dist/` detection, bundle-size & performance regression ceilings, `CONSTRAINTS.md`, and `scripts/floor-guard.mjs`.
+- Measured bundle sizes vs `2.1.0-rc.3` (`33.3 kB` min / `11.2 kB` gzip):
+  - Full browser global (`dist/hammer.global.min.js`): `28.27 kB` raw | `8.69 kB` gzip (`-22%`) | `7.89 kB` brotli
+  - Tree-shaken ESM (`import { Manager, Pan }`, minified): `23.49 kB` raw | `7.49 kB` gzip (`-33%`) | `6.84 kB` brotli
+  - TypeScript declarations (`dist/index.d.ts`): `23.29 kB` raw | `5.64 kB` gzip | `4.89 kB` brotli
 
 
-### 2.1.0-rc.2, 2026-11-29
+### 2.1.0-rc.3, 2026-11-30
 
 > **Note:** `2.1.0` introduces a recency-weighted LSQ1 velocity tracker, updates `SwipeRecognizer` defaults (`threshold: 30`, `maxVelocity: 80`), and makes `Recognizer.requireFailure()` strictly one-way (directed) rather than bidirectional. Please test gesture feel and recognizer interactions with this release candidate before `2.1.0` final.
 
@@ -94,7 +65,7 @@
 
 ##### Input
 - Continuously unwrap multi-touch `rotation` across the `±180°` boundary and rebase `baseScale`/`baseRotation` when the active pointer pair changes mid-gesture; clear stale `firstMultiple` on lift
-- Self-heal leaked pointers on primary `pointerdown` / fresh multi-touch start and cancel active `MouseInput` / `PointerEventInput` pointers on window `blur`
+- Self-heal leaked pointers on primary `pointerdown` / fresh multi-touch start (including multi-touch `TouchInput` pruning and `TouchMouseInput` `_touchActive` timeout recovery) and cancel active `MouseInput` / `PointerEventInput` pointers on window `blur`
 - Ignore non-primary mouse/pen buttons on start, handle chorded mouse/pen button release via `ev.buttons`, and dedupe bubbled `touchstart` / guard empty touches in `SingleTouchInput`
 - Use passive `touchstart`/`touchmove` listeners when native `touch-action` handles scrolling, dynamically rebinding to non-passive only when the JS polyfill is active
 - Replace per-touch `setTimeout` churn in `TouchMouseInput` with timestamp-based pruning and reset child mouse state on synthetic/overlapping touch
@@ -107,17 +78,16 @@
 - Simplify single-axis `PanRecognizer` threshold and direction clamping and remove unused `pX`/`pY` state
 - Require `press` to have emitted before firing `pressup`, invalidate on multi-touch/movement, and claim `session.curRecognizer` on press emit
 - Remove dead `failTimeout` timer churn in `TapRecognizer`, enforce `maxPointers`, and handle staggered multi-pointer tap liftoff
-- Skip cloning `inputData` when a recognizer is statically disabled and guard async timers and secondary emits via `isRecognizerActive()` / `canContinueEmit()`
+- Skip cloning `inputData` when a recognizer is statically disabled (and on non-end events in `SwipeRecognizer`) and guard async timers and secondary emits via `isRecognizerActive()` / `canContinueEmit()`
 
 ##### Manager
 - Deduplicate identical handler registrations in `Manager.on()` and avoid per-emit closure/slice allocations in `Manager.emit()`
-- Snapshot `recognizers` on mid-cycle `add()`/`remove()`, keep `session.curRecognizer` consistent in `try/finally`, and clear `curRecognizer` on cancel/fail
-- Batch `touchAction.update()` and resolve forward `recognizeWith`/`requireFailure` references in a second pass during `Manager` construction
+- Clear `session.curRecognizer` on cancel/fail/forced stop and reset blocked recognizers to `STATE_POSSIBLE`
+- Construct `TouchAction` once after adding preset recognizers and resolve forward `recognizeWith`/`requireFailure` references in a second pass during `Manager` construction
 - Clean up all incoming and outgoing `requireFailure` and `recognizeWith` links on `Manager.remove()` and `Manager.destroy()`, and guard emits/sets after `destroy()`
 
 ##### Touch-action
-- Fast-path `TouchAction.preventDefaults()` when native `touch-action` is applied and restore the element's original inline `touch-action` on `destroy()`
-- Validate `touch-action` tokens against an allowlist and store internal lookup maps in prototype-less `createMap()` dictionaries
+- Fast-path `TouchAction.preventDefaults()` when native `touch-action` is applied, cache parsed polyfill flags, and restore the element's original inline `touch-action` on `destroy()`
 
 ##### Packaging, Build, Tests & CI
 - Move UMD export wrapper to `src/hammer.suffix.js`, check CommonJS before AMD for CJS+AMD coexistence, guard frozen globals, support Web Worker `self`, and set `"sideEffects": true` and `engines.node >= 14.0.0`
