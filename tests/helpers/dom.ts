@@ -87,9 +87,30 @@ export function createInputData(
     };
 }
 
+export function onEvents(
+    manager: Manager,
+    eventTypes: string,
+    handler: (ev: any) => void,
+    options?: { once?: boolean },
+): void {
+    for (const type of eventTypes.trim().split(/\s+/)) {
+        if (type) {
+            manager.on(type, handler, options);
+        }
+    }
+}
+
+export function offEvents(manager: Manager, eventTypes: string, handler?: (ev: any) => void): void {
+    for (const type of eventTypes.trim().split(/\s+/)) {
+        if (type) {
+            manager.off(type, handler);
+        }
+    }
+}
+
 export function recordEvents(manager: Manager, eventTypes: string): string[] {
     const events: string[] = [];
-    manager.on(eventTypes, (ev) => {
+    onEvents(manager, eventTypes, (ev) => {
         events.push(ev.type);
     });
     return events;

@@ -52,7 +52,7 @@ describe('Nested gesture recognizers', () => {
         const rig = createNestedPair(new Tap(), [pan, swipe]);
 
         const childTaps = recordEvents(rig.hammerChild, 'tap');
-        const parentEvents = recordEvents(rig.hammerParent, 'tap panstart panleft panend swipe swipeleft');
+        const parentEvents = recordEvents(rig.hammerParent, 'tap panstart panend swipe');
 
         dispatchTap(rig.child, 50, 50);
         expect(childTaps).toEqual(['tap']);
@@ -61,7 +61,7 @@ describe('Nested gesture recognizers', () => {
         childTaps.length = 0;
         await simulateMotion(rig.child, { duration: 60, deltaX: -180, deltaY: 0, easing: 'cubic' });
         expect(childTaps).toEqual([]);
-        expect(parentEvents).toEqual(expect.arrayContaining(['panstart', 'panend', 'swipe', 'swipeleft']));
+        expect(parentEvents).toEqual(expect.arrayContaining(['panstart', 'panend', 'swipe']));
     });
 
     it('Press Child + Pan Parent: press stays on child, and press followed by pan fires both', () => {

@@ -4,6 +4,7 @@ import type { Manager } from '../../src/manager.ts';
 import {
     cleanupHitAreas,
     createHitArea,
+    onEvents,
     simulateDoubleTap,
     simulateHold,
     simulateMotion,
@@ -11,13 +12,13 @@ import {
 
 const allGestureEvents = [
     'tap doubletap press',
-    'pinch pinchin pinchout pinchstart pinchmove pinchend pinchcancel',
+    'pinch pinchstart pinchmove pinchend pinchcancel',
     'rotate rotatestart rotatemove rotateend rotatecancel',
-    'pan panstart panmove panup pandown panleft panright panend pancancel',
-    'swipe swipeleft swiperight swipeup swipedown',
+    'pan panstart panmove panend pancancel',
+    'swipe',
 ].join(' ');
 
-const expectedPinchIn = { pinch: true, pinchstart: true, pinchmove: true, pinchend: true, pinchin: true };
+const expectedPinch = { pinch: true, pinchstart: true, pinchmove: true, pinchend: true };
 const expectedRotate = { rotate: true, rotatestart: true, rotatemove: true, rotateend: true };
 
 describe('Gesture recognition (default Hammer preset)', () => {
@@ -31,7 +32,7 @@ describe('Gesture recognition (default Hammer preset)', () => {
         hammer.get('pinch')?.set({ enable: true, threshold: 0.1 });
         hammer.get('rotate')?.set({ enable: true });
         events = {};
-        hammer.on(allGestureEvents, (ev) => {
+        onEvents(hammer, allGestureEvents, (ev) => {
             events[ev.type] = true;
         });
     });
@@ -43,7 +44,7 @@ describe('Gesture recognition (default Hammer preset)', () => {
 
     it('recognizes pan, swipe, and rejects vertical swipe when only horizontal is allowed', async () => {
         await simulateMotion(el, { duration: 120, deltaX: 25, deltaY: 0 });
-        expect(events).toEqual({ pan: true, panstart: true, panmove: true, panright: true, panend: true });
+        expect(events).toEqual({ pan: true, panstart: true, panmove: true, panend: true });
 
         events = {};
         await simulateMotion(el, { duration: 80, deltaX: 200, deltaY: 0, easing: 'cubic' });
@@ -51,10 +52,8 @@ describe('Gesture recognition (default Hammer preset)', () => {
             pan: true,
             panstart: true,
             panmove: true,
-            panright: true,
             panend: true,
             swipe: true,
-            swiperight: true,
         });
 
         events = {};
@@ -67,15 +66,15 @@ describe('Gesture recognition (default Hammer preset)', () => {
         const el2 = createHitArea(el);
 
         await simulateMotion(el, { pos: [300, 300], duration: 80, scale: 0.5, radius: 100, touches: 2 });
-        expect(events).toEqual(expectedPinchIn);
+        expect(events).toEqual(expectedPinch);
 
         events = {};
         await simulateMotion([el1, el2], { pos: [300, 300], duration: 80, scale: 0.5, radius: 100, touches: 2 });
-        expect(events).toEqual(expectedPinchIn);
+        expect(events).toEqual(expectedPinch);
 
         events = {};
         await simulateMotion([el, el1], { pos: [300, 300], duration: 80, scale: 0.5, radius: 100, touches: 2 });
-        expect(events).toEqual(expectedPinchIn);
+        expect(events).toEqual(expectedPinch);
     });
 
     it('recognizes rotate, multitouch rotate, and simultaneous pinch+rotate', async () => {
@@ -99,7 +98,6 @@ describe('Gesture recognition (default Hammer preset)', () => {
             pinchstart: true,
             pinchmove: true,
             pinchend: true,
-            pinchout: true,
         });
     });
 

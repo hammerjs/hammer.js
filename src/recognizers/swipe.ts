@@ -72,7 +72,6 @@ export class Swipe extends Recognizer<SwipeOptions> {
 
     override emit(frame: GestureFrame): void {
         const direction = frame.offsetDirection;
-        const dirEvent = direction !== 'none' ? this.options.event! + direction : undefined;
-        super.emit(frame, dirEvent, direction !== frame.direction ? { direction } : undefined);
+        super.emit(frame, direction !== frame.direction ? { direction } : undefined);
     }
 }

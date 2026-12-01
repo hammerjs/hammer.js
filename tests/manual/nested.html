@@ -125,7 +125,10 @@
 
             this.hammer = new Hammer.Manager(this.container);
             this.hammer.add(new Hammer.Pan({ direction: this.direction, threshold: 10 }));
-            this.hammer.on("panstart panmove panend pancancel", this.onPan.bind(this));
+            var onPan = this.onPan.bind(this);
+            for (var name of ['panstart', 'panmove', 'panend', 'pancancel']) {
+                this.hammer.on(name, onPan);
+            }
 
             this.show(this.currentIndex);
         }

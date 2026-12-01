@@ -69,7 +69,7 @@ describe('EventEmitter & DOM Events', () => {
 
         ee.on('testEvent1', onEvent1);
         ee.on('testEvent1', onEvent1);
-        ee.on('testEvent1 testEvent1 testEvent3', onEvent1);
+        ee.on('testEvent3', onEvent1);
         ee.on('testEvent2', onEvent2);
         ee.on('testEvent3', onEvent3);
 
@@ -110,7 +110,7 @@ describe('EventEmitter & DOM Events', () => {
         };
 
         expect(hm.on('tap', handler)).toBe(hm);
-        expect(hm.off('swipeleft', handler)).toBe(hm);
+        expect(hm.off('swipe', handler)).toBe(hm);
 
         const data = makeEventData(hm.element!);
         hm.emit('tap', data);
@@ -276,13 +276,15 @@ describe('EventEmitter & DOM Events', () => {
             recognizers: [pan, swipe],
         }));
         const panCaptured: RecognizerEvent[] = [];
-        panMgr.on('panstart pan panright panend', (ev) => panCaptured.push(ev));
+        for (const name of ['panstart', 'pan', 'panend'] as const) {
+            panMgr.on(name, (ev) => panCaptured.push(ev));
+        }
 
         feedPoint(panMgr, 'start', 10, 50, { target: el, timeStamp: 1000 });
         feedPoint(panMgr, 'move', 40, 50, { target: el, timeStamp: 1016 });
         feedPoint(panMgr, 'end', 80, 50, { target: el, timeStamp: 1032 });
 
-        expect(panCaptured.map((ev) => ev.type)).toEqual(['panstart', 'pan', 'panright', 'pan', 'panright', 'panend']);
+        expect(panCaptured.map((ev) => ev.type)).toEqual(['panstart', 'pan', 'pan', 'panend']);
         expect(new Set(panCaptured).size).toBe(panCaptured.length);
         expect(panCaptured[0].phase).toBe('move');
         expect(panCaptured[0].direction).toBe('right');
@@ -329,10 +331,11 @@ describe('EventEmitter & DOM Events', () => {
         // 3. Pinch: includes scale, excludes rotation and tapCount
         const pinchMgr = track(new Manager(el, { recognizers: [new Pinch({ threshold: 0 })] }));
         const pinchEvents: Array<{ type: string; scale: number; keys: Set<string> }> = [];
-        pinchMgr.on('pinchstart pinch pinchout pinchend', (ev) => {
-            const p = ev as RecognizerEvent & { scale: number };
-            pinchEvents.push({ type: p.type, scale: p.scale, keys: new Set(Object.keys(p)) });
-        });
+        for (const name of ['pinchstart', 'pinch', 'pinchend'] as const) {
+            pinchMgr.on(name, (ev) => {
+                pinchEvents.push({ type: ev.type, scale: ev.scale, keys: new Set(Object.keys(ev)) });
+            });
+        }
         feedInput(pinchMgr, 'start', [
             { pointerId: 1, clientX: 50, clientY: 100 },
             { pointerId: 2, clientX: 150, clientY: 100 },
@@ -346,7 +349,7 @@ describe('EventEmitter & DOM Events', () => {
             { pointerId: 2, clientX: 200, clientY: 100 },
         ], undefined, { target: el, timeStamp: 3040 });
 
-        expect(pinchEvents.map((e) => e.type)).toEqual(['pinchstart', 'pinch', 'pinchout', 'pinch', 'pinchout', 'pinchend']);
+        expect(pinchEvents.map((e) => e.type)).toEqual(['pinchstart', 'pinch', 'pinch', 'pinchend']);
         for (const pe of pinchEvents) {
             expect(pe.scale).toBeCloseTo(2, 5);
             expect(pe.keys).toEqual(new Set([...baseKeys, 'scale']));
@@ -355,10 +358,11 @@ describe('EventEmitter & DOM Events', () => {
         // 4. Rotate: includes rotation, excludes scale and tapCount
         const rotMgr = track(new Manager(el, { recognizers: [new Rotate({ threshold: 0 })] }));
         const rotEvents: Array<{ type: string; rotation: number; keys: Set<string> }> = [];
-        rotMgr.on('rotatestart rotate rotatecancel', (ev) => {
-            const r = ev as RecognizerEvent & { rotation: number };
-            rotEvents.push({ type: r.type, rotation: r.rotation, keys: new Set(Object.keys(r)) });
-        });
+        for (const name of ['rotatestart', 'rotate', 'rotatecancel'] as const) {
+            rotMgr.on(name, (ev) => {
+                rotEvents.push({ type: ev.type, rotation: ev.rotation, keys: new Set(Object.keys(ev)) });
+            });
+        }
         feedInput(rotMgr, 'start', [
             { pointerId: 1, clientX: 100, clientY: 100 },
             { pointerId: 2, clientX: 200, clientY: 100 },
@@ -399,7 +403,8 @@ describe('EventEmitter & DOM Events', () => {
         const onceFn = (ev: RecognizerEvent) => {
             onceSeen.push(ev.type);
         };
-        mgr.on('tap press', onceFn, { once: true });
+        mgr.on('tap', onceFn, { once: true });
+        mgr.on('press', onceFn, { once: true });
         mgr.emit('tap', data);
         mgr.emit('tap', data);
         mgr.emit('press', data);

@@ -63,14 +63,19 @@
     mc.add(new Hammer.Tap({ event: 'doubletap', taps: 2 }));
     mc.add(new Hammer.Tap());
 
-    mc.on("panstart panmove", onPan);
-    mc.on("rotatestart rotatemove", onRotate);
-    mc.on("pinchstart pinchmove", onPinch);
+    mc.on("panstart", onPan);
+    mc.on("panmove", onPan);
+    mc.on("rotatestart", onRotate);
+    mc.on("rotatemove", onRotate);
+    mc.on("pinchstart", onPinch);
+    mc.on("pinchmove", onPinch);
     mc.on("swipe", onSwipe);
     mc.on("tap", onTap);
     mc.on("doubletap", onDoubleTap);
 
-    mc.on("panend pancancel rotateend rotatecancel pinchend pinchcancel", resetElement);
+    for (const name of ['panend', 'pancancel', 'rotateend', 'rotatecancel', 'pinchend', 'pinchcancel']) {
+        mc.on(name, resetElement);
+    }
 
 
     function resetElement() {

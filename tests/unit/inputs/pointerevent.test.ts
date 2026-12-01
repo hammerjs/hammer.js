@@ -226,9 +226,11 @@ describe('PointerTracker: lifecycle & edge cases', () => {
                 new Tap(),
             ],
         });
-        manager.on('panstart panmove panend pancancel tap', (ev) => {
-            events.push({ type: ev.type, phase: ev.phase, x: ev.center.x, y: ev.center.y });
-        });
+        for (const name of ['panstart', 'panmove', 'panend', 'pancancel', 'tap'] as const) {
+            manager.on(name, (ev) => {
+                events.push({ type: ev.type, phase: ev.phase, x: ev.center.x, y: ev.center.y });
+            });
+        }
         manager.on('press', () => {
             pressCount++;
         });

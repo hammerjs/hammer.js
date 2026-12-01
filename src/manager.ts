@@ -32,8 +32,6 @@ export interface RecognizerEventMap {
     pinchmove: PinchEvent;
     pinchend: PinchEvent;
     pinchcancel: PinchEvent;
-    pinchin: PinchEvent;
-    pinchout: PinchEvent;
 
     rotate: RotateEvent;
     rotatestart: RotateEvent;
@@ -46,39 +44,19 @@ export interface RecognizerEventMap {
     panmove: RecognizerEvent;
     panend: RecognizerEvent;
     pancancel: RecognizerEvent;
-    panleft: RecognizerEvent;
-    panright: RecognizerEvent;
-    panup: RecognizerEvent;
-    pandown: RecognizerEvent;
 
     swipe: RecognizerEvent;
-    swipeleft: RecognizerEvent;
-    swiperight: RecognizerEvent;
-    swipeup: RecognizerEvent;
-    swipedown: RecognizerEvent;
 
     press: RecognizerEvent;
     pressup: RecognizerEvent;
 }
 
-type SplitEventNames<S extends string> =
-    S extends `${infer Head} ${infer Tail}`
-        ? (Head extends '' ? never : Head) | SplitEventNames<Tail>
-        : S extends '' ? never : S;
-
-type LookupEvent<K extends string> =
-    K extends keyof RecognizerEventMap ? RecognizerEventMap[K] : RecognizerEvent;
-
 /**
- * Resolves the event payload type for a single or space-separated event string
- * (e.g. `'pinchstart pinchmove'` -> `PinchEvent`, `'tap doubletap'` -> `TapEvent`).
+ * Resolves the event payload type for a gesture event name
+ * (e.g. `'pinchstart'` -> `PinchEvent`, `'tap'` -> `TapEvent`).
  */
 export type RecognizerEventFor<S extends string> =
-    string extends S
-        ? RecognizerEvent
-        : [SplitEventNames<S>] extends [never]
-            ? RecognizerEvent
-            : LookupEvent<SplitEventNames<S>>;
+    S extends keyof RecognizerEventMap ? RecognizerEventMap[S] : RecognizerEvent;
 
 /** Map of built-in recognizer event names to their recognizer classes for typed `Manager.get()`. */
 export interface BuiltinRecognizerMap {
@@ -506,40 +484,40 @@ export class Manager {
     }
 
     /**
-     * Bind one or more space-separated gesture events.
+     * Bind a gesture event listener.
      * Supports `{ once: true }` to automatically unbind after the first firing.
      */
     on<S extends keyof RecognizerEventMap | (string & {})>(
-        events: S,
+        event: S,
         handler: RecognizerEventListener<RecognizerEventFor<S>>,
         options?: { once?: boolean },
     ): this;
     on<TEvent extends RecognizerEvent = RecognizerEvent>(
-        events: string,
+        event: string,
         handler: RecognizerEventListener<NoInfer<TEvent>>,
         options?: { once?: boolean },
     ): this;
-    on(events: string, handler: RecognizerEventListener<any>, options?: { once?: boolean }): this {
+    on(event: string, handler: RecognizerEventListener<any>, options?: { once?: boolean }): this {
         if (this.element) {
-            this._events.on(events, handler, options);
+            this._events.on(event, handler, options);
         }
         return this;
     }
 
     /**
-     * Unbind one or more space-separated gesture events.
-     * Omit `handler` to remove all listeners for the given events.
+     * Unbind a gesture event listener.
+     * Omit `handler` to remove all listeners for the given event.
      */
     off<S extends keyof RecognizerEventMap | (string & {})>(
-        events: S,
+        event: S,
         handler?: RecognizerEventListener<RecognizerEventFor<S>>,
     ): this;
     off<TEvent extends RecognizerEvent = RecognizerEvent>(
-        events: string,
+        event: string,
         handler?: RecognizerEventListener<NoInfer<TEvent>>,
     ): this;
-    off(events: string, handler?: RecognizerEventListener<any>): this {
-        this._events.off(events, handler);
+    off(event: string, handler?: RecognizerEventListener<any>): this {
+        this._events.off(event, handler);
         return this;
     }
 

@@ -39,9 +39,11 @@ describe('Tap Gesture', () => {
         tap.requireFailure(tripleTap, doubleTap);
 
         const counts: Record<string, number> = { tap: 0, doubleTap: 0, tripleTap: 0 };
-        hm.on('tap doubleTap tripleTap', (ev) => {
-            counts[ev.type]++;
-        });
+        for (const name of ['tap', 'doubleTap', 'tripleTap']) {
+            hm.on(name, (ev) => {
+                counts[ev.type]++;
+            });
+        }
         return { el, hammer: hm, counts };
     }
 

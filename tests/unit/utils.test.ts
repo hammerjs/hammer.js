@@ -60,7 +60,7 @@ describe('utils', () => {
             }
 
             override emit(frame: GestureFrame): void {
-                super.emit(frame, undefined, { customMetric: frame.distance, omitted: undefined });
+                super.emit(frame, { customMetric: frame.distance, omitted: undefined });
             }
         }
 

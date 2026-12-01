@@ -24,9 +24,11 @@
         var mc = new Hammer(el);
         mc.get('pinch').set({ enable: true });
 
-        mc.on("pan pinch tap", function(ev) {
-            debug.innerHTML = [ev.type, ev.srcEvent.type, ev.pointers.length, ev.phase, ev.deltaX, ev.deltaY].join("<br>");
-        });
+        for (const name of ['pan', 'pinch', 'tap']) {
+            mc.on(name, function(ev) {
+                debug.innerHTML = [ev.type, ev.srcEvent.type, ev.pointers.length, ev.phase, ev.deltaX, ev.deltaY].join("<br>");
+            });
+        }
 
     </script>
 </body>

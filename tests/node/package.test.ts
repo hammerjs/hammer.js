@@ -214,7 +214,7 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
             const globalMinCode = readFileSync(path.join(distDir, 'hammer.global.min.js'), 'utf8');
 
             expect(shakenCode.includes('panstart') || shakenCode.includes('pan')).toBe(true);
-            for (const forbidden of ['pinchin', 'pinchout', 'rotate', 'doubletap', 'pressup', 'posThreshold', 'swipe']) {
+            for (const forbidden of ['"pinch"', "'pinch'", 'rotate', 'doubletap', 'pressup', 'posThreshold', 'swipe']) {
                 expect(shakenCode.includes(forbidden)).toBe(false);
             }
             expect(gzipSync(shakenCode).length).toBeLessThan(gzipSync(globalMinCode).length);
@@ -245,7 +245,7 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
                     '        return super.test(frame) && frame.distance > (this.options.threshold ?? 0);',
                     '    }',
                     '    override emit(frame: GestureFrame): void {',
-                    '        super.emit(frame, undefined, { customMetric: frame.distance });',
+                    '        super.emit(frame, { customMetric: frame.distance });',
                     '    }',
                     '}',
                     '',
@@ -288,21 +288,21 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
                     '        void [phase, dir, spd, pressure];',
                     '    };',
                     '    custom.on("pan", onPan, { once: true });',
-                    '    custom.on("tap doubletap", (ev) => {',
+                    '    custom.on("doubletap", (ev) => {',
                     '        const t: TapEvent = ev;',
                     '        const count: number = t.tapCount;',
                     '        // @ts-expect-error scale is not on TapEvent',
                     '        void t.scale;',
                     '        void count;',
                     '    });',
-                    '    custom.on("pinchstart pinchmove", (ev) => {',
+                    '    custom.on("pinchmove", (ev) => {',
                     '        const p: PinchEvent = ev;',
                     '        const scale: number = p.scale;',
                     '        // @ts-expect-error rotation is not on PinchEvent',
                     '        void p.rotation;',
                     '        void scale;',
                     '    });',
-                    '    custom.on("rotatestart rotatemove", (ev) => {',
+                    '    custom.on("rotatemove", (ev) => {',
                     '        const r: RotateEvent = ev;',
                     '        const rot: number = r.rotation;',
                     '        void rot;',

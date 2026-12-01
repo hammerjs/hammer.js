@@ -152,7 +152,7 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
     /**
      * Emit gesture events via the attached manager.
      */
-    emit(frame: GestureFrame, additionalEvent?: string, extra?: RecognizerEventExtra): void {
+    emit(frame: GestureFrame, extra?: RecognizerEventExtra): void {
         const { manager } = this;
         const event = this.options.event;
         if (!manager || !event || this.isStopped()) {
@@ -166,12 +166,6 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
             }
         }
         this.emitEvent(event, frame, extra);
-        if (additionalEvent) {
-            if (!canContinueEmit(this, manager)) {
-                return;
-            }
-            this.emitEvent(additionalEvent, frame, extra);
-        }
         if (state === 'ended' || state === 'cancelled') {
             if (!canContinueEmit(this, manager)) {
                 return;

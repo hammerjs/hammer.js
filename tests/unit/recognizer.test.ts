@@ -109,7 +109,7 @@ describe('Recognizer & SimpleRecognizer', () => {
         const panEvents = recordEvents(manager, 'panstart panmove panend pancancel');
         const pinchEvents = recordEvents(manager, 'pinchstart pinchmove pinchend pinchcancel');
         const rotateEvents = recordEvents(manager, 'rotatestart rotatemove rotateend rotatecancel');
-        const swipeEvents = recordEvents(manager, 'swipe swiperight');
+        const swipeEvents = recordEvents(manager, 'swipe');
         const srcEv = createSrcEvent({ target: el });
 
         manager._recognize(createInputData({
@@ -131,7 +131,7 @@ describe('Recognizer & SimpleRecognizer', () => {
             srcEvent: srcEv,
         }));
         expect(panEvents).toEqual([]);
-        expect(swipeEvents).toEqual(['swipe', 'swiperight']);
+        expect(swipeEvents).toEqual(['swipe']);
 
         manager.get('pinch')?._recognize(createInputData({
             phase: 'end',
@@ -158,12 +158,14 @@ describe('Recognizer & SimpleRecognizer', () => {
             ],
         });
 
-        manager.on('panstart pan panright swipe swiperight', (ev) => {
-            events.push(ev.type);
-            if (ev.type === 'panstart' || ev.type === 'swipe') {
-                manager!.stop(true);
-            }
-        });
+        for (const name of ['panstart', 'pan', 'swipe'] as const) {
+            manager.on(name, (ev) => {
+                events.push(ev.type);
+                if (ev.type === 'panstart' || ev.type === 'swipe') {
+                    manager!.stop(true);
+                }
+            });
+        }
 
         dispatchPointerEvent(el, 'start', 10, 10);
         dispatchPointerEvent(el, 'move', 30, 10);

@@ -3,7 +3,7 @@ import type { GestureFrame } from '../gesture_session.ts';
 import { SimpleRecognizer } from './simple.ts';
 import type { SimpleRecognizerOptions } from './simple.ts';
 
-/** Event payload emitted by `Pinch` (`pinch`, `pinchstart`, `pinchmove`, `pinchend`, `pinchcancel`, `pinchin`, `pinchout`). */
+/** Event payload emitted by `Pinch` (`pinch`, `pinchstart`, `pinchmove`, `pinchend`, `pinchcancel`). */
 export interface PinchEvent extends RecognizerEvent {
     /** Cumulative scale factor relative to the initial two-pointer distance (`1` = unchanged, `> 1` = zoom out, `< 1` = zoom in). */
     readonly scale: number;
@@ -40,12 +40,6 @@ export class Pinch extends SimpleRecognizer<PinchOptions> {
     }
 
     override emit(frame: GestureFrame): void {
-        let additionalEvent: string | undefined;
-        if (frame.scale < 1) {
-            additionalEvent = `${this.options.event!}in`;
-        } else if (frame.scale > 1) {
-            additionalEvent = `${this.options.event!}out`;
-        }
-        super.emit(frame, additionalEvent, { scale: frame.scale });
+        super.emit(frame, { scale: frame.scale });
     }
 }

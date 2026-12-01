@@ -87,7 +87,9 @@
     var mc = new Hammer(el);
     mc.get('pinch').set({ enable: true, threshold: 0.1 });
     mc.get('rotate').set({ enable: true });
-    mc.on('swipe pan press pinch rotate tap doubletap', logGesture);
+    for (const name of ['swipe', 'pan', 'press', 'pinch', 'rotate', 'tap', 'doubletap']) {
+        mc.on(name, logGesture);
+    }
 
     function logGesture(ev) {
         log.textContent = toDirString(ev);

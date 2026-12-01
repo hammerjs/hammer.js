@@ -31,7 +31,10 @@ import Hammer from 'hammerjs';
 const element = document.getElementById('my-element')!;
 const mc = new Hammer(element);
 
-mc.on('panleft panright tap press', (ev) => {
+mc.on('pan', (ev) => {
+    console.log(`${ev.type} (${ev.direction}) detected.`);
+});
+mc.on('tap', (ev) => {
     console.log(`${ev.type} gesture detected.`);
 });
 ```
@@ -50,7 +53,10 @@ mc.add(new Tap());
 mc.get('doubletap')?.recognizeWith('tap');
 mc.get('tap')?.requireFailure('doubletap');
 
-mc.on('tap doubletap', (ev) => {
+mc.on('tap', (ev) => {
+    console.log(ev.type, ev.tapCount, ev.center);
+});
+mc.on('doubletap', (ev) => {
     console.log(ev.type, ev.tapCount, ev.center);
 });
 

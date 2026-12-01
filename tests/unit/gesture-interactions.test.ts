@@ -15,6 +15,7 @@ import {
     dispatchPointerEvent,
     dispatchTap,
     feedPoint,
+    onEvents,
     recordEvents,
 } from '../helpers/dom.ts';
 
@@ -55,9 +56,13 @@ describe('Gesture Interactions', () => {
     it('slow drag, fast flick, mid-drag reverse, and drag-then-pause on default Hammer preset', () => {
         const hammer = track(new Hammer(el));
         const events: string[] = [];
-        hammer.on('tap press panstart panright panleft panend swipe swipeleft swiperight', (ev) => {
-            if (!events.includes(ev.type)) {
-                events.push(ev.type);
+        onEvents(hammer, 'tap press panstart pan panend swipe', (ev) => {
+            if (ev.type === 'pan' && ev.direction === 'none') {
+                return;
+            }
+            const label = (ev.type === 'pan' || ev.type === 'swipe') ? `${ev.type}:${ev.direction}` : ev.type;
+            if (!events.includes(label)) {
+                events.push(label);
             }
         });
 
@@ -72,7 +77,7 @@ describe('Gesture Interactions', () => {
         feed('move', 65, 1450);
         feed('move', 80, 1600);
         feed('end', 80, 1610);
-        expect(new Set(events)).toEqual(new Set(['panend', 'panright', 'panstart']));
+        expect(new Set(events)).toEqual(new Set(['panend', 'pan:right', 'panstart']));
 
         // 2. Fast flick
         events.length = 0;
@@ -80,7 +85,7 @@ describe('Gesture Interactions', () => {
         feed('move', 120, 2020);
         feed('move', 220, 2040);
         feed('end', 220, 2050);
-        expect(new Set(events)).toEqual(new Set(['panend', 'panright', 'panstart', 'swipe', 'swiperight']));
+        expect(new Set(events)).toEqual(new Set(['panend', 'pan:right', 'panstart', 'swipe:right']));
 
         // 3. Mid-drag reverse
         events.length = 0;
@@ -92,7 +97,7 @@ describe('Gesture Interactions', () => {
         feed('move', 50, 3092);
         feed('move', 40, 3112);
         feed('end', 40, 3120);
-        expect(new Set(events)).toEqual(new Set(['panend', 'panleft', 'panright', 'panstart']));
+        expect(new Set(events)).toEqual(new Set(['panend', 'pan:left', 'pan:right', 'panstart']));
 
         // 4. Drag then pause before lift
         events.length = 0;
@@ -100,7 +105,7 @@ describe('Gesture Interactions', () => {
         feed('move', 70, 4016);
         feed('move', 130, 4032);
         feed('end', 130, 4120);
-        expect(new Set(events)).toEqual(new Set(['panend', 'panright', 'panstart']));
+        expect(new Set(events)).toEqual(new Set(['panend', 'pan:right', 'panstart']));
     });
 
     it('simultaneous pan, pinch, and rotate in a single 2-finger map/photo viewer gesture', () => {
@@ -116,8 +121,12 @@ describe('Gesture Interactions', () => {
         pinch.recognizeWith(rotate);
 
         const seen: Record<string, boolean> = {};
-        hammer.on('panstart panmove panend pinchstart pinchout pinchend rotatestart rotatemove rotateend', (ev) => {
+        let maxScale = 0;
+        onEvents(hammer, 'panstart panmove panend pinchstart pinchmove pinchend rotatestart rotatemove rotateend', (ev) => {
             seen[ev.type] = true;
+        });
+        hammer.on('pinch', (ev) => {
+            maxScale = Math.max(maxScale, ev.scale);
         });
 
         dispatchMultiPointerEvent(el, 'start', [pt(1, 40, 100), pt(2, 80, 100)]);
@@ -127,7 +136,7 @@ describe('Gesture Interactions', () => {
         dispatchMultiPointerEvent(el, 'end', [], finalTouches);
 
         expect(seen.panstart && seen.panend).toBe(true);
-        expect(seen.pinchstart && seen.pinchout && seen.pinchend).toBe(true);
+        expect(seen.pinchstart && seen.pinchmove && seen.pinchend && maxScale > 1).toBe(true);
         expect(seen.rotatestart && seen.rotatemove && seen.rotateend).toBe(true);
         expect(hammer._session?.prevFrame).toBeNull();
     });
@@ -137,7 +146,7 @@ describe('Gesture Interactions', () => {
         hammer.get('pinch')?.set({ enable: true, threshold: 0.1 });
 
         const events: string[] = [];
-        hammer.on('pinchstart pinchout pinchend panstart panend', (ev) => {
+        onEvents(hammer, 'pinchstart pinch pinchend panstart panend', (ev) => {
             if (events[events.length - 1] !== ev.type) {
                 events.push(ev.type);
             }
@@ -156,7 +165,7 @@ describe('Gesture Interactions', () => {
         dispatchMultiPointerEvent(el, 'move', [f1Drag2]);
         dispatchMultiPointerEvent(el, 'end', [], [f1Drag2]);
 
-        expect(events).toEqual(['pinchstart', 'pinchout', 'pinchend', 'panstart', 'panend']);
+        expect(events).toEqual(['pinchstart', 'pinch', 'pinchend', 'panstart', 'panend']);
         expect(hammer._session?.prevFrame).toBeNull();
     });
 
@@ -189,13 +198,19 @@ describe('Gesture Interactions', () => {
             recognizers: [new Pan({ direction: 'horizontal', threshold: 10 })],
         }));
 
-        const outerEvents = recordEvents(outerMgr, 'panstart pandown panend');
-        const innerEvents = recordEvents(innerMgr, 'panstart panright panend');
+        const outerEvents: string[] = [];
+        onEvents(outerMgr, 'panstart panend', (ev) => {
+            outerEvents.push(ev.type === 'panstart' ? `${ev.type}:${ev.direction}` : ev.type);
+        });
+        const innerEvents: string[] = [];
+        onEvents(innerMgr, 'panstart panend', (ev) => {
+            innerEvents.push(ev.type === 'panstart' ? `${ev.type}:${ev.direction}` : ev.type);
+        });
 
         dispatchPointerEvent(inner, 'start', 20, 20);
         dispatchPointerEvent(inner, 'move', 60, 22);
         dispatchPointerEvent(inner, 'end', 60, 22);
-        expect(unique(innerEvents)).toEqual(['panstart', 'panright', 'panend']);
+        expect(unique(innerEvents)).toEqual(['panstart:right', 'panend']);
         expect(outerEvents).toEqual([]);
 
         innerEvents.length = 0;
@@ -204,7 +219,7 @@ describe('Gesture Interactions', () => {
         dispatchPointerEvent(inner, 'move', 22, 65);
         dispatchPointerEvent(inner, 'end', 22, 65);
         expect(innerEvents).toEqual([]);
-        expect(unique(outerEvents)).toEqual(['panstart', 'pandown', 'panend']);
+        expect(unique(outerEvents)).toEqual(['panstart:down', 'panend']);
     });
 
     it('Pointer Events input end-to-end handles mouse tap and mouse pan', () => {
@@ -215,7 +230,7 @@ describe('Gesture Interactions', () => {
             ],
         }));
         const log: string[] = [];
-        hammer.on('tap panstart panend', (ev) => {
+        onEvents(hammer, 'tap panstart panend', (ev) => {
             log.push(`${ev.type}:${ev.pointers[0]?.pointerType ?? ''}`);
         });
 
@@ -235,7 +250,7 @@ describe('Gesture Interactions', () => {
         hammer.get('pinch')?.set({ enable: true, threshold: 0.1 });
         hammer.add(new Tap({ event: 'twofingertap', pointers: 2 }));
 
-        const log = recordEvents(hammer, 'tap twofingertap panstart panend pinchstart pinchout pinchend');
+        const log = recordEvents(hammer, 'tap twofingertap panstart panend pinchstart pinchend');
 
         dispatchTap(el, 30, 30);
         expect(log).toEqual(['tap']);
@@ -253,7 +268,7 @@ describe('Gesture Interactions', () => {
         dispatchMultiPointerEvent(el, 'start', [f1, f2a]);
         dispatchMultiPointerEvent(el, 'move', [f1, f2b]);
         dispatchMultiPointerEvent(el, 'end', [], [f1, f2b]);
-        expect(log).toEqual(['pinchstart', 'pinchout', 'pinchout', 'pinchend']);
+        expect(log).toEqual(['pinchstart', 'pinchend']);
 
         log.length = 0;
         const t1 = pt(1, 40, 50);
@@ -306,7 +321,7 @@ describe('Gesture Interactions', () => {
 
         let stopOnMove = true;
         const events: string[] = [];
-        hammer.on('panstart panmove pancancel panend press tap', (ev) => {
+        onEvents(hammer, 'panstart panmove pancancel panend press tap', (ev) => {
             events.push(ev.type);
             if (stopOnMove && ev.type === 'panmove') {
                 hammer.stop();

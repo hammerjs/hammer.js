@@ -54,6 +54,16 @@ function summarize(ev: AnyGestureEvent): CapturedEvent {
     };
 }
 
+function bindEvents(
+    mc: { on(event: string, handler: (ev: AnyGestureEvent) => void): unknown },
+    eventNames: string,
+    handler: (ev: AnyGestureEvent) => void,
+): void {
+    for (const name of eventNames.split(' ')) {
+        mc.on(name, handler);
+    }
+}
+
 describe('Real browser-trusted Pointer Events E2E', () => {
     let root: HTMLDivElement;
     let managers: Manager[];
@@ -89,7 +99,7 @@ describe('Real browser-trusted Pointer Events E2E', () => {
         expect(mc._pointers).toBeInstanceOf(PointerTracker);
 
         const events: CapturedEvent[] = [];
-        mc.on('tap panstart panmove panend panright', (ev) => events.push(summarize(ev)));
+        bindEvents(mc, 'tap panstart panmove panend', (ev) => events.push(summarize(ev)));
 
         // 1. Real mouse tap
         await realMouseClick(box, 120, 120);
@@ -105,10 +115,10 @@ describe('Real browser-trusted Pointer Events E2E', () => {
         // 2. Real mouse horizontal drag
         events.length = 0;
         await realMouseDrag(box, { from: [60, 160], to: [220, 160], steps: 10, settleMs: 30 });
-        const panRight = events.find((e) => e.type === 'panright');
+        const panMove = events.find((e) => e.type === 'panmove');
         const panEnd = events.find((e) => e.type === 'panend');
         expect(events.some((e) => e.type === 'panstart')).toBe(true);
-        expect(panRight?.direction).toBe('right');
+        expect(panMove?.direction).toBe('right');
         expect(panEnd?.isTrusted).toBe(true);
         expect(panEnd?.pointerType).toBe('mouse');
         expect(panEnd?.phase).toBe('end');
@@ -176,7 +186,7 @@ describe('Real browser-trusted Pointer Events E2E', () => {
             ],
         });
         try {
-            mc.on('tap panend', (ev) => events.push(summarize(ev)));
+            bindEvents(mc, 'tap panend', (ev) => events.push(summarize(ev)));
             await realTap(box, 100, 100);
             await sleep(30);
             await realMouseDrag(box, { from: [40, 120], to: [190, 120], steps: 8, settleMs: 30 });
@@ -210,7 +220,7 @@ describe('Real browser-trusted Pointer Events E2E', () => {
                 mc.get('pan')?.set({ direction: 'all' });
                 mc.get('tap')?.requireFailure('doubletap');
                 const events: CapturedEvent[] = [];
-                mc.on('tap panend', (ev) => events.push(summarize(ev)));
+                bindEvents(mc, 'tap panend', (ev) => events.push(summarize(ev)));
 
                 await realTap(box, 100, 100);
                 await sleep(340);
@@ -243,12 +253,12 @@ describe('Real browser-trusted Pointer Events E2E', () => {
             const events: CapturedEvent[] = [];
             const allTypes = [
                 'tap doubletap press pressup',
-                'panstart panmove panend panright panleft',
-                'swipe swipeleft swiperight',
+                'panstart panmove panend',
+                'swipe',
                 'pinchstart pinchmove pinchend',
                 'rotatestart rotatemove rotateend',
             ].join(' ');
-            mc.on(allTypes, (ev) => events.push(summarize(ev)));
+            bindEvents(mc, allTypes, (ev) => events.push(summarize(ev)));
 
             // 1. Single touch tap (no duplicate synthetic mouse tap)
             await realTouchTap(box, { x: 120, y: 120, settleMs: 340 });
@@ -285,10 +295,10 @@ describe('Real browser-trusted Pointer Events E2E', () => {
                 holdBeforeEndMs: 60,
                 settleMs: 30,
             });
-            const panRight = events.find((e) => e.type === 'panright');
+            const panMove = events.find((e) => e.type === 'panmove');
             const panEnd = events.find((e) => e.type === 'panend');
             expect(events.some((e) => e.type === 'panstart')).toBe(true);
-            expect(panRight?.direction).toBe('right');
+            expect(panMove?.direction).toBe('right');
             expect(panEnd?.isTrusted).toBe(true);
             expect(panEnd?.phase).toBe('end');
             expect(panEnd?.direction).toBe('none');
@@ -303,7 +313,7 @@ describe('Real browser-trusted Pointer Events E2E', () => {
                 stepMs: 10,
                 settleMs: 30,
             });
-            const swipe = events.find((e) => e.type === 'swiperight');
+            const swipe = events.find((e) => e.type === 'swipe');
             expect(swipe?.isTrusted).toBe(true);
             expect(swipe?.velocityX).toBeGreaterThan(0.3);
             expect(swipe?.speed).toBeGreaterThan(0.3);
@@ -375,7 +385,7 @@ describe('Real browser-trusted Pointer Events E2E', () => {
                 recognizers: [new Pan({ direction: 'horizontal' })],
             }));
             const scrollEvents: string[] = [];
-            smc.on('panstart panend panright panleft', (ev) => scrollEvents.push(ev.type));
+            bindEvents(smc, 'panstart panmove panend', (ev) => scrollEvents.push(`${ev.type}:${ev.direction}`));
 
             expect(scroller.style.touchAction).toContain('pan-y');
 
@@ -395,7 +405,7 @@ describe('Real browser-trusted Pointer Events E2E', () => {
                 stepMs: 16,
                 settleMs: 40,
             });
-            expect(scrollEvents).toContain('panright');
+            expect(scrollEvents).toContain('panstart:right');
         });
 
         it('recognizes real trusted stylus/pen drag and chorded barrel-button release', async () => {
@@ -408,7 +418,7 @@ describe('Real browser-trusted Pointer Events E2E', () => {
                 recognizers: [new Pan({ direction: 'all', threshold: 5 }), new Tap()],
             }));
             const events: CapturedEvent[] = [];
-            mc.on('tap panstart panmove panend', (ev) => events.push(summarize(ev)));
+            bindEvents(mc, 'tap panstart panmove panend', (ev) => events.push(summarize(ev)));
 
             // Stylus pan with chorded barrel button: tip down (1) -> barrel held too (3) -> tip lifts while barrel held (2)
             await realPenSequence(box, [

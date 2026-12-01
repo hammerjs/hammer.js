@@ -27,30 +27,35 @@ describe('Pinch Gesture', () => {
         cleanupHitAreas();
     });
 
-    it('Pinch event flow emits start, out/in, end, and cancel on INPUT_CANCEL or pointer count drop', () => {
+    it('Pinch event flow emits start, move, end, and cancel on cancel or pointer count drop', () => {
         const pinch = new Pinch({ enable: true, threshold: 0.1 });
         hammer.add(pinch);
         const srcEv = createSrcEvent();
         const twoPtrs = [{ clientX: 0, clientY: 0 }, { clientX: 10, clientY: 0 }];
 
-        const events = recordEvents(hammer, 'pinchstart pinchout pinchin pinchend pinchcancel');
+        const events: string[] = [];
+        for (const name of ['pinchstart', 'pinchmove', 'pinchend', 'pinchcancel'] as const) {
+            hammer.on(name, (ev) => {
+                events.push(`${ev.type}:${ev.scale}`);
+            });
+        }
         pinch._recognize(createInputData({ phase: 'move', pointers: twoPtrs, scale: 1.5, srcEvent: srcEv }));
         pinch._recognize(createInputData({ phase: 'move', pointers: twoPtrs, scale: 0.6, srcEvent: srcEv }));
         pinch._recognize(createInputData({ phase: 'end', pointers: twoPtrs, scale: 0.6, srcEvent: srcEv }));
-        expect(events).toEqual(['pinchstart', 'pinchout', 'pinchin', 'pinchin', 'pinchend']);
+        expect(events).toEqual(['pinchstart:1.5', 'pinchmove:0.6', 'pinchend:0.6']);
 
         events.length = 0;
         pinch._recognize(createInputData({ phase: 'move', pointers: twoPtrs, scale: 1.5, srcEvent: srcEv }));
         pinch._recognize(createInputData({ phase: 'cancel', pointers: twoPtrs, scale: 1.5, srcEvent: srcEv }));
-        expect(events).toEqual(['pinchstart', 'pinchout', 'pinchout', 'pinchcancel']);
+        expect(events).toEqual(['pinchstart:1.5', 'pinchcancel:1.5']);
 
         events.length = 0;
         pinch._recognize(createInputData({ phase: 'move', pointers: twoPtrs, scale: 1.5, srcEvent: srcEv }));
         pinch._recognize(createInputData({ phase: 'move', pointers: [{ clientX: 0, clientY: 0 }], scale: 1.5, srcEvent: srcEv }));
-        expect(events).toEqual(['pinchstart', 'pinchout', 'pinchout', 'pinchcancel']);
+        expect(events).toEqual(['pinchstart:1.5', 'pinchcancel:1.5']);
     });
 
-    it('GestureSession guards overlapping start pointers for scale, and Pinch.emit skips pinchin/pinchout on NaN scale', () => {
+    it('GestureSession guards overlapping start pointers for scale', () => {
         const overlapping = [{ pointerId: 1, clientX: 50, clientY: 50 }, { pointerId: 2, clientX: 50, clientY: 50 }] as PointerEvent[];
         const spread = [{ pointerId: 1, clientX: 20, clientY: 50 }, { pointerId: 2, clientX: 80, clientY: 50 }] as PointerEvent[];
 
@@ -90,23 +95,12 @@ describe('Pinch Gesture', () => {
             srcEvent: createSrcEvent({ target: el, timeStamp: 40 }),
         }, el);
         expect(moveDoubled.scale).toBe(2);
-
-        const pinch = new Pinch({ enable: true, threshold: 0.1 });
-        hammer.add(pinch);
-        const events = recordEvents(hammer, 'pinch pinchin pinchout');
-        const srcEv = createSrcEvent();
-        const twoPtrs = [{ clientX: 0, clientY: 0 }, { clientX: 10, clientY: 0 }];
-        pinch._recognize(createInputData({ phase: 'move', pointers: twoPtrs, scale: 1.5, srcEvent: srcEv }));
-        events.length = 0;
-        pinch._recognize(createInputData({ phase: 'move', pointers: twoPtrs, scale: Number.NaN, srcEvent: srcEv }));
-        expect(events).not.toContain('pinchout');
-        expect(events).not.toContain('pinchin');
     });
 
     it('cancelling 1-finger Pan on 2nd pointer releases curRecognizer so Pinch can recognize', () => {
         hammer.add(new Pan({ threshold: 5 }));
         hammer.add(new Pinch({ enable: true, threshold: 0.1 }));
-        const events = recordEvents(hammer, 'panstart pancancel pinchstart pinchout pinchend');
+        const events = recordEvents(hammer, 'panstart pancancel pinchstart pinchmove pinchend');
 
         const p1Start = { pointerId: 1, clientX: 10, clientY: 10 };
         const p1Moved = { pointerId: 1, clientX: 30, clientY: 10 };
@@ -119,7 +113,7 @@ describe('Pinch Gesture', () => {
         feedInput(hammer, 'move', [p1Moved, p2Spread], [p2Spread], { target: el, timeStamp: 40 });
         feedInput(hammer, 'end', [p1Moved, p2Spread], undefined, { target: el, timeStamp: 50 });
 
-        expect(events).toEqual(['panstart', 'pancancel', 'pinchstart', 'pinchout', 'pinchout', 'pinchend']);
+        expect(events).toEqual(['panstart', 'pancancel', 'pinchstart', 'pinchend']);
         expect(hammer._curRecognizer?.options.event).toBe('pinch');
     });
 

@@ -157,12 +157,14 @@ describe('Press Gesture', () => {
             tap2.requireFailure(press2);
             const events2: string[] = [];
             let pressDeltaTime: number | null = null;
-            mgr2.on('press pressup tap', (ev) => {
-                events2.push(ev.type);
-                if (ev.type === 'press') {
-                    pressDeltaTime = ev.deltaTime;
-                }
-            });
+            for (const name of ['press', 'pressup', 'tap'] as const) {
+                mgr2.on(name, (ev) => {
+                    events2.push(ev.type);
+                    if (ev.type === 'press') {
+                        pressDeltaTime = ev.deltaTime;
+                    }
+                });
+            }
             feedPoint(mgr2, 'start', 50, 50, { target: el2, timeStamp: 10 });
 
             vi.advanceTimersByTime(45);

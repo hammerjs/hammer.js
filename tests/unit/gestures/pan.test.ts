@@ -12,6 +12,8 @@ import {
     dispatchPointerEvent,
     feedInput,
     feedPoint,
+    offEvents,
+    onEvents,
     recordEvents,
 } from '../../helpers/dom.ts';
 
@@ -44,16 +46,19 @@ describe('Pan Gesture', () => {
         cleanupHitAreas();
     });
 
-    it('recognizes panstart, directional event, panmove, and panend in order', () => {
+    it('recognizes panstart, panmove, and panend in order with resolved direction', () => {
         hammer.add(new Pan({ threshold: 1 }));
-        const events = recordEvents(hammer, 'panstart panleft panmove panend');
+        const events: string[] = [];
+        onEvents(hammer, 'panstart panmove panend', (ev) => {
+            events.push(`${ev.type}:${ev.direction}`);
+        });
 
         feedPoint(hammer, 'start', 100, 50, { target: el, timeStamp: 1000 });
         feedPoint(hammer, 'move', 80, 50, { target: el, timeStamp: 1016 });
         feedPoint(hammer, 'move', 50, 50, { target: el, timeStamp: 1032 });
         feedPoint(hammer, 'end', 50, 50, { target: el, timeStamp: 1048 });
 
-        expect(events).toEqual(['panstart', 'panleft', 'panmove', 'panleft', 'panleft', 'panend']);
+        expect(events).toEqual(['panstart:left', 'panmove:left', 'panend:left']);
     });
 
     it('calling manager.stop() inside panstart does not skip panstart on the next gesture', () => {
@@ -61,7 +66,7 @@ describe('Pan Gesture', () => {
 
         let events: string[] = [];
         let shouldStop = true;
-        hammer.on('panstart panmove panend', (ev) => {
+        onEvents(hammer, 'panstart panmove panend', (ev) => {
             events.push(ev.type);
             if (ev.type === 'panstart' && shouldStop) {
                 hammer.stop();
@@ -82,7 +87,7 @@ describe('Pan Gesture', () => {
         expect(events).toEqual(['panstart', 'panend']);
     });
 
-    it('consecutive axis-locked pans, vertical locking, and post-start axis lock never emit perpendicular events', () => {
+    it('consecutive axis-locked pans, vertical locking, and post-start axis lock never emit perpendicular directions', () => {
         const pan = new Pan({ direction: 'horizontal', threshold: 5 });
         hammer.add(pan);
         let panStarts = 0;
@@ -100,75 +105,92 @@ describe('Pan Gesture', () => {
 
         hammer.off('panstart');
         hammer.add(new Pan({ direction: 'horizontal', threshold: 10 }));
-        const hEvents = recordEvents(hammer, 'panstart panleft panright panup pandown panend');
+        const hDirs: string[] = [];
+        hammer.on('pan', (ev) => {
+            hDirs.push(ev.direction);
+        });
         feedPoint(hammer, 'start', 10, 50, { target: el, timeStamp: 1000 });
         feedPoint(hammer, 'move', 30, 50, { target: el, timeStamp: 1016 });
         feedPoint(hammer, 'move', 32, 75, { target: el, timeStamp: 1032 });
         feedPoint(hammer, 'move', 17, 77, { target: el, timeStamp: 1048 });
         feedPoint(hammer, 'end', 17, 77, { target: el, timeStamp: 1060 });
-        expect(hEvents).not.toContain('panup');
-        expect(hEvents).not.toContain('pandown');
-        expect(hEvents).toContain('panright');
-        expect(hEvents).toContain('panleft');
+        expect(hDirs).not.toContain('up');
+        expect(hDirs).not.toContain('down');
+        expect(hDirs).toContain('right');
+        expect(hDirs).toContain('left');
 
-        hammer.off('panstart panleft panright panup pandown panend');
+        hammer.off('pan');
         const vpan = new Pan({ direction: 'vertical', threshold: 5 });
         hammer.add(vpan);
-        const vEvents = recordEvents(hammer, 'panstart panup pandown panleft panright panend');
+        const vEvents: string[] = [];
+        onEvents(hammer, 'panstart panmove panend', (ev) => {
+            vEvents.push(`${ev.type}:${ev.direction}`);
+        });
         vpan._recognize(makePanInput({ distance: 30, deltaX: 25, deltaY: -12, direction: 'right' }));
         vpan._recognize(makePanInput({ distance: 35, deltaX: 30, deltaY: 18, direction: 'right' }));
         vpan._recognize(makePanInput({ phase: 'end', distance: 35, deltaX: 30, deltaY: 18, direction: 'down' }));
-        expect(vEvents).toEqual(['panstart', 'panup', 'pandown', 'pandown', 'panend']);
+        expect(vEvents).toEqual(['panstart:up', 'panmove:down', 'panend:down']);
     });
 
     it('single-axis and directional Pan enforce axis threshold and reject perpendicular or opposite wiggles', () => {
-        const cases: Array<[import('../../../src/geometry.ts').DirectionOption, string, Array<{ input: Partial<GestureFrame>; expected: string[] }>]> = [
-            ['horizontal', 'panstart', [
+        const cases: Array<[import('../../../src/geometry.ts').DirectionOption, Array<{ input: Partial<GestureFrame>; expected: string[] }>]> = [
+            ['horizontal', [
                 { input: { distance: 25, deltaX: 1, deltaY: 25, direction: 'right' }, expected: [] },
-                { input: { distance: 28, deltaX: 12, deltaY: 25, direction: 'right' }, expected: ['panstart'] },
+                { input: { distance: 28, deltaX: 12, deltaY: 25, direction: 'right' }, expected: ['panstart:right'] },
             ]],
-            ['vertical', 'panstart', [
+            ['vertical', [
                 { input: { distance: 25, deltaX: 25, deltaY: 1, direction: 'down' }, expected: [] },
-                { input: { distance: 28, deltaX: 25, deltaY: 12, direction: 'down' }, expected: ['panstart'] },
+                { input: { distance: 28, deltaX: 25, deltaY: 12, direction: 'down' }, expected: ['panstart:down'] },
             ]],
-            ['right', 'panstart panright', [
+            ['right', [
                 { input: { distance: 29, deltaX: -29, deltaY: 0, direction: 'right' }, expected: [] },
-                { input: { distance: 15, deltaX: 15, deltaY: 0, direction: 'left' }, expected: ['panstart', 'panright'] },
+                { input: { distance: 15, deltaX: 15, deltaY: 0, direction: 'left' }, expected: ['panstart:right'] },
             ]],
-            ['up', 'panstart panup', [
+            ['up', [
                 { input: { distance: 29, deltaX: 0, deltaY: 29, direction: 'up' }, expected: [] },
             ]],
-            [['right', 'down'], 'panstart panright pandown', [
+            [['right', 'down'], [
                 { input: { distance: 29, deltaX: -29, deltaY: 0, direction: 'right' }, expected: [] },
-                { input: { distance: 20, deltaX: 0, deltaY: 20, direction: 'down' }, expected: ['panstart', 'pandown'] },
+                { input: { distance: 20, deltaX: 0, deltaY: 20, direction: 'down' }, expected: ['panstart:down'] },
             ]],
         ];
 
-        for (const [dirOpt, eventNames, steps] of cases) {
+        for (const [dirOpt, steps] of cases) {
             const rec = new Pan({ direction: dirOpt, threshold: 10 });
             hammer.add(rec);
-            const recorded = recordEvents(hammer, eventNames);
+            const recorded: string[] = [];
+            hammer.on('panstart', (ev) => {
+                recorded.push(`${ev.type}:${ev.direction}`);
+            });
             for (const step of steps) {
                 rec._recognize(makePanInput(step.input));
                 expect(recorded).toEqual(step.expected);
             }
-            hammer.off(eventNames);
+            hammer.off('panstart');
         }
     });
 
-    it('slow drags (>40ms between moves) recognize vertical Pan(DIRECTION_ALL) and keep emitting directional pan events', () => {
+    it('slow drags (>40ms between moves) recognize vertical Pan(all) and keep emitting pan events with direction', () => {
         hammer.add(new Pan({ direction: 'all', threshold: 10 }));
-        const verticalEvents = recordEvents(hammer, 'panstart panmove pandown panend');
+        const verticalEvents: string[] = [];
+        onEvents(hammer, 'panstart panmove panend', (ev) => {
+            verticalEvents.push(`${ev.type}:${ev.direction}`);
+        });
 
         feedPoint(hammer, 'start', 10, 10, { timeStamp: 1000, target: el });
         feedPoint(hammer, 'move', 10, 25, { timeStamp: 1050, target: el });
         feedPoint(hammer, 'move', 10, 40, { timeStamp: 1100, target: el });
         feedPoint(hammer, 'end', 10, 40, { timeStamp: 1150, target: el });
-        expect(verticalEvents).toEqual(['panstart', 'pandown', 'panmove', 'pandown', 'panend']);
+        expect(verticalEvents).toEqual(['panstart:down', 'panmove:down', 'panend:none']);
 
-        hammer.off('panstart panmove pandown panend');
+        offEvents(hammer, 'panstart panmove panend');
         hammer.add(new Pan({ direction: 'horizontal', threshold: 10 }));
-        const panRights = recordEvents(hammer, 'panright');
+        const panRightDirs: string[] = [];
+        hammer.on('pan', (ev) => {
+            if (ev.direction === 'right') {
+                panRightDirs.push(ev.direction);
+            }
+        });
 
         feedPoint(hammer, 'start', 10, 10, { timeStamp: 2000, target: el });
         feedPoint(hammer, 'move', 25, 10, { timeStamp: 2050, target: el });
@@ -176,9 +198,9 @@ describe('Pan Gesture', () => {
         feedPoint(hammer, 'move', 55, 10, { timeStamp: 2150, target: el });
         feedPoint(hammer, 'move', 70, 10, { timeStamp: 2200, target: el });
         feedPoint(hammer, 'end', 70, 10, { timeStamp: 2250, target: el });
-        expect(panRights).toHaveLength(4);
+        expect(panRightDirs).toHaveLength(4);
 
-        hammer.off('panright');
+        hammer.off('pan');
         hammer.add(new Pan({ direction: 'all', threshold: 10 }));
         const directStarts = recordEvents(hammer, 'panstart');
         hammer.get('pan')?._recognize(makePanInput({ distance: 20, deltaX: 0, deltaY: 20, direction: 'none' }));
@@ -193,7 +215,7 @@ describe('Pan Gesture', () => {
         dispatchPointerEvent(el, 'move', 40, 40);
         dispatchPointerEvent(el, 'end', 40, 40);
         expect(noneEvents).toHaveLength(0);
-        hammer.off('pan panstart panmove panend');
+        offEvents(hammer, 'pan panstart panmove panend');
 
         const vPan = new Pan({ direction: 'vertical', threshold: 0 });
         hammer.add(vPan);
@@ -234,14 +256,17 @@ describe('Pan Gesture', () => {
         hammer.add(pan);
         expect(pan.getTouchAction()).toEqual(['pan-y']);
 
-        const events = recordEvents(hammer, 'panstart panleft panright panup pandown');
+        const events: string[] = [];
+        hammer.on('panstart', (ev) => {
+            events.push(`${ev.type}:${ev.direction}`);
+        });
         // Vertical movement rejected under 'horizontal'
         pan._recognize(makePanInput({ distance: 25, deltaX: 0, deltaY: 25, direction: 'down' }));
         expect(events).toEqual([]);
 
         // Horizontal movement recognized
         pan._recognize(makePanInput({ distance: 20, deltaX: 20, deltaY: 0, direction: 'right' }));
-        expect(events).toEqual(['panstart', 'panright']);
+        expect(events).toEqual(['panstart:right']);
 
         // Dynamic set() to 'vertical' updates touchAction and locks vertical axis
         pan.set({ direction: 'vertical' });

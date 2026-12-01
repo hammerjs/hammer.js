@@ -40,6 +40,6 @@ export class Rotate extends SimpleRecognizer<RotateOptions> {
     }
 
     override emit(frame: GestureFrame): void {
-        super.emit(frame, undefined, { rotation: frame.rotation });
+        super.emit(frame, { rotation: frame.rotation });
     }
 }

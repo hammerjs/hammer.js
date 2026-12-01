@@ -397,7 +397,7 @@ describe('Hammer & Manager', () => {
                 hammer!.destroy();
             }
         };
-        for (const name of ['panstart', 'pan', 'panright']) {
+        for (const name of ['panstart', 'pan']) {
             el.addEventListener(name, onDomEvent, false);
         }
         try {
@@ -405,19 +405,21 @@ describe('Hammer & Manager', () => {
             dispatchPointerEvent(el, 'move', 30, 10);
             expect(domEventsSeen).toEqual(['panstart']);
         } finally {
-            for (const name of ['panstart', 'pan', 'panright']) {
+            for (const name of ['panstart', 'pan']) {
                 el.removeEventListener(name, onDomEvent, false);
             }
         }
 
         let emitted: string[] = [];
         hammer = new Manager(el, { recognizers: [new Pan({ threshold: 5 })] });
-        hammer.on('panstart pan panright', (ev) => {
-            emitted.push(ev.type);
-            if (ev.type === 'panstart') {
-                hammer!.remove('pan');
-            }
-        });
+        for (const name of ['panstart', 'pan'] as const) {
+            hammer.on(name, (ev) => {
+                emitted.push(ev.type);
+                if (ev.type === 'panstart') {
+                    hammer!.remove('pan');
+                }
+            });
+        }
         dispatchPointerEvent(el, 'start', 10, 10);
         dispatchPointerEvent(el, 'move', 30, 10);
         expect(emitted).toEqual(['panstart']);
@@ -425,12 +427,14 @@ describe('Hammer & Manager', () => {
         hammer.destroy();
         hammer = new Manager(el, { recognizers: [new Pan({ threshold: 5 })] });
         emitted = [];
-        hammer.on('panstart pan panright', (ev) => {
-            emitted.push(ev.type);
-            if (ev.type === 'panstart') {
-                hammer!.get('pan')?.set({ enable: false });
-            }
-        });
+        for (const name of ['panstart', 'pan'] as const) {
+            hammer.on(name, (ev) => {
+                emitted.push(ev.type);
+                if (ev.type === 'panstart') {
+                    hammer!.get('pan')?.set({ enable: false });
+                }
+            });
+        }
         feedPoint(hammer, 'start', 0, 0, { target: el, timeStamp: 10 });
         feedPoint(hammer, 'move', 20, 0, { target: el, timeStamp: 20 });
         expect(emitted).toEqual(['panstart']);
@@ -482,9 +486,7 @@ describe('Hammer & Manager', () => {
             seen.push('panstart-2');
             hammer!.stop();
         });
-        hammer.on('pan panright', (ev) => {
-            seen.push(ev.type);
-        });
+        hammer.on('pan', (ev) => seen.push(ev.type));
         feedPoint(hammer, 'start', 0, 0, { target: el, timeStamp: 10 });
         feedPoint(hammer, 'move', 20, 0, { target: el, timeStamp: 20 });
         expect(hammer._stopped).toBe('forced');

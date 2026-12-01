@@ -48,7 +48,10 @@ describe('Swipe Gesture', () => {
 
     it('swipe can be recognized in all four directions', () => {
         hammer.add(new Swipe({ direction: 'all', threshold: 10, velocity: 0.3 }));
-        const swipeEvents = recordEvents(hammer, 'swipeup swipedown swipeleft swiperight');
+        const swipeDirs: string[] = [];
+        hammer.on('swipe', (ev) => {
+            swipeDirs.push(ev.direction);
+        });
 
         for (const dir of ['up', 'down', 'left', 'right'] as const) {
             const vx = dir === 'left' ? -1.0 : dir === 'right' ? 1.0 : 0;
@@ -61,7 +64,7 @@ describe('Swipe Gesture', () => {
                 offsetDirection: dir,
             });
         }
-        expect(swipeEvents).toEqual(['swipeup', 'swipedown', 'swipeleft', 'swiperight']);
+        expect(swipeDirs).toEqual(['up', 'down', 'left', 'right']);
     });
 
     it('checks axis-specific weighted velocity, triggers on late flick, and rejects drag-then-pause', () => {
@@ -92,19 +95,18 @@ describe('Swipe Gesture', () => {
 
     it('rejects reverse flicks and cross-axis velocity while accepting curved/diagonal swipes in offsetDirection', () => {
         hammer.add(new Swipe({ direction: 'horizontal', threshold: 10, velocity: 0.3 }));
-        const events = recordEvents(hammer, 'swipeleft swiperight swipeup swipedown');
+        const dirs: string[] = [];
+        hammer.on('swipe', (ev) => {
+            dirs.push(ev.direction);
+        });
 
         recognizeSwipe({ distance: 60, offsetDirection: 'right', direction: 'left', speed: 1.2, velocityX: -1.2, velocityY: 0 });
-        expect(events).toEqual([]);
+        expect(dirs).toEqual([]);
 
         recognizeSwipe({ distance: 90, offsetDirection: 'right', direction: 'right', speed: 1.2, velocityX: 1.2, velocityY: 0 });
-        expect(events).toEqual(['swiperight']);
+        expect(dirs).toEqual(['right']);
 
-        events.length = 0;
-        let emittedDir: string | null = null;
-        hammer.on('swiperight', (ev) => {
-            emittedDir = ev.direction;
-        });
+        dirs.length = 0;
         const curved: Partial<GestureFrame> = {
             distance: 98,
             deltaX: 92,
@@ -116,17 +118,16 @@ describe('Swipe Gesture', () => {
             velocityY: 0.85,
         };
         recognizeSwipe(curved);
-        expect(events).toEqual(['swiperight']);
-        expect(emittedDir).toBe('right');
+        expect(dirs).toEqual(['right']);
 
-        events.length = 0;
+        dirs.length = 0;
         hammer.add(new Swipe({ direction: 'all', threshold: 10, velocity: 0.3 }));
         recognizeSwipe(curved);
-        expect(events).toEqual(['swiperight']);
+        expect(dirs).toEqual(['right']);
 
-        events.length = 0;
+        dirs.length = 0;
         recognizeSwipe({ ...curved, speed: Math.hypot(0.10, 0.90), velocityX: 0.10, velocityY: 0.90 });
-        expect(events).toEqual([]);
+        expect(dirs).toEqual([]);
     });
 
     it('enforces default threshold 30 and maxVelocity 80 with custom or disabled maxVelocity', () => {
@@ -182,14 +183,14 @@ describe('Swipe Gesture', () => {
 
     it('enforces pointers: 0/2, staggered multi-finger liftoff, and detached/FORCED_STOP emit guards', () => {
         hammer.add(new Swipe({ pointers: 0, threshold: 30, velocity: 0.3 }));
-        const events = recordEvents(hammer, 'swipe swiperight');
+        const events = recordEvents(hammer, 'swipe');
 
         recognizeSwipe({ maxPointers: 1 });
-        expect(events).toEqual(['swipe', 'swiperight']);
+        expect(events).toEqual(['swipe']);
 
         events.length = 0;
         recognizeSwipe({ pointers: [{ clientX: 120, clientY: 50 }, { clientX: 130, clientY: 60 }], maxPointers: 2 });
-        expect(events).toEqual(['swipe', 'swiperight']);
+        expect(events).toEqual(['swipe']);
 
         events.length = 0;
         const f1Start = { clientX: 10, clientY: 50 };
@@ -200,7 +201,7 @@ describe('Swipe Gesture', () => {
         feedInput(hammer, 'move', [f1End, f2End], undefined, { target: el, timeStamp: 1030 });
         feedInput(hammer, 'end', [f1End, f2End], [f2End], { target: el, timeStamp: 1035 });
         feedInput(hammer, 'end', [f1End], undefined, { target: el, timeStamp: 1040 });
-        expect(events).toEqual(['swipe', 'swiperight']);
+        expect(events).toEqual(['swipe']);
 
         events.length = 0;
         const swipe = new Swipe({ pointers: 2, threshold: 10, velocity: 0.3 });
@@ -209,7 +210,7 @@ describe('Swipe Gesture', () => {
         expect(events).toHaveLength(0);
 
         recognizeSwipe({ pointers: [{ clientX: 120, clientY: 50 }, { clientX: 130, clientY: 60 }], maxPointers: 2 });
-        expect(events).toEqual(['swipe', 'swiperight']);
+        expect(events).toEqual(['swipe']);
 
         events.length = 0;
         hammer._stopped = 'forced';
@@ -222,21 +223,24 @@ describe('Swipe Gesture', () => {
         expect(() => detachedSwipe.emit(createInputData({ offsetDirection: 'right', srcEvent: createSrcEvent() }))).not.toThrow();
     });
 
-    it('Swipe accepts readable string direction options alongside numeric bitmasks', () => {
+    it('Swipe accepts readable string direction options alongside array directions', () => {
         const swipe = new Swipe({ direction: 'horizontal', threshold: 10, velocity: 0.3 });
         hammer.add(swipe);
         expect(swipe.getTouchAction()).toEqual(['pan-y']);
-        const events = recordEvents(hammer, 'swipeleft swiperight swipeup swipedown');
+        const dirs: string[] = [];
+        hammer.on('swipe', (ev) => {
+            dirs.push(ev.direction);
+        });
 
         recognizeSwipe({ distance: 40, offsetDirection: 'down', velocityX: 0, velocityY: 1.0, speed: 1.0 });
-        expect(events).toEqual([]);
+        expect(dirs).toEqual([]);
 
         recognizeSwipe({ distance: 40, offsetDirection: 'right', velocityX: 1.0, velocityY: 0, speed: 1.0 });
-        expect(events).toEqual(['swiperight']);
+        expect(dirs).toEqual(['right']);
 
         swipe.set({ direction: 'vertical' });
         expect(swipe.getTouchAction()).toEqual(['pan-x']);
         recognizeSwipe({ distance: 40, offsetDirection: 'down', velocityX: 0, velocityY: 1.0, speed: 1.0 });
-        expect(events).toEqual(['swiperight', 'swipedown']);
+        expect(dirs).toEqual(['right', 'down']);
     });
 });

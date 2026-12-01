@@ -88,7 +88,6 @@ export class Pan extends SimpleRecognizer<PanOptions> {
 
     override emit(frame: GestureFrame): void {
         const direction = resolvePanDirection(frame, resolveDirection(this.options.direction), this.state === 'began');
-        const additionalEvent = direction !== 'none' ? this.options.event! + direction : undefined;
-        super.emit(frame, additionalEvent, direction !== frame.direction ? { direction } : undefined);
+        super.emit(frame, direction !== frame.direction ? { direction } : undefined);
     }
 }

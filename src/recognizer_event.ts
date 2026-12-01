@@ -27,7 +27,7 @@ const DOM_EVENT_INIT: EventInit = {
  * Clean, immutable-per-emit gesture event delivered to listeners and composed DOM events.
  */
 export interface RecognizerEvent {
-    /** Emitted gesture event name (e.g. `'tap'`, `'panmove'`, `'swiperight'`). */
+    /** Emitted gesture event name (e.g. `'tap'`, `'panmove'`, `'swipe'`). */
     readonly type: string;
     /** Deepest DOM target inside the manager element (Shadow DOM aware via `composedPath()`). */
     readonly target: EventTarget;

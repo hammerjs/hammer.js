@@ -28,9 +28,11 @@ describe('Simultaneous recognition', () => {
         const doubleTap = new Tap({ event: 'doubletap', taps: 2 });
 
         hammer.add(...(doubleTapFirst ? [doubleTap, tap] : [tap, doubleTap]));
-        hammer.on('tap doubletap', (ev) => {
+        const onTap = (ev: { type: string }) => {
             counts[ev.type]++;
-        });
+        };
+        hammer.on('tap', onTap);
+        hammer.on('doubletap', onTap);
 
         return { counts, tap, doubleTap };
     }
@@ -141,11 +143,9 @@ describe('Simultaneous recognition', () => {
         hammer.add(rotate);
         rotate.recognizeWith(pan);
 
-        const panRightEvents: string[] = [];
         const panDirections: string[] = [];
         const rotateDirections: string[] = [];
 
-        hammer.on('panright', (ev) => panRightEvents.push(ev.type));
         hammer.on('panmove', (ev) => panDirections.push(ev.direction));
         hammer.on('rotatemove', (ev) => rotateDirections.push(ev.direction));
 
@@ -162,14 +162,12 @@ describe('Simultaneous recognition', () => {
         ], undefined, { target: el, timeStamp: 1016 });
 
         // Now move predominantly downward while rotating: horizontal Pan clamps direction to 'right',
-        // whereas simultaneous Rotate must still observe raw 'down' direction and emit no extra panright!
-        panRightEvents.length = 0;
+        // whereas simultaneous Rotate must still observe raw 'down' direction.
         feedInput(hammer, 'move', [
             { pointerId: 1, clientX: 125, clientY: 160 },
             { pointerId: 2, clientX: 215, clientY: 200 },
         ], undefined, { target: el, timeStamp: 1032 });
 
-        expect(panRightEvents).toHaveLength(1);
         expect(panDirections).toEqual(['right']);
         expect(rotateDirections).toEqual(['down']);
     });
