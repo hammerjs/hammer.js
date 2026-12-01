@@ -152,6 +152,10 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
             ]) {
                 expect(typeof winHammer[key]).toBe('function');
             }
+            const GlobalRecognizer = winHammer.Recognizer as { prototype: Record<string, unknown> };
+            const GlobalSimple = winHammer.SimpleRecognizer as new () => Record<string, unknown>;
+            expect(typeof GlobalRecognizer.prototype.emitEvent).toBe('function');
+            expect(new GlobalSimple().minPointers).toBe(1);
 
             // Web Worker self (no window)
             const workerSandbox: Record<string, unknown> = { console };
@@ -307,8 +311,10 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
                     '    // @ts-expect-error mismatched payload type on off() must be rejected',
                     '    custom.off("tap", (ev: PinchEvent) => void ev.scale);',
                     '    custom.on<PinchEvent>("custompinch", (ev) => void ev.scale);',
-                    '    // @ts-expect-error protected _minPointers is inaccessible outside subclasses',
-                    '    void pan?._minPointers;',
+                    '    // @ts-expect-error protected minPointers is inaccessible outside subclasses',
+                    '    void pan?.minPointers;',
+                    '    // @ts-expect-error protected emitEvent is inaccessible outside subclasses',
+                    '    void pan?.emitEvent;',
                     '    // @ts-expect-error recognizers is not accepted by Manager.set()',
                     '    custom.set({ recognizers: [] });',
                     '    // @ts-expect-error default ESM import must not pollute global window.Hammer',

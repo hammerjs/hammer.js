@@ -15,12 +15,12 @@ export class SimpleRecognizer<TOptions extends SimpleRecognizerOptions = SimpleR
         pointers: 1,
     };
 
-    protected _minPointers = 1;
+    protected minPointers = 1;
 
     test(frame: GestureFrame): boolean {
         const optionPointers = this.options.pointers;
         return optionPointers === 0
-            ? frame.pointers.length >= this._minPointers
+            ? frame.pointers.length >= this.minPointers
             : frame.pointers.length === optionPointers;
     }
 
@@ -38,7 +38,7 @@ export class SimpleRecognizer<TOptions extends SimpleRecognizerOptions = SimpleR
             if (!isRecognized) {
                 return 'failed';
             }
-            return (this.options.pointers === 0 && (frame.pointers.length - frame.changedPointers.length) >= this._minPointers)
+            return (this.options.pointers === 0 && (frame.pointers.length - frame.changedPointers.length) >= this.minPointers)
                 ? 'changed'
                 : 'ended';
         }

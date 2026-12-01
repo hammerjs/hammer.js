@@ -134,7 +134,7 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
         return this._simultaneous.has(otherRecognizer);
     }
 
-    protected _emitEvent(eventName: string, frame: GestureFrame, extra?: RecognizerEventExtra): void {
+    protected emitEvent(eventName: string, frame: GestureFrame, extra?: RecognizerEventExtra): void {
         const { manager } = this;
         if (manager?._hasListeners(eventName)) {
             manager.emit(eventName, createRecognizerEvent(eventName, frame, extra));
@@ -152,23 +152,23 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
         }
         const { state } = this;
         if (state === 'began' || state === 'changed') {
-            this._emitEvent(state === 'began' ? `${event}start` : `${event}move`, frame, extra);
+            this.emitEvent(state === 'began' ? `${event}start` : `${event}move`, frame, extra);
             if (!canContinueEmit(this, manager)) {
                 return;
             }
         }
-        this._emitEvent(event, frame, extra);
+        this.emitEvent(event, frame, extra);
         if (additionalEvent) {
             if (!canContinueEmit(this, manager)) {
                 return;
             }
-            this._emitEvent(additionalEvent, frame, extra);
+            this.emitEvent(additionalEvent, frame, extra);
         }
         if (state === 'ended' || state === 'cancelled') {
             if (!canContinueEmit(this, manager)) {
                 return;
             }
-            this._emitEvent(state === 'ended' ? `${event}end` : `${event}cancel`, frame, extra);
+            this.emitEvent(state === 'ended' ? `${event}end` : `${event}cancel`, frame, extra);
         }
     }
 

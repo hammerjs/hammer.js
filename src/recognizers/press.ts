@@ -103,12 +103,12 @@ export class Press extends Recognizer<PressOptions> {
             this._recognized = true;
             this.state = 'pending';
             this.manager._claimRecognizer(this);
-            this._emitEvent(this.options.event!, pressFrame, {
+            this.emitEvent(this.options.event!, pressFrame, {
                 timeStamp: pressFrame.timeStamp + elapsed,
                 deltaTime: pressFrame.deltaTime + elapsed,
             });
         } else if (frame.phase === 'end') {
-            this._emitEvent(`${this.options.event!}up`, frame);
+            this.emitEvent(`${this.options.event!}up`, frame);
         }
     }
 }

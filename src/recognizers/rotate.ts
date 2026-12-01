@@ -28,7 +28,7 @@ export class Rotate extends SimpleRecognizer<RotateOptions> {
         pointers: 2,
     };
 
-    protected override _minPointers = 2;
+    protected override minPointers = 2;
 
     override getTouchAction(): string[] {
         return ['none'];
