@@ -212,7 +212,7 @@ describe('Swipe Gesture', () => {
         expect(events).toEqual(['swipe', 'swiperight']);
 
         events.length = 0;
-        hammer._session!.stopped = 'forced';
+        hammer._stopped = 'forced';
         swipe.state = 'recognized';
         swipe.emit(createInputData({ offsetDirection: 'right', srcEvent: createSrcEvent() }));
         expect(events).toHaveLength(0);

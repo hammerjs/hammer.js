@@ -126,6 +126,8 @@ export class Manager {
     options: Required<Omit<ManagerOptions, 'recognizers'>>;
     private readonly _handlers = new Map<string, Map<RecognizerEventListener, boolean>>();
     _session: GestureSession | null = null;
+    _stopped: 'stop' | 'forced' | null = null;
+    _curRecognizer: Recognizer | null = null;
     recognizers: Recognizer[] = [];
     private _recognizersSnapshot: readonly Recognizer[] | null = null;
     private _styles: InlineStyles;
@@ -240,11 +242,11 @@ export class Manager {
      */
     stop(force?: boolean): this {
         if (this._session) {
-            if (force || this._session.stopped !== 'forced') {
-                this._session.stopped = force ? 'forced' : 'stop';
+            if (force || this._stopped !== 'forced') {
+                this._stopped = force ? 'forced' : 'stop';
             }
             if (force) {
-                this._session.curRecognizer = null;
+                this._curRecognizer = null;
                 this._session.prevFrame = null;
             }
         }
@@ -278,7 +280,7 @@ export class Manager {
 
         if (isFirst || !this._session) {
             if (isFirst) {
-                const stopped = Boolean(this._session?.stopped);
+                const stopped = Boolean(this._stopped);
                 for (const recognizer of this.recognizers) {
                     if (stopped || recognizer.state === 'began' || recognizer.state === 'changed') {
                         recognizer.reset();
@@ -289,7 +291,7 @@ export class Manager {
                             req.manager && req.manager !== this &&
                             !req.manager._session?.prevFrame &&
                             req.state !== 'failed' &&
-                            (isTerminalState(req.state) || Boolean(req.manager._session?.stopped))
+                            (isTerminalState(req.state) || Boolean(req.manager._stopped))
                         ) {
                             req.state = 'possible';
                         }
@@ -297,9 +299,11 @@ export class Manager {
                 }
             }
             this._session = new GestureSession();
+            this._stopped = null;
+            this._curRecognizer = null;
         }
 
-        if (this._session.stopped) {
+        if (this._stopped) {
             if ((phase === 'end' || phase === 'cancel') && snapshot.pointers.length === snapshot.changedPointers.length) {
                 this._session.prevFrame = null;
             }
@@ -337,21 +341,21 @@ export class Manager {
             return;
         }
         const session = (this._session ||= new GestureSession());
-        if (session.stopped) {
+        if (this._stopped) {
             return;
         }
 
         // Holds the recognizer that is currently active or recognized in this frame
-        let curRecognizer = session.curRecognizer;
+        let curRecognizer = this._curRecognizer;
 
         // Reset when the last recognizer is completed, cancelled, or failed (promoting any simultaneous active recognizer)
         if (!curRecognizer || isTerminalState(curRecognizer.state)) {
-            curRecognizer = session.curRecognizer = this._findActiveRecognizer(curRecognizer);
+            curRecognizer = this._curRecognizer = this._findActiveRecognizer(curRecognizer);
         }
 
         const recognizers = this._recognizersSnapshot ?? (this._recognizersSnapshot = this.recognizers.slice());
         for (const recognizer of recognizers) {
-            if (session.stopped === 'forced') {
+            if (this._session !== session || this._stopped === 'forced') {
                 break;
             }
             if (recognizer.manager !== this) {
@@ -365,15 +369,15 @@ export class Manager {
                 recognizer._canRecognizeWith(curRecognizer)
             ) {
                 recognizer._recognize(frame);
-                curRecognizer = session.curRecognizer;
+                curRecognizer = this._curRecognizer;
                 if (curRecognizer === recognizer && (recognizer.state === 'cancelled' || recognizer.state === 'failed')) {
-                    curRecognizer = session.curRecognizer = this._findActiveRecognizer(recognizer);
+                    curRecognizer = this._curRecognizer = this._findActiveRecognizer(recognizer);
                 } else if (
                     !curRecognizer && recognizer.manager === this &&
                     (recognizer.state === 'began' || recognizer.state === 'changed' ||
                         recognizer.state === 'ended' || recognizer.state === 'recognized')
                 ) {
-                    curRecognizer = session.curRecognizer = recognizer;
+                    curRecognizer = this._curRecognizer = recognizer;
                 }
             } else {
                 recognizer.reset();
@@ -460,25 +464,24 @@ export class Manager {
     }
 
     /**
-     * Claim `session.curRecognizer` if no active non-terminal recognizer holds it.
+     * Claim `_curRecognizer` if no active non-terminal recognizer holds it.
      */
     _claimRecognizer(recognizer: Recognizer): void {
-        const session = this._session;
-        if (!session) {
+        if (!this._session) {
             return;
         }
-        const cur = session.curRecognizer;
+        const cur = this._curRecognizer;
         if (!cur || isTerminalState(cur.state)) {
-            session.curRecognizer = recognizer;
+            this._curRecognizer = recognizer;
         }
     }
 
     /**
-     * Release `session.curRecognizer` if currently held by `recognizer`.
+     * Release `_curRecognizer` if currently held by `recognizer`.
      */
     _releaseRecognizer(recognizer: Recognizer): void {
-        if (this._session?.curRecognizer === recognizer) {
-            this._session.curRecognizer = this._findActiveRecognizer(recognizer);
+        if (this._curRecognizer === recognizer) {
+            this._curRecognizer = this._findActiveRecognizer(recognizer);
         }
     }
 
@@ -486,11 +489,10 @@ export class Manager {
      * Complete a delayed async recognition (`Tap`, `Press`) if the manager and recognizer are still active.
      */
     _completeAsync(recognizer: Recognizer, frame: GestureFrame): void {
-        const session = this._session;
-        const cur = session?.curRecognizer ?? null;
+        const cur = this._curRecognizer;
         const active = Boolean(
             this.element &&
-            !session?.stopped &&
+            !this._stopped &&
             isEnabled(this.options.enable, this) &&
             isEnabled(recognizer.options.enable, recognizer, frame) &&
             (!cur || cur === recognizer || cur.state === 'failed' || cur.state === 'cancelled' || recognizer._canRecognizeWith(cur)),
@@ -569,7 +571,7 @@ export class Manager {
     }
 
     _isForcedStopped(): boolean {
-        return this._session?.stopped === 'forced';
+        return this._stopped === 'forced';
     }
 
     _emitFrame(event: string, frame: GestureFrame, extra?: RecognizerEventExtra): void {
@@ -650,6 +652,8 @@ export class Manager {
         this._recognizersSnapshot = null;
         this._handlers.clear();
         this._session = null;
+        this._stopped = null;
+        this._curRecognizer = null;
         this._pointers?.destroy();
         this._pointers = null;
         this.element = null;

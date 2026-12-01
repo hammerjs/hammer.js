@@ -170,7 +170,7 @@ describe('Recognizer & SimpleRecognizer', () => {
         expect(events).toEqual(['panstart']);
 
         events = [];
-        manager._session!.stopped = null;
+        manager._stopped = null;
         const swipe = manager.get('swipe')!;
         swipe.state = 'recognized';
         swipe.emit(createInputData({ offsetDirection: 'right', srcEvent: createSrcEvent() }));

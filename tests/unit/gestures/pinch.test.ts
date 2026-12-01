@@ -120,7 +120,7 @@ describe('Pinch Gesture', () => {
         feedInput(hammer, 'end', [p1Moved, p2Spread], undefined, { target: el, timeStamp: 50 });
 
         expect(events).toEqual(['panstart', 'pancancel', 'pinchstart', 'pinchout', 'pinchout', 'pinchend']);
-        expect(hammer._session?.curRecognizer?.options.event).toBe('pinch');
+        expect(hammer._curRecognizer?.options.event).toBe('pinch');
     });
 
     it('Pinch with pointers: 0 ignores 1-finger frames and ends when dropping from 2 fingers to 1', () => {

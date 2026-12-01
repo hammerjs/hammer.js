@@ -215,13 +215,13 @@ describe('Press Gesture', () => {
         press2._recognize(makePressInput());
         pan.state = 'began';
         manager._session = new GestureSession();
-        manager._session.curRecognizer = pan;
+        manager._curRecognizer = pan;
 
         vi.advanceTimersByTime(50);
         expect(events).toEqual([]);
         expect(vi.getTimerCount()).toBe(0);
 
-        manager._session.curRecognizer = null;
+        manager._curRecognizer = null;
         press2.set({ time: 0 });
         press2._recognize(makePressInput());
         expect(events).toEqual(['press2']);
@@ -327,12 +327,12 @@ describe('Press Gesture', () => {
         manager._session = new GestureSession();
         press2._recognize(makePressInput({ phase: 'start', distance: 0 }));
         press2.state = 'possible';
-        manager._session.curRecognizer = press2;
+        manager._curRecognizer = press2;
         enabled = false;
 
         vi.advanceTimersByTime(30);
         expect(press2.state).toBe('failed');
-        expect(manager._session.curRecognizer).toBeNull();
+        expect(manager._curRecognizer).toBeNull();
     });
 
     it('Press reports possible while waiting on timer and cancelled when invalidated after emitting', () => {

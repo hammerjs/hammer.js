@@ -9,7 +9,6 @@ import {
 } from './geometry.ts';
 import type { GestureDirection, Point } from './geometry.ts';
 import type { GesturePhase, PointerSnapshot } from './pointer_tracker.ts';
-import type { Recognizer } from './recognizer.ts';
 import { VelocityTracker } from './velocity_tracker.ts';
 
 /**
@@ -63,12 +62,10 @@ function resolveEventTarget(srcEvent: PointerEvent | FocusEvent, managerElement:
 }
 
 /**
- * Holds cross-frame pointer & recognizer state for a single gesture interaction
- * and builds immutable `GestureFrame` snapshots from incoming raw pointer updates.
+ * Holds cross-frame pointer & motion state for a single gesture interaction
+ * and builds immutable `GestureFrame` snapshots from incoming pointer snapshots.
  */
 export class GestureSession {
-    stopped: 'stop' | 'forced' | null = null;
-    curRecognizer: Recognizer | null = null;
     prevFrame: GestureFrame | null = null;
     readonly velocityTracker = new VelocityTracker();
 

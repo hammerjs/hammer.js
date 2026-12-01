@@ -349,11 +349,11 @@ describe('Hammer & Manager', () => {
 
         dispatchPointerEvent(el, 'start', 10, 10);
         dispatchPointerEvent(el, 'move', 25, 10);
-        expect(hammer._session?.curRecognizer?.options.event).toBe('pan1');
+        expect(hammer._curRecognizer?.options.event).toBe('pan1');
 
         dispatchPointerEvent(el, 'move', 40, 10);
         expect(pan2Events).toHaveLength(1);
-        expect(hammer._session?.curRecognizer?.options.event).toBe('pan2');
+        expect(hammer._curRecognizer?.options.event).toBe('pan2');
     });
 
     it('Manager.recognize safely handles removing later or current recognizers mid-cycle', () => {
@@ -467,8 +467,9 @@ describe('Hammer & Manager', () => {
         expect(events).toEqual(['pan1start']);
 
         hammer._session = new GestureSession();
+        hammer._stopped = null;
         hammer.stop();
-        expect(hammer._session.stopped).toBe('stop');
+        expect(hammer._stopped).toBe('stop');
         hammer.destroy();
 
         hammer = new Manager(el, { recognizers: [new Pan({ threshold: 5 })] });
@@ -486,7 +487,7 @@ describe('Hammer & Manager', () => {
         });
         feedPoint(hammer, 'start', 0, 0, { target: el, timeStamp: 10 });
         feedPoint(hammer, 'move', 20, 0, { target: el, timeStamp: 20 });
-        expect(hammer._session?.stopped).toBe('forced');
+        expect(hammer._stopped).toBe('forced');
         expect(seen).toEqual(['panstart-1', 'panstart-2']);
     });
 
@@ -509,7 +510,7 @@ describe('Hammer & Manager', () => {
         };
 
         movePan(20);
-        expect(hammer._session?.curRecognizer).toBe(hammer.get('pan1'));
+        expect(hammer._curRecognizer).toBe(hammer.get('pan1'));
         expect(pan2Events).toEqual([]);
 
         pan1Enabled = false;
@@ -518,7 +519,7 @@ describe('Hammer & Manager', () => {
 
         movePan(50);
         expect(pan2Events).toEqual(['pan2start']);
-        expect(hammer._session?.curRecognizer).toBe(hammer.get('pan2'));
+        expect(hammer._curRecognizer).toBe(hammer.get('pan2'));
         hammer.destroy();
 
         hammer = new Manager(el, {
@@ -612,9 +613,9 @@ describe('Hammer & Manager', () => {
         hammer = new Manager(el, { recognizers: [new Tap()] });
         const tapRec = hammer.get('tap')!;
         hammer._session = new GestureSession();
-        hammer._session.curRecognizer = tapRec;
+        hammer._curRecognizer = tapRec;
         hammer.stop(true);
-        expect(hammer._session.curRecognizer).toBeNull();
+        expect(hammer._curRecognizer).toBeNull();
         hammer.destroy();
 
         // 3. Blocked recognizer resets state to STATE_POSSIBLE when curRecognizer blocks it
@@ -628,7 +629,7 @@ describe('Hammer & Manager', () => {
         pan2.state = 'failed';
         feedPoint(hammer, 'start', 0, 0, { target: el, timeStamp: 10 });
         feedPoint(hammer, 'move', 20, 0, { target: el, timeStamp: 20 });
-        expect(hammer._session?.curRecognizer?.options.event).toBe('pan1');
+        expect(hammer._curRecognizer?.options.event).toBe('pan1');
         expect(pan2.state).toBe('possible');
         hammer.destroy();
 
