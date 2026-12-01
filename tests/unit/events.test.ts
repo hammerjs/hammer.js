@@ -434,5 +434,40 @@ describe('EventEmitter & DOM Events', () => {
         mgr.emit('tap', data);
         mgr.emit('tap', data);
         expect(order).toEqual(['A', 'B', 'B']);
+
+        // 4. Re-entrant off(), on(), nested emit() with once, and 3->2->1 listener transitions
+        const reentrant: string[] = [];
+        const fnC = () => reentrant.push('C');
+        const fn2 = () => reentrant.push('2');
+        const fn1 = () => {
+            reentrant.push('1');
+            mgr.off('retest', fn2);
+            mgr.on('retest', fnC);
+        };
+        mgr.on('retest', fn1);
+        mgr.on('retest', fn2);
+        mgr.emit('retest', data);
+        // fn2 was removed mid-emit and fnC was added mid-emit (snapshot semantics)
+        expect(reentrant).toEqual(['1']);
+        // Next emit fires fn1 and fnC
+        reentrant.length = 0;
+        mgr.emit('retest', data);
+        expect(reentrant).toEqual(['1', 'C']);
+
+        // Nested re-entrant emit must not double-fire a { once: true } listener
+        const nested: string[] = [];
+        let recursed = false;
+        const n1 = () => {
+            nested.push('n1');
+            if (!recursed) {
+                recursed = true;
+                mgr.emit('nested', data);
+            }
+        };
+        const n2 = () => nested.push('n2');
+        mgr.on('nested', n1);
+        mgr.on('nested', n2, { once: true });
+        mgr.emit('nested', data);
+        expect(nested).toEqual(['n1', 'n1', 'n2']);
     });
 });

@@ -6,7 +6,6 @@ import type {
     RecognizerEvent,
     RecognizerEventExtra,
     RecognizerEventListener,
-    RecognizerEventListenerOptions,
 } from './recognizer_event.ts';
 import { PointerTracker } from './pointer_tracker.ts';
 import type { GesturePhase, PointerType, PointerSnapshot } from './pointer_tracker.ts';
@@ -513,14 +512,14 @@ export class Manager {
     on<S extends keyof RecognizerEventMap | (string & {})>(
         events: S,
         handler: RecognizerEventListener<RecognizerEventFor<S>>,
-        options?: RecognizerEventListenerOptions,
+        options?: { once?: boolean },
     ): this;
     on<TEvent extends RecognizerEvent = RecognizerEvent>(
         events: string,
         handler: RecognizerEventListener<NoInfer<TEvent>>,
-        options?: RecognizerEventListenerOptions,
+        options?: { once?: boolean },
     ): this;
-    on(events: string, handler: RecognizerEventListener<any>, options?: RecognizerEventListenerOptions): this {
+    on(events: string, handler: RecognizerEventListener<any>, options?: { once?: boolean }): this {
         if (this.element) {
             this._events.on(events, handler, options);
         }
@@ -561,22 +560,20 @@ export class Manager {
         if (!this.element) {
             return;
         }
-        const { domEvents } = this.options;
-        if (!domEvents && !this._events.has(event)) {
+        if (!this.options.domEvents) {
+            if (data.type === event) {
+                this._events.emit(event, data);
+            } else if (this._events.has(event)) {
+                this._events.emit(event, { ...data, type: event });
+            }
             return;
         }
 
         const emitted: RecognizerEvent = data.type === event ? data : { ...data, type: event };
-
-        // Optionally dispatch a composed DOM Event
-        if (domEvents) {
-            triggerDomEvent(event, emitted, this.element);
-            if (!this.element) {
-                return;
-            }
+        triggerDomEvent(event, emitted, this.element);
+        if (this.element) {
+            this._events.emit(event, emitted);
         }
-
-        this._events.emit(event, emitted);
     }
 
     /**

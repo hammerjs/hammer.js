@@ -4,7 +4,6 @@ export type {
     RecognizerEvent,
     RecognizerEventExtra,
     RecognizerEventListener,
-    RecognizerEventListenerOptions,
 } from './recognizer_event.ts';
 export type {
     CardinalDirection,

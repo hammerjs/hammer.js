@@ -11,12 +11,6 @@ export interface RecognizerEventExtra {
     [key: string]: unknown;
 }
 
-/** Options accepted by `Manager.on()`. */
-export interface RecognizerEventListenerOptions {
-    /** Automatically remove the listener after it fires once for each bound event name. @default false */
-    once?: boolean;
-}
-
 export type RecognizerEventListener<TEvent extends RecognizerEvent = RecognizerEvent> = (event: TEvent) => void;
 
 export interface GestureDomEvent<TEvent extends RecognizerEvent = RecognizerEvent> extends Event {

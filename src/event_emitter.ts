@@ -1,87 +1,148 @@
-export interface EventListenerOptions {
-    /** Automatically remove the listener after it fires once for each bound event name. @default false */
-    once?: boolean;
-}
-
 export type EventListener<TEvent> = (event: TEvent) => void;
 
-function splitEvents(events: string): string[] {
-    const trimmed = events.trim();
-    return trimmed ? trimmed.split(/\s+/) : [];
+interface ListenerEntry<TEvent> {
+    _fn: EventListener<TEvent>;
+    _once: boolean;
+    _active: boolean;
+}
+
+type EventSlot<TEvent> = ListenerEntry<TEvent> | ListenerEntry<TEvent>[];
+
+const WHITESPACE_RE = /\s+/;
+
+function deactivate<TEvent>(slot: EventSlot<TEvent>): void {
+    if (Array.isArray(slot)) {
+        for (const entry of slot) {
+            entry._active = false;
+        }
+    } else {
+        slot._active = false;
+    }
 }
 
 /**
- * Lightweight, re-entrancy-safe event emitter supporting space-separated event names and `{ once: true }`.
+ * Lightweight, zero-allocation-on-emit event emitter supporting space-separated event names,
+ * `{ once: true }`, and re-entrancy-safe copy-on-write dispatch.
  */
 export class EventEmitter<TEvent = unknown> {
-    private readonly _handlers = new Map<string, Map<EventListener<TEvent>, boolean>>();
+    private readonly _events = new Map<string, EventSlot<TEvent>>();
 
     has(event: string): boolean {
-        return Boolean(this._handlers.get(event)?.size);
+        return this._events.has(event);
     }
 
-    on(events: string, handler: EventListener<TEvent>, options?: EventListenerOptions): void {
+    on(events: string, handler: EventListener<TEvent>, options?: { once?: boolean }): void {
+        const trimmed = events.trim();
+        if (!trimmed) {
+            return;
+        }
         const once = Boolean(options?.once);
-        const handlers = this._handlers;
-        for (const event of splitEvents(events)) {
-            let bucket = handlers.get(event);
-            if (!bucket) {
-                bucket = new Map();
-                handlers.set(event, bucket);
-            }
-            bucket.set(handler, once);
+        if (!WHITESPACE_RE.test(trimmed)) {
+            this._add(trimmed, handler, once);
+            return;
+        }
+        for (const event of trimmed.split(WHITESPACE_RE)) {
+            this._add(event, handler, once);
         }
     }
 
     off(events: string, handler?: EventListener<TEvent>): void {
-        const handlers = this._handlers;
-        for (const event of splitEvents(events)) {
-            if (!handler) {
-                handlers.delete(event);
-            } else {
-                const bucket = handlers.get(event);
-                if (bucket?.delete(handler) && !bucket.size) {
-                    handlers.delete(event);
-                }
-            }
+        const trimmed = events.trim();
+        if (!trimmed) {
+            return;
+        }
+        if (!WHITESPACE_RE.test(trimmed)) {
+            this._remove(trimmed, handler);
+            return;
+        }
+        for (const event of trimmed.split(WHITESPACE_RE)) {
+            this._remove(event, handler);
         }
     }
 
     emit(event: string, data: TEvent): void {
-        const handlers = this._handlers;
-        const bucket = handlers.get(event);
-        if (!bucket?.size) {
+        const slot = this._events.get(event);
+        if (!slot) {
             return;
         }
-        if (bucket.size === 1) {
-            for (const [handler, once] of bucket) {
-                if (once) {
-                    handlers.delete(event);
-                }
-                handler(data);
-                return;
+        if (!Array.isArray(slot)) {
+            if (slot._once) {
+                slot._active = false;
+                this._events.delete(event);
             }
+            slot._fn(data);
+            return;
         }
-        for (const handler of Array.from(bucket.keys())) {
-            const curBucket = handlers.get(event);
-            if (!curBucket) {
-                break;
-            }
-            const curOnce = curBucket.get(handler);
-            if (curOnce === undefined) {
+        for (let i = 0; i < slot.length; i++) {
+            const entry = slot[i];
+            if (!entry._active) {
                 continue;
             }
-            if (curOnce) {
-                curBucket.delete(handler);
-                if (!curBucket.size) {
-                    handlers.delete(event);
-                }
+            if (entry._once) {
+                this._remove(event, entry._fn);
             }
-            handler(data);
+            entry._fn(data);
         }
     }
 
     clear(): void {
-        this._handlers.clear();
+        for (const slot of this._events.values()) {
+            deactivate(slot);
+        }
+        this._events.clear();
+    }
+
+    private _add(event: string, _fn: EventListener<TEvent>, _once: boolean): void {
+        const slot = this._events.get(event);
+        if (!slot) {
+            this._events.set(event, { _fn, _once, _active: true });
+            return;
+        }
+        if (!Array.isArray(slot)) {
+            if (slot._fn === _fn) {
+                slot._once = _once;
+            } else {
+                this._events.set(event, [slot, { _fn, _once, _active: true }]);
+            }
+            return;
+        }
+        for (let i = 0; i < slot.length; i++) {
+            if (slot[i]._fn === _fn) {
+                slot[i]._once = _once;
+                return;
+            }
+        }
+        this._events.set(event, [...slot, { _fn, _once, _active: true }]);
+    }
+
+    private _remove(event: string, fn?: EventListener<TEvent>): void {
+        const slot = this._events.get(event);
+        if (!slot) {
+            return;
+        }
+        if (!fn) {
+            deactivate(slot);
+            this._events.delete(event);
+            return;
+        }
+        if (!Array.isArray(slot)) {
+            if (slot._fn === fn) {
+                slot._active = false;
+                this._events.delete(event);
+            }
+            return;
+        }
+        const idx = slot.findIndex((entry) => entry._fn === fn);
+        if (idx < 0) {
+            return;
+        }
+        slot[idx]._active = false;
+        if (slot.length === 2) {
+            this._events.set(event, slot[1 - idx]);
+            return;
+        }
+        const next = slot.slice();
+        next.splice(idx, 1);
+        this._events.set(event, next);
     }
 }

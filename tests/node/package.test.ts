@@ -233,7 +233,7 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
             writeFileSync(
                 path.join(tmpDir, 'esm.ts'),
                 [
-                    "import Hammer, { SimpleRecognizer, Manager, Pan, Pinch, Press, Rotate, Swipe, Tap, VERSION, type SimpleRecognizerOptions, type CardinalDirection, type DirectionOption, type GestureDirection, type GesturePhase, type PanOptions, type PinchEvent, type GestureFrame, type RecognizerEvent, type RecognizerEventListener, type RecognizerEventListenerOptions, type RecognizerState, type RotateEvent, type TapEvent, type TouchAction } from 'hammerjs';",
+                    "import Hammer, { SimpleRecognizer, Manager, Pan, Pinch, Press, Rotate, Swipe, Tap, VERSION, type SimpleRecognizerOptions, type CardinalDirection, type DirectionOption, type GestureDirection, type GesturePhase, type PanOptions, type PinchEvent, type GestureFrame, type RecognizerEvent, type RecognizerEventListener, type RecognizerState, type RotateEvent, type TapEvent, type TouchAction } from 'hammerjs';",
                     '',
                     'interface CustomOptions extends SimpleRecognizerOptions {',
                     '    threshold?: number;',
@@ -276,7 +276,6 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
                     '    });',
                     '    const chained: Manager = custom.add(new Pan()).add(new Tap());',
                     '    void chained;',
-                    '    const onceOpts: RecognizerEventListenerOptions = { once: true };',
                     '    const onPan: RecognizerEventListener = (ev: RecognizerEvent) => {',
                     '        const phase: GesturePhase = ev.phase;',
                     '        const dir: GestureDirection = ev.direction;',
@@ -288,7 +287,7 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
                     '        void ev.offsetDirection;',
                     '        void [phase, dir, spd, pressure];',
                     '    };',
-                    '    custom.on("pan", onPan, onceOpts);',
+                    '    custom.on("pan", onPan, { once: true });',
                     '    custom.on("tap doubletap", (ev) => {',
                     '        const t: TapEvent = ev;',
                     '        const count: number = t.tapCount;',
