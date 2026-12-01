@@ -24,10 +24,10 @@ export class Press extends Recognizer<PressOptions> {
         threshold: 9,
     };
 
-    private _timer: ReturnType<typeof setTimeout> | null = null;
-    private _frame: GestureFrame | null = null;
-    private _recognized = false;
-    private _startNow = 0;
+    private timer: ReturnType<typeof setTimeout> | null = null;
+    private frame: GestureFrame | null = null;
+    private recognized = false;
+    private startNow = 0;
 
     override process(frame: GestureFrame): RecognizerState {
         const { options } = this;
@@ -40,9 +40,9 @@ export class Press extends Recognizer<PressOptions> {
 
         if (
             !validMovement || !validPointers || frame.phase === 'cancel' ||
-            (frame.phase === 'end' && !isPartialEnd && !this._recognized)
+            (frame.phase === 'end' && !isPartialEnd && !this.recognized)
         ) {
-            const wasRecognized = this._recognized;
+            const wasRecognized = this.recognized;
             this.reset();
             return wasRecognized ? 'cancelled' : 'failed';
         }
@@ -50,28 +50,28 @@ export class Press extends Recognizer<PressOptions> {
             this.reset();
             return 'recognized';
         }
-        if (this._recognized) {
+        if (this.recognized) {
             return 'pending';
         }
-        if (frame.phase === 'start' && this._timer === null) {
+        if (frame.phase === 'start' && this.timer === null) {
             const holdTime = options.time!;
-            this._frame = frame;
-            this._startNow = performance.now();
+            this.frame = frame;
+            this.startNow = performance.now();
             if (holdTime <= 0) {
                 return 'recognized';
             }
-            this._timer = setTimeout(() => {
-                this._timer = null;
-                if (this._frame) {
-                    this.completeAsync(this._frame);
+            this.timer = setTimeout(() => {
+                this.timer = null;
+                if (this.frame) {
+                    this.completeAsync(this.frame);
                 }
             }, holdTime);
             return 'possible';
         }
-        if (this._timer !== null) {
+        if (this.timer !== null) {
             if (!isPartialEnd) {
-                this._frame = frame;
-                this._startNow = performance.now();
+                this.frame = frame;
+                this.startNow = performance.now();
             }
             return 'possible';
         }
@@ -79,13 +79,13 @@ export class Press extends Recognizer<PressOptions> {
     }
 
     override reset(): void {
-        if (this._timer !== null) {
-            clearTimeout(this._timer);
-            this._timer = null;
+        if (this.timer !== null) {
+            clearTimeout(this.timer);
+            this.timer = null;
         }
-        this._recognized = false;
-        this._frame = null;
-        this._startNow = 0;
+        this.recognized = false;
+        this.frame = null;
+        this.startNow = 0;
     }
 
     override emit(frame: GestureFrame): void {
@@ -93,11 +93,11 @@ export class Press extends Recognizer<PressOptions> {
             return;
         }
 
-        if (this._frame) {
-            const pressFrame = this._frame;
-            const elapsed = Math.max(0, performance.now() - this._startNow);
-            this._frame = null;
-            this._recognized = true;
+        if (this.frame) {
+            const pressFrame = this.frame;
+            const elapsed = Math.max(0, performance.now() - this.startNow);
+            this.frame = null;
+            this.recognized = true;
             this.state = 'pending';
             this.claim();
             this.emitEvent(this.options.event!, pressFrame, {

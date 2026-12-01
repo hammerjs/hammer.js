@@ -125,7 +125,7 @@ export function feedInput(
 ): void {
     const timeStamp = extra?.timeStamp ?? performance.now();
     const srcEvent = createSrcEvent({ pointerType: 'touch', ...extra, timeStamp });
-    manager._handlePointer(phase, {
+    manager.handlePointer(phase, {
         pointers: pointers as PointerEvent[],
         changedPointers: (changedPointers ?? pointers) as PointerEvent[],
         timeStamp,

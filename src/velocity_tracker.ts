@@ -22,18 +22,18 @@ const CAPACITY_MASK = CAPACITY - 1;
  * and computes recency-weighted 1st-order least-squares (LSQ1) velocity in `px/ms`.
  */
 export class VelocityTracker {
-    private readonly _t = new Float64Array(CAPACITY);
-    private readonly _x = new Float64Array(CAPACITY);
-    private readonly _y = new Float64Array(CAPACITY);
-    private _head = 0;
-    private _size = 0;
+    private readonly t = new Float64Array(CAPACITY);
+    private readonly x = new Float64Array(CAPACITY);
+    private readonly y = new Float64Array(CAPACITY);
+    private head = 0;
+    private size = 0;
 
     /**
      * Clear all recorded velocity samples.
      */
     reset(): void {
-        this._head = 0;
-        this._size = 0;
+        this.head = 0;
+        this.size = 0;
     }
 
     /**
@@ -45,33 +45,33 @@ export class VelocityTracker {
             return;
         }
 
-        if (this._size > 0) {
-            const lastIdx = (this._head + this._size - 1) & CAPACITY_MASK;
-            const dt = timeStamp - this._t[lastIdx];
+        if (this.size > 0) {
+            const lastIdx = (this.head + this.size - 1) & CAPACITY_MASK;
+            const dt = timeStamp - this.t[lastIdx];
             if (dt > VELOCITY_ASSUME_STOPPED_MS || dt < -VELOCITY_HORIZON_MS) {
                 this.reset();
             } else if (dt < 0) {
                 return;
             } else if (dt < VELOCITY_MIN_SAMPLE_INTERVAL_MS) {
-                if (dt === 0 || this._size > 1) {
-                    this._x[lastIdx] = x;
-                    this._y[lastIdx] = y;
+                if (dt === 0 || this.size > 1) {
+                    this.x[lastIdx] = x;
+                    this.y[lastIdx] = y;
                 }
                 return;
             }
         }
 
         let writeIdx: number;
-        if (this._size < CAPACITY) {
-            writeIdx = (this._head + this._size) & CAPACITY_MASK;
-            this._size++;
+        if (this.size < CAPACITY) {
+            writeIdx = (this.head + this.size) & CAPACITY_MASK;
+            this.size++;
         } else {
-            writeIdx = this._head;
-            this._head = (this._head + 1) & CAPACITY_MASK;
+            writeIdx = this.head;
+            this.head = (this.head + 1) & CAPACITY_MASK;
         }
-        this._t[writeIdx] = timeStamp;
-        this._x[writeIdx] = x;
-        this._y[writeIdx] = y;
+        this.t[writeIdx] = timeStamp;
+        this.x[writeIdx] = x;
+        this.y[writeIdx] = y;
     }
 
     /**
@@ -98,7 +98,7 @@ export class VelocityTracker {
 
                     for (const c of coalesced) {
                         const cTime = c.timeStamp;
-                        const latestT = this._size > 0 ? this._t[(this._head + this._size - 1) & CAPACITY_MASK] : undefined;
+                        const latestT = this.size > 0 ? this.t[(this.head + this.size - 1) & CAPACITY_MASK] : undefined;
                         if (
                             cTime > 0 &&
                             (timeStamp - cTime) >= VELOCITY_MIN_SAMPLE_INTERVAL_MS &&
@@ -135,13 +135,13 @@ export class VelocityTracker {
      * and records 1-frame or stationary-then-flick liftoffs.
      */
     endSample(timeStamp: number, x: number, y: number): void {
-        if (this._size === 0 || !Number.isFinite(timeStamp)) {
+        if (this.size === 0 || !Number.isFinite(timeStamp)) {
             return;
         }
-        const lastIdx = (this._head + this._size - 1) & CAPACITY_MASK;
-        const lastT = this._t[lastIdx];
-        const lastX = this._x[lastIdx];
-        const lastY = this._y[lastIdx];
+        const lastIdx = (this.head + this.size - 1) & CAPACITY_MASK;
+        const lastT = this.t[lastIdx];
+        const lastX = this.x[lastIdx];
+        const lastY = this.y[lastIdx];
         const dt = timeStamp - lastT;
 
         if (dt > VELOCITY_ASSUME_STOPPED_MS || dt < -VELOCITY_HORIZON_MS) {
@@ -149,7 +149,7 @@ export class VelocityTracker {
         } else if (
             dt >= VELOCITY_MIN_SAMPLE_INTERVAL_MS &&
             (x !== lastX || y !== lastY) &&
-            (this._size < 3 || !this._hasRecentMotion(lastT, lastX, lastY))
+            (this.size < 3 || !this.hasRecentMotion(lastT, lastX, lastY))
         ) {
             this.addSample(timeStamp, x, y);
         }
@@ -160,15 +160,15 @@ export class VelocityTracker {
      * over samples within the 100ms horizon.
      */
     compute(): VelocityEstimate {
-        const len = this._size;
+        const len = this.size;
         let velocityX = 0;
         let velocityY = 0;
 
         if (len >= 2) {
-            const t = this._t;
-            const x = this._x;
-            const y = this._y;
-            const head = this._head;
+            const t = this.t;
+            const x = this.x;
+            const y = this.y;
+            const head = this.head;
             const newestIdx = (head + len - 1) & CAPACITY_MASK;
             const newestTime = t[newestIdx];
             const newestX = x[newestIdx];
@@ -233,13 +233,13 @@ export class VelocityTracker {
         };
     }
 
-    private _hasRecentMotion(refT: number, refX: number, refY: number): boolean {
-        const t = this._t;
-        const x = this._x;
-        const y = this._y;
-        const head = this._head;
+    private hasRecentMotion(refT: number, refX: number, refY: number): boolean {
+        const t = this.t;
+        const x = this.x;
+        const y = this.y;
+        const head = this.head;
         const cutoff = refT - VELOCITY_HORIZON_MS;
-        for (let i = this._size - 2; i >= 0; i--) {
+        for (let i = this.size - 2; i >= 0; i--) {
             const idx = (head + i) & CAPACITY_MASK;
             if (t[idx] < cutoff) {
                 break;

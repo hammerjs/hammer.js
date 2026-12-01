@@ -1,9 +1,9 @@
 export type EventListener<TEvent> = (event: TEvent) => void;
 
 interface ListenerEntry<TEvent> {
-    _fn: EventListener<TEvent>;
-    _once: boolean;
-    _active: boolean;
+    fn: EventListener<TEvent>;
+    once: boolean;
+    active: boolean;
 }
 
 type EventSlot<TEvent> = ListenerEntry<TEvent> | ListenerEntry<TEvent>[];
@@ -11,10 +11,10 @@ type EventSlot<TEvent> = ListenerEntry<TEvent> | ListenerEntry<TEvent>[];
 function deactivate<TEvent>(slot: EventSlot<TEvent>): void {
     if (Array.isArray(slot)) {
         for (const entry of slot) {
-            entry._active = false;
+            entry.active = false;
         }
     } else {
-        slot._active = false;
+        slot.active = false;
     }
 }
 
@@ -23,99 +23,99 @@ function deactivate<TEvent>(slot: EventSlot<TEvent>): void {
  * and re-entrancy-safe copy-on-write dispatch.
  */
 export class EventEmitter<TEvent = unknown> {
-    private readonly _events = new Map<string, EventSlot<TEvent>>();
+    private readonly events = new Map<string, EventSlot<TEvent>>();
 
     has(event: string): boolean {
-        return this._events.has(event);
+        return this.events.has(event);
     }
 
-    on(event: string, _fn: EventListener<TEvent>, options?: { once?: boolean }): void {
+    on(event: string, fn: EventListener<TEvent>, options?: { once?: boolean }): void {
         if (!event) {
             return;
         }
-        const _once = Boolean(options?.once);
-        const slot = this._events.get(event);
+        const once = Boolean(options?.once);
+        const slot = this.events.get(event);
         if (!slot) {
-            this._events.set(event, { _fn, _once, _active: true });
+            this.events.set(event, { fn, once, active: true });
             return;
         }
         if (!Array.isArray(slot)) {
-            if (slot._fn === _fn) {
-                slot._once = _once;
+            if (slot.fn === fn) {
+                slot.once = once;
             } else {
-                this._events.set(event, [slot, { _fn, _once, _active: true }]);
+                this.events.set(event, [slot, { fn, once, active: true }]);
             }
             return;
         }
         for (let i = 0; i < slot.length; i++) {
-            if (slot[i]._fn === _fn) {
-                slot[i]._once = _once;
+            if (slot[i].fn === fn) {
+                slot[i].once = once;
                 return;
             }
         }
-        this._events.set(event, [...slot, { _fn, _once, _active: true }]);
+        this.events.set(event, [...slot, { fn, once, active: true }]);
     }
 
     off(event: string, fn?: EventListener<TEvent>): void {
-        const slot = this._events.get(event);
+        const slot = this.events.get(event);
         if (!slot) {
             return;
         }
         if (!fn) {
             deactivate(slot);
-            this._events.delete(event);
+            this.events.delete(event);
             return;
         }
         if (!Array.isArray(slot)) {
-            if (slot._fn === fn) {
-                slot._active = false;
-                this._events.delete(event);
+            if (slot.fn === fn) {
+                slot.active = false;
+                this.events.delete(event);
             }
             return;
         }
-        const idx = slot.findIndex((entry) => entry._fn === fn);
+        const idx = slot.findIndex((entry) => entry.fn === fn);
         if (idx < 0) {
             return;
         }
-        slot[idx]._active = false;
+        slot[idx].active = false;
         if (slot.length === 2) {
-            this._events.set(event, slot[1 - idx]);
+            this.events.set(event, slot[1 - idx]);
             return;
         }
         const next = slot.slice();
         next.splice(idx, 1);
-        this._events.set(event, next);
+        this.events.set(event, next);
     }
 
     emit(event: string, data: TEvent): void {
-        const slot = this._events.get(event);
+        const slot = this.events.get(event);
         if (!slot) {
             return;
         }
         if (!Array.isArray(slot)) {
-            if (slot._once) {
-                slot._active = false;
-                this._events.delete(event);
+            if (slot.once) {
+                slot.active = false;
+                this.events.delete(event);
             }
-            slot._fn(data);
+            slot.fn(data);
             return;
         }
         for (let i = 0; i < slot.length; i++) {
             const entry = slot[i];
-            if (!entry._active) {
+            if (!entry.active) {
                 continue;
             }
-            if (entry._once) {
-                this.off(event, entry._fn);
+            if (entry.once) {
+                this.off(event, entry.fn);
             }
-            entry._fn(data);
+            entry.fn(data);
         }
     }
 
     clear(): void {
-        for (const slot of this._events.values()) {
+        for (const slot of this.events.values()) {
             deactivate(slot);
         }
-        this._events.clear();
+        this.events.clear();
     }
 }

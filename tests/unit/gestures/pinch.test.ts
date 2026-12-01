@@ -39,19 +39,19 @@ describe('Pinch Gesture', () => {
                 events.push(`${ev.type}:${ev.scale}`);
             });
         }
-        pinch._recognize(createInputData({ phase: 'move', pointers: twoPtrs, scale: 1.5, srcEvent: srcEv }));
-        pinch._recognize(createInputData({ phase: 'move', pointers: twoPtrs, scale: 0.6, srcEvent: srcEv }));
-        pinch._recognize(createInputData({ phase: 'end', pointers: twoPtrs, scale: 0.6, srcEvent: srcEv }));
+        pinch.recognize(createInputData({ phase: 'move', pointers: twoPtrs, scale: 1.5, srcEvent: srcEv }));
+        pinch.recognize(createInputData({ phase: 'move', pointers: twoPtrs, scale: 0.6, srcEvent: srcEv }));
+        pinch.recognize(createInputData({ phase: 'end', pointers: twoPtrs, scale: 0.6, srcEvent: srcEv }));
         expect(events).toEqual(['pinchstart:1.5', 'pinchmove:0.6', 'pinchend:0.6']);
 
         events.length = 0;
-        pinch._recognize(createInputData({ phase: 'move', pointers: twoPtrs, scale: 1.5, srcEvent: srcEv }));
-        pinch._recognize(createInputData({ phase: 'cancel', pointers: twoPtrs, scale: 1.5, srcEvent: srcEv }));
+        pinch.recognize(createInputData({ phase: 'move', pointers: twoPtrs, scale: 1.5, srcEvent: srcEv }));
+        pinch.recognize(createInputData({ phase: 'cancel', pointers: twoPtrs, scale: 1.5, srcEvent: srcEv }));
         expect(events).toEqual(['pinchstart:1.5', 'pinchcancel:1.5']);
 
         events.length = 0;
-        pinch._recognize(createInputData({ phase: 'move', pointers: twoPtrs, scale: 1.5, srcEvent: srcEv }));
-        pinch._recognize(createInputData({ phase: 'move', pointers: [{ clientX: 0, clientY: 0 }], scale: 1.5, srcEvent: srcEv }));
+        pinch.recognize(createInputData({ phase: 'move', pointers: twoPtrs, scale: 1.5, srcEvent: srcEv }));
+        pinch.recognize(createInputData({ phase: 'move', pointers: [{ clientX: 0, clientY: 0 }], scale: 1.5, srcEvent: srcEv }));
         expect(events).toEqual(['pinchstart:1.5', 'pinchcancel:1.5']);
     });
 
@@ -114,7 +114,7 @@ describe('Pinch Gesture', () => {
         feedInput(hammer, 'end', [p1Moved, p2Spread], undefined, { target: el, timeStamp: 50 });
 
         expect(events).toEqual(['panstart', 'pancancel', 'pinchstart', 'pinchend']);
-        expect(hammer._curRecognizer?.options.event).toBe('pinch');
+        expect(hammer.curRecognizer?.options.event).toBe('pinch');
     });
 
     it('Pinch with pointers: 0 ignores 1-finger frames and ends when dropping from 2 fingers to 1', () => {
@@ -125,12 +125,12 @@ describe('Pinch Gesture', () => {
         const p2 = { pointerId: 2, clientX: 10, clientY: 0 };
         const p3 = { pointerId: 3, clientX: 20, clientY: 0 };
 
-        pinch._recognize(createInputData({ phase: 'move', pointers: [p1], scale: 1.5 }));
+        pinch.recognize(createInputData({ phase: 'move', pointers: [p1], scale: 1.5 }));
         expect(events).toEqual([]);
 
-        pinch._recognize(createInputData({ phase: 'move', pointers: [p1, p2, p3], scale: 1.5 }));
-        pinch._recognize(createInputData({ phase: 'end', pointers: [p1, p2, p3], changedPointers: [p3], scale: 1.5 }));
-        pinch._recognize(createInputData({ phase: 'end', pointers: [p1, p2], changedPointers: [p2], scale: 1.5 }));
+        pinch.recognize(createInputData({ phase: 'move', pointers: [p1, p2, p3], scale: 1.5 }));
+        pinch.recognize(createInputData({ phase: 'end', pointers: [p1, p2, p3], changedPointers: [p3], scale: 1.5 }));
+        pinch.recognize(createInputData({ phase: 'end', pointers: [p1, p2], changedPointers: [p2], scale: 1.5 }));
         expect(events).toEqual(['pinchstart', 'pinchmove', 'pinchend']);
     });
 });

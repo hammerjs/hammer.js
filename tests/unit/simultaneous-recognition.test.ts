@@ -126,13 +126,13 @@ describe('Simultaneous recognition', () => {
         hammer.add(pinch);
 
         pan.recognizeWith(pinch);
-        expect(pan._canRecognizeWith(pinch)).toBe(true);
-        expect(pinch._canRecognizeWith(pan)).toBe(true);
+        expect(pan.canRecognizeWith(pinch)).toBe(true);
+        expect(pinch.canRecognizeWith(pan)).toBe(true);
 
         pan.dropRecognizeWith(pinch);
-        expect(pan._canRecognizeWith(pinch)).toBe(false);
-        expect(pinch._canRecognizeWith(pan)).toBe(false);
-        expect(pinch._simultaneous.size).toBe(0);
+        expect(pan.canRecognizeWith(pinch)).toBe(false);
+        expect(pinch.canRecognizeWith(pan)).toBe(false);
+        expect(pinch.simultaneous.size).toBe(0);
     });
 
     it('simultaneous Pan + Rotate never leaks Pan directional events or clamped direction onto Rotate', () => {

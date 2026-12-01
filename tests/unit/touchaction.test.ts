@@ -191,7 +191,7 @@ describe('TouchAction', () => {
             expect(docMgr.touchAction).toBe('none');
 
             const ev = createSrcEvent();
-            docMgr._recognize(createInputData({ srcEvent: ev }));
+            docMgr.recognize(createInputData({ srcEvent: ev }));
             expect(ev.prevented).toBe(false);
         } finally {
             docMgr.destroy();

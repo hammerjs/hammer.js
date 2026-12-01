@@ -81,7 +81,7 @@ export default defineConfig([
         format: 'iife',
         outputOptions: { entryFileNames: '[name].js' },
         dts: false,
-        minify: { mangleProps: { include: /^_/ } },
+        minify: true,
         clean: false,
         onSuccess() {
             writeFileSync(new URL('./dist/hammer.global.d.ts', import.meta.url), globalDts, 'utf8');

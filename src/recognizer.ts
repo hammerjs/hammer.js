@@ -40,9 +40,11 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
     options: TOptions;
     manager: Manager | null = null;
     state: RecognizerState = 'possible';
-    _simultaneous = new Set<Recognizer>();
-    _requireFail = new Set<Recognizer>();
-    private _requiredBy = new Set<Recognizer>();
+    /** @internal */
+    simultaneous = new Set<Recognizer>();
+    /** @internal */
+    requireFail = new Set<Recognizer>();
+    private requiredBy = new Set<Recognizer>();
 
     constructor(options?: TOptions) {
         const ctor = this.constructor as { defaults?: TOptions };
@@ -58,19 +60,19 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
         if (options.enable !== undefined && !isEnabled(this.options.enable, this)) {
             this.reset();
             this.state = 'failed';
-            this.manager?._releaseRecognizer(this);
+            this.manager?.releaseRecognizer(this);
         }
 
-        this.manager?._updateTouchAction();
+        this.manager?.updateTouchAction();
         return this;
     }
 
-    private _updateLinks(refs: readonly RecognizerRef[], isSimultaneous: boolean, add: boolean): this {
+    private updateLinks(refs: readonly RecognizerRef[], isSimultaneous: boolean, add: boolean): this {
         for (const other of refs) {
             const resolved = resolveRecognizerRef(other, this);
             if (resolved && (!add || resolved !== this)) {
-                const ownSet = isSimultaneous ? this._simultaneous : this._requireFail;
-                const otherSet = isSimultaneous ? resolved._simultaneous : resolved._requiredBy;
+                const ownSet = isSimultaneous ? this.simultaneous : this.requireFail;
+                const otherSet = isSimultaneous ? resolved.simultaneous : resolved.requiredBy;
                 if (add) {
                     ownSet.add(resolved);
                     otherSet.add(this);
@@ -87,66 +89,68 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
      * Allow simultaneous recognition with one or more other recognizers (bidirectional).
      */
     recognizeWith(...otherRecognizers: RecognizerRef[]): this {
-        return this._updateLinks(otherRecognizers, true, true);
+        return this.updateLinks(otherRecognizers, true, true);
     }
 
     /**
      * Drop the simultaneous recognition link symmetrically on both recognizers.
      */
     dropRecognizeWith(...otherRecognizers: RecognizerRef[]): this {
-        return this._updateLinks(otherRecognizers, true, false);
+        return this.updateLinks(otherRecognizers, true, false);
     }
 
     /**
      * Require one or more other recognizers to fail before this recognizer can emit (one-way).
      */
     requireFailure(...otherRecognizers: RecognizerRef[]): this {
-        return this._updateLinks(otherRecognizers, false, true);
+        return this.updateLinks(otherRecognizers, false, true);
     }
 
     /**
      * Drop one or more `requireFailure` links.
      */
     dropRequireFailure(...otherRecognizers: RecognizerRef[]): this {
-        return this._updateLinks(otherRecognizers, false, false);
+        return this.updateLinks(otherRecognizers, false, false);
     }
 
     /**
      * Detach all incoming and outgoing `requireFailure` and `recognizeWith` links.
+     * @internal
      */
-    _detachLinks(): void {
-        for (const dependent of this._requiredBy) {
-            dependent._requireFail.delete(this);
+    detachLinks(): void {
+        for (const dependent of this.requiredBy) {
+            dependent.requireFail.delete(this);
         }
-        this._requiredBy.clear();
-        for (const required of this._requireFail) {
-            required._requiredBy.delete(this);
+        this.requiredBy.clear();
+        for (const required of this.requireFail) {
+            required.requiredBy.delete(this);
         }
-        this._requireFail.clear();
-        for (const sim of this._simultaneous) {
-            sim._simultaneous.delete(this);
+        this.requireFail.clear();
+        for (const sim of this.simultaneous) {
+            sim.simultaneous.delete(this);
         }
-        this._simultaneous.clear();
+        this.simultaneous.clear();
     }
 
-    _canRecognizeWith(otherRecognizer: Recognizer): boolean {
-        return this._simultaneous.has(otherRecognizer);
+    /** @internal */
+    canRecognizeWith(otherRecognizer: Recognizer): boolean {
+        return this.simultaneous.has(otherRecognizer);
     }
 
     protected emitEvent(eventName: string, frame: GestureFrame, extra?: RecognizerEventExtra): void {
-        this.manager?._emitFrame(eventName, frame, extra);
+        this.manager?.emitFrame(eventName, frame, extra);
     }
 
     protected completeAsync(frame: GestureFrame): void {
-        this.manager?._completeAsync(this, frame);
+        this.manager?.completeAsync(this, frame);
     }
 
     protected isStopped(): boolean {
-        return Boolean(this.manager?._isForcedStopped());
+        return Boolean(this.manager?.isForcedStopped());
     }
 
     protected claim(): void {
-        this.manager?._claimRecognizer(this);
+        this.manager?.claimRecognizer(this);
     }
 
     /**
@@ -176,9 +180,10 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
 
     /**
      * Emit if all `requireFailure` recognizers have failed; otherwise reset and fail.
+     * @internal
      */
-    _tryEmit(frame: GestureFrame): void {
-        if (this._canEmit()) {
+    tryEmit(frame: GestureFrame): void {
+        if (this.canEmit()) {
             this.emit(frame);
             return;
         }
@@ -186,11 +191,12 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
         this.state = 'failed';
     }
 
-    _canEmit(): boolean {
-        if (!this._requireFail.size) {
+    /** @internal */
+    canEmit(): boolean {
+        if (!this.requireFail.size) {
             return true;
         }
-        for (const req of this._requireFail) {
+        for (const req of this.requireFail) {
             if (req.state !== 'failed' && req.state !== 'possible') {
                 return false;
             }
@@ -200,8 +206,9 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
 
     /**
      * Evaluate `frame` and update recognizer state.
+     * @internal
      */
-    _recognize(frame: GestureFrame): void {
+    recognize(frame: GestureFrame): void {
         if (!isEnabled(this.options.enable, this, frame)) {
             this.reset();
             this.state = 'failed';
@@ -215,7 +222,7 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
         this.state = this.process(frame);
 
         if (this.state !== 'possible' && this.state !== 'pending' && this.state !== 'failed') {
-            this._tryEmit(frame);
+            this.tryEmit(frame);
         }
     }
 
@@ -238,7 +245,7 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
 }
 
 function canContinueEmit(recognizer: Recognizer, manager: Manager): boolean {
-    return !manager._isForcedStopped() &&
+    return !manager.isForcedStopped() &&
         recognizer.manager === manager &&
         recognizer.state !== 'failed' &&
         recognizer.state !== 'possible';

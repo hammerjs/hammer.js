@@ -41,19 +41,19 @@ export class Tap extends Recognizer<TapOptions> {
         posThreshold: 10,
     };
 
-    private _pTime: number | null = null;
-    private _pCenter: Point | null = null;
-    private _timer: ReturnType<typeof setTimeout> | null = null;
-    private _count = 0;
+    private pTime: number | null = null;
+    private pCenter: Point | null = null;
+    private timer: ReturnType<typeof setTimeout> | null = null;
+    private count = 0;
 
     override getTouchAction(): string[] {
         return ['manipulation'];
     }
 
-    private _clearPending(): void {
-        if (this._timer !== null) {
-            clearTimeout(this._timer);
-            this._timer = null;
+    private clearPending(): void {
+        if (this.timer !== null) {
+            clearTimeout(this.timer);
+            this.timer = null;
         }
     }
 
@@ -79,32 +79,32 @@ export class Tap extends Recognizer<TapOptions> {
             return 'failed';
         }
 
-        this._clearPending();
+        this.clearPending();
 
         if (frame.phase === 'end' && validMovement && validTouchTime && validPointers) {
-            const validInterval = this._pTime !== null ? (frame.timeStamp - this._pTime < options.interval!) : true;
+            const validInterval = this.pTime !== null ? (frame.timeStamp - this.pTime < options.interval!) : true;
             let validMultiTap = true;
-            if (this._pCenter) {
-                const dx = frame.center.x - this._pCenter.x;
-                const dy = frame.center.y - this._pCenter.y;
+            if (this.pCenter) {
+                const dx = frame.center.x - this.pCenter.x;
+                const dy = frame.center.y - this.pCenter.y;
                 validMultiTap = Math.sqrt(dx * dx + dy * dy) < options.posThreshold!;
             }
 
-            this._pTime = frame.timeStamp;
-            this._pCenter = frame.center;
+            this.pTime = frame.timeStamp;
+            this.pCenter = frame.center;
 
-            this._count = (validMultiTap && validInterval) ? this._count + 1 : 1;
+            this.count = (validMultiTap && validInterval) ? this.count + 1 : 1;
 
-            if ((this._count % options.taps!) === 0) {
-                if (!this._requireFail.size) {
+            if ((this.count % options.taps!) === 0) {
+                if (!this.requireFail.size) {
                     return 'recognized';
                 }
-                if (!this._canEmit()) {
+                if (!this.canEmit()) {
                     this.reset();
                     return 'failed';
                 }
-                this._timer = setTimeout(() => {
-                    this._timer = null;
+                this.timer = setTimeout(() => {
+                    this.timer = null;
                     this.completeAsync(frame);
                 }, options.interval);
                 return 'pending';
@@ -121,15 +121,15 @@ export class Tap extends Recognizer<TapOptions> {
     }
 
     override reset(): void {
-        this._clearPending();
-        this._count = 0;
-        this._pTime = null;
-        this._pCenter = null;
+        this.clearPending();
+        this.count = 0;
+        this.pTime = null;
+        this.pCenter = null;
     }
 
     override emit(frame: GestureFrame): void {
         if (this.state === 'recognized' && this.manager && !this.isStopped()) {
-            this.emitEvent(this.options.event!, frame, { tapCount: this._count });
+            this.emitEvent(this.options.event!, frame, { tapCount: this.count });
         }
     }
 }

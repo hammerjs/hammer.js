@@ -96,7 +96,7 @@ describe('Real browser-trusted Pointer Events E2E', () => {
 
         const mc = track(new Hammer(box));
         mc.get('pan')?.set({ direction: 'all' });
-        expect(mc._pointers).toBeInstanceOf(PointerTracker);
+        expect(mc.pointers).toBeInstanceOf(PointerTracker);
 
         const events: CapturedEvent[] = [];
         bindEvents(mc, 'tap panstart panmove panend', (ev) => events.push(summarize(ev)));
@@ -198,7 +198,7 @@ describe('Real browser-trusted Pointer Events E2E', () => {
         }
     });
 
-    it('runs built dist/hammer.global.min.js (property-mangled IIFE) cleanly across real gestures', async () => {
+    it('runs built dist/hammer.global.min.js (minified IIFE) cleanly across real gestures', async () => {
         const box = document.createElement('div');
         box.style.cssText = 'width:240px;height:240px;background:#eee;margin:16px;';
         root.appendChild(box);
@@ -438,7 +438,7 @@ describe('Real browser-trusted Pointer Events E2E', () => {
             expect(panStart?.pointerType).toBe('pen');
             expect(panEnd?.isTrusted).toBe(true);
             expect(panEnd?.pointerType).toBe('pen');
-            expect(mc._pointers?.store).toHaveLength(0);
+            expect(mc.pointers?.store).toHaveLength(0);
         });
     });
 });

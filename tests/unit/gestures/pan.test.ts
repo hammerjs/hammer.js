@@ -100,7 +100,7 @@ describe('Pan Gesture', () => {
         dispatchPointerEvent(el, 'end', 40, 10);
         expect(panStarts).toBe(1);
 
-        pan._recognize(makePanInput({ distance: 50, deltaX: 30, deltaY: 40, direction: 'down' }));
+        pan.recognize(makePanInput({ distance: 50, deltaX: 30, deltaY: 40, direction: 'down' }));
         expect(panStarts).toBe(2);
 
         hammer.off('panstart');
@@ -126,9 +126,9 @@ describe('Pan Gesture', () => {
         onEvents(hammer, 'panstart panmove panend', (ev) => {
             vEvents.push(`${ev.type}:${ev.direction}`);
         });
-        vpan._recognize(makePanInput({ distance: 30, deltaX: 25, deltaY: -12, direction: 'right' }));
-        vpan._recognize(makePanInput({ distance: 35, deltaX: 30, deltaY: 18, direction: 'right' }));
-        vpan._recognize(makePanInput({ phase: 'end', distance: 35, deltaX: 30, deltaY: 18, direction: 'down' }));
+        vpan.recognize(makePanInput({ distance: 30, deltaX: 25, deltaY: -12, direction: 'right' }));
+        vpan.recognize(makePanInput({ distance: 35, deltaX: 30, deltaY: 18, direction: 'right' }));
+        vpan.recognize(makePanInput({ phase: 'end', distance: 35, deltaX: 30, deltaY: 18, direction: 'down' }));
         expect(vEvents).toEqual(['panstart:up', 'panmove:down', 'panend:down']);
     });
 
@@ -163,7 +163,7 @@ describe('Pan Gesture', () => {
                 recorded.push(`${ev.type}:${ev.direction}`);
             });
             for (const step of steps) {
-                rec._recognize(makePanInput(step.input));
+                rec.recognize(makePanInput(step.input));
                 expect(recorded).toEqual(step.expected);
             }
             hammer.off('panstart');
@@ -203,7 +203,7 @@ describe('Pan Gesture', () => {
         hammer.off('pan');
         hammer.add(new Pan({ direction: 'all', threshold: 10 }));
         const directStarts = recordEvents(hammer, 'panstart');
-        hammer.get('pan')?._recognize(makePanInput({ distance: 20, deltaX: 0, deltaY: 20, direction: 'none' }));
+        hammer.get('pan')?.recognize(makePanInput({ distance: 20, deltaX: 0, deltaY: 20, direction: 'none' }));
         expect(directStarts).toHaveLength(1);
     });
 
@@ -220,21 +220,21 @@ describe('Pan Gesture', () => {
         const vPan = new Pan({ direction: 'vertical', threshold: 0 });
         hammer.add(vPan);
         const vEvents = recordEvents(hammer, 'panstart');
-        vPan._recognize(makePanInput({ distance: 20, deltaX: 20, deltaY: 0, direction: 'down' }));
+        vPan.recognize(makePanInput({ distance: 20, deltaX: 20, deltaY: 0, direction: 'down' }));
         expect(vEvents).toEqual([]);
-        vPan._recognize(makePanInput({ distance: 1, deltaX: 0, deltaY: 1, direction: 'down' }));
+        vPan.recognize(makePanInput({ distance: 1, deltaX: 0, deltaY: 1, direction: 'down' }));
         expect(vEvents).toEqual(['panstart']);
 
         hammer.off('panstart');
         const anyPtrPan = new Pan({ pointers: 0, threshold: 5 });
         hammer.add(anyPtrPan);
         const starts = recordEvents(hammer, 'panstart');
-        anyPtrPan._recognize(makePanInput({ pointers: [{ clientX: 0, clientY: 0 }], deltaX: 20, distance: 20 }));
-        anyPtrPan._recognize(makePanInput({ phase: 'end', pointers: [{ clientX: 0, clientY: 0 }], deltaX: 20, distance: 20 }));
+        anyPtrPan.recognize(makePanInput({ pointers: [{ clientX: 0, clientY: 0 }], deltaX: 20, distance: 20 }));
+        anyPtrPan.recognize(makePanInput({ phase: 'end', pointers: [{ clientX: 0, clientY: 0 }], deltaX: 20, distance: 20 }));
         expect(starts).toHaveLength(1);
 
-        anyPtrPan._recognize(makePanInput({ pointers: [{ clientX: 0, clientY: 0 }, { clientX: 10, clientY: 0 }], deltaX: 20, distance: 20 }));
-        anyPtrPan._recognize(makePanInput({ phase: 'end', pointers: [{ clientX: 0, clientY: 0 }, { clientX: 10, clientY: 0 }], deltaX: 20, distance: 20 }));
+        anyPtrPan.recognize(makePanInput({ pointers: [{ clientX: 0, clientY: 0 }, { clientX: 10, clientY: 0 }], deltaX: 20, distance: 20 }));
+        anyPtrPan.recognize(makePanInput({ phase: 'end', pointers: [{ clientX: 0, clientY: 0 }, { clientX: 10, clientY: 0 }], deltaX: 20, distance: 20 }));
         expect(starts).toHaveLength(2);
 
         hammer.off('panstart');
@@ -261,11 +261,11 @@ describe('Pan Gesture', () => {
             events.push(`${ev.type}:${ev.direction}`);
         });
         // Vertical movement rejected under 'horizontal'
-        pan._recognize(makePanInput({ distance: 25, deltaX: 0, deltaY: 25, direction: 'down' }));
+        pan.recognize(makePanInput({ distance: 25, deltaX: 0, deltaY: 25, direction: 'down' }));
         expect(events).toEqual([]);
 
         // Horizontal movement recognized
-        pan._recognize(makePanInput({ distance: 20, deltaX: 20, deltaY: 0, direction: 'right' }));
+        pan.recognize(makePanInput({ distance: 20, deltaX: 20, deltaY: 0, direction: 'right' }));
         expect(events).toEqual(['panstart:right']);
 
         // Dynamic set() to 'vertical' updates touchAction and locks vertical axis

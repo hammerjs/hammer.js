@@ -73,7 +73,10 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
             expect(code.startsWith(`/*! Hammer.JS - v${pkg.version}\n`)).toBe(true);
             expect(/ - \d{4}-\d{2}-\d{2}/.test(code.slice(0, 200))).toBe(false);
         }
-        expect(/\._[a-zA-Z0-9_]+/.test(globalMinCode)).toBe(false);
+        const dtsCode = readFileSync(path.join(distDir, 'index.d.ts'), 'utf8');
+        for (const internalName of ['session', 'stopped', 'curRecognizer', 'handlePointer', 'emitFrame', 'isForcedStopped', 'claimRecognizer', 'releaseRecognizer', 'detachLinks', 'requireFail', 'simultaneous']) {
+            expect(new RegExp(`\\b${internalName}\\s*[:(]`).test(dtsCode)).toBe(false);
+        }
     });
 
     it('loads dist/index.js cleanly in Node SSR without polluting globalThis.Hammer', async () => {
@@ -316,6 +319,12 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
                     '    void pan?.minPointers;',
                     '    // @ts-expect-error protected emitEvent is inaccessible outside subclasses',
                     '    void pan?.emitEvent;',
+                    '    // @ts-expect-error @internal members are stripped from published .d.ts',
+                    '    void mc.session;',
+                    '    // @ts-expect-error @internal members are stripped from published .d.ts',
+                    '    void mc.pointers;',
+                    '    // @ts-expect-error @internal members are stripped from published .d.ts',
+                    '    void pan?.requireFail;',
                     '    // @ts-expect-error recognizers is not accepted by Manager.set()',
                     '    custom.set({ recognizers: [] });',
                     '    // @ts-expect-error default ESM import must not pollute global window.Hammer',
