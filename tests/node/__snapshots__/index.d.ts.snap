@@ -1,0 +1,494 @@
+
+type CssProps = Record<string, string>;
+interface Point {
+  x: number;
+  y: number;
+}
+/** Non-empty cardinal gesture direction. */
+type CardinalDirection = 'left' | 'right' | 'up' | 'down';
+/** Cardinal direction reported on emitted gesture events. */
+type GestureDirection = 'none' | CardinalDirection;
+/** Direction option accepting a readable string (`'horizontal'`, `'all'`, ...) or array of directions. */
+type DirectionOption = CardinalDirection | 'horizontal' | 'vertical' | 'all' | readonly CardinalDirection[];
+/** Lifecycle phase of a pointer frame or emitted gesture event. */
+type GesturePhase = 'start' | 'move' | 'end' | 'cancel';
+type PointerType = 'touch' | 'pen' | 'mouse' | (string & {});
+/**
+ * Immutable per-frame pointer geometry and motion snapshot passed to `Recognizer` instances.
+ */
+interface GestureFrame {
+  /** Snapshot of all currently active pointers in this frame. */
+  readonly pointers: readonly PointerEvent[];
+  /** Pointers that changed in this native DOM event. */
+  readonly changedPointers: readonly PointerEvent[];
+  /** Underlying native DOM event (`PointerEvent` or `FocusEvent` on window blur). */
+  readonly srcEvent: PointerEvent | FocusEvent;
+  /** Lifecycle phase of this frame (`'start' | 'move' | 'end' | 'cancel'`). */
+  readonly phase: GesturePhase;
+  /** Centroid of active pointers in viewport coordinates (`px`). */
+  readonly center: Readonly<Point>;
+  /** Monotonic timestamp in milliseconds (`DOMHighResTimeStamp`). */
+  readonly timeStamp: number;
+  /** Elapsed time in milliseconds since the first pointer of the gesture went down. */
+  readonly deltaTime: number;
+  /** Cumulative horizontal displacement from gesture start in CSS pixels (`px`). */
+  readonly deltaX: number;
+  /** Cumulative vertical displacement from gesture start in CSS pixels (`px`). */
+  readonly deltaY: number;
+  /** Cardinal direction of the cumulative `(deltaX, deltaY)` displacement vector. */
+  readonly offsetDirection: GestureDirection;
+  /** Angle of `(deltaX, deltaY)` in degrees (`-180` to `180`, `0` is right, `90` is down). */
+  readonly angle: number;
+  /** Euclidean displacement from gesture start (`Math.hypot(deltaX, deltaY)`) in CSS pixels (`px`). */
+  readonly distance: number;
+  /** Rebased cumulative scale factor between the primary two-pointer pair (`1` for single-pointer frames). */
+  readonly scale: number;
+  /** Continuous unwrapped rotation in degrees between the primary two-pointer pair (`0` for single-pointer frames). */
+  readonly rotation: number;
+  /** Peak simultaneous pointer count observed in the current gesture session. */
+  readonly maxPointers: number;
+  /** Deepest DOM target inside the manager element (Shadow DOM aware via `composedPath()`). */
+  readonly target: EventTarget;
+  /** Recency-weighted horizontal velocity in `px/ms` (signed). */
+  readonly velocityX: number;
+  /** Recency-weighted vertical velocity in `px/ms` (signed). */
+  readonly velocityY: number;
+  /** Unsigned movement speed (`Math.hypot(velocityX, velocityY)`) in `px/ms`. */
+  readonly speed: number;
+  /** Instantaneous movement direction derived from recent velocity (falling back to frame delta). */
+  readonly direction: GestureDirection;
+}
+type RecognizerEventExtra = Partial<Omit<RecognizerEvent, 'type'>> & {
+  type?: never;
+  [key: string]: unknown;
+};
+type RecognizerEventListener<TEvent extends RecognizerEvent = RecognizerEvent> = (event: TEvent) => void;
+interface GestureDomEvent<TEvent extends RecognizerEvent = RecognizerEvent> extends Event {
+  readonly gesture: TEvent;
+}
+/**
+ * Clean, immutable-per-emit gesture event delivered to listeners and composed DOM events.
+ */
+interface RecognizerEvent {
+  /** Emitted gesture event name (e.g. `'tap'`, `'panmove'`, `'swipe'`). */
+  readonly type: string;
+  /** Deepest DOM target inside the manager element (Shadow DOM aware via `composedPath()`). */
+  readonly target: EventTarget;
+  /** Underlying native DOM event (`PointerEvent` or `FocusEvent` on window blur). */
+  readonly srcEvent: PointerEvent | FocusEvent;
+  /** Lifecycle phase of this frame (`'start' | 'move' | 'end' | 'cancel'`). */
+  readonly phase: GesturePhase;
+  /** Monotonic timestamp in milliseconds (`DOMHighResTimeStamp`). */
+  readonly timeStamp: number;
+  /** Elapsed time in milliseconds since the first pointer of the gesture went down. */
+  readonly deltaTime: number;
+  /** Snapshot of all currently active pointers in this frame. */
+  readonly pointers: readonly PointerEvent[];
+  /** Centroid of active pointers in viewport coordinates (`px`). */
+  readonly center: Readonly<Point>;
+  /** Cumulative horizontal displacement from gesture start in CSS pixels (`px`). */
+  readonly deltaX: number;
+  /** Cumulative vertical displacement from gesture start in CSS pixels (`px`). */
+  readonly deltaY: number;
+  /** Euclidean displacement from gesture start (`Math.hypot(deltaX, deltaY)`) in CSS pixels (`px`). */
+  readonly distance: number;
+  /** Angle of `(deltaX, deltaY)` in degrees (`-180` to `180`, `0` is right, `90` is down). */
+  readonly angle: number;
+  /** Recency-weighted horizontal velocity in `px/ms` (signed). */
+  readonly velocityX: number;
+  /** Recency-weighted vertical velocity in `px/ms` (signed). */
+  readonly velocityY: number;
+  /** Unsigned movement speed (`Math.hypot(velocityX, velocityY)`) in `px/ms`. */
+  readonly speed: number;
+  /** Movement direction (`'none' | 'left' | 'right' | 'up' | 'down'`). */
+  readonly direction: GestureDirection;
+}
+/** Lifecycle state of a recognizer. */
+type RecognizerState = 'possible' | 'pending' | 'began' | 'changed' | 'ended' | 'recognized' | 'cancelled' | 'failed';
+type EnableOption<TContext = Recognizer> = boolean | ((context: TContext, frame?: GestureFrame) => boolean);
+interface RecognizerOptions {
+  /** Base event name emitted by this recognizer. */
+  event?: string;
+  /** Enable or disable recognition (boolean or dynamic callback). @default true */
+  enable?: EnableOption<Recognizer>;
+}
+type RecognizerRef = Recognizer | string;
+/**
+ * Abstract base class for all gesture recognizers.
+ */
+export declare abstract class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> {
+  static readonly defaults: Readonly<RecognizerOptions>;
+  private readonly opts;
+  private owner;
+  private currentState;
+  private requiredBy;
+  /** Current recognizer options (read-only view; update via `set()`). */
+  get options(): Readonly<TOptions>;
+  /** Manager this recognizer is attached to, or `null` when detached. */
+  get manager(): Manager | null;
+  /** Current lifecycle state of this recognizer. */
+  get state(): RecognizerState;
+  constructor(options?: TOptions);
+  /**
+   * Update recognizer options (ignores explicit `undefined` values).
+   */
+  set(options: Partial<TOptions>): this;
+  private updateLinks;
+  /**
+   * Allow simultaneous recognition with one or more other recognizers (bidirectional).
+   * String references resolve by event name against the attached `Manager`.
+   */
+  recognizeWith(...otherRecognizers: RecognizerRef[]): this;
+  /**
+   * Drop the simultaneous recognition link symmetrically on both recognizers.
+   * String references resolve by event name against the attached `Manager`.
+   */
+  dropRecognizeWith(...otherRecognizers: RecognizerRef[]): this;
+  /**
+   * Require one or more other recognizers to fail before this recognizer can emit (one-way).
+   * String references resolve by event name against the attached `Manager`.
+   */
+  requireFailure(...otherRecognizers: RecognizerRef[]): this;
+  /**
+   * Drop one or more `requireFailure` links.
+   * String references resolve by event name against the attached `Manager`.
+   */
+  dropRequireFailure(...otherRecognizers: RecognizerRef[]): this;
+  /** Emit a single named event derived from `frame` through the attached `Manager`. */
+  protected emitEvent(eventName: string, frame: GestureFrame, extra?: RecognizerEventExtra): void;
+  /** Complete a deferred asynchronous recognition (such as a hold or multi-tap timer) via the attached `Manager`. */
+  protected completeAsync(frame: GestureFrame, state?: RecognizerState): void;
+  /** Return `true` when the attached `Manager` has been force-stopped for the current session. */
+  protected isStopped(): boolean;
+  /**
+   * Emit gesture events via the attached manager for the current `state`:
+   * emits `${event}start`/`${event}move` before `${event}` on `'began'`/`'changed'`,
+   * and `${event}end`/`${event}cancel` after `${event}` on `'ended'`/`'cancelled'`.
+   */
+  protected emit(frame: GestureFrame, extra?: RecognizerEventExtra): void;
+  /**
+   * Evaluate `frame` and return the next recognizer state.
+   * Returning `'began'` while already in `'began'` holds the active state without re-emitting.
+   */
+  protected abstract process(frame: GestureFrame): RecognizerState;
+  /**
+   * Return preferred CSS `touch-action` tokens for this recognizer.
+   */
+  getTouchAction(): string[];
+  /**
+   * Reset internal recognizer state.
+   */
+  reset(): void;
+}
+interface SimpleRecognizerOptions extends RecognizerOptions {
+  /** Required number of active pointers (`0` matches any number of pointers). @default 1 */
+  pointers?: number;
+}
+/**
+ * Base class for attribute-driven continuous recognizers (`Pan`, `Pinch`, `Rotate`).
+ */
+export declare class SimpleRecognizer<TOptions extends SimpleRecognizerOptions = SimpleRecognizerOptions> extends Recognizer<TOptions> {
+  static readonly defaults: Readonly<SimpleRecognizerOptions>;
+  /** Minimum active pointer count required when `options.pointers` is `0`. */
+  protected minPointers: number;
+  /** Return `true` when `frame` satisfies this recognizer's activation and continuation criteria. */
+  protected test(frame: GestureFrame): boolean;
+  protected process(frame: GestureFrame): RecognizerState;
+}
+interface PanOptions extends SimpleRecognizerOptions {
+  /** Base event name. @default 'pan' */
+  event?: string;
+  /** Minimum movement distance in pixels (`px`) before recognition starts. @default 10 */
+  threshold?: number;
+  /** Required number of pointers (`0` matches any count). @default 1 */
+  pointers?: number;
+  /** Allowed pan directions (`'all'`, `'horizontal'`, `'vertical'`, `'left'`, `'right'`, `'up'`, `'down'`, or array). @default 'all' */
+  direction?: DirectionOption;
+}
+/**
+ * Recognized when the pointer is down and moved in the allowed direction.
+ */
+export declare class Pan extends SimpleRecognizer<PanOptions> {
+  static readonly defaults: Readonly<PanOptions>;
+  getTouchAction(): string[];
+  protected test(frame: GestureFrame): boolean;
+  protected emit(frame: GestureFrame, extra?: RecognizerEventExtra): void;
+}
+/** Event payload emitted by `Pinch` (`pinch`, `pinchstart`, `pinchmove`, `pinchend`, `pinchcancel`). */
+interface PinchEvent extends RecognizerEvent {
+  /** Cumulative scale factor relative to the initial two-pointer distance (`1` = unchanged, `> 1` = spread / zoom in, `< 1` = pinch / zoom out). */
+  readonly scale: number;
+}
+interface PinchOptions extends SimpleRecognizerOptions {
+  /** Base event name. @default 'pinch' */
+  event?: string;
+  /** Minimum scale delta from `1` (`Math.abs(scale - 1)`) before recognition starts. @default 0 */
+  threshold?: number;
+  /** Required number of pointers (`0` matches 2 or more pointers). @default 2 */
+  pointers?: number;
+}
+/**
+ * Recognized when two or more pointers move toward (pinch / zoom out) or away from each other (spread / zoom in).
+ */
+export declare class Pinch extends SimpleRecognizer<PinchOptions> {
+  static readonly defaults: Readonly<PinchOptions>;
+  protected minPointers: number;
+  getTouchAction(): string[];
+  protected test(frame: GestureFrame): boolean;
+  protected emit(frame: GestureFrame, extra?: RecognizerEventExtra): void;
+}
+interface PressOptions extends RecognizerOptions {
+  /** Base event name. @default 'press' */
+  event?: string;
+  /** Required number of active pointers (`0` matches any count). @default 1 */
+  pointers?: number;
+  /** Hold duration in milliseconds (`ms`) before emitting `press` (`0` fires synchronously). @default 251 */
+  time?: number;
+  /** Maximum pointer movement in pixels (`px`) allowed during the hold. @default 9 */
+  threshold?: number;
+}
+/**
+ * Recognized when the pointer is held down for `time` ms without moving past `threshold`.
+ */
+export declare class Press extends Recognizer<PressOptions> {
+  static readonly defaults: Readonly<PressOptions>;
+  private timer;
+  private frame;
+  private startNow;
+  protected process(frame: GestureFrame): RecognizerState;
+  reset(): void;
+  protected emit(frame: GestureFrame, extra?: RecognizerEventExtra): void;
+}
+/** Event payload emitted by `Rotate` (`rotate`, `rotatestart`, `rotatemove`, `rotateend`, `rotatecancel`). */
+interface RotateEvent extends RecognizerEvent {
+  /** Continuous unwrapped two-pointer rotation in degrees (`deg`, clockwise positive, `0` at start). */
+  readonly rotation: number;
+}
+interface RotateOptions extends SimpleRecognizerOptions {
+  /** Base event name. @default 'rotate' */
+  event?: string;
+  /** Minimum rotation angle in degrees (`deg`) before recognition starts. @default 0 */
+  threshold?: number;
+  /** Required number of pointers (`0` matches 2 or more pointers). @default 2 */
+  pointers?: number;
+}
+/**
+ * Recognized when two or more pointers move in a circular motion.
+ */
+export declare class Rotate extends SimpleRecognizer<RotateOptions> {
+  static readonly defaults: Readonly<RotateOptions>;
+  protected minPointers: number;
+  getTouchAction(): string[];
+  protected test(frame: GestureFrame): boolean;
+  protected emit(frame: GestureFrame, extra?: RecognizerEventExtra): void;
+}
+interface SwipeOptions extends RecognizerOptions {
+  /** Base event name. @default 'swipe' */
+  event?: string;
+  /** Minimum distance in pixels (`px`) required to trigger a swipe. @default 30 */
+  threshold?: number;
+  /** Minimum velocity in `px/ms` along the swipe axis. @default 0.3 */
+  velocity?: number;
+  /** Maximum velocity cap in `px/ms` to reject hardware glitches (`0` disables cap). @default 80 */
+  maxVelocity?: number;
+  /** Allowed swipe directions (`'all'`, `'horizontal'`, `'vertical'`, `'left'`, `'right'`, `'up'`, `'down'`, or array). @default 'all' */
+  direction?: DirectionOption;
+  /** Required number of pointers (`0` matches any count). @default 1 */
+  pointers?: number;
+}
+/**
+ * Recognized when the pointer moves fast enough over a minimum distance in an allowed direction.
+ */
+export declare class Swipe extends Recognizer<SwipeOptions> {
+  static readonly defaults: Readonly<SwipeOptions>;
+  getTouchAction(): string[];
+  protected process(frame: GestureFrame): RecognizerState;
+  protected emit(frame: GestureFrame, extra?: RecognizerEventExtra): void;
+}
+/** Event payload emitted by `Tap` (`tap`, `doubletap`). */
+interface TapEvent extends RecognizerEvent {
+  /** Consecutive tap count within `interval` and `posThreshold` (`1` for single tap, `2` for double tap, etc.). */
+  readonly tapCount: number;
+}
+interface TapOptions extends RecognizerOptions {
+  /** Base event name. @default 'tap' */
+  event?: string;
+  /** Required number of simultaneous pointers (`0` matches any count). @default 1 */
+  pointers?: number;
+  /** Number of consecutive taps required to recognize. @default 1 */
+  taps?: number;
+  /** Maximum time in milliseconds (`ms`) between consecutive taps. @default 300 */
+  interval?: number;
+  /** Maximum press-to-release duration in milliseconds (`ms`) for each tap. @default 250 */
+  time?: number;
+  /** Maximum movement in pixels (`px`) allowed during a single tap. @default 9 */
+  threshold?: number;
+  /** Maximum distance in pixels (`px`) between consecutive tap centers in a multi-tap. @default 10 */
+  posThreshold?: number;
+}
+/**
+ * Recognized when the pointer performs one or more short taps within `time`, `threshold`, and `interval`.
+ */
+export declare class Tap extends Recognizer<TapOptions> {
+  static readonly defaults: Readonly<TapOptions>;
+  private pTime;
+  private pCenter;
+  private timer;
+  private count;
+  getTouchAction(): string[];
+  private clearPending;
+  protected process(frame: GestureFrame): RecognizerState;
+  reset(): void;
+  protected emit(frame: GestureFrame, extra?: RecognizerEventExtra): void;
+}
+/** CSS `touch-action` option value (`'compute'` derives automatically from enabled recognizers). */
+type TouchAction = 'compute' | 'auto' | 'none' | 'pan-x' | 'pan-y' | 'manipulation' | 'pinch-zoom' | (string & {});
+interface RecognizerEventMap {
+  tap: TapEvent;
+  doubletap: TapEvent;
+  pinch: PinchEvent;
+  pinchstart: PinchEvent;
+  pinchmove: PinchEvent;
+  pinchend: PinchEvent;
+  pinchcancel: PinchEvent;
+  rotate: RotateEvent;
+  rotatestart: RotateEvent;
+  rotatemove: RotateEvent;
+  rotateend: RotateEvent;
+  rotatecancel: RotateEvent;
+  pan: RecognizerEvent;
+  panstart: RecognizerEvent;
+  panmove: RecognizerEvent;
+  panend: RecognizerEvent;
+  pancancel: RecognizerEvent;
+  swipe: RecognizerEvent;
+  press: RecognizerEvent;
+  pressup: RecognizerEvent;
+}
+/**
+ * Resolves the event payload type for a gesture event name
+ * (e.g. `'pinchstart'` -> `PinchEvent`, `'tap'` -> `TapEvent`).
+ */
+type RecognizerEventFor<S extends string> = S extends keyof RecognizerEventMap ? RecognizerEventMap[S] : RecognizerEvent;
+/** Map of built-in recognizer event names to their recognizer classes for typed `Manager.get()`. */
+interface BuiltinRecognizerMap {
+  pan: Pan;
+  pinch: Pinch;
+  press: Press;
+  rotate: Rotate;
+  swipe: Swipe;
+  tap: Tap;
+  doubletap: Tap;
+}
+interface ManagerOptions {
+  /** Also dispatch composed DOM `Event`s (`event.gesture = RecognizerEvent`) on the target element. @default false */
+  domEvents?: boolean;
+  /** CSS `touch-action` value or `'compute'` to derive automatically from enabled recognizers. @default 'compute' */
+  touchAction?: TouchAction;
+  /** Enable or disable the manager (boolean or dynamic callback). @default true */
+  enable?: boolean | ((manager: Manager) => boolean);
+  /** Restrict recognition to specific pointer types (e.g. `['touch', 'pen']`), or `null` for all. @default null */
+  pointerTypes?: readonly PointerType[] | null;
+  /** Alternate `EventTarget` to listen for `pointerdown` events on (defaults to `element`). @default null */
+  inputTarget?: EventTarget | null;
+  /** Initial recognizer instances to attach to this manager. */
+  recognizers?: readonly Recognizer[];
+  /** Inline CSS properties applied while active and restored on `destroy()`, or `false` to disable. @default { userSelect: 'none', touchCallout: 'none', tapHighlightColor: 'rgba(0,0,0,0)' } */
+  cssProps?: Readonly<CssProps> | false;
+}
+/**
+ * Coordinates pointer tracking, session state, recognizer exclusivity, touch-action, and event dispatch on an `EventTarget`.
+ */
+export declare class Manager {
+  private readonly opts;
+  private readonly events;
+  private session;
+  private stopped;
+  private curRecognizer;
+  private recognizerList;
+  private recognizersSnapshot;
+  private styles;
+  private wasDisabled;
+  private currentTouchAction;
+  private targetElement;
+  private pointers;
+  /** Current manager options (read-only view; update via `set()`). */
+  get options(): Readonly<Required<Omit<ManagerOptions, 'recognizers'>>>;
+  /** Frozen snapshot of attached recognizers in evaluation order. */
+  get recognizers(): readonly Recognizer[];
+  /** Target `EventTarget` bound to this manager, or `null` after `destroy()`. */
+  get element(): EventTarget | null;
+  /**
+   * Computed CSS `touch-action` value for the current options and recognizers
+   * (applied inline when `CSS.supports('touch-action', value)` is true; `''` when disabled or destroyed).
+   */
+  get touchAction(): string;
+  constructor(element: EventTarget, options?: ManagerOptions);
+  /**
+   * Update manager options (ignores explicit `undefined` values).
+   * Force-stops any active gesture session when disabling or changing `inputTarget`/`pointerTypes`.
+   */
+  set(options: Omit<ManagerOptions, 'recognizers'> & {
+    recognizers?: never;
+  }): this;
+  /**
+   * Stop recognizing for this session.
+   * This session will be discarded when a new gesture starts.
+   * When forced, the recognizer cycle is stopped immediately.
+   */
+  stop(force?: boolean): this;
+  private handlePointer;
+  private findActiveRecognizer;
+  private detachRecognizer;
+  private recognize;
+  /**
+   * Get an attached recognizer by its event name or verify that a recognizer instance is attached.
+   */
+  get<T extends Recognizer>(recognizer: T): T | null;
+  get<K extends keyof BuiltinRecognizerMap>(recognizer: K): BuiltinRecognizerMap[K] | null;
+  get(recognizer: RecognizerRef): Recognizer | null;
+  /**
+   * Add one or more recognizers to the manager.
+   * Existing recognizers with the same event name are replaced.
+   */
+  add(...recognizers: Recognizer[]): this;
+  /**
+   * Remove one or more recognizers by name or instance.
+   */
+  remove(...recognizers: RecognizerRef[]): this;
+  /**
+   * Bind a listener to a single gesture event name (space-separated lists are not supported).
+   * Supports `{ once: true }` to automatically unbind after the first firing.
+   */
+  on<S extends keyof RecognizerEventMap | (string & {})>(event: S, handler: RecognizerEventListener<RecognizerEventFor<S>>, options?: {
+    once?: boolean;
+  }): this;
+  on<TEvent extends RecognizerEvent = RecognizerEvent>(event: string, handler: RecognizerEventListener<NoInfer<TEvent>>, options?: {
+    once?: boolean;
+  }): this;
+  /**
+   * Unbind a listener from a single gesture event name (space-separated lists are not supported).
+   * Omit `handler` to remove all listeners for the given event.
+   */
+  off<S extends keyof RecognizerEventMap | (string & {})>(event: S, handler?: RecognizerEventListener<RecognizerEventFor<S>>): this;
+  off<TEvent extends RecognizerEvent = RecognizerEvent>(event: string, handler?: RecognizerEventListener<NoInfer<TEvent>>): this;
+  /**
+   * Emit a `RecognizerEvent` to listeners (and optionally as a composed DOM event).
+   */
+  emit<S extends keyof RecognizerEventMap | (string & {})>(event: S, data: RecognizerEventFor<S>): void;
+  /**
+   * Destroy the manager, restore element styles, and unbind pointer listeners.
+   */
+  destroy(): void;
+}
+/**
+ * `Manager` pre-configured with the default gesture preset
+ * (`Rotate`, `Pinch`, `Swipe`, `Pan`, `doubletap`, `Tap`, `Press`).
+ * By default, `Rotate` and `Pinch` are disabled (`enable: false`) and
+ * `Pan` and `Swipe` are configured for `'horizontal'` movement so vertical page scrolling remains native.
+ */
+export declare class Hammer extends Manager {
+  constructor(element: EventTarget, options?: ManagerOptions);
+}
+export declare const VERSION: string;
+export { type BuiltinRecognizerMap, type CardinalDirection, type CssProps, type DirectionOption, type EnableOption, type GestureDirection, type GestureDomEvent, type GestureFrame, type GesturePhase, Hammer as default, type ManagerOptions, type PanOptions, type PinchEvent, type PinchOptions, type Point, type PointerType, type PressOptions, type RecognizerEvent, type RecognizerEventExtra, type RecognizerEventFor, type RecognizerEventListener, type RecognizerEventMap, type RecognizerOptions, type RecognizerRef, type RecognizerState, type RotateEvent, type RotateOptions, type SimpleRecognizerOptions, type SwipeOptions, type TapEvent, type TapOptions, type TouchAction };

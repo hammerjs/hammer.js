@@ -75,7 +75,7 @@
   "scripts": {
     "dist": "tsdown",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json --noEmit",
-    "lint": "oxlint src tests tsdown.config.ts vitest.config.ts",
+    "lint": "oxlint --deny-warnings src tests scripts tsdown.config.ts vitest.config.ts",
     "test:node": "vitest run --project node",
     "test:unit": "vitest run --project browser tests/unit",
     "test:perf": "vitest run --project browser tests/unit/performance.test.ts",
@@ -83,6 +83,9 @@
     "test:coverage": "vitest run --coverage",
     "test:browsers": "VITEST_BROWSERS=chromium,firefox,webkit vitest run --project browser",
     "test:watch": "vitest --project browser tests/unit",
+    "check:fast": "npm run lint && npm run typecheck && npm run test:unit",
+    "check:floor": "node scripts/floor-guard.mjs",
+    "check:task": "npm run check:floor && npm test",
     "test": "npm run lint && npm run dist && npm run typecheck && publint && vitest run",
     "build": "npm test",
     "prepack": "npm run dist"

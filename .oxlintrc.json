@@ -1,5 +1,6 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "vitest"],
   "env": {
     "es2022": true,
     "browser": true,
@@ -14,7 +15,26 @@
     "prefer-const": "error",
     "eqeqeq": ["error", "always", { "null": "ignore" }],
     "curly": ["error", "all"],
+    "no-empty": ["error", { "allowEmptyCatch": false }],
+    "no-warning-comments": ["error", { "terms": ["todo", "fixme", "hack", "xxx"], "location": "start" }],
     "no-unused-vars": ["error", { "argsIgnorePattern": "^_", "caughtErrors": "none" }],
-    "no-underscore-dangle": "off"
-  }
+    "no-underscore-dangle": "off",
+    "typescript/ban-ts-comment": ["error", {
+      "ts-expect-error": "allow-with-description",
+      "ts-ignore": true,
+      "ts-nocheck": true
+    }],
+    "vitest/no-disabled-tests": "error",
+    "vitest/no-focused-tests": "error",
+    "vitest/no-conditional-expect": "off",
+    "unicorn/no-array-sort": "off"
+  },
+  "overrides": [
+    {
+      "files": ["src/**/*.ts"],
+      "rules": {
+        "no-console": "error"
+      }
+    }
+  ]
 }

@@ -1,0 +1,21 @@
+import type { SimpleRecognizer, Hammer, Manager, Pan, Pinch, Press, Recognizer, Rotate, Swipe, Tap } from './index.js';
+
+export type HammerGlobal = typeof Hammer & {
+    readonly VERSION: string;
+    readonly Manager: typeof Manager;
+    readonly Recognizer: typeof Recognizer;
+    readonly SimpleRecognizer: typeof SimpleRecognizer;
+    readonly Pan: typeof Pan;
+    readonly Pinch: typeof Pinch;
+    readonly Press: typeof Press;
+    readonly Rotate: typeof Rotate;
+    readonly Swipe: typeof Swipe;
+    readonly Tap: typeof Tap;
+};
+
+declare global {
+    interface Window {
+        Hammer: HammerGlobal;
+    }
+    var Hammer: HammerGlobal;
+}

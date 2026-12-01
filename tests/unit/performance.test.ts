@@ -241,8 +241,16 @@ describe('Performance Metrics', () => {
         console.info(lines.join('\n'));
 
         expect(rows).toHaveLength(6);
-        for (const row of rows) {
+        for (let i = 0; i < rows.length; i++) {
+            const row = rows[i];
             expect(row.usPerOp).toBeGreaterThan(0);
+            if (i < 5) {
+                // Generous sanity ceiling (< 5% of 120Hz frame ≈ 416 µs/op) to catch catastrophic regressions without CI flake
+                expect(row.msPerOp).toBeLessThan(FRAME_BUDGET_120HZ_MS * 0.05);
+            } else {
+                // Construct + destroy cycle (< 10 ms/op)
+                expect(row.msPerOp).toBeLessThan(10);
+            }
         }
     });
 });

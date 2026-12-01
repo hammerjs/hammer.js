@@ -1,15 +1,16 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
-import { gzipSync } from 'node:zlib';
+import { brotliCompressSync, gzipSync } from 'node:zlib';
 import { rolldown } from 'rolldown';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..', '..');
+const srcDir = path.join(rootDir, 'src');
 const distDir = path.join(rootDir, 'dist');
 const pkg = JSON.parse(readFileSync(path.join(rootDir, 'package.json'), 'utf8')) as {
     version: string;
@@ -22,7 +23,31 @@ const pkg = JSON.parse(readFileSync(path.join(rootDir, 'package.json'), 'utf8'))
     sideEffects: string[];
 };
 
+function newestSourceMtimeMs(dir: string): number {
+    let newest = 0;
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+            newest = Math.max(newest, newestSourceMtimeMs(full));
+        } else if (entry.name.endsWith('.ts')) {
+            newest = Math.max(newest, statSync(full).mtimeMs);
+        }
+    }
+    return newest;
+}
+
 describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shaking', () => {
+    beforeAll(() => {
+        const newestSrc = newestSourceMtimeMs(srcDir);
+        const buildOutputs = ['index.js', 'index.d.ts', 'hammer.global.js', 'hammer.global.min.js', 'hammer.global.d.ts'];
+        for (const file of buildOutputs) {
+            const fullPath = path.join(distDir, file);
+            const mtime = statSync(fullPath).mtimeMs;
+            if (mtime + 1000 < newestSrc) {
+                throw new Error(`Stale build artifact dist/${file}: run "npm run dist" before running package tests.`);
+            }
+        }
+    });
     it('declares pure ESM exports, types, opt-in global entry, and sideEffects in package.json', () => {
         expect(pkg.type).toBe('module');
         expect(pkg.main).toBe('./dist/index.js');
@@ -220,10 +245,71 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
             for (const forbidden of ['"pinch"', "'pinch'", 'rotate', 'doubletap', 'pressup', 'posThreshold', 'swipe']) {
                 expect(shakenCode.includes(forbidden)).toBe(false);
             }
-            expect(gzipSync(shakenCode).length).toBeLessThan(gzipSync(globalMinCode).length);
+            const globalMinBuf = Buffer.from(globalMinCode);
+            const shakenBuf = Buffer.from(shakenCode);
+            const globalMinBrotli = brotliCompressSync(globalMinBuf).length;
+            const shakenBrotli = brotliCompressSync(shakenBuf).length;
+            const dtsBuf = readFileSync(path.join(distDir, 'index.d.ts'));
+            const dtsBrotli = brotliCompressSync(dtsBuf).length;
+
+            // Bundle-size budgets (see CONSTRAINTS.md)
+            expect(globalMinBuf.length).toBeLessThanOrEqual(30_500);
+            expect(globalMinBrotli).toBeLessThanOrEqual(8_500);
+            expect(dtsBuf.length).toBeLessThanOrEqual(26_000);
+            expect(dtsBrotli).toBeLessThanOrEqual(5_500);
+            expect(gzipSync(shakenBuf).length).toBeLessThan(gzipSync(globalMinBuf).length);
+            expect(shakenBrotli).toBeLessThan(globalMinBrotli * 0.92);
         } finally {
             await bundle.close();
         }
+    });
+
+    it('matches public .d.ts and runtime API snapshots (and keeps HammerGlobal in sync)', async () => {
+        const indexDts = readFileSync(path.join(distDir, 'index.d.ts'), 'utf8');
+        const globalDts = readFileSync(path.join(distDir, 'hammer.global.d.ts'), 'utf8');
+        await expect(indexDts).toMatchFileSnapshot('./__snapshots__/index.d.ts.snap');
+        await expect(globalDts).toMatchFileSnapshot('./__snapshots__/hammer.global.d.ts.snap');
+
+        const esmMod = await import('../../dist/index.js') as Record<string, unknown>;
+        const esmExports: Record<string, unknown> = {};
+        for (const name of Object.keys(esmMod).sort()) {
+            const value = esmMod[name];
+            if (name === 'VERSION') {
+                esmExports[name] = 'string';
+            } else if (typeof value === 'function') {
+                const fn = value as { prototype?: Record<string, unknown>; defaults?: unknown };
+                const staticKeys = Object.getOwnPropertyNames(fn)
+                    .filter((k) => k !== 'length' && k !== 'name' && k !== 'prototype')
+                    .sort();
+                const protoKeys = fn.prototype
+                    ? Object.getOwnPropertyNames(fn.prototype).filter((k) => k !== 'constructor').sort()
+                    : [];
+                esmExports[name] = {
+                    type: 'class',
+                    staticKeys,
+                    protoKeys,
+                    ...(fn.defaults !== undefined ? { defaults: fn.defaults } : {}),
+                };
+            } else {
+                esmExports[name] = typeof value;
+            }
+        }
+
+        const globalCode = readFileSync(path.join(distDir, 'hammer.global.js'), 'utf8');
+        const winSandbox: Record<string, unknown> = { console };
+        winSandbox.window = winSandbox;
+        vm.runInNewContext(globalCode, winSandbox, { filename: 'hammer.global.js' });
+        const winHammer = winSandbox.Hammer as Record<string, unknown>;
+        const globalKeys = Object.getOwnPropertyNames(winHammer)
+            .filter((k) => k !== 'length' && k !== 'name' && k !== 'prototype')
+            .sort();
+
+        // Ensure dist/hammer.global.d.ts declares the exact same static keys as runtime window.Hammer
+        const dtsGlobalKeys = Array.from(globalDts.matchAll(/^\s+readonly\s+(\w+):/gm), (m) => m[1]).sort();
+        expect(globalKeys).toEqual(dtsGlobalKeys);
+
+        await expect(`${JSON.stringify({ esmExports, globalKeys }, null, 2)}\n`)
+            .toMatchFileSnapshot('./__snapshots__/runtime-api.json.snap');
     });
 
     it('typechecks external TypeScript consumers against dist/index.d.ts and dist/hammer.global.d.ts', () => {
@@ -417,7 +503,7 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
                             files: [path.join(tmpDir, file)],
                         }),
                     );
-                    execFileSync(tscBin, ['-p', tsconfigPath], { encoding: 'utf8' });
+                    expect(() => execFileSync(tscBin, ['-p', tsconfigPath], { encoding: 'utf8' })).not.toThrow();
                 }
             }
         } finally {
