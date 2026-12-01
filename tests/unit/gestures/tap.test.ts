@@ -17,6 +17,21 @@ import {
 } from '../../helpers/dom.ts';
 import type { TestPointer } from '../../helpers/dom.ts';
 
+function feedTap(mgr: Manager, x: number, y: number, t: number): void {
+    feedPoint(mgr, 'start', x, y, { target: mgr.element, timeStamp: t });
+    feedPoint(mgr, 'end', x, y, { target: mgr.element, timeStamp: t + 10 });
+}
+
+function feedMgrInput(
+    mgr: Manager,
+    phase: 'start' | 'move' | 'end' | 'cancel',
+    pointers: TestPointer[],
+    changed: TestPointer[],
+    t: number,
+): void {
+    feedInput(mgr, phase, pointers, changed, { target: mgr.element, timeStamp: t });
+}
+
 describe('Tap Gesture', () => {
     let managers: Manager[];
 
@@ -103,47 +118,41 @@ describe('Tap Gesture', () => {
         expect(resetCalls).toBe(1);
 
         const detachedTap = new Tap();
-        detachedTap.state = 'recognized';
-        expect(() => detachedTap.emit(createInputData())).not.toThrow();
+        expect(() => detachedTap.recognize(createInputData({ phase: 'end', distance: 0, deltaTime: 10 }))).not.toThrow();
     });
 
     it('Tap checks maxPointers, preserves tapCount with requireFailure, and resets on stop or intervening Pan', () => {
         vi.useFakeTimers();
 
-        const localEl = createHitArea();
-        const feedTap = (mgr: Manager, x: number, y: number, t: number) => {
-            feedPoint(mgr, 'start', x, y, { target: localEl, timeStamp: t });
-            feedPoint(mgr, 'end', x, y, { target: localEl, timeStamp: t + 10 });
-        };
-
         const f1 = { pointerId: 1, clientX: 50, clientY: 50 };
         const f2 = { pointerId: 2, clientX: 80, clientY: 50 };
-        const mgr0 = track(new Manager(localEl, { recognizers: [new Tap({ pointers: 1 })] }));
+        const el0 = createHitArea();
+        const mgr0 = track(new Manager(el0, { recognizers: [new Tap({ pointers: 1 })] }));
         const taps0 = recordEvents(mgr0, 'tap');
-        feedInput(mgr0, 'start', [f1], undefined, { target: localEl, timeStamp: 10 });
-        feedInput(mgr0, 'start', [f1, f2], [f2], { target: localEl, timeStamp: 15 });
-        feedInput(mgr0, 'end', [f1, f2], [f2], { target: localEl, timeStamp: 25 });
-        feedInput(mgr0, 'end', [f1], undefined, { target: localEl, timeStamp: 35 });
+        feedInput(mgr0, 'start', [f1], undefined, { target: el0, timeStamp: 10 });
+        feedInput(mgr0, 'start', [f1, f2], [f2], { target: el0, timeStamp: 15 });
+        feedInput(mgr0, 'end', [f1, f2], [f2], { target: el0, timeStamp: 25 });
+        feedInput(mgr0, 'end', [f1], undefined, { target: el0, timeStamp: 35 });
         expect(taps0).toHaveLength(0);
 
         const runTapPanTap = (mgr: Manager) => {
             const doubles = recordEvents(track(mgr), 'doubletap');
             feedTap(mgr, 50, 50, 100);
-            feedPoint(mgr, 'start', 50, 50, { target: localEl, timeStamp: 130 });
-            feedPoint(mgr, 'move', 150, 50, { target: localEl, timeStamp: 150 });
-            feedPoint(mgr, 'end', 150, 50, { target: localEl, timeStamp: 160 });
+            feedPoint(mgr, 'start', 50, 50, { target: mgr.element, timeStamp: 130 });
+            feedPoint(mgr, 'move', 150, 50, { target: mgr.element, timeStamp: 150 });
+            feedPoint(mgr, 'end', 150, 50, { target: mgr.element, timeStamp: 160 });
             feedTap(mgr, 50, 50, 180);
             return doubles.length;
         };
-        expect(runTapPanTap(new Hammer(localEl))).toBe(0);
+        expect(runTapPanTap(new Hammer(createHitArea()))).toBe(0);
         expect(
-            runTapPanTap(new Manager(localEl, {
+            runTapPanTap(new Manager(createHitArea(), {
                 recognizers: [new Tap({ event: 'doubletap', taps: 2 }), new Pan({ threshold: 10 })],
             })),
         ).toBe(0);
 
         const createTapReqFail = (blocker: Recognizer) => {
-            const mgr = track(new Manager(localEl, { recognizers: [] }));
+            const mgr = track(new Manager(createHitArea(), { recognizers: [] }));
             const b = blocker;
             mgr.add(b);
             const tap = new Tap({ interval: 40 });
@@ -167,9 +176,9 @@ describe('Tap Gesture', () => {
 
         const panned = createTapReqFail(new Pan({ threshold: 10 }));
         feedTap(panned.mgr, 50, 50, 10);
-        feedPoint(panned.mgr, 'start', 50, 50, { target: localEl, timeStamp: 30 });
-        feedPoint(panned.mgr, 'move', 150, 50, { target: localEl, timeStamp: 40 });
-        feedPoint(panned.mgr, 'end', 150, 50, { target: localEl, timeStamp: 50 });
+        feedPoint(panned.mgr, 'start', 50, 50, { target: panned.mgr.element, timeStamp: 30 });
+        feedPoint(panned.mgr, 'move', 150, 50, { target: panned.mgr.element, timeStamp: 40 });
+        feedPoint(panned.mgr, 'end', 150, 50, { target: panned.mgr.element, timeStamp: 50 });
         feedTap(panned.mgr, 50, 50, 60);
 
         vi.advanceTimersByTime(90);
@@ -181,13 +190,8 @@ describe('Tap Gesture', () => {
     it('Multi-pointer Tap handles sequential liftoff and trailing move/cancel/drag', () => {
         vi.useFakeTimers();
 
-        const localEl = createHitArea();
         const f1 = { pointerId: 1, clientX: 50, clientY: 50 };
         const f2 = { pointerId: 2, clientX: 80, clientY: 50 };
-
-        const feed = (mgr: Manager, phase: 'start' | 'move' | 'end' | 'cancel', pointers: TestPointer[], changed: TestPointer[], t: number) => {
-            feedInput(mgr, phase, pointers, changed, { target: localEl, timeStamp: t });
-        };
 
         const feedTwoFingerTap = (
             mgr: Manager,
@@ -197,29 +201,29 @@ describe('Tap Gesture', () => {
             trailingCancel: boolean,
         ) => {
             const secondLift = firstLift === f1 ? f2 : f1;
-            feed(mgr, 'start', [f1], [f1], t0);
-            feed(mgr, 'start', [f1, f2], [f2], t0 + 5);
-            feed(mgr, 'end', [f1, f2], [firstLift], t0 + 15);
+            feedMgrInput(mgr, 'start', [f1], [f1], t0);
+            feedMgrInput(mgr, 'start', [f1, f2], [f2], t0 + 5);
+            feedMgrInput(mgr, 'end', [f1, f2], [firstLift], t0 + 15);
             if (trailingMove) {
-                feed(mgr, 'move', [secondLift], [secondLift], t0 + 20);
+                feedMgrInput(mgr, 'move', [secondLift], [secondLift], t0 + 20);
             }
-            feed(mgr, trailingCancel ? 'cancel' : 'end', [secondLift], [secondLift], t0 + 25);
+            feedMgrInput(mgr, trailingCancel ? 'cancel' : 'end', [secondLift], [secondLift], t0 + 25);
         };
 
-        const mgr1 = track(new Manager(localEl, { recognizers: [new Tap({ event: 'twofingerdouble', pointers: 2, taps: 2 })] }));
+        const mgr1 = track(new Manager(createHitArea(), { recognizers: [new Tap({ event: 'twofingerdouble', pointers: 2, taps: 2 })] }));
         const d1 = recordEvents(mgr1, 'twofingerdouble');
         feedTwoFingerTap(mgr1, 10, f2, false, false);
         feedTwoFingerTap(mgr1, 110, f2, false, false);
         expect(d1).toHaveLength(1);
 
-        const mgr2 = track(new Manager(localEl, { recognizers: [new Tap({ event: 'twofingerdouble', pointers: 2, taps: 2 })] }));
+        const mgr2 = track(new Manager(createHitArea(), { recognizers: [new Tap({ event: 'twofingerdouble', pointers: 2, taps: 2 })] }));
         const d2 = recordEvents(mgr2, 'twofingerdouble');
         feedTwoFingerTap(mgr2, 10, f1, false, false);
         feedTwoFingerTap(mgr2, 110, f1, false, false);
         expect(d2).toHaveLength(1);
 
         const createTwoFingerPair = (withPan: boolean) => {
-            const mgr = track(new Manager(localEl, { recognizers: [] }));
+            const mgr = track(new Manager(createHitArea(), { recognizers: [] }));
             const dt = new Tap({ event: 'doubletap', pointers: 2, taps: 2, interval: 40 });
             mgr.add(dt);
             const st = new Tap({ event: 'tap', pointers: 2, taps: 1, interval: 40 });
@@ -250,11 +254,11 @@ describe('Tap Gesture', () => {
         const pairD = createTwoFingerPair(true);
         const tapsD = recordEvents(pairD.mgr, 'tap');
         const pansD = recordEvents(pairD.mgr, 'panstart');
-        feed(pairD.mgr, 'start', [f1], [f1], 10);
-        feed(pairD.mgr, 'start', [f1, f2], [f2], 15);
-        feed(pairD.mgr, 'end', [f1, f2], [f2], 25);
-        feedPoint(pairD.mgr, 'move', 100, 50, { target: localEl, timeStamp: 35 });
-        feedPoint(pairD.mgr, 'move', 200, 50, { target: localEl, timeStamp: 45 });
+        feedMgrInput(pairD.mgr, 'start', [f1], [f1], 10);
+        feedMgrInput(pairD.mgr, 'start', [f1, f2], [f2], 15);
+        feedMgrInput(pairD.mgr, 'end', [f1, f2], [f2], 25);
+        feedPoint(pairD.mgr, 'move', 100, 50, { target: pairD.mgr.element, timeStamp: 35 });
+        feedPoint(pairD.mgr, 'move', 200, 50, { target: pairD.mgr.element, timeStamp: 45 });
 
         vi.advanceTimersByTime(80);
         expect(countsA).toEqual([1]);
@@ -310,23 +314,29 @@ describe('Tap Gesture', () => {
 
         const localEl2 = createHitArea();
         const mgr2 = track(new Manager(localEl2, { recognizers: [] }));
-        const pan2 = new Pan({ threshold: 5 });
-        mgr2.add(pan2);
-        const dt2 = new Tap({ event: 'doubletap', taps: 2, interval: 25 });
+        const dt2 = new Tap({ event: 'doubletap', pointers: 2, taps: 2, interval: 25, threshold: 50 });
         mgr2.add(dt2);
-        const st2 = new Tap({ event: 'tap', interval: 25 });
+        const st2 = new Tap({ event: 'tap', pointers: 2, interval: 25, threshold: 50 });
         mgr2.add(st2);
+        const pan2 = new Pan({ pointers: 1, threshold: 5 });
+        mgr2.add(pan2);
+        st2.recognizeWith(dt2);
         st2.requireFailure(dt2);
         const fired2 = recordEvents(mgr2, 'tap');
-        dispatchTap(localEl2, 50, 50);
-        pan2.state = 'began';
-        mgr2.curRecognizer = pan2;
+        const p1 = { pointerId: 1, clientX: 50, clientY: 50 };
+        const p2 = { pointerId: 2, clientX: 80, clientY: 50 };
+        feedInput(mgr2, 'start', [p1], [p1], { target: localEl2, timeStamp: 10 });
+        feedInput(mgr2, 'start', [p1, p2], [p2], { target: localEl2, timeStamp: 15 });
+        feedInput(mgr2, 'end', [p1, p2], [p2], { target: localEl2, timeStamp: 20 });
+        // Trailing single finger rebases on first move after liftoff, then drags past Pan threshold while staying within st2 threshold
+        feedPoint(mgr2, 'move', 55, 50, { target: localEl2, timeStamp: 22 });
+        feedPoint(mgr2, 'move', 70, 50, { target: localEl2, timeStamp: 25 });
 
         vi.advanceTimersByTime(60);
         expect(fired1).toHaveLength(0);
         expect(st1.state).toBe('failed');
-        expect(mgr1.curRecognizer).toBeNull();
         expect(fired2).toHaveLength(0);
+        expect(pan2.state).toBe('began');
     });
 
     it('multi-pointer Tap preserves its pending timer on valid trailing moves even when a required recognizer is not yet failed', () => {

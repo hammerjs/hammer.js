@@ -12,6 +12,7 @@ import {
     createInputData,
     createSrcEvent,
     dispatchPointerEvent,
+    feedPoint,
     recordEvents,
 } from '../helpers/dom.ts';
 
@@ -112,24 +113,8 @@ describe('Recognizer & SimpleRecognizer', () => {
         const swipeEvents = recordEvents(manager, 'swipe');
         const srcEv = createSrcEvent({ target: el });
 
-        manager.recognize(createInputData({
-            phase: 'start',
-            direction: 'none',
-            speed: 0,
-            velocityX: 0,
-            velocityY: 0,
-            srcEvent: srcEv,
-        }));
-        manager.recognize(createInputData({
-            phase: 'end',
-            pointers: [{ clientX: 30, clientY: 0 }],
-            distance: 30,
-            deltaX: 30,
-            speed: 1.5,
-            velocityX: 1.5,
-            velocityY: 0,
-            srcEvent: srcEv,
-        }));
+        feedPoint(manager, 'start', 0, 0, { target: el, timeStamp: 10 });
+        feedPoint(manager, 'end', 30, 0, { target: el, timeStamp: 30 });
         expect(panEvents).toEqual([]);
         expect(swipeEvents).toEqual(['swipe']);
 
@@ -170,23 +155,17 @@ describe('Recognizer & SimpleRecognizer', () => {
         dispatchPointerEvent(el, 'start', 10, 10);
         dispatchPointerEvent(el, 'move', 30, 10);
         expect(events).toEqual(['panstart']);
+        dispatchPointerEvent(el, 'move', 60, 10);
+        dispatchPointerEvent(el, 'end', 60, 10);
+        expect(events).toEqual(['panstart']);
 
         events = [];
-        manager.stopped = null;
-        const swipe = manager.get('swipe')!;
-        swipe.state = 'recognized';
-        swipe.emit(createInputData({ offsetDirection: 'right', srcEvent: createSrcEvent() }));
+        feedPoint(manager, 'start', 10, 10, { target: el, timeStamp: 100 });
+        feedPoint(manager, 'end', 60, 10, { target: el, timeStamp: 120 });
         expect(events).toEqual(['swipe']);
 
-        events = [];
-        const pan = manager.get('pan')!;
-        pan.state = 'began';
-        pan.emit(createInputData({ srcEvent: createSrcEvent() }));
-        expect(events).toEqual([]);
-
-        const detachedPan = new Pan();
-        detachedPan.state = 'began';
-        expect(() => detachedPan.emit(createInputData({ srcEvent: createSrcEvent() }))).not.toThrow();
+        const detachedPan = new Pan({ threshold: 5 });
+        expect(() => detachedPan.recognize(createInputData({ phase: 'move', deltaX: 20, distance: 20, srcEvent: createSrcEvent() }))).not.toThrow();
     });
 
     it('Recognizer.set preserves defaults on explicit undefined keys', () => {

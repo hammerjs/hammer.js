@@ -21,14 +21,12 @@ function feedInterval(
 ): GestureFrame {
     const pointers = [{ pointerId: 1, clientX: deltaX, clientY: deltaY }] as PointerEvent[];
     const ts = timeStamp + 1000;
-    const frame = session.createFrame(phase, {
+    return session.createFrame(phase, {
         pointers,
         changedPointers: pointers,
         timeStamp: ts,
         srcEvent: createSrcEvent({ timeStamp: ts, clientX: deltaX, clientY: deltaY }),
     }, document.body);
-    session.prevFrame = frame;
-    return frame;
 }
 
 function feedFrame(
@@ -42,6 +40,7 @@ function feedFrame(
     domTimeStamp?: number,
     coalesced?: CoalescedSample[] | (() => CoalescedSample[]) | null,
     pointers?: TestPointer[],
+    changedPointers?: TestPointer[],
 ): GestureFrame {
     const ts = domTimeStamp !== undefined ? domTimeStamp : timeStamp + 1000;
     const srcExtra: Record<string, unknown> = {
@@ -53,14 +52,13 @@ function feedFrame(
         srcExtra.getCoalescedEvents = typeof coalesced === 'function' ? coalesced : () => coalesced;
     }
     const activePointers = (pointers ?? [{ clientX: x, clientY: y }]) as PointerEvent[];
-    const frame = session.createFrame(phase, {
+    const changed = (changedPointers ?? activePointers) as PointerEvent[];
+    return session.createFrame(phase, {
         pointers: activePointers,
-        changedPointers: activePointers,
+        changedPointers: changed,
         timeStamp: ts,
         srcEvent: createSrcEvent(srcExtra),
     }, document.body);
-    session.prevFrame = frame;
-    return frame;
 }
 
 describe('Velocity Tracker', () => {
@@ -115,7 +113,9 @@ describe('Velocity Tracker', () => {
         feedInterval(s5, 'move', 15, 30, 0);
         out = feedInterval(s5, 'cancel', 25, 30, 0);
         expect(out.speed).toBe(0);
-        expect(s5.velocityTracker.compute()).toEqual({ velocityX: 0, velocityY: 0, speed: 0 });
+        expect(out.velocityX).toBe(0);
+        expect(out.velocityY).toBe(0);
+        expect(feedInterval(s5, 'end', 30, 30, 0).speed).toBe(0);
 
         // 7. velocitySamples buffer stays bounded at 32 samples
         const s6 = new GestureSession();
@@ -325,7 +325,7 @@ describe('Velocity Tracker', () => {
         feedFrame(rebaseSession, 'end', 1016, 0, 0, 100, 0, 5016, null, [
             { clientX: 0, clientY: 0 },
             { clientX: 100, clientY: 0 },
-        ]);
+        ], [{ clientX: 100, clientY: 0 }]);
 
         let coalescedCalled = 0;
         const rebasedMove = feedFrame(

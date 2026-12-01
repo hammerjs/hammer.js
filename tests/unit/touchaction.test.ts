@@ -9,7 +9,7 @@ import { Press } from '../../src/recognizers/press.ts';
 import { Rotate } from '../../src/recognizers/rotate.ts';
 import { Swipe } from '../../src/recognizers/swipe.ts';
 import { computeTouchAction } from '../../src/touch_action.ts';
-import { cleanupHitAreas, createHitArea, createInputData, createSrcEvent } from '../helpers/dom.ts';
+import { cleanupHitAreas, createHitArea } from '../helpers/dom.ts';
 
 function expectedPanAction(axis: 'pan-x' | 'pan-y'): string {
     const compound = `${axis} pinch-zoom`;
@@ -190,9 +190,9 @@ describe('TouchAction', () => {
         try {
             expect(docMgr.touchAction).toBe('none');
 
-            const ev = createSrcEvent();
-            docMgr.recognize(createInputData({ srcEvent: ev }));
-            expect(ev.prevented).toBe(false);
+            const ev = new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch', isPrimary: true, button: 0, buttons: 1 });
+            document.dispatchEvent(ev);
+            expect(ev.defaultPrevented).toBe(false);
         } finally {
             docMgr.destroy();
         }

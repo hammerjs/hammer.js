@@ -34,10 +34,10 @@ const POINTER_WINDOW_EVENTS = ['pointermove', 'pointerup', 'pointercancel', 'blu
  * Pure DOM Pointer Events tracker that normalizes active pointers and forwards updates via callback.
  */
 export class PointerTracker {
-    target: EventTarget;
+    private target: EventTarget;
     private readonly callback: PointerTrackerHandler;
-    pointerTypes: PointerType[] | null;
-    store: PointerEvent[] = [];
+    private pointerTypes: readonly PointerType[] | null;
+    private store: PointerEvent[] = [];
     private evWinTarget: Window | null = null;
     private destroyed = false;
     private readonly onDomEvent: (ev: Event) => void;
@@ -45,13 +45,21 @@ export class PointerTracker {
     constructor(
         target: EventTarget,
         callback: PointerTrackerHandler,
-        pointerTypes: PointerType[] | null = null,
+        pointerTypes: readonly PointerType[] | null = null,
     ) {
         this.target = target;
         this.callback = callback;
         this.pointerTypes = pointerTypes;
         this.onDomEvent = (ev: Event) => this.handler(ev as PointerEvent | FocusEvent);
         this.target.addEventListener('pointerdown', this.onDomEvent);
+    }
+
+    /**
+     * Update allowed pointer types and clear any active pointer state.
+     */
+    setPointerTypes(pointerTypes: readonly PointerType[] | null): void {
+        this.pointerTypes = pointerTypes;
+        this.reset();
     }
 
     /**
@@ -125,10 +133,7 @@ export class PointerTracker {
         );
     }
 
-    /**
-     * Handle incoming PointerEvent or window blur events.
-     */
-    handler(ev: PointerEvent | FocusEvent): void {
+    private handler(ev: PointerEvent | FocusEvent): void {
         if (this.destroyed) {
             return;
         }

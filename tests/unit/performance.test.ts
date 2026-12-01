@@ -73,6 +73,30 @@ function makeMovePool(id: number, baseX: number, baseY: number) {
     );
 }
 
+function createDirectTarget(): EventTarget & { emit(ev: Event): void } {
+    const listeners = new Map<string, (ev: Event) => void>();
+    const target = {
+        window: null as unknown,
+        addEventListener(type: string, fn: EventListenerOrEventListenerObject) {
+            if (typeof fn === 'function') {
+                listeners.set(type, fn);
+            }
+        },
+        removeEventListener(type: string) {
+            listeners.delete(type);
+        },
+        dispatchEvent(ev: Event) {
+            listeners.get(ev.type)?.(ev);
+            return true;
+        },
+        emit(ev: Event) {
+            listeners.get(ev.type)?.(ev);
+        },
+    };
+    target.window = target;
+    return target as unknown as EventTarget & { emit(ev: Event): void };
+}
+
 describe('Performance Metrics', () => {
     let el: HTMLDivElement;
 
@@ -91,20 +115,21 @@ describe('Performance Metrics', () => {
 
         // 1. Lean Manager(Pan) 1-finger panmove (pure JS handler)
         {
-            const mc = new Manager(el, { recognizers: [new Pan({ threshold: 5 })] });
+            const input = createDirectTarget();
+            const mc = new Manager(el, { inputTarget: input, recognizers: [new Pan({ threshold: 5 })] });
             let fired = 0;
             let sink = 0;
             mc.on('panmove', (ev) => {
                 fired++;
                 sink += ev.deltaX;
             });
-            mc.pointers!.handler(makeTimedPointerEvent('pointerdown', 1, 10, 10, 1));
-            mc.pointers!.handler(makeTimedPointerEvent('pointermove', 1, 30, 10, 17));
+            input.emit(makeTimedPointerEvent('pointerdown', 1, 10, 10, 1));
+            input.emit(makeTimedPointerEvent('pointermove', 1, 30, 10, 17));
             const pool = makeMovePool(1, 30, 10);
             rows.push(measure('Manager(Pan) 1-finger panmove (JS)', MOVE_ITERS, WARMUP, (i) => {
                 const ev = pool[i & 63];
                 ev.setTime(100 + i * 8);
-                mc.pointers!.handler(ev);
+                input.emit(ev);
             }));
             expect(fired).toBe(MOVE_ITERS + WARMUP);
             expect(Number.isFinite(sink)).toBe(true);
@@ -113,20 +138,21 @@ describe('Performance Metrics', () => {
 
         // 2. Default Hammer preset 1-finger panmove (pure JS handler)
         {
-            const mc = new Hammer(el);
+            const input = createDirectTarget();
+            const mc = new Hammer(el, { inputTarget: input });
             let fired = 0;
             let sink = 0;
             mc.on('panmove', (ev) => {
                 fired++;
                 sink += ev.deltaX;
             });
-            mc.pointers!.handler(makeTimedPointerEvent('pointerdown', 1, 10, 10, 1));
-            mc.pointers!.handler(makeTimedPointerEvent('pointermove', 1, 30, 10, 17));
+            input.emit(makeTimedPointerEvent('pointerdown', 1, 10, 10, 1));
+            input.emit(makeTimedPointerEvent('pointermove', 1, 30, 10, 17));
             const pool = makeMovePool(1, 30, 10);
             rows.push(measure('Hammer preset 1-finger panmove (JS)', MOVE_ITERS, WARMUP, (i) => {
                 const ev = pool[i & 63];
                 ev.setTime(100 + i * 8);
-                mc.pointers!.handler(ev);
+                input.emit(ev);
             }));
             expect(fired).toBe(MOVE_ITERS + WARMUP);
             expect(Number.isFinite(sink)).toBe(true);
@@ -157,21 +183,23 @@ describe('Performance Metrics', () => {
 
         // 4. Default Hammer preset 1-finger panmove with no listeners (unobserved fast path)
         {
-            const mc = new Hammer(el);
-            mc.pointers!.handler(makeTimedPointerEvent('pointerdown', 1, 10, 10, 1));
-            mc.pointers!.handler(makeTimedPointerEvent('pointermove', 1, 30, 10, 17));
+            const input = createDirectTarget();
+            const mc = new Hammer(el, { inputTarget: input });
+            input.emit(makeTimedPointerEvent('pointerdown', 1, 10, 10, 1));
+            input.emit(makeTimedPointerEvent('pointermove', 1, 30, 10, 17));
             const pool = makeMovePool(1, 30, 10);
             rows.push(measure('Hammer preset 1-finger move (no listeners)', MOVE_ITERS, WARMUP, (i) => {
                 const ev = pool[i & 63];
                 ev.setTime(100 + i * 8);
-                mc.pointers!.handler(ev);
+                input.emit(ev);
             }));
             mc.destroy();
         }
 
         // 5. Default Hammer preset 2-finger simultaneous pinchmove + rotatemove (JS)
         {
-            const mc = new Hammer(el);
+            const input = createDirectTarget();
+            const mc = new Hammer(el, { inputTarget: input });
             mc.get('pinch')?.set({ enable: true });
             mc.get('rotate')?.set({ enable: true });
             let fired = 0;
@@ -184,14 +212,14 @@ describe('Performance Metrics', () => {
                 fired++;
                 sink += ev.rotation;
             });
-            mc.pointers!.handler(makeTimedPointerEvent('pointerdown', 1, 100, 100, 1));
-            mc.pointers!.handler(makeTimedPointerEvent('pointerdown', 2, 200, 100, 2));
-            mc.pointers!.handler(makeTimedPointerEvent('pointermove', 2, 220, 120, 17));
+            input.emit(makeTimedPointerEvent('pointerdown', 1, 100, 100, 1));
+            input.emit(makeTimedPointerEvent('pointerdown', 2, 200, 100, 2));
+            input.emit(makeTimedPointerEvent('pointermove', 2, 220, 120, 17));
             const pool = makeMovePool(2, 200, 100);
             rows.push(measure('Hammer (pinch+rotate) 2-finger move (JS)', MOVE_ITERS, WARMUP, (i) => {
                 const ev = pool[i & 63];
                 ev.setTime(100 + i * 8);
-                mc.pointers!.handler(ev);
+                input.emit(ev);
             }));
             expect(fired).toBe((MOVE_ITERS + WARMUP) * 2);
             expect(Number.isFinite(sink)).toBe(true);

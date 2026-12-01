@@ -241,11 +241,10 @@ describe('Pan Gesture', () => {
         const partialEvents = recordEvents(hammer, 'panstart panmove panend');
         const f1 = { pointerId: 1, clientX: 10, clientY: 10 };
         const f2 = { pointerId: 2, clientX: 50, clientY: 10 };
-        const f1Moved = { pointerId: 1, clientX: 30, clientY: 10 };
-        const f2Moved = { pointerId: 2, clientX: 70, clientY: 10 };
+        const f1Moved = { pointerId: 1, clientX: 50, clientY: 10 };
         feedInput(hammer, 'start', [f1, f2], [f1, f2], { target: el, timeStamp: 10 });
-        feedInput(hammer, 'move', [f1Moved, f2Moved], [f1Moved, f2Moved], { target: el, timeStamp: 20 });
-        feedInput(hammer, 'end', [f1Moved, f2Moved], [f2Moved], { target: el, timeStamp: 30 });
+        feedInput(hammer, 'move', [f1Moved, f2], [f1Moved], { target: el, timeStamp: 20 });
+        feedInput(hammer, 'end', [f1Moved, f2], [f2], { target: el, timeStamp: 30 });
         expect(partialEvents).toEqual(['panstart', 'panmove']);
         feedInput(hammer, 'end', [f1Moved], [f1Moved], { target: el, timeStamp: 40 });
         expect(partialEvents).toEqual(['panstart', 'panmove', 'panend']);

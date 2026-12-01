@@ -138,7 +138,7 @@ describe('Gesture Interactions', () => {
         expect(seen.panstart && seen.panend).toBe(true);
         expect(seen.pinchstart && seen.pinchmove && seen.pinchend && maxScale > 1).toBe(true);
         expect(seen.rotatestart && seen.rotatemove && seen.rotateend).toBe(true);
-        expect(hammer.session?.prevFrame).toBeNull();
+        expect(pan.state).toBe('ended');
     });
 
     it('2-finger pinch hands off to 1-finger pan when second finger lifts mid-gesture', () => {
@@ -166,7 +166,7 @@ describe('Gesture Interactions', () => {
         dispatchMultiPointerEvent(el, 'end', [], [f1Drag2]);
 
         expect(events).toEqual(['pinchstart', 'pinch', 'pinchend', 'panstart', 'panend']);
-        expect(hammer.session?.prevFrame).toBeNull();
+        expect(hammer.get('pan')?.state).toBe('ended');
     });
 
     it('long press followed by drag (press-and-drag reorder pattern) emits press then pan without pressup', () => {
@@ -280,7 +280,7 @@ describe('Gesture Interactions', () => {
         log.length = 0;
         dispatchTap(el, 30, 30);
         expect(log).toEqual(['tap']);
-        expect(hammer.session?.prevFrame).toBeNull();
+        expect(hammer.get('tap')?.state).toBe('recognized');
     });
 
     it('dual-thumb simultaneous gestures on independent sibling elements do not interfere', () => {

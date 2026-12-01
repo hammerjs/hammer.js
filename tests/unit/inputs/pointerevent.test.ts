@@ -7,17 +7,32 @@ import { Press } from '../../../src/recognizers/press.ts';
 import { Tap } from '../../../src/recognizers/tap.ts';
 import { cleanupHitAreas, createHitArea, createPointerEvent } from '../../helpers/dom.ts';
 
-function pe(type: string, id: number, x: number, y: number, extra?: Record<string, unknown>): PointerEvent {
-    return {
-        type,
+function dispatchPtr(
+    target: EventTarget,
+    type: string,
+    id: number,
+    x: number,
+    y: number,
+    extra?: PointerEventInit & { timeStamp?: number },
+): void {
+    const { timeStamp, ...init } = extra ?? {};
+    const ev = new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
         pointerId: id,
         pointerType: 'touch',
+        isPrimary: id <= 1,
         button: 0,
         buttons: type === 'pointerup' || type === 'pointercancel' ? 0 : 1,
         clientX: x,
         clientY: y,
-        ...extra,
-    } as unknown as PointerEvent;
+        ...init,
+    });
+    if (timeStamp !== undefined) {
+        Object.defineProperty(ev, 'timeStamp', { value: timeStamp, configurable: true });
+    }
+    target.dispatchEvent(ev);
 }
 
 describe('PointerTracker: lifecycle & edge cases', () => {
@@ -45,172 +60,182 @@ describe('PointerTracker: lifecycle & edge cases', () => {
     });
 
     it('handles lifecycle, multi-pointer, cancel, secondary buttons, and unmapped events', () => {
-        let calls: Array<{ type: string; pointerType: string; pointerCount: number; changedId?: number }> = [];
+        let calls: Array<{ type: string; pointerType: string; pointerCount: number; changedId?: number; firstX: number }> = [];
         input = new PointerTracker(el, (type, data) => {
             calls.push({
                 type,
                 pointerType: data.changedPointers[0]?.pointerType ?? '',
                 pointerCount: data.pointers.length,
                 changedId: data.changedPointers[0]?.pointerId,
+                firstX: data.pointers[0]?.clientX ?? -1,
             });
         });
 
-        input.handler(pe('pointermove', 1, 10, 10, { pointerType: 'mouse', buttons: 0 }));
-        input.handler(pe('pointerdown', 1, 10, 10, { pointerType: 'mouse', button: 2, buttons: 2 }));
+        dispatchPtr(window, 'pointermove', 1, 10, 10, { pointerType: 'mouse', buttons: 0 });
+        dispatchPtr(el, 'pointerdown', 1, 10, 10, { pointerType: 'mouse', button: 2, buttons: 2 });
         expect(calls).toHaveLength(0);
 
-        input.handler(pe('pointerdown', 1, 10, 20, { pointerType: 'mouse', buttons: 1 }));
-        input.handler(pe('pointerdown', 1, 10, 20, { pointerType: 'mouse', button: 2, buttons: 3 }));
+        dispatchPtr(el, 'pointerdown', 1, 10, 20, { pointerType: 'mouse', buttons: 1 });
+        dispatchPtr(el, 'pointerdown', 1, 10, 20, { pointerType: 'mouse', button: 2, buttons: 3 });
         expect(calls).toHaveLength(1);
 
-        input.handler(pe('pointerover', 1, 99, 99, { pointerType: 'mouse' }));
-        input.handler(pe('pointerdownms', 1, 95, 95, { pointerType: 'mouse' }));
-        input.handler(pe('toString', 1, 88, 88, { pointerType: 'mouse' }));
-        input.handler(pe('', 1, 77, 77, { pointerType: 'mouse' }));
-        input.handler({ pointerId: 1, pointerType: 'mouse', button: 0, buttons: 1, clientX: 66, clientY: 66 } as unknown as PointerEvent);
+        dispatchPtr(el, 'pointerover', 1, 99, 99, { pointerType: 'mouse' });
+        el.dispatchEvent(new Event('pointerdownms', { bubbles: true }));
+        el.dispatchEvent(new Event('toString', { bubbles: true }));
         expect(calls).toHaveLength(1);
-        expect(input.store).toHaveLength(1);
-        expect(input.store[0].clientX).toBe(10);
+        expect(calls[0].firstX).toBe(10);
 
-        input.handler(pe('pointermove', 1, 25, 25, { pointerType: 'mouse' }));
-        input.handler(pe('pointerup', 1, 25, 25, { pointerType: 'mouse' }));
+        dispatchPtr(el, 'pointermove', 1, 25, 25, { pointerType: 'mouse' });
+        dispatchPtr(el, 'pointerup', 1, 25, 25, { pointerType: 'mouse' });
         expect(calls.map((c) => c.type)).toEqual(['start', 'move', 'end']);
-        expect(input.store).toHaveLength(0);
+
+        // Subsequent move after end is ignored (no active pointers)
+        dispatchPtr(window, 'pointermove', 1, 35, 35, { pointerType: 'mouse' });
+        expect(calls).toHaveLength(3);
 
         calls = [];
-        input.handler(pe('pointerdown', 10, 10, 10, { pointerType: 'touch', button: -1 }));
-        input.handler(pe('pointerdown', 11, 50, 50, { pointerType: 'pen' }));
-        expect(input.store).toHaveLength(2);
-        expect(calls[0].pointerType).toBe('touch');
-        expect(calls[1].pointerType).toBe('pen');
+        dispatchPtr(el, 'pointerdown', 10, 10, 10, { pointerType: 'touch', button: -1, isPrimary: true });
+        dispatchPtr(el, 'pointerdown', 11, 50, 50, { pointerType: 'pen', isPrimary: true });
+        expect(calls[0]).toMatchObject({ pointerType: 'touch', pointerCount: 1 });
+        expect(calls[1]).toMatchObject({ pointerType: 'pen', pointerCount: 2 });
 
-        input.handler(pe('pointercancel', 10, 10, 10, { pointerType: 'touch' }));
-        expect(calls[2].type).toBe('cancel');
-        expect(input.store).toHaveLength(1);
+        dispatchPtr(el, 'pointercancel', 10, 10, 10, { pointerType: 'touch' });
+        expect(calls[2]).toMatchObject({ type: 'cancel', pointerCount: 2 });
 
-        input.handler(pe('pointercancel', 11, 50, 50, { pointerType: 'pen' }));
-        expect(calls[3].type).toBe('cancel');
-        expect(input.store).toHaveLength(0);
+        dispatchPtr(el, 'pointercancel', 11, 50, 50, { pointerType: 'pen' });
+        expect(calls[3]).toMatchObject({ type: 'cancel', pointerCount: 1 });
 
         calls = [];
-        input.handler(pe('pointerup', 99, 0, 0));
-        input.handler(pe('MSPointerDown', 12, 10, 10, { pointerType: 'touch' }));
+        dispatchPtr(window, 'pointerup', 99, 0, 0);
+        el.dispatchEvent(new Event('MSPointerDown', { bubbles: true }));
         expect(calls).toHaveLength(0);
     });
 
-    it('ends stuck mouse, hovering pen, chorded mouse, and chorded pen on lost primary button, and clears store on destroy', () => {
+    it('ends stuck mouse, hovering pen, chorded mouse, and chorded pen on lost primary button, and clears state on destroy', () => {
         let calls: string[] = [];
         input = new PointerTracker(el, (type) => {
             calls.push(type);
         });
 
         // 1. Stuck mouse (buttons === 0)
-        input.handler(pe('pointerdown', 1, 10, 10, { pointerType: 'mouse', buttons: 1 }));
-        input.handler(pe('pointermove', 1, 25, 10, { pointerType: 'mouse', buttons: 1 }));
-        input.handler(pe('pointermove', 1, 40, 10, { pointerType: 'mouse', buttons: 0 }));
-        input.handler(pe('pointermove', 1, 60, 10, { pointerType: 'mouse', buttons: 0 }));
+        dispatchPtr(el, 'pointerdown', 1, 10, 10, { pointerType: 'mouse', buttons: 1 });
+        dispatchPtr(el, 'pointermove', 1, 25, 10, { pointerType: 'mouse', buttons: 1 });
+        dispatchPtr(el, 'pointermove', 1, 40, 10, { pointerType: 'mouse', buttons: 0 });
+        dispatchPtr(el, 'pointermove', 1, 60, 10, { pointerType: 'mouse', buttons: 0 });
         expect(calls).toEqual(['start', 'move', 'end']);
-        expect(input.store).toHaveLength(0);
 
         // 2. Hovering pen (buttons === 0)
         calls = [];
-        input.handler(pe('pointerdown', 2, 10, 10, { pointerType: 'pen', buttons: 1 }));
-        input.handler(pe('pointermove', 2, 25, 10, { pointerType: 'pen', buttons: 1 }));
-        input.handler(pe('pointermove', 2, 40, 10, { pointerType: 'pen', buttons: 0 }));
+        dispatchPtr(el, 'pointerdown', 2, 10, 10, { pointerType: 'pen', buttons: 1, isPrimary: true });
+        dispatchPtr(el, 'pointermove', 2, 25, 10, { pointerType: 'pen', buttons: 1, isPrimary: true });
+        dispatchPtr(el, 'pointermove', 2, 40, 10, { pointerType: 'pen', buttons: 0, isPrimary: true });
+        dispatchPtr(el, 'pointermove', 2, 55, 10, { pointerType: 'pen', buttons: 0, isPrimary: true });
         expect(calls).toEqual(['start', 'move', 'end']);
-        expect(input.store).toHaveLength(0);
 
         // 3. Chorded mouse buttons (1 -> 3 -> 2)
         calls = [];
-        input.handler(pe('pointerdown', 3, 10, 10, { pointerType: 'mouse', buttons: 1 }));
-        input.handler(pe('pointermove', 3, 25, 10, { pointerType: 'mouse', buttons: 3 }));
-        input.handler(pe('pointermove', 3, 40, 10, { pointerType: 'mouse', buttons: 2 }));
+        dispatchPtr(el, 'pointerdown', 3, 10, 10, { pointerType: 'mouse', buttons: 1, isPrimary: true });
+        dispatchPtr(el, 'pointermove', 3, 25, 10, { pointerType: 'mouse', buttons: 3, isPrimary: true });
+        dispatchPtr(el, 'pointermove', 3, 40, 10, { pointerType: 'mouse', buttons: 2, isPrimary: true });
+        dispatchPtr(el, 'pointermove', 3, 55, 10, { pointerType: 'mouse', buttons: 2, isPrimary: true });
         expect(calls).toEqual(['start', 'move', 'end']);
-        expect(input.store).toHaveLength(0);
 
         // 3b. Chorded pen buttons (1 -> 3 -> 2)
         calls = [];
-        input.handler(pe('pointerdown', 30, 10, 10, { pointerType: 'pen', buttons: 1 }));
-        input.handler(pe('pointermove', 30, 20, 10, { pointerType: 'pen', buttons: 3 }));
-        input.handler(pe('pointermove', 30, 30, 10, { pointerType: 'pen', buttons: 2 }));
+        dispatchPtr(el, 'pointerdown', 30, 10, 10, { pointerType: 'pen', buttons: 1, isPrimary: true });
+        dispatchPtr(el, 'pointermove', 30, 20, 10, { pointerType: 'pen', buttons: 3, isPrimary: true });
+        dispatchPtr(el, 'pointermove', 30, 30, 10, { pointerType: 'pen', buttons: 2, isPrimary: true });
+        dispatchPtr(el, 'pointermove', 30, 40, 10, { pointerType: 'pen', buttons: 2, isPrimary: true });
         expect(calls).toEqual(['start', 'move', 'end']);
-        expect(input.store).toHaveLength(0);
 
-        // 4. destroy() clears active pointers from store
-        input.handler(pe('pointerdown', 4, 15, 15));
-        expect(input.store).toHaveLength(1);
+        // 4. destroy() clears active pointers and stops delivery
+        calls = [];
+        dispatchPtr(el, 'pointerdown', 4, 15, 15, { isPrimary: true });
+        expect(calls).toEqual(['start']);
         input.destroy();
-        expect(input.store).toHaveLength(0);
+        dispatchPtr(el, 'pointerup', 4, 15, 15, { isPrimary: true });
+        dispatchPtr(el, 'pointerdown', 5, 15, 15, { isPrimary: true });
+        expect(calls).toEqual(['start']);
     });
 
-    it('snapshots pointers and cleans store even when a listener throws', () => {
+    it('snapshots pointers and cleans active pointer state even when a listener throws', () => {
         manager = new Hammer(el);
         let capturedPointers: readonly PointerEvent[] | null = null;
         let shouldThrow = false;
         let tapCount = 0;
-
-        manager.on('tap', (ev) => {
-            capturedPointers = ev.pointers;
-            tapCount++;
-            if (shouldThrow) {
-                throw new Error('listener failure');
+        const errors: string[] = [];
+        const onError = (ev: ErrorEvent) => {
+            if (ev.error instanceof Error && ev.error.message === 'listener failure') {
+                errors.push(ev.error.message);
+                ev.preventDefault();
             }
-        });
+        };
+        window.addEventListener('error', onError);
 
-        manager.pointers!.handler(createPointerEvent('start', 50, 50, 1, { pointerType: 'mouse' }));
-        manager.pointers!.handler(createPointerEvent('end', 50, 50, 1, { pointerType: 'mouse' }));
-        expect(capturedPointers).toHaveLength(1);
+        try {
+            manager.on('tap', (ev) => {
+                capturedPointers = ev.pointers;
+                tapCount++;
+                if (shouldThrow) {
+                    throw new Error('listener failure');
+                }
+            });
 
-        shouldThrow = true;
-        manager.pointers!.handler(createPointerEvent('start', 50, 50, 2, { pointerType: 'mouse' }));
-        expect(() => manager!.pointers!.handler(createPointerEvent('end', 50, 50, 2, { pointerType: 'mouse' }))).toThrow('listener failure');
-        expect(manager.pointers!.store).toHaveLength(0);
+            el.dispatchEvent(createPointerEvent('start', 50, 50, 1, { pointerType: 'mouse', isPrimary: true }));
+            el.dispatchEvent(createPointerEvent('end', 50, 50, 1, { pointerType: 'mouse', isPrimary: true }));
+            expect(capturedPointers).toHaveLength(1);
 
-        shouldThrow = false;
-        manager.pointers!.handler(createPointerEvent('start', 50, 50, 3, { pointerType: 'mouse' }));
-        manager.pointers!.handler(createPointerEvent('end', 50, 50, 3, { pointerType: 'mouse' }));
-        expect(tapCount).toBe(3);
+            shouldThrow = true;
+            el.dispatchEvent(createPointerEvent('start', 50, 50, 2, { pointerType: 'mouse', isPrimary: true }));
+            el.dispatchEvent(createPointerEvent('end', 50, 50, 2, { pointerType: 'mouse', isPrimary: true }));
+            expect(errors).toEqual(['listener failure']);
+
+            shouldThrow = false;
+            el.dispatchEvent(createPointerEvent('start', 50, 50, 3, { pointerType: 'mouse', isPrimary: true }));
+            el.dispatchEvent(createPointerEvent('end', 50, 50, 3, { pointerType: 'mouse', isPrimary: true }));
+            expect(tapCount).toBe(3);
+            expect(capturedPointers).toHaveLength(1);
+        } finally {
+            window.removeEventListener('error', onError);
+        }
     });
 
     it('prunes leaked pointers on primary pointerdown and cancels on blur', () => {
-        let calls: Array<{ type: string; pointerType: string; pointersLen: number; changedLen: number; x: number; timeStamp: number }> = [];
+        let calls: Array<{ type: string; pointerType: string; pointerIds: number[]; changedLen: number; x: number; timeStamp: number }> = [];
         input = new PointerTracker(el, (type, data) => {
             calls.push({
                 type,
                 pointerType: data.changedPointers[0]?.pointerType ?? '',
-                pointersLen: data.pointers.length,
+                pointerIds: data.pointers.map((p) => p.pointerId),
                 changedLen: data.changedPointers.length,
                 x: data.pointers[0].clientX,
                 timeStamp: data.timeStamp,
             });
         }, ['touch', 'pen']);
 
-        input.handler(pe('pointerdown', 10, 10, 10, { isPrimary: true }));
-        input.handler(pe('pointerdown', 11, 30, 30, { isPrimary: false }));
-        input.handler(pe('pointerup', 10, 10, 10, { isPrimary: true }));
-        input.handler(pe('pointerdown', 20, 50, 50, { pointerType: 'pen', isPrimary: true }));
-        expect(input.store).toHaveLength(2);
+        dispatchPtr(el, 'pointerdown', 10, 10, 10, { isPrimary: true });
+        dispatchPtr(el, 'pointerdown', 11, 30, 30, { isPrimary: false });
+        dispatchPtr(el, 'pointerup', 10, 10, 10, { isPrimary: true });
+        dispatchPtr(el, 'pointerdown', 20, 50, 50, { pointerType: 'pen', isPrimary: true });
+        expect(calls[calls.length - 1].pointerIds).toEqual([11, 20]);
 
         calls = [];
-        input.handler(pe('pointerdown', 12, 70, 70, { isPrimary: true, timeStamp: 1234.5 } as Partial<PointerEvent>));
-        expect(input.store).toHaveLength(2);
-        expect(input.store[0].pointerId).toBe(20);
-        expect(input.store[1].pointerId).toBe(12);
-        expect(calls[0].timeStamp).toBe(1234.5);
-        expect(calls[1].timeStamp).toBe(1234.5);
+        dispatchPtr(el, 'pointerdown', 12, 70, 70, { isPrimary: true, timeStamp: 1234.5 });
+        expect(calls).toHaveLength(2);
+        expect(calls[0]).toMatchObject({ type: 'cancel', pointerIds: [11, 20], changedLen: 1, timeStamp: 1234.5 });
+        expect(calls[1]).toMatchObject({ type: 'start', pointerIds: [20, 12], changedLen: 1, timeStamp: 1234.5 });
 
-        input.handler(pe('pointerdown', 13, 90, 90, { isPrimary: false }));
-        expect(input.store).toHaveLength(3);
+        dispatchPtr(el, 'pointerdown', 13, 90, 90, { isPrimary: false });
+        expect(calls[2].pointerIds).toEqual([20, 12, 13]);
 
         calls = [];
-        input.handler({ type: 'blur' } as FocusEvent);
-        expect(input.store).toHaveLength(0);
+        window.dispatchEvent(new FocusEvent('blur'));
         expect(calls).toHaveLength(1);
-        expect(calls[0]).toMatchObject({ type: 'cancel', pointersLen: 3, changedLen: 3, x: 50 });
+        expect(calls[0]).toMatchObject({ type: 'cancel', pointerIds: [20, 12, 13], changedLen: 3, x: 50 });
         expect(calls[0].timeStamp).toBeGreaterThan(0);
 
         calls = [];
-        input.handler({ type: 'blur' } as FocusEvent);
+        window.dispatchEvent(new FocusEvent('blur'));
         expect(calls).toHaveLength(0);
     });
 
@@ -235,26 +260,26 @@ describe('PointerTracker: lifecycle & edge cases', () => {
             pressCount++;
         });
 
-        manager.pointers!.handler(pe('pointerdown', 10, 10, 10, { isPrimary: true, target: el }));
-        manager.pointers!.handler(pe('pointermove', 10, 40, 10, { isPrimary: true, target: el }));
+        dispatchPtr(el, 'pointerdown', 10, 10, 10, { isPrimary: true });
+        dispatchPtr(el, 'pointermove', 10, 40, 10, { isPrimary: true });
         expect(events.map((e) => e.type)).toEqual(['panstart']);
 
         events = [];
-        manager.pointers!.handler(pe('pointerdown', 11, 10, 10, { isPrimary: true, target: el }));
-        manager.pointers!.handler(pe('pointerup', 11, 10, 10, { isPrimary: true, target: el }));
+        dispatchPtr(el, 'pointerdown', 11, 10, 10, { isPrimary: true });
+        dispatchPtr(el, 'pointerup', 11, 10, 10, { isPrimary: true });
         expect(events.map((e) => e.type)).toEqual(['pancancel', 'tap']);
 
         events = [];
-        manager.pointers!.handler(pe('pointerdown', 1, 10, 20, { isPrimary: true, target: el }));
-        manager.pointers!.handler(pe('pointermove', 1, 30, 20, { isPrimary: true, target: el }));
-        manager.pointers!.handler({ type: 'blur', target: window } as unknown as FocusEvent);
+        dispatchPtr(el, 'pointerdown', 1, 10, 20, { isPrimary: true });
+        dispatchPtr(el, 'pointermove', 1, 30, 20, { isPrimary: true });
+        window.dispatchEvent(new FocusEvent('blur'));
 
         expect(events).toHaveLength(2);
         expect(events[0].type).toBe('panstart');
         expect(events[1]).toEqual({ type: 'pancancel', phase: 'cancel', x: 30, y: 20 });
 
-        manager.pointers!.handler(pe('pointerdown', 2, 10, 20, { isPrimary: true, target: el }));
-        manager.pointers!.handler({ type: 'blur', target: window } as unknown as FocusEvent);
+        dispatchPtr(el, 'pointerdown', 2, 10, 20, { isPrimary: true });
+        window.dispatchEvent(new FocusEvent('blur'));
 
         vi.advanceTimersByTime(60);
         expect(pressCount).toBe(0);

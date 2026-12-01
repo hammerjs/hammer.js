@@ -3,7 +3,6 @@ import { page } from 'vitest/browser';
 import { Hammer, Manager, Pan, Tap, VERSION } from '../../src/index.ts';
 import type { RecognizerEvent } from '../../src/recognizer_event.ts';
 import type { GestureDirection } from '../../src/geometry.ts';
-import { PointerTracker } from '../../src/pointer_tracker.ts';
 import type { GesturePhase } from '../../src/pointer_tracker.ts';
 import {
     isChromium,
@@ -96,7 +95,6 @@ describe('Real browser-trusted Pointer Events E2E', () => {
 
         const mc = track(new Hammer(box));
         mc.get('pan')?.set({ direction: 'all' });
-        expect(mc.pointers).toBeInstanceOf(PointerTracker);
 
         const events: CapturedEvent[] = [];
         bindEvents(mc, 'tap panstart panmove panend', (ev) => events.push(summarize(ev)));
@@ -438,7 +436,7 @@ describe('Real browser-trusted Pointer Events E2E', () => {
             expect(panStart?.pointerType).toBe('pen');
             expect(panEnd?.isTrusted).toBe(true);
             expect(panEnd?.pointerType).toBe('pen');
-            expect(mc.pointers?.store).toHaveLength(0);
+            expect(mc.get('pan')?.state).toBe('ended');
         });
     });
 });

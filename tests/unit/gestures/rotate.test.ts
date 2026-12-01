@@ -75,7 +75,6 @@ describe('Rotate Gesture', () => {
                 timeStamp: t,
                 srcEvent: createSrcEvent({ target: el, timeStamp: t }),
             }, el);
-            session.prevFrame = inp;
             return Math.round(inp.rotation);
         };
 

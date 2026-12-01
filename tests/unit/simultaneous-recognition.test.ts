@@ -155,18 +155,20 @@ describe('Simultaneous recognition', () => {
             { pointerId: 2, clientX: 200, clientY: 100 },
         ], undefined, { target: el, timeStamp: 1000 });
 
-        // Move right + rotate slightly to start both Pan (horizontal) and Rotate
+        // Move right + rotate slightly in a single pointermove to start both Pan (horizontal) and Rotate
+        const p2StartMove = { pointerId: 2, clientX: 230, clientY: 110 };
         feedInput(hammer, 'move', [
-            { pointerId: 1, clientX: 120, clientY: 100 },
-            { pointerId: 2, clientX: 220, clientY: 120 },
-        ], undefined, { target: el, timeStamp: 1016 });
+            { pointerId: 1, clientX: 100, clientY: 100 },
+            p2StartMove,
+        ], [p2StartMove], { target: el, timeStamp: 1016 });
 
         // Now move predominantly downward while rotating: horizontal Pan clamps direction to 'right',
         // whereas simultaneous Rotate must still observe raw 'down' direction.
+        const p2DownMove = { pointerId: 2, clientX: 235, clientY: 220 };
         feedInput(hammer, 'move', [
-            { pointerId: 1, clientX: 125, clientY: 160 },
-            { pointerId: 2, clientX: 215, clientY: 200 },
-        ], undefined, { target: el, timeStamp: 1032 });
+            { pointerId: 1, clientX: 100, clientY: 100 },
+            p2DownMove,
+        ], [p2DownMove], { target: el, timeStamp: 1032 });
 
         expect(panDirections).toEqual(['right']);
         expect(rotateDirections).toEqual(['down']);

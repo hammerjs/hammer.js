@@ -1,3 +1,4 @@
+import { getWindowForElement } from '../../src/dom.ts';
 import type { Manager } from '../../src/manager.ts';
 import type { GesturePhase, PointerType } from '../../src/pointer_tracker.ts';
 import type { GestureFrame } from '../../src/gesture_session.ts';
@@ -123,14 +124,34 @@ export function feedInput(
     changedPointers?: TestPointer[],
     extra?: { pointerType?: PointerType; target?: EventTarget | null; timeStamp?: number; composedPath?: () => EventTarget[] },
 ): void {
-    const timeStamp = extra?.timeStamp ?? performance.now();
-    const srcEvent = createSrcEvent({ pointerType: 'touch', ...extra, timeStamp });
-    manager.handlePointer(phase, {
-        pointers: pointers as PointerEvent[],
-        changedPointers: (changedPointers ?? pointers) as PointerEvent[],
-        timeStamp,
-        srcEvent,
-    });
+    const changed = changedPointers ?? pointers;
+    const defaultTarget = extra?.target ?? manager.options.inputTarget ?? manager.element;
+    if (!defaultTarget) {
+        return;
+    }
+    const win = getWindowForElement(manager.options.inputTarget ?? manager.element ?? defaultTarget);
+    for (let i = 0; i < changed.length; i++) {
+        const pt = changed[i];
+        const idx = pointers.indexOf(pt);
+        const id = pt.pointerId ?? (idx >= 0 ? idx + 1 : i + 1);
+        const isPrimary = idx === 0 && (phase !== 'start' || pointers.length === changed.length);
+        const ev = createPointerEvent(phase, pt.clientX, pt.clientY, id, {
+            pointerType: pt.pointerType ?? extra?.pointerType ?? 'touch',
+            isPrimary,
+        });
+        if (extra?.timeStamp !== undefined) {
+            Object.defineProperty(ev, 'timeStamp', { value: extra.timeStamp, configurable: true });
+        }
+        if (extra?.composedPath) {
+            Object.defineProperty(ev, 'composedPath', { value: extra.composedPath, configurable: true });
+        }
+        const target = pt.target ?? defaultTarget;
+        if (phase === 'start' || (target instanceof Node && target.isConnected)) {
+            target.dispatchEvent(ev);
+        } else {
+            win.dispatchEvent(ev);
+        }
+    }
 }
 
 export function feedPoint(

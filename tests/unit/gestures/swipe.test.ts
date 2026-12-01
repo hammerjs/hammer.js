@@ -19,7 +19,7 @@ describe('Swipe Gesture', () => {
 
     function recognizeSwipe(overrides?: Parameters<typeof createInputData>[0]): void {
         const pointers = overrides?.pointers ?? [{ clientX: 120, clientY: 50 }];
-        hammer.recognize(createInputData({
+        hammer.get('swipe')!.recognize(createInputData({
             pointers,
             changedPointers: overrides?.changedPointers ?? pointers,
             phase: 'end',
@@ -213,14 +213,21 @@ describe('Swipe Gesture', () => {
         expect(events).toEqual(['swipe']);
 
         events.length = 0;
-        hammer.stopped = 'forced';
-        swipe.state = 'recognized';
-        swipe.emit(createInputData({ offsetDirection: 'right', srcEvent: createSrcEvent() }));
+        feedInput(hammer, 'start', [f1Start, f2Start], undefined, { target: el, timeStamp: 2000 });
+        hammer.stop(true);
+        feedInput(hammer, 'move', [f1End, f2End], undefined, { target: el, timeStamp: 2020 });
+        feedInput(hammer, 'end', [f1End, f2End], undefined, { target: el, timeStamp: 2030 });
         expect(events).toHaveLength(0);
 
         const detachedSwipe = new Swipe();
-        detachedSwipe.state = 'recognized';
-        expect(() => detachedSwipe.emit(createInputData({ offsetDirection: 'right', srcEvent: createSrcEvent() }))).not.toThrow();
+        expect(() => detachedSwipe.recognize(createInputData({
+            phase: 'end',
+            distance: 60,
+            velocityX: 1,
+            speed: 1,
+            offsetDirection: 'right',
+            srcEvent: createSrcEvent(),
+        }))).not.toThrow();
     });
 
     it('Swipe accepts readable string direction options alongside array directions', () => {

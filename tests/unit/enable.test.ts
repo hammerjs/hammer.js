@@ -157,15 +157,7 @@ describe('Recognizer & Manager enable', () => {
             recognizers: [new Press({ time: 20 })],
         }));
         const pressEvents = recordEvents(mgr1, 'press');
-        mgr1.pointers!.handler({
-            type: 'pointerdown',
-            pointerId: 1,
-            pointerType: 'touch',
-            button: 0,
-            clientX: 10,
-            clientY: 10,
-            target: el,
-        } as unknown as PointerEvent);
+        dispatchPointerEvent(el, 'start', 10, 10, 1, { pointerType: 'touch', isPrimary: true });
         enabled = false;
 
         const elPress = createHitArea();
@@ -193,7 +185,7 @@ describe('Recognizer & Manager enable', () => {
         expect(stopTapEvents).toHaveLength(0);
     });
 
-    it('Manager stops once while disabled, prevents ghost taps, and clears store on static disable', () => {
+    it('Manager stops once while disabled, prevents ghost taps, and clears active pointers on static disable', () => {
         let enabled = false;
         let stopCalls = 0;
         const mgr = track(new Manager(el, {
@@ -201,6 +193,7 @@ describe('Recognizer & Manager enable', () => {
             recognizers: [new Tap(), new Pan()],
         }));
         const tapEvents = recordEvents(mgr, 'tap');
+        const panEvents = recordEvents(mgr, 'panstart panend');
 
         const origStop = mgr.stop;
         mgr.stop = function (...args) {
@@ -208,41 +201,34 @@ describe('Recognizer & Manager enable', () => {
             return origStop.apply(this, args);
         };
 
-        const sendPtr = (type: string, id: number, x: number, pointerType = 'mouse', buttons = 0) => {
-            mgr.pointers!.handler({
-                type,
-                pointerId: id,
-                pointerType,
-                button: 0,
-                buttons,
-                clientX: x,
-                clientY: 10,
-                target: el,
-            } as unknown as PointerEvent);
+        const sendPtr = (phase: 'start' | 'move' | 'end', id: number, x: number, pointerType = 'mouse', buttons = 0) => {
+            dispatchPointerEvent(el, phase, x, 10, id, { pointerType, buttons, isPrimary: true });
         };
 
-        sendPtr('pointerdown', 1, 10, 'mouse', 1);
-        sendPtr('pointerdown', 1, 20, 'mouse', 1);
-        sendPtr('pointermove', 1, 30);
+        sendPtr('start', 1, 10, 'mouse', 1);
+        sendPtr('start', 1, 20, 'mouse', 1);
+        sendPtr('move', 1, 30, 'mouse', 1);
         expect(stopCalls).toBe(1);
-        expect(mgr.pointers!.store).toHaveLength(0);
 
         enabled = true;
-        sendPtr('pointerdown', 2, 10, 'mouse', 1);
-        expect(mgr.pointers!.store).toHaveLength(1);
+        sendPtr('start', 2, 10, 'mouse', 1);
 
         enabled = false;
-        sendPtr('pointerup', 2, 10);
-        sendPtr('pointermove', 2, 30);
+        sendPtr('end', 2, 10, 'mouse', 0);
+        sendPtr('move', 2, 30, 'mouse', 0);
         expect(stopCalls).toBe(2);
-        expect(mgr.pointers!.store).toHaveLength(0);
 
         enabled = true;
-        sendPtr('pointermove', 2, 30);
+        sendPtr('move', 2, 30, 'mouse', 1);
+        sendPtr('end', 2, 30, 'mouse', 0);
         expect(tapEvents).toHaveLength(0);
+        expect(panEvents).toHaveLength(0);
 
-        sendPtr('pointerdown', 3, 10, 'touch', 1);
+        sendPtr('start', 3, 10, 'touch', 1);
         mgr.set({ enable: false });
-        expect(mgr.pointers!.store).toHaveLength(0);
+        // Re-enabling after static disable must not complete a ghost tap from pointer 3
+        mgr.set({ enable: true });
+        sendPtr('end', 3, 10, 'touch', 0);
+        expect(tapEvents).toHaveLength(0);
     });
 });

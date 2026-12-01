@@ -341,12 +341,12 @@ describe('EventEmitter & DOM Events', () => {
             { pointerId: 2, clientX: 150, clientY: 100 },
         ], undefined, { target: el, timeStamp: 3000 });
         feedInput(pinchMgr, 'move', [
-            { pointerId: 1, clientX: 0, clientY: 100 },
-            { pointerId: 2, clientX: 200, clientY: 100 },
-        ], undefined, { target: el, timeStamp: 3020 });
+            { pointerId: 1, clientX: 50, clientY: 100 },
+            { pointerId: 2, clientX: 250, clientY: 100 },
+        ], [{ pointerId: 2, clientX: 250, clientY: 100 }], { target: el, timeStamp: 3020 });
         feedInput(pinchMgr, 'end', [
-            { pointerId: 1, clientX: 0, clientY: 100 },
-            { pointerId: 2, clientX: 200, clientY: 100 },
+            { pointerId: 1, clientX: 50, clientY: 100 },
+            { pointerId: 2, clientX: 250, clientY: 100 },
         ], undefined, { target: el, timeStamp: 3040 });
 
         expect(pinchEvents.map((e) => e.type)).toEqual(['pinchstart', 'pinch', 'pinch', 'pinchend']);

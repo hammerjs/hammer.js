@@ -66,7 +66,6 @@ describe('Pinch Gesture', () => {
             timeStamp: 10,
             srcEvent: createSrcEvent({ target: el, timeStamp: 10 }),
         }, el);
-        session.prevFrame = startOverlap;
         expect(startOverlap.scale).toBe(1);
 
         const moveFromOverlap = session.createFrame('move', {
@@ -80,13 +79,12 @@ describe('Pinch Gesture', () => {
         session = new GestureSession();
         const startPair = [{ pointerId: 1, clientX: 0, clientY: 0 }, { pointerId: 2, clientX: 10, clientY: 0 }] as PointerEvent[];
         const doubledPair = [{ pointerId: 1, clientX: 0, clientY: 0 }, { pointerId: 2, clientX: 20, clientY: 0 }] as PointerEvent[];
-        const startNormal = session.createFrame('start', {
+        session.createFrame('start', {
             pointers: startPair,
             changedPointers: startPair,
             timeStamp: 30,
             srcEvent: createSrcEvent({ target: el, timeStamp: 30 }),
         }, el);
-        session.prevFrame = startNormal;
 
         const moveDoubled = session.createFrame('move', {
             pointers: doubledPair,
@@ -98,8 +96,9 @@ describe('Pinch Gesture', () => {
     });
 
     it('cancelling 1-finger Pan on 2nd pointer releases curRecognizer so Pinch can recognize', () => {
-        hammer.add(new Pan({ threshold: 5 }));
-        hammer.add(new Pinch({ enable: true, threshold: 0.1 }));
+        const pan = new Pan({ threshold: 5 });
+        const pinch = new Pinch({ enable: true, threshold: 0.1 });
+        hammer.add(pan, pinch);
         const events = recordEvents(hammer, 'panstart pancancel pinchstart pinchmove pinchend');
 
         const p1Start = { pointerId: 1, clientX: 10, clientY: 10 };
@@ -111,10 +110,11 @@ describe('Pinch Gesture', () => {
         feedInput(hammer, 'move', [p1Moved], undefined, { target: el, timeStamp: 20 });
         feedInput(hammer, 'start', [p1Moved, p2Start], [p2Start], { target: el, timeStamp: 30 });
         feedInput(hammer, 'move', [p1Moved, p2Spread], [p2Spread], { target: el, timeStamp: 40 });
-        feedInput(hammer, 'end', [p1Moved, p2Spread], undefined, { target: el, timeStamp: 50 });
+        feedInput(hammer, 'end', [p1Moved, p2Spread], [p2Spread], { target: el, timeStamp: 50 });
+        expect(pinch.state).toBe('ended');
+        feedInput(hammer, 'end', [p1Moved], [p1Moved], { target: el, timeStamp: 55 });
 
         expect(events).toEqual(['panstart', 'pancancel', 'pinchstart', 'pinchend']);
-        expect(hammer.curRecognizer?.options.event).toBe('pinch');
     });
 
     it('Pinch with pointers: 0 ignores 1-finger frames and ends when dropping from 2 fingers to 1', () => {

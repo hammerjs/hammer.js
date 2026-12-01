@@ -98,20 +98,16 @@ const DEFAULT_CSS_PROPS: CssProps = {
 export class Manager {
     options: Required<Omit<ManagerOptions, 'recognizers'>>;
     private readonly events = new EventEmitter<RecognizerEvent>();
-    /** @internal */
-    session: GestureSession | null = null;
-    /** @internal */
-    stopped: 'stop' | 'forced' | null = null;
-    /** @internal */
-    curRecognizer: Recognizer | null = null;
+    private session: GestureSession | null = null;
+    private stopped: 'stop' | 'forced' | null = null;
+    private curRecognizer: Recognizer | null = null;
     recognizers: Recognizer[] = [];
     private recognizersSnapshot: readonly Recognizer[] | null = null;
     private styles: InlineStyles;
     private wasDisabled = false;
     private currentTouchAction = '';
     element: EventTarget | null;
-    /** @internal */
-    pointers: PointerTracker | null = null;
+    private pointers: PointerTracker | null = null;
 
     /** Computed CSS `touch-action` value currently applied by this manager. */
     get touchAction(): string {
@@ -213,12 +209,11 @@ export class Manager {
             this.stop(true);
         }
         if (pointerTypesChanged) {
-            this.pointers!.pointerTypes = this.options.pointerTypes;
-            needsPointerReset = true;
+            this.pointers!.setPointerTypes(this.options.pointerTypes);
         }
         if (inputTargetChanged) {
             this.pointers!.setTarget(this.options.inputTarget || this.element);
-        } else if (needsPointerReset) {
+        } else if (needsPointerReset && !pointerTypesChanged) {
             this.pointers?.reset();
         }
         return this;
@@ -236,7 +231,7 @@ export class Manager {
             }
             if (force) {
                 this.curRecognizer = null;
-                this.session.prevFrame = null;
+                this.session.end();
             }
         }
         if (force) {
@@ -248,12 +243,7 @@ export class Manager {
         return this;
     }
 
-    /**
-     * Process a normalized pointer update from `PointerTracker`, start a new `GestureSession`
-     * on the first pointer, build the `GestureFrame`, and run recognition.
-     * @internal
-     */
-    handlePointer(phase: GesturePhase, snapshot: PointerSnapshot): void {
+    private handlePointer(phase: GesturePhase, snapshot: PointerSnapshot): void {
         if (!this.element) {
             return;
         }
@@ -278,7 +268,7 @@ export class Manager {
                 for (const req of recognizer.requireFail) {
                     if (
                         req.manager && req.manager !== this &&
-                        !req.manager.session?.prevFrame &&
+                        !req.manager.session?.isActive() &&
                         req.state !== 'failed' &&
                         (isTerminalState(req.state) || Boolean(req.manager.stopped))
                     ) {
@@ -297,9 +287,7 @@ export class Manager {
         }
 
         if (this.stopped) {
-            if ((phase === 'end' || phase === 'cancel') && snapshot.pointers.length === snapshot.changedPointers.length) {
-                this.session.prevFrame = null;
-            }
+            this.session.endIfFinal(phase, snapshot);
             return;
         }
 
@@ -326,16 +314,9 @@ export class Manager {
         target.manager = null;
     }
 
-    /**
-     * Run the recognizers for the current gesture frame.
-     * @internal
-     */
-    recognize(frame: GestureFrame): void {
-        if (!this.element) {
-            return;
-        }
-        const session = (this.session ||= new GestureSession());
-        if (this.stopped) {
+    private recognize(frame: GestureFrame): void {
+        const session = this.session!;
+        if (!this.element || this.stopped) {
             return;
         }
 

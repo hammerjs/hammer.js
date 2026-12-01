@@ -42,8 +42,8 @@ export interface GestureFrame {
  * and builds immutable `GestureFrame` snapshots from incoming pointer snapshots.
  */
 export class GestureSession {
-    prevFrame: GestureFrame | null = null;
-    readonly velocityTracker = new VelocityTracker();
+    private prevFrame: GestureFrame | null = null;
+    private readonly velocityTracker = new VelocityTracker();
 
     private startTime: number | null = null;
     private anchorX = 0;
@@ -58,6 +58,20 @@ export class GestureSession {
     private startAngle = 0;
     private scale = 1;
     private rotation = 0;
+
+    isActive(): boolean {
+        return this.prevFrame !== null;
+    }
+
+    end(): void {
+        this.prevFrame = null;
+    }
+
+    endIfFinal(phase: GesturePhase, snapshot: PointerSnapshot): void {
+        if ((phase === 'end' || phase === 'cancel') && snapshot.pointers.length === snapshot.changedPointers.length) {
+            this.prevFrame = null;
+        }
+    }
 
     /**
      * Update session tracking state and return an immutable `GestureFrame` snapshot for recognizers.
