@@ -185,55 +185,53 @@ export class GestureSession {
         changedPointers: readonly PointerEvent[],
     ): void {
         const pointersLength = pointers.length;
-
-        let isNewMultiple = false;
-        if (pointersLength > 1) {
-            const p0 = pointers[0];
-            const p1 = pointers[1];
-            const samePair = this.multiActive &&
-                this.multiId0 === p0.pointerId &&
-                this.multiId1 === p1.pointerId;
-            if (!samePair) {
-                const prevForRebase = this.multiActive ? this.prevFrame : null;
-                this.multiActive = true;
-                this.multiId0 = p0.pointerId;
-                this.multiId1 = p1.pointerId;
-                this.baseScale = prevForRebase
-                    ? (prevForRebase.scale > 0 ? prevForRebase.scale : this.baseScale)
-                    : 1;
-                this.baseRotation = prevForRebase ? prevForRebase.rotation : 0;
-                this.startDist = pointerDistance(p0, p1);
-                this.startAngle = this.startDist ? pointerAngle(p1, p0) : 0;
-                isNewMultiple = true;
-            }
-        } else {
+        if (pointersLength <= 1) {
             this.multiActive = false;
-        }
-
-        if (!this.multiActive) {
             this.scale = 1;
             this.rotation = 0;
-        } else if (isNewMultiple) {
+            return;
+        }
+
+        const p0 = pointers[0];
+        const p1 = pointers[1];
+        let isNewMultiple = false;
+        const samePair = this.multiActive &&
+            this.multiId0 === p0.pointerId &&
+            this.multiId1 === p1.pointerId;
+        if (!samePair) {
+            const prevForRebase = this.multiActive ? this.prevFrame : null;
+            this.multiActive = true;
+            this.multiId0 = p0.pointerId;
+            this.multiId1 = p1.pointerId;
+            this.baseScale = prevForRebase
+                ? (prevForRebase.scale > 0 ? prevForRebase.scale : this.baseScale)
+                : 1;
+            this.baseRotation = prevForRebase ? prevForRebase.rotation : 0;
+            this.startDist = pointerDistance(p0, p1);
+            this.startAngle = this.startDist ? pointerAngle(p1, p0) : 0;
+            isNewMultiple = true;
+        }
+
+        if (isNewMultiple) {
             this.scale = this.baseScale;
             this.rotation = this.baseRotation;
         } else {
             const hasPrevMultiple = Boolean(this.prevFrame && this.prevFrame.pointers.length > 1);
-            const endDist = pointerDistance(pointers[0], pointers[1]);
+            const endDist = pointerDistance(p0, p1);
             if (!endDist) {
                 this.scale = this.baseScale * (this.startDist ? 0 : 1);
                 this.rotation = hasPrevMultiple ? this.prevFrame!.rotation : this.baseRotation;
             } else if (!this.startDist) {
                 // Re-anchor once pointers that started at identical coordinates separate
                 this.startDist = endDist;
-                this.startAngle = pointerAngle(pointers[1], pointers[0]);
+                this.startAngle = pointerAngle(p1, p0);
                 this.scale = this.baseScale;
                 this.rotation = this.baseRotation;
             } else {
                 this.scale = this.baseScale * (endDist / this.startDist);
-                const rawAngle = this.baseRotation + (pointerAngle(pointers[1], pointers[0]) - this.startAngle);
-                this.rotation = hasPrevMultiple
-                    ? this.prevFrame!.rotation + normalizeAngle(rawAngle - this.prevFrame!.rotation)
-                    : this.baseRotation + normalizeAngle(rawAngle - this.baseRotation);
+                const rawAngle = this.baseRotation + (pointerAngle(p1, p0) - this.startAngle);
+                const refRotation = hasPrevMultiple ? this.prevFrame!.rotation : this.baseRotation;
+                this.rotation = refRotation + normalizeAngle(rawAngle - refRotation);
             }
         }
 

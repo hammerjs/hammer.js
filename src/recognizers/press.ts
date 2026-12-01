@@ -94,11 +94,11 @@ export class Press extends Recognizer<PressOptions> {
     }
 
     override emit(frame: GestureFrame): void {
-        const event = this.options.event;
-        if (this.state !== 'recognized' || !event || !this.manager || this.isStopped()) {
+        if (this.state !== 'recognized' || !this.manager || this.isStopped()) {
             return;
         }
 
+        const event = this.options.event;
         if (this.frame) {
             const pressFrame = this.frame;
             const elapsed = Math.max(0, performance.now() - this.startNow);
@@ -106,11 +106,13 @@ export class Press extends Recognizer<PressOptions> {
             this.recognized = true;
             this.state = 'pending';
             this.claim();
-            this.emitEvent(event, pressFrame, {
-                timeStamp: pressFrame.timeStamp + elapsed,
-                deltaTime: pressFrame.deltaTime + elapsed,
-            });
-        } else if (frame.phase === 'end') {
+            if (event) {
+                this.emitEvent(event, pressFrame, {
+                    timeStamp: pressFrame.timeStamp + elapsed,
+                    deltaTime: pressFrame.deltaTime + elapsed,
+                });
+            }
+        } else if (frame.phase === 'end' && event) {
             this.emitEvent(`${event}up`, frame);
         }
     }
