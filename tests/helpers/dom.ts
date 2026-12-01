@@ -2,6 +2,7 @@ import { getWindowForElement } from '../../src/dom.ts';
 import type { Manager } from '../../src/manager.ts';
 import type { GesturePhase, PointerType } from '../../src/pointer_tracker.ts';
 import type { GestureFrame } from '../../src/gesture_session.ts';
+import type { RecognizerEvent, RecognizerEventListener } from '../../src/recognizer_event.ts';
 
 export interface TestPointer {
     clientX: number;
@@ -88,23 +89,27 @@ export function createInputData(
     };
 }
 
-export function onEvents(
+export function onEvents<TEvent extends RecognizerEvent = RecognizerEvent>(
     manager: Manager,
     eventTypes: string,
-    handler: (ev: any) => void,
+    handler: RecognizerEventListener<TEvent>,
     options?: { once?: boolean },
 ): void {
     for (const type of eventTypes.trim().split(/\s+/)) {
         if (type) {
-            manager.on(type, handler, options);
+            manager.on<TEvent>(type, handler, options);
         }
     }
 }
 
-export function offEvents(manager: Manager, eventTypes: string, handler?: (ev: any) => void): void {
+export function offEvents<TEvent extends RecognizerEvent = RecognizerEvent>(
+    manager: Manager,
+    eventTypes: string,
+    handler?: RecognizerEventListener<TEvent>,
+): void {
     for (const type of eventTypes.trim().split(/\s+/)) {
         if (type) {
-            manager.off(type, handler);
+            manager.off<TEvent>(type, handler);
         }
     }
 }
@@ -227,7 +232,7 @@ export function dispatchTap(el: EventTarget, x = 20, y = 20, count = 1): void {
     }
 }
 
-export interface SyntheticGestureOptions {
+interface SyntheticGestureOptions {
     pos?: [number, number];
     pos2?: [number, number];
     duration?: number;

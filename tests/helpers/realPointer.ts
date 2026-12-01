@@ -1,12 +1,6 @@
 import { commands, server } from 'vitest/browser';
 import type { RealMouseStep, RealPenStep, RealTouchStep, TouchPointInput } from '../commands/pointer.ts';
 
-export type BrowserEngine = 'chromium' | 'firefox' | 'webkit';
-
-export function getBrowserEngine(): BrowserEngine {
-    return server.browser as BrowserEngine;
-}
-
 export function isChromium(): boolean {
     return server.browser === 'chromium';
 }
@@ -18,7 +12,7 @@ export function sleep(ms: number): Promise<void> {
 /**
  * Resolve element-local `(dx, dy)` (defaulting to element center) into iframe viewport coordinates.
  */
-export function elementPoint(el: Element, dx?: number, dy?: number): { x: number; y: number } {
+function elementPoint(el: Element, dx?: number, dy?: number): { x: number; y: number } {
     const rect = el.getBoundingClientRect();
     return {
         x: Math.round(rect.left + (dx ?? rect.width / 2)),

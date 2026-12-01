@@ -12,7 +12,7 @@ export interface PointerSnapshot {
     srcEvent: PointerEvent | FocusEvent;
 }
 
-export type PointerTrackerHandler = (phase: GesturePhase, snapshot: PointerSnapshot) => void;
+type PointerTrackerHandler = (phase: GesturePhase, snapshot: PointerSnapshot) => void;
 
 function getTimeStamp(ev: Event): number {
     return ev.timeStamp > 0 ? ev.timeStamp : performance.now();

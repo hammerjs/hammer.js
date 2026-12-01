@@ -27,6 +27,12 @@ export default defineConfig({
         __PKG_VERSION__: JSON.stringify(pkg.version),
     },
     test: {
+        coverage: {
+            provider: 'v8',
+            include: ['src/**/*.ts'],
+            exclude: ['src/**/*.d.ts'],
+            reporter: ['text', 'lcov'],
+        },
         projects: [
             {
                 extends: true,

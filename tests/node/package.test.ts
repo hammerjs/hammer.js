@@ -33,7 +33,7 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
         });
         expect(pkg.exports['./global']).toEqual({
             types: './dist/hammer.global.d.ts',
-            import: './dist/hammer.global.min.js',
+            import: './dist/hammer.global.js',
         });
         expect(pkg.jsdelivr).toBe('dist/hammer.global.min.js');
         expect(pkg.unpkg).toBe('dist/hammer.global.min.js');

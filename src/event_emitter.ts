@@ -1,4 +1,4 @@
-export type EventListener<TEvent> = (event: TEvent) => void;
+type EventListener<TEvent> = (event: TEvent) => void;
 
 interface ListenerEntry<TEvent> {
     fn: EventListener<TEvent>;

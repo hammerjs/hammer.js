@@ -17,6 +17,7 @@ logs
 results
 
 # build artifacts
+/coverage/
 /dist/
 /hammer.js
 /hammer.mjs

@@ -1,4 +1,4 @@
-export interface VelocityEstimate {
+interface VelocityEstimate {
     /** Horizontal velocity in `px/ms` (signed). */
     velocityX: number;
     /** Vertical velocity in `px/ms` (signed). */
