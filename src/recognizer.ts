@@ -137,6 +137,11 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
         return this.simultaneous.has(otherRecognizer);
     }
 
+    /** @internal */
+    isActive(): boolean {
+        return this.state === 'began' || this.state === 'changed';
+    }
+
     protected emitEvent(eventName: string, frame: GestureFrame, extra?: RecognizerEventExtra): void {
         this.manager?.emitFrame(eventName, frame, extra);
     }

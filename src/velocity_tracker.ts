@@ -27,6 +27,7 @@ export class VelocityTracker {
     private readonly y = new Float64Array(CAPACITY);
     private head = 0;
     private size = 0;
+    private readonly estimate: VelocityEstimate = { velocityX: 0, velocityY: 0, speed: 0 };
 
     /**
      * Clear all recorded velocity samples.
@@ -159,7 +160,7 @@ export class VelocityTracker {
      * Estimate current pointer velocity (px/ms) via recency-weighted linear regression
      * over samples within the 100ms horizon.
      */
-    compute(): VelocityEstimate {
+    compute(): Readonly<VelocityEstimate> {
         const len = this.size;
         let velocityX = 0;
         let velocityY = 0;
@@ -226,11 +227,11 @@ export class VelocityTracker {
             }
         }
 
-        return {
-            velocityX,
-            velocityY,
-            speed: Math.sqrt(velocityX * velocityX + velocityY * velocityY),
-        };
+        const estimate = this.estimate;
+        estimate.velocityX = velocityX;
+        estimate.velocityY = velocityY;
+        estimate.speed = Math.sqrt(velocityX * velocityX + velocityY * velocityY);
+        return estimate;
     }
 
     private hasRecentMotion(refT: number, refX: number, refY: number): boolean {

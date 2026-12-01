@@ -388,4 +388,35 @@ describe('Press Gesture', () => {
         feedInput(manager, 'end', [f1], [f1], { target: el, timeStamp: 40 });
         expect(events).toEqual(['press', 'pressup']);
     });
+
+    it('promotes active Press to curRecognizer when a simultaneous recognizer disables, and suppresses empty event names', () => {
+        const pan = new Pan({ threshold: 0, pointers: 1 });
+        const press = new Press({ time: 0, threshold: 20, pointers: 1 });
+        pan.recognizeWith(press);
+        manager = new Manager(el, { recognizers: [pan, press] });
+
+        feedPoint(manager, 'start', 50, 50, { target: el, timeStamp: 10 });
+        feedPoint(manager, 'move', 52, 50, { target: el, timeStamp: 20 });
+        expect(press.isActive()).toBe(true);
+        manager.curRecognizer = pan;
+
+        pan.set({ enable: false });
+        expect(manager.curRecognizer).toBe(press);
+        manager.destroy();
+
+        const domEvents: string[] = [];
+        const onUp = (ev: Event) => domEvents.push(ev.type);
+        el.addEventListener('up', onUp);
+        try {
+            manager = new Manager(el, {
+                domEvents: true,
+                recognizers: [new Press({ event: '', time: 0 })],
+            });
+            feedPoint(manager, 'start', 50, 50, { target: el, timeStamp: 10 });
+            feedPoint(manager, 'end', 50, 50, { target: el, timeStamp: 20 });
+            expect(domEvents).toEqual([]);
+        } finally {
+            el.removeEventListener('up', onUp);
+        }
+    });
 });

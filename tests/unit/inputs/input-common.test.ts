@@ -64,6 +64,8 @@ describe('Input: Common (pointerTypes, lifecycle & inputTarget)', () => {
         tracker.handler(createPointerEvent('start', 10, 10, 1));
         manager.destroy();
         expect(() => tracker.handler(createPointerEvent('end', 10, 10, 1))).not.toThrow();
+        expect(() => tracker.handler(createPointerEvent('start', 20, 20, 2))).not.toThrow();
+        expect(tracker.store).toHaveLength(0);
 
         manager = new Manager(el, { recognizers: [] });
         manager.pointers!.handler(createPointerEvent('start', 10, 10, 1));

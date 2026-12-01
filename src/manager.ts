@@ -154,11 +154,11 @@ export class Manager {
      * Recompute and apply the CSS `touch-action` style for the current options and recognizers.
      * @internal
      */
-    updateTouchAction(): void {
+    updateTouchAction(enabled?: boolean): void {
         if (!this.element) {
             return;
         }
-        if (!isEnabled(this.options.enable, this)) {
+        if (!(enabled ?? isEnabled(this.options.enable, this))) {
             this.currentTouchAction = '';
             this.styles.restore('touch-action');
             return;
@@ -189,26 +189,37 @@ export class Manager {
         if (cssPropsChanged && this.options.cssProps) {
             this.styles.apply(this.options.cssProps);
         }
+
+        let enabled: boolean | undefined;
+        let needsStop = false;
+        let needsPointerReset = false;
         if (options.enable !== undefined) {
-            if (!isEnabled(this.options.enable, this)) {
-                this.wasDisabled = true;
-                this.stop(true);
-                this.pointers?.reset();
-            } else {
-                this.wasDisabled = false;
+            enabled = isEnabled(this.options.enable, this);
+            this.wasDisabled = !enabled;
+            if (!enabled) {
+                needsStop = true;
+                needsPointerReset = true;
             }
         }
         if (cssPropsChanged || options.touchAction !== undefined || options.enable !== undefined) {
-            this.updateTouchAction();
+            this.updateTouchAction(enabled);
         }
-        if (options.inputTarget !== undefined && this.pointers) {
-            this.stop(true);
-            this.pointers.setTarget(this.options.inputTarget || this.element);
+        const inputTargetChanged = options.inputTarget !== undefined && this.pointers !== null;
+        const pointerTypesChanged = options.pointerTypes !== undefined && this.pointers !== null;
+        if (inputTargetChanged || pointerTypesChanged) {
+            needsStop = true;
         }
-        if (options.pointerTypes !== undefined && this.pointers) {
-            this.pointers.pointerTypes = this.options.pointerTypes;
+        if (needsStop) {
             this.stop(true);
-            this.pointers.reset();
+        }
+        if (pointerTypesChanged) {
+            this.pointers!.pointerTypes = this.options.pointerTypes;
+            needsPointerReset = true;
+        }
+        if (inputTargetChanged) {
+            this.pointers!.setTarget(this.options.inputTarget || this.element);
+        } else if (needsPointerReset) {
+            this.pointers?.reset();
         }
         return this;
     }
@@ -261,7 +272,7 @@ export class Manager {
             if (isFirst) {
                 const stopped = Boolean(this.stopped);
                 for (const recognizer of this.recognizers) {
-                    if (stopped || recognizer.state === 'began' || recognizer.state === 'changed') {
+                    if (stopped || recognizer.isActive()) {
                         recognizer.reset();
                     }
                     recognizer.state = 'possible';
@@ -295,7 +306,7 @@ export class Manager {
 
     private findActiveRecognizer(exclude?: Recognizer | null): Recognizer | null {
         for (const r of this.recognizers) {
-            if (r !== exclude && (r.state === 'began' || r.state === 'changed')) {
+            if (r !== exclude && r.isActive()) {
                 return r;
             }
         }

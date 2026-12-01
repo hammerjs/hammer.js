@@ -128,8 +128,8 @@ export class Tap extends Recognizer<TapOptions> {
     }
 
     override emit(frame: GestureFrame): void {
-        if (this.state === 'recognized' && this.manager && !this.isStopped()) {
-            this.emitEvent(this.options.event!, frame, { tapCount: this.count });
+        if (this.state === 'recognized') {
+            super.emit(frame, { tapCount: this.count });
         }
     }
 }

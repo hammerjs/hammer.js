@@ -59,15 +59,27 @@ export class Pan extends SimpleRecognizer<PanOptions> {
         direction: 'all',
     };
 
+    private cachedDirectionOption: DirectionOption | undefined;
+    private cachedDirectionMask = 0;
+
+    private getDirectionMask(): number {
+        const opt = this.options.direction;
+        if (opt !== this.cachedDirectionOption) {
+            this.cachedDirectionOption = opt;
+            this.cachedDirectionMask = resolveDirection(opt);
+        }
+        return this.cachedDirectionMask;
+    }
+
     override getTouchAction(): string[] {
-        return getDirectionTouchAction(resolveDirection(this.options.direction));
+        return getDirectionTouchAction(this.getDirectionMask());
     }
 
     override test(frame: GestureFrame): boolean {
         if (!super.test(frame)) {
             return false;
         }
-        const optDirection = resolveDirection(this.options.direction);
+        const optDirection = this.getDirectionMask();
         if (!optDirection) {
             return false;
         }
@@ -87,7 +99,7 @@ export class Pan extends SimpleRecognizer<PanOptions> {
     }
 
     override emit(frame: GestureFrame): void {
-        const direction = resolvePanDirection(frame, resolveDirection(this.options.direction), this.state === 'began');
+        const direction = resolvePanDirection(frame, this.getDirectionMask(), this.state === 'began');
         super.emit(frame, direction !== frame.direction ? { direction } : undefined);
     }
 }

@@ -14,10 +14,12 @@ export function isEnabled<TContext, TFrame = undefined>(
  */
 export function assignDefined<T extends object>(target: T, source?: Partial<T>): T {
     if (source) {
-        for (const key of Object.keys(source) as Array<keyof T>) {
-            const value = source[key];
-            if (value !== undefined) {
-                target[key] = value as T[keyof T];
+        for (const key in source) {
+            if (Object.hasOwn(source, key)) {
+                const value = source[key];
+                if (value !== undefined) {
+                    target[key] = value as T[Extract<keyof T, string>];
+                }
             }
         }
     }

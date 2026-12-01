@@ -99,6 +99,9 @@ export class PointerTracker {
      * Handle incoming PointerEvent or window blur events.
      */
     handler(ev: PointerEvent | FocusEvent): void {
+        if (this.destroyed) {
+            return;
+        }
         const { store } = this;
         let removePointer = false;
 

@@ -69,10 +69,15 @@ export function getDirection(x: number, y: number): GestureDirection {
         return 'none';
     }
 
-    if (Math.abs(x) >= Math.abs(y)) {
+    const ax = Math.abs(x);
+    const ay = Math.abs(y);
+    if (ax >= ay) {
         return x < 0 ? 'left' : 'right';
     }
-    return y < 0 ? 'up' : 'down';
+    if (ay > ax) {
+        return y < 0 ? 'up' : 'down';
+    }
+    return 'none';
 }
 
 export function pointerDistance(

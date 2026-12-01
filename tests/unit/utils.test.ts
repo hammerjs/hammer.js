@@ -213,6 +213,9 @@ describe('utils', () => {
         expect(getDirection(-50, 50)).toBe('left');
         expect(getDirection(10, 50)).toBe('down');
         expect(getDirection(10, -50)).toBe('up');
+        expect(getDirection(Number.NaN, 0)).toBe('none');
+        expect(getDirection(0, Number.NaN)).toBe('none');
+        expect(getDirection(Number.NaN, Number.NaN)).toBe('none');
     });
 
     it('getCenter and GestureSession.createFrame preserve sub-pixel precision and handle empty pointers', () => {

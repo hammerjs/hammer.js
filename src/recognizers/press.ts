@@ -88,8 +88,14 @@ export class Press extends Recognizer<PressOptions> {
         this.startNow = 0;
     }
 
+    /** @internal */
+    override isActive(): boolean {
+        return this.recognized;
+    }
+
     override emit(frame: GestureFrame): void {
-        if (this.state !== 'recognized' || !this.manager || this.isStopped()) {
+        const event = this.options.event;
+        if (this.state !== 'recognized' || !event || !this.manager || this.isStopped()) {
             return;
         }
 
@@ -100,12 +106,12 @@ export class Press extends Recognizer<PressOptions> {
             this.recognized = true;
             this.state = 'pending';
             this.claim();
-            this.emitEvent(this.options.event!, pressFrame, {
+            this.emitEvent(event, pressFrame, {
                 timeStamp: pressFrame.timeStamp + elapsed,
                 deltaTime: pressFrame.deltaTime + elapsed,
             });
         } else if (frame.phase === 'end') {
-            this.emitEvent(`${this.options.event!}up`, frame);
+            this.emitEvent(`${event}up`, frame);
         }
     }
 }
