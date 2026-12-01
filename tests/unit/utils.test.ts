@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { getWindowForElement, hasParent } from '../../src/dom.ts';
+import { getWindowForElement, resolveEventTarget } from '../../src/dom.ts';
 import { getCenter, getDirection } from '../../src/geometry.ts';
 import { Hammer } from '../../src/hammer.ts';
 import { Manager } from '../../src/manager.ts';
@@ -10,6 +10,10 @@ import type { SimpleRecognizerOptions } from '../../src/recognizers/simple.ts';
 import { GestureSession } from '../../src/gesture_session.ts';
 import { assignDefined, isEnabled } from '../../src/utils.ts';
 import { cleanupHitAreas, createHitArea, createSrcEvent, feedPoint } from '../helpers/dom.ts';
+
+function targetEvent(target: EventTarget | null): PointerEvent {
+    return createSrcEvent({ target: target as EventTarget });
+}
 
 describe('utils', () => {
     afterEach(() => {
@@ -87,7 +91,7 @@ describe('utils', () => {
         }
     });
 
-    it('hasParent handles HTML, SVG, window, detached nodes, Shadow DOM, and DOM clobbering', () => {
+    it('resolveEventTarget handles HTML, SVG, window, detached nodes, Shadow DOM, and DOM clobbering', () => {
         const root = document.createElement('div');
         const mid = document.createElement('div');
         const leaf = document.createElement('span');
@@ -97,30 +101,30 @@ describe('utils', () => {
         document.body.appendChild(root);
 
         try {
-            expect(hasParent(root, root)).toBe(true);
-            expect(hasParent(leaf, root)).toBe(true);
-            expect(hasParent(root, leaf)).toBe(false);
-            expect(hasParent(detached, root)).toBe(false);
-            expect(hasParent(null, root)).toBe(false);
+            expect(resolveEventTarget(targetEvent(root), root)).toBe(root);
+            expect(resolveEventTarget(targetEvent(leaf), root)).toBe(leaf);
+            expect(resolveEventTarget(targetEvent(root), leaf)).toBe(leaf);
+            expect(resolveEventTarget(targetEvent(detached), root)).toBe(root);
+            expect(resolveEventTarget(targetEvent(null), root)).toBe(root);
 
             // SVG subtree
             const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
             const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
             svg.appendChild(circle);
             root.appendChild(svg);
-            expect(hasParent(circle, svg)).toBe(true);
-            expect(hasParent(circle, root)).toBe(true);
-            expect(hasParent(circle, window)).toBe(true);
+            expect(resolveEventTarget(targetEvent(circle), svg)).toBe(circle);
+            expect(resolveEventTarget(targetEvent(circle), root)).toBe(circle);
+            expect(resolveEventTarget(targetEvent(circle), window)).toBe(circle);
 
-            expect(hasParent(root, window)).toBe(true);
-            expect(hasParent(document, window)).toBe(true);
-            expect(hasParent(window, window)).toBe(true);
-            expect(hasParent(detached, window)).toBe(false);
+            expect(resolveEventTarget(targetEvent(root), window)).toBe(root);
+            expect(resolveEventTarget(targetEvent(document), window)).toBe(document);
+            expect(resolveEventTarget(targetEvent(window), window)).toBe(window);
+            expect(resolveEventTarget(targetEvent(detached), window)).toBe(window);
 
             // Detached <a> has a string .host property and must never throw or match an ancestor
             const detachedAnchor = document.createElement('a');
             detachedAnchor.href = 'https://example.com/';
-            expect(hasParent(detachedAnchor, root)).toBe(false);
+            expect(resolveEventTarget(targetEvent(detachedAnchor), root)).toBe(root);
 
             // Window named-access DOM clobbering (#parentNode / #assignedSlot)
             const clobberParentDiv = document.createElement('div');
@@ -130,14 +134,14 @@ describe('utils', () => {
             document.body.appendChild(clobberParentDiv);
             document.body.appendChild(clobberSlotDiv);
             try {
-                expect(hasParent(document.body, root)).toBe(false);
-                expect(hasParent(window, root)).toBe(false);
+                expect(resolveEventTarget(targetEvent(document.body), root)).toBe(root);
+                expect(resolveEventTarget(targetEvent(window), root)).toBe(root);
             } finally {
                 clobberParentDiv.remove();
                 clobberSlotDiv.remove();
             }
 
-            // Shadow DOM traversal (slotted projection is handled by srcEvent.composedPath() in input.ts)
+            // Shadow DOM traversal (composedPath retargeting + shadow host traversal)
             const outer = document.createElement('div');
             const host = document.createElement('div');
             const unrelated = document.createElement('div');
@@ -150,23 +154,23 @@ describe('utils', () => {
             wrapper.appendChild(shadowLeaf);
             shadow.appendChild(wrapper);
 
-            expect(hasParent(shadowLeaf, wrapper)).toBe(true);
-            expect(hasParent(shadowLeaf, host)).toBe(true);
-            expect(hasParent(shadowLeaf, outer)).toBe(true);
-            expect(hasParent(shadow, host)).toBe(true);
-            expect(hasParent(shadowLeaf, unrelated)).toBe(false);
+            expect(resolveEventTarget(targetEvent(shadowLeaf), wrapper)).toBe(shadowLeaf);
+            expect(resolveEventTarget(targetEvent(shadowLeaf), host)).toBe(shadowLeaf);
+            expect(resolveEventTarget(targetEvent(shadowLeaf), outer)).toBe(shadowLeaf);
+            expect(resolveEventTarget(targetEvent(shadow), host)).toBe(shadow);
+            expect(resolveEventTarget(targetEvent(shadowLeaf), unrelated)).toBe(unrelated);
 
-            // Non-Node EventTarget must return false without throwing
+            // Non-Node EventTarget must fall back to managerElement without throwing
             const customTarget = new EventTarget();
-            expect(hasParent(customTarget, root)).toBe(false);
-            expect(hasParent(root, customTarget)).toBe(false);
-            expect(hasParent(customTarget, customTarget)).toBe(true);
+            expect(resolveEventTarget(targetEvent(customTarget), root)).toBe(root);
+            expect(resolveEventTarget(targetEvent(root), customTarget)).toBe(customTarget);
+            expect(resolveEventTarget(targetEvent(customTarget), customTarget)).toBe(customTarget);
         } finally {
             root.remove();
         }
     });
 
-    it('getWindowForElement resolves window for elements, document, window, and cross-realm iframes', () => {
+    it('getWindowForElement and resolveEventTarget handle elements, document, window, and cross-realm iframes', () => {
         const div = document.createElement('div');
         expect(getWindowForElement(div)).toBe(window);
         expect(getWindowForElement(document)).toBe(window);
@@ -185,8 +189,8 @@ describe('utils', () => {
             expect(getWindowForElement(detachedIframeDiv)).toBe(iframeWin);
             expect(getWindowForElement(iframeDoc)).toBe(iframeWin);
             expect(getWindowForElement(iframeWin)).toBe(iframeWin);
-            expect(hasParent(iframeDiv, iframeWin)).toBe(true);
-            expect(hasParent(iframeDiv, window)).toBe(false);
+            expect(resolveEventTarget(createSrcEvent({ target: iframeDiv }), iframeWin)).toBe(iframeDiv);
+            expect(resolveEventTarget(createSrcEvent({ target: iframeDiv }), window)).toBe(window);
         } finally {
             iframe.remove();
         }

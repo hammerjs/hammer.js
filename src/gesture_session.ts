@@ -1,4 +1,4 @@
-import { hasParent, isWindow } from './dom.ts';
+import { resolveEventTarget } from './dom.ts';
 import {
     getCenter,
     getDirection,
@@ -35,30 +35,6 @@ export interface GestureFrame {
     readonly velocityY: number;
     readonly speed: number;
     readonly direction: GestureDirection;
-}
-
-/**
- * Resolve the deepest DOM target within `managerElement`, supporting Shadow DOM retargeting and slots.
- */
-function resolveEventTarget(srcEvent: PointerEvent | FocusEvent, managerElement: EventTarget): EventTarget {
-    let srcEventTarget = srcEvent.target;
-    if (isWindow(srcEventTarget)) {
-        return managerElement;
-    }
-    let path: EventTarget[] | undefined;
-    if (!srcEventTarget || (srcEventTarget as Element).shadowRoot) {
-        path = srcEvent.composedPath?.();
-        srcEventTarget = path?.[0] || srcEventTarget;
-    }
-    if (
-        srcEventTarget && srcEventTarget !== managerElement && (
-            hasParent(srcEventTarget, managerElement) ||
-            (path ?? ((managerElement as Node).getRootNode?.().nodeType === 11 ? srcEvent.composedPath?.() : undefined))?.includes(managerElement)
-        )
-    ) {
-        return srcEventTarget;
-    }
-    return managerElement;
 }
 
 /**
