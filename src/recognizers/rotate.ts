@@ -1,4 +1,4 @@
-import type { RecognizerEvent, RecognizerEventExtra } from '../recognizer_event.ts';
+import type { RecognizerEvent } from '../recognizer_event.ts';
 import type { GestureFrame } from '../gesture_session.ts';
 import { SimpleRecognizer } from './simple.ts';
 import type { SimpleRecognizerOptions } from './simple.ts';
@@ -39,7 +39,7 @@ export class Rotate extends SimpleRecognizer<RotateOptions> {
             (this.state === 'began' || this.state === 'changed' || Math.abs(frame.rotation) > this.options.threshold!);
     }
 
-    protected override emit(frame: GestureFrame, extra?: RecognizerEventExtra): void {
-        super.emit(frame, extra ? { rotation: frame.rotation, ...extra } : { rotation: frame.rotation });
+    protected override emit(frame: GestureFrame): void {
+        super.emit(frame, { rotation: frame.rotation });
     }
 }

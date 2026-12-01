@@ -1,7 +1,6 @@
 import { matchesDirection, resolveDirection } from '../geometry.ts';
 import type { DirectionOption } from '../geometry.ts';
 import type { GestureFrame } from '../gesture_session.ts';
-import type { RecognizerEventExtra } from '../recognizer_event.ts';
 import { Recognizer } from '../recognizer.ts';
 import type { RecognizerOptions, RecognizerState } from '../recognizer.ts';
 import { getDirectionTouchAction } from '../touch_action.ts';
@@ -71,9 +70,7 @@ export class Swipe extends Recognizer<SwipeOptions> {
         return matched ? 'recognized' : 'failed';
     }
 
-    protected override emit(frame: GestureFrame, extra?: RecognizerEventExtra): void {
-        const direction = frame.offsetDirection;
-        const swipeExtra = direction !== frame.direction ? (extra ? { direction, ...extra } : { direction }) : extra;
-        super.emit(frame, swipeExtra);
+    protected override emit(frame: GestureFrame): void {
+        super.emit(frame, frame.offsetDirection !== frame.direction ? { direction: frame.offsetDirection } : undefined);
     }
 }

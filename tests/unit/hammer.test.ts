@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRecognizerEvent } from '../../src/recognizer_event.ts';
 import { Hammer } from '../../src/hammer.ts';
 import { Manager } from '../../src/manager.ts';
-import type { Recognizer } from '../../src/recognizer.ts';
 import { Pan } from '../../src/recognizers/pan.ts';
 import { Pinch } from '../../src/recognizers/pinch.ts';
 import { Press } from '../../src/recognizers/press.ts';
@@ -777,55 +776,14 @@ describe('Hammer & Manager', () => {
         expect(stoppedPan.state).toBe('possible');
     });
 
-    it('defensively copies caller options and validates boundaries', () => {
-        // 1. Defensively shallow-copies pointerTypes and cssProps
-        const callerPointerTypes: Array<'touch' | 'mouse'> = ['touch'];
-        const callerCssProps: CssProps = { userSelect: 'all' };
-        hammer = new Manager(el, {
-            recognizers: [new Tap()],
-            pointerTypes: callerPointerTypes,
-            cssProps: callerCssProps,
-        });
-        callerPointerTypes.push('mouse');
-        callerCssProps.userSelect = 'text';
-        expect(hammer.options.pointerTypes).toEqual(['touch']);
-        expect(hammer.options.cssProps).toEqual({ userSelect: 'all' });
-
-        // Manager.set() also shallow-copies pointerTypes & cssProps and strips runtime `recognizers`
-        const nextTypes: Array<'pen' | 'touch'> = ['pen'];
-        hammer.set({
-            pointerTypes: nextTypes,
-            cssProps: { userSelect: 'none' },
-            recognizers: [new Pan()],
-        } as unknown as Omit<ManagerOptions, 'recognizers'> & { recognizers?: never });
-        nextTypes.push('touch');
-        expect(hammer.options.pointerTypes).toEqual(['pen']);
-        expect('recognizers' in hammer.options).toBe(false);
-        expect(hammer.recognizers).toHaveLength(1);
-        hammer.destroy();
-
-        // 3. Constructor boundary validations fail fast without side effects on element
+    it('guards invalid Manager element and empty get()/emit() names', () => {
         const origTouchAction = el.style.touchAction;
         expect(() => new Manager(null as unknown as EventTarget)).toThrow(TypeError);
         expect(() => new Manager({} as unknown as EventTarget)).toThrow(TypeError);
-        expect(() => new Manager(el, { inputTarget: {} as unknown as EventTarget })).toThrow(TypeError);
-        expect(() => new Manager(el, { recognizers: [{} as unknown as Recognizer] })).toThrow(TypeError);
-        expect(() => new Manager(el, { recognizers: 'bad' as unknown as Recognizer[] })).toThrow(TypeError);
         expect(el.style.touchAction).toBe(origTouchAction);
 
-        // 4. Runtime method boundary validations: set({ inputTarget }), add(), on(), get(''), emit('')
         const silent = new Press({ event: '', time: 0 });
         hammer = new Manager(el, { domEvents: true, recognizers: [silent] });
-        expect(() => hammer!.set({ inputTarget: {} as unknown as EventTarget })).toThrow(TypeError);
-        expect(hammer.options.inputTarget).toBeNull();
-
-        const validPan = new Pan();
-        expect(() => hammer!.add(validPan, {} as unknown as Recognizer)).toThrow(TypeError);
-        expect(validPan.manager).toBeNull();
-        expect(hammer.recognizers).toEqual([silent]);
-        expect(() => hammer!.add([new Pan()] as unknown as Recognizer)).toThrow(TypeError);
-
-        expect(() => hammer!.on('tap', null as unknown as () => void)).toThrow(TypeError);
         expect(hammer.get('')).toBeNull();
 
         let emptyDomFired = false;

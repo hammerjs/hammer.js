@@ -7,7 +7,6 @@ import {
 } from '../geometry.ts';
 import type { DirectionOption, GestureDirection } from '../geometry.ts';
 import type { GestureFrame } from '../gesture_session.ts';
-import type { RecognizerEventExtra } from '../recognizer_event.ts';
 import { getDirectionTouchAction } from '../touch_action.ts';
 import { SimpleRecognizer } from './simple.ts';
 import type { SimpleRecognizerOptions } from './simple.ts';
@@ -87,9 +86,8 @@ export class Pan extends SimpleRecognizer<PanOptions> {
         return matchesDirection(optDirection, resolvePanDirection(frame, optDirection, true));
     }
 
-    protected override emit(frame: GestureFrame, extra?: RecognizerEventExtra): void {
+    protected override emit(frame: GestureFrame): void {
         const direction = resolvePanDirection(frame, resolveDirection(this.options.direction), this.state === 'began');
-        const panExtra = direction !== frame.direction ? (extra ? { direction, ...extra } : { direction }) : extra;
-        super.emit(frame, panExtra);
+        super.emit(frame, direction !== frame.direction ? { direction } : undefined);
     }
 }

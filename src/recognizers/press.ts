@@ -1,5 +1,4 @@
 import type { GestureFrame } from '../gesture_session.ts';
-import type { RecognizerEventExtra } from '../recognizer_event.ts';
 import { Recognizer } from '../recognizer.ts';
 import type { RecognizerOptions, RecognizerState } from '../recognizer.ts';
 
@@ -87,7 +86,7 @@ export class Press extends Recognizer<PressOptions> {
         this.startNow = 0;
     }
 
-    protected override emit(frame: GestureFrame, extra?: RecognizerEventExtra): void {
+    protected override emit(frame: GestureFrame): void {
         if (!this.manager || this.isStopped()) {
             return;
         }
@@ -98,14 +97,13 @@ export class Press extends Recognizer<PressOptions> {
             const elapsed = this.frame ? Math.max(0, performance.now() - this.startNow) : 0;
             this.frame = null;
             if (event) {
-                const timing = {
+                this.emitEvent(event, pressFrame, {
                     timeStamp: pressFrame.timeStamp + elapsed,
                     deltaTime: pressFrame.deltaTime + elapsed,
-                };
-                this.emitEvent(event, pressFrame, extra ? { ...timing, ...extra } : timing);
+                });
             }
         } else if (this.state === 'ended' && event) {
-            this.emitEvent(`${event}up`, frame, extra);
+            this.emitEvent(`${event}up`, frame);
         }
     }
 }

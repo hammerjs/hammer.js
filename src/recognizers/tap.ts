@@ -1,4 +1,4 @@
-import type { RecognizerEvent, RecognizerEventExtra } from '../recognizer_event.ts';
+import type { RecognizerEvent } from '../recognizer_event.ts';
 import type { Point } from '../geometry.ts';
 import type { GestureFrame } from '../gesture_session.ts';
 import { Recognizer } from '../recognizer.ts';
@@ -127,9 +127,9 @@ export class Tap extends Recognizer<TapOptions> {
         this.pCenter = null;
     }
 
-    protected override emit(frame: GestureFrame, extra?: RecognizerEventExtra): void {
+    protected override emit(frame: GestureFrame): void {
         if (this.state === 'recognized') {
-            super.emit(frame, extra ? { tapCount: this.count, ...extra } : { tapCount: this.count });
+            super.emit(frame, { tapCount: this.count });
         }
     }
 }

@@ -37,58 +37,33 @@ export function isTerminalState(state: RecognizerState): boolean {
 export abstract class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> {
     static readonly defaults: Readonly<RecognizerOptions> = { enable: true };
 
-    private readonly opts: TOptions;
-    private owner: Manager | null = null;
-    private currentState: RecognizerState = 'possible';
+    readonly options: Readonly<TOptions>;
+    manager: Manager | null = null;
+    state: RecognizerState = 'possible';
     /** @internal */
     simultaneous = new Set<Recognizer>();
     /** @internal */
     requireFail = new Set<Recognizer>();
     private requiredBy = new Set<Recognizer>();
 
-    /** Current recognizer options (read-only view; update via `set()`). */
-    get options(): Readonly<TOptions> {
-        return this.opts;
-    }
-
-    /** Manager this recognizer is attached to, or `null` when detached. */
-    get manager(): Manager | null {
-        return this.owner;
-    }
-
-    /** Current lifecycle state of this recognizer. */
-    get state(): RecognizerState {
-        return this.currentState;
-    }
-
     constructor(options?: TOptions) {
         const ctor = this.constructor as { defaults?: Readonly<TOptions> };
-        this.opts = assignDefined({ enable: true, ...ctor.defaults } as TOptions, options);
-    }
-
-    /** @internal */
-    setManager(manager: Manager | null): void {
-        this.owner = manager;
-    }
-
-    /** @internal */
-    setState(state: RecognizerState): void {
-        this.currentState = state;
+        this.options = assignDefined({ enable: true, ...ctor.defaults } as TOptions, options);
     }
 
     /**
      * Update recognizer options (ignores explicit `undefined` values).
      */
     set(options: Partial<TOptions>): this {
-        assignDefined(this.opts, options);
+        assignDefined(this.options as TOptions, options);
 
-        if (options.enable !== undefined && !isEnabled(this.opts.enable, this)) {
+        if (options.enable !== undefined && !isEnabled(this.options.enable, this)) {
             this.reset();
-            this.currentState = 'failed';
-            this.owner?.releaseRecognizer(this);
+            this.state = 'failed';
+            this.manager?.releaseRecognizer(this);
         }
 
-        this.owner?.updateTouchAction();
+        this.manager?.updateTouchAction();
         return this;
     }
 
@@ -168,22 +143,22 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
 
     /** @internal */
     isActive(): boolean {
-        return this.currentState === 'began' || this.currentState === 'changed';
+        return this.state === 'began' || this.state === 'changed';
     }
 
     /** Emit a single named event derived from `frame` through the attached `Manager`. */
     protected emitEvent(eventName: string, frame: GestureFrame, extra?: RecognizerEventExtra): void {
-        this.owner?.emitFrame(eventName, frame, extra);
+        this.manager?.emitFrame(eventName, frame, extra);
     }
 
     /** Complete a deferred asynchronous recognition (such as a hold or multi-tap timer) via the attached `Manager`. */
     protected completeAsync(frame: GestureFrame, state: RecognizerState = 'recognized'): void {
-        this.owner?.completeAsync(this, frame, state);
+        this.manager?.completeAsync(this, frame, state);
     }
 
     /** Return `true` when the attached `Manager` has been force-stopped for the current session. */
     protected isStopped(): boolean {
-        return Boolean(this.owner?.isForcedStopped());
+        return Boolean(this.manager?.isForcedStopped());
     }
 
     /**
@@ -192,12 +167,12 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
      * and `${event}end`/`${event}cancel` after `${event}` on `'ended'`/`'cancelled'`.
      */
     protected emit(frame: GestureFrame, extra?: RecognizerEventExtra): void {
-        const manager = this.owner;
-        const event = this.opts.event;
+        const manager = this.manager;
+        const event = this.options.event;
         if (!manager || !event || this.isStopped()) {
             return;
         }
-        const state = this.currentState;
+        const state = this.state;
         if (state === 'began' || state === 'changed') {
             this.emitEvent(state === 'began' ? `${event}start` : `${event}move`, frame, extra);
             if (!canContinueEmit(this, manager)) {
@@ -223,7 +198,7 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
             return;
         }
         this.reset();
-        this.currentState = 'failed';
+        this.state = 'failed';
     }
 
     /** @internal */
@@ -244,22 +219,22 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
      * @internal
      */
     recognize(frame: GestureFrame): void {
-        if (!isEnabled(this.opts.enable, this, frame)) {
+        if (!isEnabled(this.options.enable, this, frame)) {
             this.reset();
-            this.currentState = 'failed';
+            this.state = 'failed';
             return;
         }
 
-        const prevState = this.currentState;
+        const prevState = this.state;
         if (isTerminalState(prevState)) {
-            this.currentState = 'possible';
+            this.state = 'possible';
         }
 
-        this.currentState = this.process(frame);
+        this.state = this.process(frame);
 
         if (
-            this.currentState !== 'possible' && this.currentState !== 'pending' && this.currentState !== 'failed' &&
-            !(prevState === 'began' && this.currentState === 'began')
+            this.state !== 'possible' && this.state !== 'pending' && this.state !== 'failed' &&
+            !(prevState === 'began' && this.state === 'began')
         ) {
             this.tryEmit(frame);
         }

@@ -312,25 +312,5 @@ describe('Pan Gesture', () => {
         allowActive = false;
         feedPoint(hammer, 'move', 55, 10, { target: el, timeStamp: 130 });
         expect(customEvents).toEqual(['boundedstart', 'boundedmove', 'boundedcancel']);
-
-        // 3. Built-in recognizer subclasses preserve extra payload via protected super.emit(frame, extra)
-        class TaggedPan extends Pan {
-            static override readonly defaults = { ...Pan.defaults, event: 'taggedpan', threshold: 5, direction: 'horizontal' as const };
-            protected override emit(frame: GestureFrame): void {
-                super.emit(frame, { tag: 'custom' });
-            }
-        }
-        hammer.remove('bounded');
-        hammer.add(new TaggedPan());
-        let seenTag: unknown;
-        let seenDir: string | undefined;
-        hammer.on('taggedpanstart', (ev) => {
-            seenTag = (ev as unknown as Record<string, unknown>).tag;
-            seenDir = ev.direction;
-        });
-        feedPoint(hammer, 'start', 10, 10, { target: el, timeStamp: 200 });
-        feedPoint(hammer, 'move', 30, 10, { target: el, timeStamp: 210 });
-        expect(seenTag).toBe('custom');
-        expect(seenDir).toBe('right');
     });
 });

@@ -361,7 +361,7 @@ describe('Tap Gesture', () => {
         expect(vi.getTimerCount()).toBe(1);
 
         // Simulate required recognizer temporarily non-failed during a valid trailing move
-        dt.setState('began');
+        dt.state = 'began';
         st.recognize({
             phase: 'move',
             pointers: [f1] as PointerEvent[],
@@ -387,7 +387,7 @@ describe('Tap Gesture', () => {
         expect(st.state).toBe('pending');
         expect(vi.getTimerCount()).toBe(1);
 
-        dt.setState('failed');
+        dt.state = 'failed';
         feedInput(mgr, 'end', [f1], [f1], { target: localEl, timeStamp: 35 });
         vi.advanceTimersByTime(60);
         expect(taps).toEqual(['tap']);
