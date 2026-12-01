@@ -209,6 +209,34 @@ describe('QuickScale Gesture', () => {
         feedInput(hammer, 'start', [p1Moved, p2Down], [p2Down], { target: el, timeStamp: 820 });
         feedInput(hammer, 'move', [p1Moved, p2Spread], [p2Spread], { target: el, timeStamp: 830 });
         expect(events).toEqual(['quickscalestart', 'quickscalecancel', 'pinchstart']);
+
+        // 4. Adding a second pointer while armed (pending) disarms cleanly and hands off to Pinch without quickscale events
+        events.length = 0;
+        feedInput(hammer, 'end', [p1Moved, p2Spread], [p1Moved, p2Spread], { target: el, timeStamp: 850 });
+        primeTap(hammer, 100, 100, 1200, 30);
+        feedInput(hammer, 'start', [p1Start], [p1Start], { target: el, timeStamp: 1300 });
+        expect(qs.state).toBe('pending');
+        feedInput(hammer, 'start', [p1Start, p2Down], [p2Down], { target: el, timeStamp: 1310 });
+        expect(qs.state).toBe('failed');
+        feedInput(hammer, 'move', [p1Start, p2Spread], [p2Spread], { target: el, timeStamp: 1320 });
+        expect(events).toEqual(['pinchstart']);
+
+        // 5. stop(true) and set({ enable: false }) while primed cancel timers and restore touch-action cleanly
+        const isolatedEl = createHitArea();
+        const isolatedQs = new QuickScale({ interval: 300 });
+        const isolated = new Manager(isolatedEl, { recognizers: [isolatedQs] });
+        feedPoint(isolated, 'start', 100, 100, { target: isolatedEl, timeStamp: 10 });
+        feedPoint(isolated, 'end', 100, 100, { target: isolatedEl, timeStamp: 40 });
+        expect(isolated.touchAction).not.toBe('manipulation');
+        isolated.stop(true);
+        expect(isolated.touchAction).toBe('manipulation');
+
+        feedPoint(isolated, 'start', 100, 100, { target: isolatedEl, timeStamp: 100 });
+        feedPoint(isolated, 'end', 100, 100, { target: isolatedEl, timeStamp: 130 });
+        expect(isolated.touchAction).not.toBe('manipulation');
+        isolatedQs.set({ enable: false });
+        expect(isolated.touchAction).toBe('auto');
+        isolated.destroy();
     });
 
     it('integrates with Hammer preset (disabled by default, touchAction, doubletap, Press, and Pan)', () => {
