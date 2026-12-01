@@ -210,5 +210,25 @@ describe('Require Failure', () => {
         innerMgr.destroy();
         expect(outerMgr.get('pan')?.requireFail).toHaveLength(0);
         expect(innerPan.requireFail).toHaveLength(0);
+
+        // Non-forced stop() leaving an active inner Press gets reset when outer starts a new gesture
+        const pressInner = track(new Manager(innerEl, { recognizers: [new Press({ time: 0 })] }));
+        const pressOuter = track(new Manager(outerEl, { recognizers: [new Pan({ direction: 'horizontal', threshold: 10 })] }));
+        const innerPress = pressInner.get('press')!;
+        pressOuter.get('pan')?.requireFailure(innerPress);
+        pressInner.on('press', () => {
+            pressInner.stop();
+        });
+        feedPoint(pressInner, 'start', 50, 50, { target: innerEl, timeStamp: 400 });
+        feedPoint(pressInner, 'end', 50, 50, { target: innerEl, timeStamp: 410 });
+        expect(innerPress.isActive()).toBe(true);
+
+        const outerPressPan = recordEvents(pressOuter, 'panstart');
+        feedPoint(pressOuter, 'start', 10, 50, { target: outerEl, timeStamp: 500 });
+        expect(innerPress.isActive()).toBe(false);
+        expect(innerPress.state).toBe('possible');
+        feedPoint(pressOuter, 'move', 60, 50, { target: outerEl, timeStamp: 520 });
+        feedPoint(pressOuter, 'end', 60, 50, { target: outerEl, timeStamp: 535 });
+        expect(outerPressPan).toEqual(['panstart']);
     });
 });

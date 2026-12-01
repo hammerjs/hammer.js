@@ -95,6 +95,36 @@ export class PointerTracker {
         this.evWinTarget = null;
     }
 
+    private purgeStalePrimaryPointers(pe: PointerEvent, pointerType: string): boolean {
+        const { store } = this;
+        const purged: PointerEvent[] = [];
+        const prevPointers = store.slice();
+        for (let i = store.length - 1; i >= 0; i--) {
+            if (store[i].pointerType === pointerType) {
+                purged.push(store[i]);
+                store.splice(i, 1);
+            }
+        }
+        if (!purged.length) {
+            return true;
+        }
+        const target = this.target;
+        if (!store.length) {
+            this.unbindWindowEvents();
+        }
+        this.callback('cancel', {
+            pointers: prevPointers,
+            changedPointers: purged,
+            timeStamp: getTimeStamp(pe),
+            srcEvent: pe,
+        });
+        return !(
+            this.destroyed ||
+            this.target !== target ||
+            (this.pointerTypes && !this.pointerTypes.includes(pointerType))
+        );
+    }
+
     /**
      * Handle incoming PointerEvent or window blur events.
      */
@@ -138,34 +168,8 @@ export class PointerTracker {
             }
             // Per W3C Pointer Events, a primary pointerdown only occurs when no other
             // pointer of that type is active; cancel and purge any leaked pointers of the same type.
-            if (pe.isPrimary && store.length) {
-                const purged: PointerEvent[] = [];
-                const prevPointers = store.slice();
-                for (let i = store.length - 1; i >= 0; i--) {
-                    if (store[i].pointerType === pointerType) {
-                        purged.push(store[i]);
-                        store.splice(i, 1);
-                    }
-                }
-                if (purged.length) {
-                    const target = this.target;
-                    if (!store.length) {
-                        this.unbindWindowEvents();
-                    }
-                    this.callback('cancel', {
-                        pointers: prevPointers,
-                        changedPointers: purged,
-                        timeStamp: getTimeStamp(pe),
-                        srcEvent: pe,
-                    });
-                    if (
-                        this.destroyed ||
-                        this.target !== target ||
-                        (this.pointerTypes && !this.pointerTypes.includes(pointerType))
-                    ) {
-                        return;
-                    }
-                }
+            if (pe.isPrimary && store.length && !this.purgeStalePrimaryPointers(pe, pointerType)) {
+                return;
             }
         }
 
