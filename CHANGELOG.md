@@ -2,45 +2,89 @@
 
 ### 2.1.0-rc.4, 2026-12-02
 
+##### Recognizers
+- Return clean terminal `STATE_ENDED` and `STATE_CANCELLED` states in `AttrRecognizer` without leaking `STATE_BEGAN` / `STATE_CHANGED` bits
+- Immediately cancel armed `_requiredBy` dependents when a required recognizer commits in `Recognizer.requireFailure()`
+- Preserve terminal `STATE_RECOGNIZED` when a committing recognizer disables itself inside its own handler
+
+##### Input
+- Compute `distance` and `angle` consistently from rebased `(deltaX, deltaY)` across single- and multi-touch transitions (fixes 3→2 finger liftoff jumps)
+- Unify non-touch release checks in `PointerEventInput` to `!(ev.buttons & 1)`, fixing stylus tip lift while holding a barrel button (`buttons === 2`)
+- Drop redundant single-touch `hasParent()` check in `TouchInput` (also fixes single-touch on slotted light-DOM children inside closed Shadow DOM)
+- Treat `sourceCapabilities.firesTouchEvents` as authoritative when present in `TouchMouseInput` so explicit `firesTouchEvents: false` mouse clicks are not suppressed for 2.5s
+- Self-heal stale `started` state in `SingleTouchInput` on unrelated fresh `touchstart` (stopping the abandoned session), clear stale `session.prevInput` on fresh target starts, and compute `isFirst` cleanly when another finger rests outside the target
+- Wrap `hammer.input` emits inside `try ... finally` in `inputHandler()` so `session.prevInput` stays consistent if a listener throws
+
+##### Manager & Touch-action
+- Exempt 2-finger pinch-zoom in the JS `TouchAction` polyfill for compound `pan-x pinch-zoom` / `pan-y pinch-zoom` (e.g. `new Hammer(document)` / `new Hammer(window)`)
+- Preserve `Hammer.defaults.preset.concat(...)` preset-override compatibility during `Manager` construction and make `Manager.destroy()` idempotent
+
+##### Internal Simplification
+- Remove unused internal helpers (`ifUndefined`, `inStr`, `inArray`, `toArray`, `uniqueArray`, `simpleCloneInputData`, `hasSamePrimaryPointerPair`, `canContinueEmit`, `updateInputListeners`, `getTouchActionProps`), redundant state flags (`PressRecognizer._recognized`, `TouchMouseInput._touchActive`), and unreachable/test-only guards (net −250 lines in `src/`)
+
+### 2.1.0-rc.3, 2026-12-01
+
+##### Input
+- Self-heal `TouchMouseInput` `_touchActive` mouse deadlock after `DEDUP_TIMEOUT` when a `touchend`/`touchcancel` is dropped, and check synthetic touch events before timeout self-healing
+- Prune leaked `targetIds` in `TouchInput` on multi-touch start
+- Cache multi-touch `startDist` and `startAngle`, fix `normalizePointerType` string lookup, reuse single-pointer arrays in `MouseInput` / `PointerEventInput`, and align velocity tracker horizon/cap
+
+##### Recognizers
+- Skip cloning `inputData` on non-end events in `SwipeRecognizer`, flatten `AttrRecognizer.process()`, simplify `PinchRecognizer.emit()` comparisons, and clear `PressRecognizer._input` after invalidation
+- Enforce `canContinueEmit()` against mid-emit recognizer removal, disabling, or reset
+
+##### Manager & Touch-action
+- Clear `session.curRecognizer` on forced `Manager.stop(true)`, reset blocked recognizers to `STATE_POSSIBLE`, preserve loop index on mid-cycle `Manager.remove()`, and destroy `TouchAction` before restoring `cssProps` in `Manager.destroy()`
+- Construct `TouchAction` once after adding preset recognizers (removing `Manager._batching`) and cache parsed `TouchAction` polyfill flags
+
+##### Internal Simplification
+- Replace `createMap()` with plain objects (including `TOUCH_ACTION_MAP`), drop redundant non-loop `hasOwnProperty` and developer-input guards, and deduplicate `TOUCH_INPUT_MAP`
+
+### 2.1.0-rc.2, 2026-11-29
+- Re-release of `2.1.0-rc.1` with no code changes (initial `2.1.0-rc.1` release workflow failed)
+
+### 2.1.0-rc.1, 2026-11-29
+
 > **Note:** `2.1.0` introduces a recency-weighted LSQ1 velocity tracker, updates `SwipeRecognizer` defaults (`threshold: 30`, `maxVelocity: 80`), and makes `Recognizer.requireFailure()` strictly one-way (directed) rather than bidirectional. Please test gesture feel and recognizer interactions with this release candidate before `2.1.0` final.
 
 ##### Features
 - Add recency-weighted 1st-order least-squares (LSQ1) velocity tracker with `PointerEvent.getCoalescedEvents()` sub-frame sampling (capped at 250Hz) and `srcEvent.timeStamp` support
-- Preserve sub-pixel pointer positions in `getCenter()` and compute `distance`/`angle` consistently from rebased `deltaX`/`deltaY` across single- and multi-touch transitions
+- Preserve sub-pixel pointer positions in `getCenter()` and `simpleCloneInputData()`
 - Add optional `pointerTypes` array filtering on `Manager` / `Hammer.defaults` (e.g. `['touch', 'pen']`)
-- Support `pinch-zoom` in `TouchAction` (preserving native browser pinch-zoom on `pan-x` / `pan-y` and in the JS polyfill) and dynamic `CSS.supports('touch-action', ...)` validation
+- Support `pinch-zoom` in `TouchAction` (preserving native browser pinch-zoom on `pan-x` / `pan-y`) and dynamic `CSS.supports('touch-action', ...)` validation
 - Support synchronous `PressRecognizer` recognition without a timer when `time: 0`
 - Support Shadow DOM targets via `srcEvent.composedPath()`, `assignedSlot`/`ShadowRoot.host` traversal in `hasParent()`, and `composed: true` DOM events
 - Add `maxVelocity` cap (`80` px/ms) and raise default `threshold` (`30` px) in `SwipeRecognizer`
 
 ##### Input
 - Continuously unwrap multi-touch `rotation` across the `±180°` boundary and rebase `baseScale`/`baseRotation` when the active pointer pair changes mid-gesture; clear stale `firstMultiple` on lift
-- Self-heal leaked pointers on primary `pointerdown` / fresh multi-touch start (including multi-touch `TouchInput` pruning, `SingleTouchInput` stale-session recovery, and `TouchMouseInput` `_touchActiveAt` timeout recovery) and cancel active `MouseInput` / `PointerEventInput` pointers on window `blur`
-- Ignore non-primary mouse/pen buttons on start, handle chorded mouse/pen button release via `ev.buttons` (including stylus tip lift while holding a barrel button), and dedupe bubbled `touchstart` in `SingleTouchInput`
+- Self-heal leaked pointers on primary `pointerdown` / fresh multi-touch start and cancel active `MouseInput` / `PointerEventInput` pointers on window `blur`
+- Ignore non-primary mouse/pen buttons on start, handle chorded mouse/pen button release via `ev.buttons`, and dedupe bubbled `touchstart` / guard empty touches in `SingleTouchInput`
 - Use passive `touchstart`/`touchmove` listeners when native `touch-action` handles scrolling, dynamically rebinding to non-passive only when the JS polyfill is active
-- Replace per-touch `setTimeout` churn in `TouchMouseInput` with timestamp-based pruning, treat `sourceCapabilities.firesTouchEvents` as authoritative when present, and reset child mouse state on synthetic/overlapping touch
-- Reset active input state when a manager is dynamically disabled, guard zero `deltaTime`, and keep `session.prevInput` consistent if a `hammer.input` or gesture listener throws
+- Replace per-touch `setTimeout` churn in `TouchMouseInput` with timestamp-based pruning and reset child mouse state on synthetic/overlapping touch
+- Reset active input state when a manager is dynamically disabled, and guard `NaN`/non-finite coords and zero `deltaTime`
 
 ##### Recognizers
-- Make `Recognizer.requireFailure()` one-way (directed) with internal `_requiredBy` cleanup so `tap.requireFailure('doubletap')` works regardless of registration order, rapid 3+ taps keep firing, and committing a required recognizer cancels armed dependents immediately
-- Require `STATE_BEGAN` before emitting `STATE_ENDED` in `AttrRecognizer` and return clean terminal `STATE_ENDED` / `STATE_CANCELLED` states without leaked `STATE_BEGAN`/`STATE_CHANGED` bits
+- Make `Recognizer.requireFailure()` one-way (directed) with internal `_requiredBy` cleanup so `tap.requireFailure('doubletap')` works regardless of registration order and rapid 3+ taps keep firing
+- Require `STATE_BEGAN` / `STATE_CHANGED` before emitting `STATE_ENDED` in `AttrRecognizer`
 - Project swipe velocity onto `offsetDirection` in `SwipeRecognizer` to reject reverse-flicks and handle curved/diagonal swipes cleanly
 - Simplify single-axis `PanRecognizer` threshold and direction clamping and remove unused `pX`/`pY` state
 - Require `press` to have emitted before firing `pressup`, invalidate on multi-touch/movement, and claim `session.curRecognizer` on press emit
 - Remove dead `failTimeout` timer churn in `TapRecognizer`, enforce `maxPointers`, and handle staggered multi-pointer tap liftoff
-- Skip cloning `inputData` when a recognizer is statically disabled (and on non-end events in `SwipeRecognizer`), guard async timers via `isRecognizerActive()`, and halt secondary emits when a recognizer is reset/disabled mid-emit
+- Skip cloning `inputData` when a recognizer is statically disabled and guard async timers and secondary emits via `isRecognizerActive()` / `canContinueEmit()`
 
 ##### Manager
 - Deduplicate identical handler registrations in `Manager.on()` and avoid per-emit closure/slice allocations in `Manager.emit()`
-- Clear `session.curRecognizer` on cancel/fail/forced stop and reset blocked recognizers to `STATE_POSSIBLE`
-- Construct `TouchAction` once after adding preset recognizers and resolve forward `recognizeWith`/`requireFailure` references in a second pass during `Manager` construction
-- Clean up all incoming and outgoing `requireFailure` and `recognizeWith` links on `Manager.remove()` and `Manager.destroy()`, make `destroy()` idempotent, and halt remaining handlers/recognizers when destroyed mid-cycle
+- Snapshot `recognizers` on mid-cycle `add()`/`remove()`, keep `session.curRecognizer` consistent in `try/finally`, and clear `curRecognizer` on cancel/fail
+- Batch `touchAction.update()` and resolve forward `recognizeWith`/`requireFailure` references in a second pass during `Manager` construction
+- Clean up all incoming and outgoing `requireFailure` and `recognizeWith` links on `Manager.remove()` and `Manager.destroy()`, and guard emits/sets after `destroy()`
 
 ##### Touch-action
-- Fast-path `TouchAction.preventDefaults()` when native `touch-action` is applied, cache parsed polyfill flags, and restore the element's original inline `touch-action` on `destroy()`
+- Fast-path `TouchAction.preventDefaults()` when native `touch-action` is applied and restore the element's original inline `touch-action` on `destroy()`
+- Validate `touch-action` tokens against an allowlist and store internal lookup maps in prototype-less `createMap()` dictionaries
 
 ##### Packaging, Build, Tests & CI
-- Move UMD export wrapper to `src/hammer.suffix.js`, check CommonJS before AMD for CJS+AMD coexistence, support Web Worker `self`, and set `"sideEffects": true` and `engines.node >= 14.0.0`
+- Move UMD export wrapper to `src/hammer.suffix.js`, check CommonJS before AMD for CJS+AMD coexistence, guard frozen globals, support Web Worker `self`, and set `"sideEffects": true` and `engines.node >= 14.0.0`
 - Apply license banner before UglifyJS so `hammer.min.js.map` line mappings align
 - Upgrade to QUnit 3, `grunt-contrib-qunit`, and `grunt-eslint` (linting `src/`, `tests/`, `hammer.js`, and `hammer.min.js`); remove vendored QUnit/jQuery/Blanket
 - Add Node/SSR/UMD verification (`test-ssr`) and real browser-trusted CDP multi-touch E2E test suite (`test-cdp-touch`), and consolidate/deduplicate unit tests
