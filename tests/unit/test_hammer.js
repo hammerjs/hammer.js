@@ -73,8 +73,8 @@
         assert.ok(!!hammer.get('swipe'), 'remaining recognizer untouched');
     });
 
-    QUnit.test('Hammer.Manager accepts recognizers as arrays and wires forward refs', function(assert) {
-        assert.expect(6);
+    QUnit.test('Hammer.Manager accepts recognizers as arrays, wires forward refs, and supports preset overrides', function(assert) {
+        assert.expect(9);
 
         hammer = new Hammer.Manager(el, {
             recognizers: [
@@ -102,6 +102,17 @@
         });
         assert.equal(hammer.get('doubletap').canRecognizeWith(hammer.get('tap')), true, 'forward recognizeWith reference resolved');
         assert.equal(hammer.get('doubletap').requireFail[0], hammer.get('press'), 'forward requireFailure reference resolved');
+        hammer.destroy();
+
+        // Overriding a default preset recognizer via preset.concat(...) replaces cleanly without throwing or leaking links
+        hammer = new Hammer(el, {
+            recognizers: Hammer.defaults.preset.concat([
+                [Hammer.Pan, {direction: Hammer.DIRECTION_ALL}]
+            ])
+        });
+        assert.equal(hammer.get('pan').options.direction, Hammer.DIRECTION_ALL, 'override replaces preset pan direction');
+        assert.equal(Object.keys(hammer.get('swipe').simultaneous).length, 0, 'displaced preset pan does not pollute swipe.simultaneous');
+        assert.equal(hammer.touchAction.actions, 'none', 'TouchAction computes from replacement pan');
     });
 
     QUnit.test('Manager cssProps applies, updates, restores on destroy/disable, and handles unsupported props and document targets', function(assert) {

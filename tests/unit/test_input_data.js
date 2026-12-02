@@ -181,7 +181,7 @@
         assert.strictEqual(afterLift3.distance, 0, '3->2 liftoff of 3rd finger with 0px movement keeps distance === 0');
     });
 
-    QUnit.test('session.prevInput is cleared on final INPUT_END and INPUT_CANCEL', function(assert) {
+    QUnit.test('session.prevInput stays coherent across final events and throwing hammer.input listeners', function(assert) {
         manager = new Hammer.Manager(el, {recognizers: []});
 
         utils.dispatchTouchEvent(el, 'start', 10, 10);
@@ -192,6 +192,23 @@
         utils.dispatchTouchEvent(el, 'start', 10, 10);
         utils.dispatchTouchEvent(el, 'cancel', 10, 10);
         assert.strictEqual(manager.session.prevInput, null, 'session.prevInput is cleared to null after final INPUT_CANCEL');
+
+        // Throwing inside hammer.input on 2-finger start still populates session.prevInput for subsequent moves
+        var shouldThrow = true;
+        manager.on('hammer.input', function() {
+            if (shouldThrow) {
+                shouldThrow = false;
+                throw new Error('input listener error');
+            }
+        });
+        var f1 = {pointerId: 1, clientX: 0, clientY: 0};
+        var f2 = {pointerId: 2, clientX: 100, clientY: 0};
+        try {
+            utils.feedInput(manager, $H.INPUT_START, [f1, f2], [f1, f2], {target: el, timeStamp: 10});
+        } catch (err) {}
+        assert.ok(manager.session.prevInput !== null, 'session.prevInput updated even when hammer.input listener throws');
+        utils.feedInput(manager, $H.INPUT_MOVE, [f1, {pointerId: 2, clientX: 0, clientY: 100}], null, {target: el, timeStamp: 20});
+        assert.equal(Math.round(manager.session.prevInput.rotation), 90, 'subsequent 2-finger move computes rotation cleanly without throwing');
     });
 
     QUnit.test('distance and angle remain coherent with rebased deltaX/deltaY after 2->1 liftoff', function(assert) {

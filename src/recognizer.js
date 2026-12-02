@@ -220,6 +220,18 @@ Recognizer.prototype = {
      */
     tryEmit: function(input) {
         if (this.canEmit()) {
+            if (!this._timer && this._requiredBy.length) {
+                for (var i = 0; i < this._requiredBy.length; i++) {
+                    var dep = this._requiredBy[i];
+                    if (dep._timer || (dep.state & (STATE_BEGAN | STATE_CHANGED))) {
+                        dep.reset();
+                        dep.state = STATE_FAILED;
+                        if (dep.manager.session.curRecognizer === dep) {
+                            dep.manager.session.curRecognizer = null;
+                        }
+                    }
+                }
+            }
             return this.emit(input);
         }
         // it's failing anyway

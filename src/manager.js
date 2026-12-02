@@ -29,8 +29,10 @@ function Manager(element, options) {
     }, this);
     each(this.options.recognizers, function(item, i) {
         var recognizer = addedRecognizers[i];
-        item[2] && recognizer.recognizeWith(item[2]);
-        item[3] && recognizer.requireFailure(item[3]);
+        if (recognizer.manager === this) {
+            item[2] && recognizer.recognizeWith(item[2]);
+            item[3] && recognizer.requireFailure(item[3]);
+        }
     }, this);
 
     this.touchAction = new TouchAction(this, this.options.touchAction);
@@ -219,7 +221,9 @@ Manager.prototype = {
                 recognizer.reset();
                 recognizer.state = STATE_POSSIBLE;
                 recognizer.manager = null;
-                this.touchAction.update();
+                if (this.touchAction) {
+                    this.touchAction.update();
+                }
             }
         }
 

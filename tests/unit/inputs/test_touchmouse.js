@@ -58,20 +58,23 @@
         input.destroy();
         input = null;
 
-        // sourceCapabilities.firesTouchEvents: true suppresses mouse tap; false allows it
+        // sourceCapabilities.firesTouchEvents: true suppresses mouse tap; false allows immediate click even at recent touch coords
         manager.destroy();
         manager = new Hammer(el, {inputClass: Hammer.TouchMouseInput});
         var tapCount = 0;
         manager.on('tap', function() {
             tapCount++;
         });
+        utils.dispatchRawTap(el, 50, 50);
+        assert.equal(tapCount, 1, 'initial touch tap recognized');
+
         utils.dispatchMouseEvent(el, 'mousedown', 50, 50, {sourceCapabilities: {firesTouchEvents: true}});
         utils.dispatchMouseEvent(window, 'mouseup', 50, 50, {which: 0, sourceCapabilities: {firesTouchEvents: true}});
-        assert.equal(tapCount, 0, 'mouse event with firesTouchEvents=true is ignored');
+        assert.equal(tapCount, 1, 'mouse event with firesTouchEvents=true is ignored');
 
-        utils.dispatchMouseEvent(el, 'mousedown', 100, 100, {sourceCapabilities: {firesTouchEvents: false}});
-        utils.dispatchMouseEvent(window, 'mouseup', 100, 100, {which: 0, sourceCapabilities: {firesTouchEvents: false}});
-        assert.equal(tapCount, 1, 'mouse event with firesTouchEvents=false is still recognized');
+        utils.dispatchMouseEvent(el, 'mousedown', 50, 50, {sourceCapabilities: {firesTouchEvents: false}});
+        utils.dispatchMouseEvent(window, 'mouseup', 50, 50, {which: 0, sourceCapabilities: {firesTouchEvents: false}});
+        assert.equal(tapCount, 2, 'mouse event with firesTouchEvents=false is recognized immediately even at recent touch coords');
     });
 
     QUnit.test('resets child MouseInput on suppressed synthetic mousedown so blur emits no phantom cancel', function(assert) {

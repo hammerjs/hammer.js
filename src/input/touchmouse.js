@@ -50,8 +50,8 @@ inherit(TouchMouseInput, Input, {
         } else {
             var isActiveMouseContinuation = this._activeMouse && !(inputEvent & INPUT_START);
             var srcEvent = inputData.srcEvent;
-            var isFromTouch = !isActiveMouseContinuation &&
-                ((srcEvent.sourceCapabilities && srcEvent.sourceCapabilities.firesTouchEvents) ||
+            var isFromTouch = !isActiveMouseContinuation && (srcEvent.sourceCapabilities ?
+                srcEvent.sourceCapabilities.firesTouchEvents :
                 isSyntheticEvent.call(this, inputData, t));
             if (isFromTouch) {
                 this.mouse.reset();

@@ -30,8 +30,14 @@ inherit(SingleTouchInput, Input, {
 
         var isTargetStart = type === INPUT_START && ev.currentTarget === this.target;
         this._lastEv = isTargetStart ? ev : null;
-        if (!this.started && !isTargetStart) {
-            return;
+        if (!isTargetStart) {
+            if (!this.started) {
+                return;
+            }
+            if (type === INPUT_START && ev.touches.length === ev.changedTouches.length) {
+                this.started = false;
+                return;
+            }
         }
 
         var touches = normalizeSingleTouches(ev, type);

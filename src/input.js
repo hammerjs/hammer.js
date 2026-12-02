@@ -61,9 +61,6 @@ function Input(manager, callback) {
     // smaller wrapper around the handler, for the scope and the enabled state of the manager,
     // so when disabled the input events are completely bypassed.
     this.domHandler = function(ev) {
-        if (!manager.element) {
-            return;
-        }
         var enable = manager.options.enable;
         if (typeof enable === TYPE_FUNCTION ? enable.call(manager, manager) : enable) {
             manager._wasDisabled = false;
@@ -249,10 +246,9 @@ function inputHandler(manager, eventType, input) {
     // compute scale, rotation etc
     computeInputData(manager, input);
 
-    // emit secret event
-    manager.emit('hammer.input', input);
-
     try {
+        // emit secret event
+        manager.emit('hammer.input', input);
         manager.recognize(input);
     } finally {
         if (manager.element) {

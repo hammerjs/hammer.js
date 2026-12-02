@@ -108,11 +108,29 @@
         utils.dispatchRawTouchEvent(el, 'start', 20, 20, 3);
         assert.equal(inputCalls.length, 1, 'bubbled touchstart is still deduplicated after stop(true)');
 
-        // 4. Non-start event and reset() clear _lastEv reference
+        // 4. Non-start event clears _lastEv reference, and fresh unrelated touchstart heals stale started state
         var t = {identifier: 4, clientX: 20, clientY: 20};
         manager.input.handler({type: 'touchstart', currentTarget: el, touches: [t], changedTouches: [t]});
         assert.ok(manager.input._lastEv !== null, 'target touchstart records _lastEv for bubble dedupe');
         manager.input.handler({type: 'touchend', touches: [], changedTouches: [t]});
         assert.strictEqual(manager.input._lastEv, null, 'non-start event clears _lastEv reference');
+
+        // Dropped touchend leaves started=true; fresh touchstart on sibling must reset started instead of hijacking
+        shouldStop = false;
+        utils.dispatchRawTouchEvent(el, 'start', 20, 20, 5);
+        assert.strictEqual(manager.input.started, true, 'target touchstart sets started = true');
+        inputCalls = [];
+        utils.dispatchRawTouchEvent(sibling, 'start', 80, 80, 6);
+        assert.strictEqual(manager.input.started, false, 'fresh unrelated touchstart self-heals stale started = true');
+        assert.equal(inputCalls.length, 0, 'unrelated touchstart after dropped touchend is not dispatched to target');
+
+        // Legitimate 2nd finger touching sibling while 1st finger is held on el still continues multi-touch
+        var held = {identifier: 7, clientX: 20, clientY: 20, target: el};
+        var second = {identifier: 8, clientX: 90, clientY: 90, target: sibling};
+        utils.dispatchRawTouchEvent(el, 'start', 20, 20, 7);
+        inputCalls = [];
+        manager.input.handler({type: 'touchstart', currentTarget: window, touches: [held, second], changedTouches: [second]});
+        assert.strictEqual(manager.input.started, true, '2nd-finger touchstart outside target preserves active multi-touch');
+        assert.equal(inputCalls.length, 1, '2nd-finger touchstart outside target dispatches INPUT_START');
     });
 })();

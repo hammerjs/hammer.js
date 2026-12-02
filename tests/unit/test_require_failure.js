@@ -122,9 +122,9 @@
         assert.equal(tapEvents.length, 1, 'dependent tap recognizes after active required recognizer is removed');
     });
 
-    QUnit.test('requireFailure is directed (works with default Hammer preset and 3 rapid taps)', function(assert) {
+    QUnit.test('requireFailure is directed (works with default Hammer preset and 3 rapid taps) and cancels armed dependents on commit', function(assert) {
         var done = assert.async();
-        assert.expect(4);
+        assert.expect(5);
 
         var localEl = utils.createHitArea();
         var mc = track(new Hammer(localEl));
@@ -136,10 +136,15 @@
 
         var taps = utils.recordEvents(mc, 'tap');
         var doubleTaps = utils.recordEvents(mc, 'doubletap');
+        mc.on('doubletap', function() {
+            // Disabling doubletap inside its handler must not allow a dangling tap timer to fire
+            mc.get('doubletap').set({enable: false});
+        });
 
-        // 2 rapid taps on default preset (tap listed before doubletap) must fire doubletap and suppress tap
+        // 2 rapid taps on default preset (tap listed before doubletap) must fire doubletap and immediately cancel tap timer
         utils.dispatchTap(localEl, 50, 50, 2);
         assert.equal(doubleTaps.length, 1, 'doubletap fires immediately on default Hammer preset even when tap.requireFailure("doubletap") is set');
+        assert.strictEqual(mc.get('tap')._timer, null, 'committing doubletap immediately cancels pending tap timer');
 
         // 3 rapid taps must still emit doubletap on tap 2
         var localEl2 = utils.createHitArea();
@@ -153,7 +158,7 @@
         assert.equal(dt2Events.length, 1, '3 rapid taps emit doubletap on tap 2 without being swallowed');
 
         setTimeout(function() {
-            assert.equal(taps.length, 0, 'single tap remains suppressed after doubletap on default Hammer preset');
+            assert.equal(taps.length, 0, 'single tap remains suppressed even after doubletap disables itself');
             done();
         }, 70);
     });

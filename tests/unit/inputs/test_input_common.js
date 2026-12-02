@@ -50,7 +50,7 @@
         }
     });
 
-    QUnit.test('Input domHandler ignores events after destroy and destroy resets active Touch/SingleTouch state on set(inputTarget)', function(assert) {
+    QUnit.test('Input unbinds DOM listeners on destroy and resets active Touch/SingleTouch state on set(inputTarget)', function(assert) {
         var newTarget = utils.createHitArea();
 
         manager = new Hammer.Manager(el, {
@@ -58,11 +58,12 @@
             inputClass: Hammer.MouseInput,
             recognizers: [[Hammer.Tap]]
         });
-        var domHandler = manager.input.domHandler;
-        domHandler({type: 'mousedown', button: 0, which: 1, clientX: 10, clientY: 10, target: el, preventDefault: function() {}});
+        var taps = utils.recordEvents(manager, 'tap');
+        utils.dispatchMouseEvent(el, 'mousedown', 10, 10);
         manager.destroy();
-        domHandler({type: 'mouseup', button: 0, which: 1, clientX: 10, clientY: 10, target: el, preventDefault: function() {}});
-        assert.ok(true, 'domHandler does not throw after manager.destroy()');
+        utils.dispatchMouseEvent(window, 'mouseup', 10, 10);
+        utils.dispatchMouseTap(el, 10, 10);
+        assert.equal(taps.length, 0, 'DOM listeners are unbound cleanly after manager.destroy()');
 
         var t1 = {identifier: 1, clientX: 10, clientY: 10, target: el};
         manager = new Hammer.Manager(el, {inputClass: Hammer.SingleTouchInput, recognizers: []});
