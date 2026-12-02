@@ -36,6 +36,7 @@ inherit(SingleTouchInput, Input, {
             }
             if (type === INPUT_START && ev.touches.length === ev.changedTouches.length) {
                 this.started = false;
+                this.manager.stop(true);
                 return;
             }
         }

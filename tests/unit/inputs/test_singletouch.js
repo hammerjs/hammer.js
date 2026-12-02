@@ -115,13 +115,14 @@
         manager.input.handler({type: 'touchend', touches: [], changedTouches: [t]});
         assert.strictEqual(manager.input._lastEv, null, 'non-start event clears _lastEv reference');
 
-        // Dropped touchend leaves started=true; fresh touchstart on sibling must reset started instead of hijacking
+        // Dropped touchend leaves started=true; fresh touchstart on sibling must reset started and stop abandoned session
         shouldStop = false;
         utils.dispatchRawTouchEvent(el, 'start', 20, 20, 5);
         assert.strictEqual(manager.input.started, true, 'target touchstart sets started = true');
         inputCalls = [];
         utils.dispatchRawTouchEvent(sibling, 'start', 80, 80, 6);
         assert.strictEqual(manager.input.started, false, 'fresh unrelated touchstart self-heals stale started = true');
+        assert.strictEqual(manager.session.stopped, $H.FORCED_STOP, 'stale-session self-heal stops abandoned manager session');
         assert.equal(inputCalls.length, 0, 'unrelated touchstart after dropped touchend is not dispatched to target');
 
         // Legitimate 2nd finger touching sibling while 1st finger is held on el still continues multi-touch
