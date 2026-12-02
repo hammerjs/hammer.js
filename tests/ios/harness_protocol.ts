@@ -79,6 +79,16 @@ export interface StageSetupResult {
     scrollLeft: number;
 }
 
+export interface RawPointerTraceEntry {
+    type: string;
+    id: number;
+    primary: boolean;
+    x: number;
+    y: number;
+    t: number;
+    coalesced: number;
+}
+
 export interface CollectResult {
     events: CapturedIosEvent[];
     violations: string[];
@@ -87,6 +97,7 @@ export interface CollectResult {
     scrollTop: number;
     scrollLeft: number;
     rawPointerCount: number;
+    rawTrace: RawPointerTraceEntry[];
 }
 
 export interface DestroyStageResult {

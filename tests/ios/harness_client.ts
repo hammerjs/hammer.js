@@ -17,6 +17,7 @@ import type {
     CollectResult,
     DestroyStageResult,
     EnvInfo,
+    RawPointerTraceEntry,
     RecognizerSpec,
     RpcEnvelope,
     RpcOp,
@@ -42,6 +43,9 @@ let capturedEvents: CapturedIosEvent[] = [];
 let violations: string[] = [];
 let activeLifecycles = new Set<string>();
 let rawPointerCount = 0;
+let rawTrace: RawPointerTraceEntry[] = [];
+let rawTraceBaseTime: number | null = null;
+let detachRawTrace: (() => void) | null = null;
 
 let calibrationResolve: ((hit: CalibrationHit) => void) | null = null;
 let pendingCalibrationHit: CalibrationHit | null = null;
@@ -256,7 +260,32 @@ function readInlineStyles(el: HTMLElement, props: readonly string[]): Record<str
     return out;
 }
 
+function recordRawPointer(ev: Event): void {
+    const pe = ev as PointerEvent;
+    if (pe.type === 'pointerdown') {
+        rawPointerCount++;
+    }
+    if (rawTraceBaseTime === null) {
+        rawTraceBaseTime = pe.timeStamp;
+    }
+    if (rawTrace.length < 80) {
+        rawTrace.push({
+            type: pe.type,
+            id: pe.pointerId,
+            primary: pe.isPrimary,
+            x: Math.round(pe.clientX * 10) / 10,
+            y: Math.round(pe.clientY * 10) / 10,
+            t: Math.round((pe.timeStamp - rawTraceBaseTime) * 10) / 10,
+            coalesced: pe.type === 'pointermove' ? (pe.getCoalescedEvents?.().length ?? 0) : 0,
+        });
+    }
+}
+
 function tearDownStage(): void {
+    if (detachRawTrace) {
+        detachRawTrace();
+        detachRawTrace = null;
+    }
     if (activeManager) {
         activeManager.destroy();
         activeManager = null;
@@ -271,6 +300,8 @@ function tearDownStage(): void {
     violations = [];
     activeLifecycles = new Set();
     rawPointerCount = 0;
+    rawTrace = [];
+    rawTraceBaseTime = null;
 }
 
 const DEFAULT_INSPECT_PROPS = [
@@ -378,9 +409,16 @@ const handlers: { [K in RpcOp]: (params: RpcRequestMap[K]) => Promise<RpcRespons
         rootEl.appendChild(target);
         activeTarget = target;
 
-        target.addEventListener('pointerdown', () => {
-            rawPointerCount++;
-        });
+        target.addEventListener('pointerdown', recordRawPointer);
+        window.addEventListener('pointermove', recordRawPointer);
+        window.addEventListener('pointerup', recordRawPointer);
+        window.addEventListener('pointercancel', recordRawPointer);
+        detachRawTrace = () => {
+            target.removeEventListener('pointerdown', recordRawPointer);
+            window.removeEventListener('pointermove', recordRawPointer);
+            window.removeEventListener('pointerup', recordRawPointer);
+            window.removeEventListener('pointercancel', recordRawPointer);
+        };
 
         let mc: Manager;
         if (cfg.useHammerPreset) {
@@ -434,6 +472,8 @@ const handlers: { [K in RpcOp]: (params: RpcRequestMap[K]) => Promise<RpcRespons
         violations = [];
         activeLifecycles = new Set();
         rawPointerCount = 0;
+        rawTrace = [];
+        rawTraceBaseTime = null;
         return { ok: true };
     },
 
@@ -515,6 +555,7 @@ const handlers: { [K in RpcOp]: (params: RpcRequestMap[K]) => Promise<RpcRespons
             scrollTop: activeTarget.scrollTop,
             scrollLeft: activeTarget.scrollLeft,
             rawPointerCount,
+            rawTrace: rawTrace.slice(),
         };
     },
 

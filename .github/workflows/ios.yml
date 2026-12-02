@@ -97,8 +97,20 @@ jobs:
           echo "XCUITEST_VER=${XCUITEST_VER}" >> "$GITHUB_ENV"
           echo "Installed Appium $(appium -v) with xcuitest@${XCUITEST_VER}"
 
+          mkdir -p "$HOME/wda-prebuilt"
+          if appium driver run xcuitest download-wda -- --outdir="$HOME/wda-prebuilt" --kind=sim --platform=ios; then
+            WDA_APP="$(find "$HOME/wda-prebuilt" -maxdepth 4 -name 'WebDriverAgentRunner-Runner.app' -type d | head -n 1)"
+            if [ -n "$WDA_APP" ]; then
+              echo "IOS_PREBUILT_WDA_PATH=${WDA_APP}" >> "$GITHUB_ENV"
+              echo "Downloaded prebuilt WDA Simulator app: ${WDA_APP}"
+            fi
+          else
+            echo "Prebuilt WDA download unavailable for this version; falling back to xcodebuild + DerivedData cache."
+          fi
+
       - name: Restore WebDriverAgent DerivedData cache
         id: wda-cache
+        if: env.IOS_PREBUILT_WDA_PATH == ''
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/Library/Developer/Xcode/DerivedData/HammerWDA
@@ -125,12 +137,13 @@ jobs:
         env:
           IOS_WEBDRIVER_URL: http://127.0.0.1:4723
           IOS_ARTIFACT_DIR: ios-artifacts
+          IOS_USE_PREBUILT_WDA: ${{ steps.wda-cache.outputs.cache-hit == 'true' }}
           IOS_FUZZ_RUNS: ${{ inputs.ios_fuzz_runs || '12' }}
           IOS_CHAOTIC_RUNS: ${{ inputs.ios_chaotic_runs || '6' }}
         run: npm run test:ios
 
       - name: Save WebDriverAgent DerivedData cache
-        if: always() && steps.wda-cache.outputs.cache-hit != 'true'
+        if: always() && env.IOS_PREBUILT_WDA_PATH == '' && steps.wda-cache.outputs.cache-hit != 'true'
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
