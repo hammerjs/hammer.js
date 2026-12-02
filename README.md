@@ -76,7 +76,7 @@ mc.on('pan', (ev) => {
 | `Press` | `press`, `pressup`, `presscancel` | Continuous hold (`time: 251ms`, `0` fires synchronously); emits `presscancel` on drag-away, 2nd finger, `pointercancel`, or `blur`. |
 | `Pinch` | `pinch`, `pinchstart`, `pinchmove`, `pinchend`, `pinchcancel` | Two-or-more-finger spread/pinch emitting `PinchEvent` (`scale`). |
 | `Rotate` | `rotate`, `rotatestart`, `rotatemove`, `rotateend`, `rotatecancel` | Two-or-more-finger rotation emitting `RotateEvent` (continuously unwrapped `rotation` in degrees). |
-| `QuickScale` | `quickscale`, `quickscalestart`, `quickscalemove`, `quickscaleend`, `quickscalecancel` | One-handed zoom: tap, then touch down and drag vertically. Locks `ev.center` to the priming tap anchor, emits exponential `QuickScaleEvent` (`scale = 2 ** (dy / sensitivity)`), and dynamically switches `touch-action` (`'manipulation'` → `'pan-x'` only while primed/scaling) so native vertical scroll stays intact. |
+| `QuickScale` | `quickscale`, `quickscalestart`, `quickscalemove`, `quickscaleend`, `quickscalecancel` | One-handed zoom: tap, then touch down and drag vertically. Locks `ev.center` to the priming tap anchor, emits exponential `QuickScaleEvent` (`scale = 2 ** (dy / sensitivity)`), and dynamically switches `touch-action` (`'manipulation'` → `'none'` only while primed/scaling) so native vertical scroll stays intact. |
 
 ```ts
 import { Manager, Pan, QuickScale } from 'hammerjs';

@@ -404,7 +404,7 @@ describe.runIf(isChromium())('Fuzz (Tier 2): Real Chromium CDP Multi-Touch, Pen/
         );
     }, cdpTimeout(8));
 
-    it('fuzzes dynamic QuickScale touch-action handoff (manipulation <-> pan-x) in a real scrollable container', async () => {
+    it('fuzzes dynamic QuickScale touch-action handoff (manipulation <-> none) in a real scrollable container', async () => {
         const scroller = document.createElement('div');
         scroller.style.cssText = 'width:340px;height:260px;overflow-y:auto;margin:16px;border:1px solid #999;';
         const content = document.createElement('div');
@@ -443,7 +443,7 @@ describe.runIf(isChromium())('Fuzz (Tier 2): Real Chromium CDP Multi-Touch, Pen/
                     actions.push({ kind: 'wait', ms: 120 });
                     actions.push({ kind: 'up', id: 1, pointerType: 'touch' });
                 } else {
-                    // Priming tap + 60ms gap (~3.5 VSync frames so Blink commits `touch-action: pan-x` before 2nd touch)
+                    // Priming tap + 60ms gap (~3.5 VSync frames so Blink commits `touch-action: none` before 2nd touch)
                     actions.push({ kind: 'down', id: 1, x: 170, y: 70, pointerType: 'touch' });
                     actions.push({ kind: 'wait', ms: 18 });
                     actions.push({ kind: 'up', id: 1, pointerType: 'touch' });

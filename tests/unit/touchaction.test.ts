@@ -221,4 +221,65 @@ describe('TouchAction', () => {
             expect(computeTouchAction([new ActionRecognizer(['pinch-zoom'])])).toBe('auto');
         });
     });
+
+    it('schedules a coalesced commit frame on dynamic touch-action transitions on iOS WebKit and cancels it on destroy', () => {
+        vi.useFakeTimers();
+        const origSupports = window.CSS.supports.bind(window.CSS);
+        let iosTouchCallout = false;
+        const supportsSpy = vi.spyOn(window.CSS, 'supports').mockImplementation((propOrCondition: string, value?: string) => {
+            if (propOrCondition === '-webkit-touch-callout' && value === 'none') {
+                return iosTouchCallout;
+            }
+            return value !== undefined ? origSupports(propOrCondition, value) : origSupports(propOrCondition);
+        });
+        try {
+            const rafSpy = vi.spyOn(globalThis, 'requestAnimationFrame');
+            const cafSpy = vi.spyOn(globalThis, 'cancelAnimationFrame');
+
+            // Non-iOS engines do not schedule extra commit rAFs
+            manager = new Manager(el, { recognizers: [new Tap()] });
+            manager.set({ touchAction: 'none' });
+            expect(rafSpy).toHaveBeenCalledTimes(0);
+            manager.destroy();
+            manager = null;
+
+            // iOS WebKit: initial mount does not schedule a commit rAF
+            iosTouchCallout = true;
+            manager = new Manager(el, { recognizers: [new Tap()] });
+            expect(rafSpy).toHaveBeenCalledTimes(0);
+
+            // Setting the same touch-action again does not schedule a commit rAF
+            manager.set({ touchAction: 'manipulation' });
+            expect(rafSpy).toHaveBeenCalledTimes(0);
+
+            // Dynamic transition schedules a single coalesced rAF even across back-to-back updates
+            manager.set({ touchAction: 'none' });
+            manager.set({ touchAction: 'pan-y' });
+            expect(rafSpy).toHaveBeenCalledTimes(1);
+
+            // Next frame clears the pending handle so a later transition schedules a fresh commit rAF
+            vi.advanceTimersByTime(16);
+            manager.set({ enable: false });
+            expect(rafSpy).toHaveBeenCalledTimes(2);
+
+            // destroy() cancels any pending commit rAF cleanly
+            manager.destroy();
+            manager = null;
+            expect(cafSpy).toHaveBeenCalledTimes(1);
+            expect(vi.getTimerCount()).toBe(0);
+
+            // Re-enabling from disabled schedules a commit rAF, and missing requestAnimationFrame no-ops safely
+            rafSpy.mockRestore();
+            cafSpy.mockRestore();
+            vi.stubGlobal('requestAnimationFrame', undefined);
+            manager = new Manager(el, { recognizers: [new Tap()] });
+            manager.set({ enable: false });
+            manager.set({ enable: true });
+            expect(manager.touchAction).toBe('manipulation');
+        } finally {
+            supportsSpy.mockRestore();
+            vi.unstubAllGlobals();
+            vi.useRealTimers();
+        }
+    });
 });

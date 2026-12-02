@@ -220,7 +220,7 @@ describe('QuickScale Gesture', () => {
         const isolated = new Manager(isolatedEl, { recognizers: [isolatedQs] });
         feedPoint(isolated, 'start', 100, 100, { target: isolatedEl, timeStamp: 10 });
         feedPoint(isolated, 'end', 100, 100, { target: isolatedEl, timeStamp: 40 });
-        expect(isolated.touchAction).not.toBe('manipulation');
+        expect(isolated.touchAction).toBe('none');
         expect(vi.getTimerCount()).toBe(1);
         isolated.stop();
         expect(isolated.touchAction).toBe('manipulation');
@@ -228,7 +228,7 @@ describe('QuickScale Gesture', () => {
 
         feedPoint(isolated, 'start', 100, 100, { target: isolatedEl, timeStamp: 100 });
         feedPoint(isolated, 'end', 100, 100, { target: isolatedEl, timeStamp: 130 });
-        expect(isolated.touchAction).not.toBe('manipulation');
+        expect(isolated.touchAction).toBe('none');
         expect(vi.getTimerCount()).toBe(1);
         isolatedQs.set({ enable: false });
         expect(isolated.touchAction).toBe('auto');
@@ -244,29 +244,28 @@ describe('QuickScale Gesture', () => {
         expect(hammer.get('quickscale')?.options.enable).toBe(false);
         expect(hammer.touchAction).toBe('pan-y pinch-zoom');
 
-        // Standalone QuickScale stays 'manipulation' while idle, switches to 'pan-x' only while primed/active, and restores cleanly
+        // Standalone QuickScale stays 'manipulation' while idle, switches to 'none' only while primed/active, and restores cleanly
         const standaloneEl = createHitArea();
         const standalone = new Manager(standaloneEl, { recognizers: [new QuickScale({ interval: 300 })] });
-        const expectedBlocking = CSS.supports('touch-action', 'pan-x pinch-zoom') ? 'pan-x pinch-zoom' : 'pan-x';
         expect(standalone.touchAction).toBe('manipulation');
-        // After priming tap: switches to blocking vertical scroll
+        // After priming tap: switches to 'none' to prevent native scroll & axis-drift cancellation
         feedPoint(standalone, 'start', 100, 100, { target: standaloneEl, timeStamp: 10 });
         feedPoint(standalone, 'end', 100, 100, { target: standaloneEl, timeStamp: 40 });
-        expect(standalone.touchAction).toBe(expectedBlocking);
+        expect(standalone.touchAction).toBe('none');
         // After interval expires without 2nd touch: reverts back to 'manipulation'
         vi.advanceTimersByTime(300);
         expect(standalone.touchAction).toBe('manipulation');
         // Distant 2nd touch restores 'manipulation' immediately
         feedPoint(standalone, 'start', 100, 100, { target: standaloneEl, timeStamp: 400 });
         feedPoint(standalone, 'end', 100, 100, { target: standaloneEl, timeStamp: 430 });
-        expect(standalone.touchAction).toBe(expectedBlocking);
+        expect(standalone.touchAction).toBe('none');
         feedPoint(standalone, 'start', 200, 100, { target: standaloneEl, timeStamp: 500 });
         expect(standalone.touchAction).toBe('manipulation');
         feedPoint(standalone, 'end', 200, 100, { target: standaloneEl, timeStamp: 530 });
         // Destroy while primed restores inline touch-action cleanly (no re-apply during destroy)
         feedPoint(standalone, 'start', 100, 100, { target: standaloneEl, timeStamp: 600 });
         feedPoint(standalone, 'end', 100, 100, { target: standaloneEl, timeStamp: 630 });
-        expect(standalone.touchAction).toBe(expectedBlocking);
+        expect(standalone.touchAction).toBe('none');
         standalone.destroy();
         expect(standaloneEl.style.touchAction).toBe('');
 

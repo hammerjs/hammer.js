@@ -449,8 +449,8 @@ export function attachOracle(mc: Manager, opts?: OracleOptions): FuzzOracle {
                     }
                     if (rec instanceof QuickScale) {
                         const ta = rec.getTouchAction();
-                        if (ta.includes('pan-x')) {
-                            fail(`QuickScale stuck blocking vertical scroll (touchAction=${ta.join(',')}) after quiescence`);
+                        if (!ta.includes('manipulation')) {
+                            fail(`QuickScale stuck blocking touch (touchAction=${ta.join(',')}) after quiescence`);
                         }
                     }
                 }
@@ -469,12 +469,12 @@ export function attachOracle(mc: Manager, opts?: OracleOptions): FuzzOracle {
 
 /**
  * Wait until all recognizers on `mc` exit `'pending'` / active states and `QuickScale` releases
- * vertical scroll blocking — avoids burning fixed 240–340ms sleeps on every CDP iteration.
+ * touch blocking — avoids burning fixed 240–340ms sleeps on every CDP iteration.
  */
 export async function waitUntilQuiescent(mc: Manager, maxMs = 260): Promise<void> {
     const isBusy = () =>
         mc.recognizers.some(
-            (r) => r.isActive() || r.state === 'pending' || (r instanceof QuickScale && r.getTouchAction().includes('pan-x')),
+            (r) => r.isActive() || r.state === 'pending' || (r instanceof QuickScale && !r.getTouchAction().includes('manipulation')),
         );
     const deadline = performance.now() + maxMs;
     while (isBusy() && performance.now() < deadline) {

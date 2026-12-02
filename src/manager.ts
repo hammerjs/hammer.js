@@ -113,6 +113,7 @@ export class Manager {
     private evalOrder: readonly Recognizer[] | null = null;
     private styles: InlineStyles;
     private currentTouchAction = '';
+    private touchActionRaf: number | null = null;
     private targetElement: EventTarget | null;
     private pointers: PointerTracker | null = null;
 
@@ -166,14 +167,33 @@ export class Manager {
         );
     }
 
+    private scheduleTouchActionCommit(): void {
+        // iOS WebKit's RenderLayer::invalidateEventRegion(Style) dirties the layer's event region
+        // without scheduling a rendering update; a coalesced rAF commits dynamic touch-action
+        // transitions to the UIProcess on the next frame even when nothing visual changes.
+        if (
+            this.touchActionRaf === null &&
+            supportsCss('-webkit-touch-callout', 'none') &&
+            typeof requestAnimationFrame === 'function'
+        ) {
+            this.touchActionRaf = requestAnimationFrame(() => {
+                this.touchActionRaf = null;
+            });
+        }
+    }
+
     /**
      * Recompute and apply the CSS `touch-action` style for the current options and recognizers.
      * @internal
      */
     updateTouchAction(enabled?: boolean): void {
+        const prevAction = this.currentTouchAction;
         if (!(enabled ?? isEnabled(this.options.enable, this))) {
             this.currentTouchAction = '';
             this.styles.restore('touch-action');
+            if (this.pointers && prevAction !== '') {
+                this.scheduleTouchActionCommit();
+            }
             return;
         }
         const opt = this.options.touchAction;
@@ -183,6 +203,9 @@ export class Manager {
             this.styles.set('touch-action', action);
         } else {
             this.styles.restore('touch-action');
+        }
+        if (this.pointers && prevAction !== action) {
+            this.scheduleTouchActionCommit();
         }
     }
 
@@ -514,6 +537,10 @@ export class Manager {
      * Destroy the manager, restore element styles, and unbind pointer listeners.
      */
     destroy(): void {
+        if (this.touchActionRaf !== null) {
+            cancelAnimationFrame(this.touchActionRaf);
+            this.touchActionRaf = null;
+        }
         this.styles.destroy();
         this.currentTouchAction = '';
         this.targetElement = null;

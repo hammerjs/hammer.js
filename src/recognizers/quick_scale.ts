@@ -56,12 +56,12 @@ export class QuickScale extends Recognizer<Required<QuickScaleOptions>> {
     private anchorY = 0;
     private scale = 1;
 
-    private isBlockingVertical(): boolean {
+    private isBlockingTouch(): boolean {
         return this.primeTimer !== null || (this.armed && this.tapPointerType !== 'mouse');
     }
 
     override getTouchAction(): readonly string[] {
-        return this.isBlockingVertical() ? ['pan-x'] : ['manipulation'];
+        return this.isBlockingTouch() ? ['none'] : ['manipulation'];
     }
 
     private clearPrimeTimer(): void {
@@ -72,7 +72,7 @@ export class QuickScale extends Recognizer<Required<QuickScaleOptions>> {
     }
 
     private disarm(): void {
-        const wasBlocking = this.isBlockingVertical();
+        const wasBlocking = this.isBlockingTouch();
         this.armed = false;
         this.tapPointerType = null;
         if (wasBlocking) {
@@ -125,7 +125,7 @@ export class QuickScale extends Recognizer<Required<QuickScaleOptions>> {
 
         if (phase === 'start') {
             const { tapTime, tapCenter, tapPointerType } = this;
-            const wasBlocking = this.isBlockingVertical();
+            const wasBlocking = this.isBlockingTouch();
             this.clearPrimeTimer();
             this.tapTime = null;
             this.tapCenter = null;
@@ -147,7 +147,7 @@ export class QuickScale extends Recognizer<Required<QuickScaleOptions>> {
                 this.scale = 1;
                 nextState = 'pending';
             }
-            if (wasBlocking !== this.isBlockingVertical()) {
+            if (wasBlocking !== this.isBlockingTouch()) {
                 this.owner?.updateTouchAction();
             }
             return nextState;
@@ -178,7 +178,7 @@ export class QuickScale extends Recognizer<Required<QuickScaleOptions>> {
     }
 
     override reset(): void {
-        const wasBlocking = this.isBlockingVertical();
+        const wasBlocking = this.isBlockingTouch();
         this.clearPrimeTimer();
         this.tapTime = null;
         this.tapCenter = null;

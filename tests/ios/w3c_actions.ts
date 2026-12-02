@@ -447,7 +447,7 @@ export function compileToW3cTouchActions(
  *
  * Each segment starts cleanly at `offset = 0`, avoiding iOS XCTest `XCSynthesizedEventRecord`
  * drops on secondary pointer paths that begin after earlier paths have already lifted, and
- * letting Safari commit dynamic `touch-action` updates (such as QuickScale's `manipulation -> pan-x`
+ * letting Safari commit dynamic `touch-action` updates (such as QuickScale's `manipulation -> none`
  * transition) between priming tap and follow-up drag.
  */
 export function compileToW3cTouchSegments(

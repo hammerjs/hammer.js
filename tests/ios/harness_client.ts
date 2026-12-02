@@ -539,7 +539,7 @@ const handlers: { [K in RpcOp]: (params: RpcRequestMap[K]) => Promise<RpcRespons
         const deadline = performance.now() + maxMs;
         const isBusy = () =>
             activeManager!.recognizers.some(
-                (r) => r.isActive() || r.state === 'pending' || (r instanceof QuickScale && r.getTouchAction().includes('pan-x')),
+                (r) => r.isActive() || r.state === 'pending' || (r instanceof QuickScale && !r.getTouchAction().includes('manipulation')),
             );
         while (isBusy() && performance.now() < deadline) {
             await sleep(20);
