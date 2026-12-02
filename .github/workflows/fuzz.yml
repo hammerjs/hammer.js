@@ -17,10 +17,78 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
+  check-changes:
+    name: Check for testable changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      should_run: ${{ steps.detect.outputs.should_run }}
+
+    steps:
+      - name: Determine whether to run
+        id: detect
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          HEAD_SHA: ${{ github.sha }}
+          WORKFLOW_FILE: fuzz.yml
+        run: |
+          node -e '
+            const { execFileSync } = require("node:child_process");
+            const fs = require("node:fs");
+            const out = (val, reason) => {
+              console.log(`should_run=${val} (${reason})`);
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, `should_run=${val}\n`);
+            };
+            const { EVENT_NAME, REPO, BRANCH, HEAD_SHA, WORKFLOW_FILE } = process.env;
+            if (EVENT_NAME !== "schedule") {
+              out("true", `triggered by ${EVENT_NAME}`);
+              process.exit(0);
+            }
+            const relevant = new RegExp(`^(src/|tests/|package\\.json$|package-lock\\.json$|vitest.*\\.ts$|tsconfig.*\\.json$|tsdown\\.config\\.ts$|\\.github/workflows/${WORKFLOW_FILE.replace(".", "\\.")}$)`);
+            try {
+              const runs = JSON.parse(execFileSync("gh", [
+                "api",
+                `repos/${REPO}/actions/workflows/${WORKFLOW_FILE}/runs?branch=${encodeURIComponent(BRANCH)}&status=success&per_page=1`,
+              ], { encoding: "utf8" }));
+              const lastSha = runs.workflow_runs?.[0]?.head_sha;
+              if (!lastSha) {
+                out("true", "no previous successful run on this branch");
+                process.exit(0);
+              }
+              if (lastSha === HEAD_SHA) {
+                out("false", `HEAD ${HEAD_SHA.slice(0, 7)} already passed`);
+                process.exit(0);
+              }
+              const cmp = JSON.parse(execFileSync("gh", [
+                "api",
+                `repos/${REPO}/compare/${lastSha}...${HEAD_SHA}`,
+              ], { encoding: "utf8" }));
+              const files = cmp.files || [];
+              if (cmp.status === "diverged" || files.length >= 300) {
+                out("true", `history ${cmp.status} or >= 300 changed files since ${lastSha.slice(0, 7)}`);
+                process.exit(0);
+              }
+              const matched = files.map((f) => f.filename).filter((name) => relevant.test(name));
+              if (matched.length > 0) {
+                out("true", `${matched.length} testable file(s) changed since ${lastSha.slice(0, 7)}: ${matched.slice(0, 5).join(", ")}`);
+              } else {
+                out("false", `only non-testable files changed since ${lastSha.slice(0, 7)} (${files.length} file(s))`);
+              }
+            } catch (err) {
+              out("true", `change check fallback: ${err.message}`);
+            }
+          '
+
   deep-fuzz:
     name: Deep synthetic & Chromium CDP fuzzing
+    needs: check-changes
+    if: needs.check-changes.outputs.should_run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
