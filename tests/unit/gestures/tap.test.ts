@@ -297,7 +297,7 @@ describe('Tap Gesture', () => {
         expect(doubles).toHaveLength(1);
     });
 
-    it('delayed Tap timer aborts when disabled or blocked by exclusive curRecognizer', () => {
+    it('delayed Tap timer aborts when disabled or blocked by an active exclusive recognizer', () => {
         vi.useFakeTimers();
 
         const localEl = createHitArea();
@@ -393,7 +393,7 @@ describe('Tap Gesture', () => {
         expect(taps).toEqual(['tap']);
     });
 
-    it('Tap with pointers: 0 preserves multi-tap state across staggered liftoff and claims curRecognizer on async emit', () => {
+    it('Tap with pointers: 0 preserves multi-tap state across staggered liftoff and blocks other async Taps on emit', () => {
         vi.useFakeTimers();
 
         const localEl = createHitArea();
@@ -415,7 +415,7 @@ describe('Tap Gesture', () => {
         feedTwoFinger(80);
         expect(doubles).toEqual(['doubletap']);
 
-        // 2. Two non-simultaneous pending async Taps: first to emit claims curRecognizer and blocks second
+        // 2. Two non-simultaneous pending async Taps: first to emit blocks second
         const blocker = new Pan({ threshold: 20 });
         const tapA = new Tap({ event: 'tapa', interval: 20 }).requireFailure(blocker);
         const tapB = new Tap({ event: 'tapb', interval: 40 }).requireFailure(blocker);

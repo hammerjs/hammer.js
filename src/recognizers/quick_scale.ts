@@ -31,9 +31,10 @@ export interface QuickScaleOptions extends RecognizerOptions {
  * One-handed zoom recognizer: quick single tap followed by touch-down and vertical drag.
  * Locks `ev.center` to the priming tap anchor while updating `ev.scale` exponentially (`2 ** (dy / sensitivity)`).
  *
- * When registering manually on a `Manager`, place `QuickScale` before `Tap`, `Pan`, and `Swipe`
- * (and link `pan.requireFailure(quickscale)` / `press.requireFailure(quickscale)` alongside `Pan`/`Press`).
- * On a `Hammer` preset instance, prefer `mc.get('quickscale')?.set({ enable: true, ... })` over replacing it with `mc.add(...)`.
+ * When registering manually on a `Manager`, link `pan.requireFailure(quickscale)` / `press.requireFailure(quickscale)`
+ * alongside `Pan`/`Press` (registration order does not matter for linked recognizers), and place `QuickScale` before
+ * unlinked `Tap` (or link `tap.requireFailure(quickscale)` to suppress single taps during quick-scale).
+ * On a `Hammer` preset instance, prefer `mc.get('quickscale')?.set({ enable: true, ... })` over replacing it with `mc.add(...)` so preset links are preserved.
  */
 export class QuickScale extends Recognizer<QuickScaleOptions> {
     static override readonly defaults: Readonly<QuickScaleOptions> = {

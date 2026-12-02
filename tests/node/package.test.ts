@@ -99,7 +99,7 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
             expect(/ - \d{4}-\d{2}-\d{2}/.test(code.slice(0, 200))).toBe(false);
         }
         const dtsCode = readFileSync(path.join(distDir, 'index.d.ts'), 'utf8');
-        for (const internalName of ['session', 'stopped', 'curRecognizer', 'handlePointer', 'emitFrame', 'isStopped', 'releaseRecognizer', 'detachLinks', 'requireFail', 'simultaneous']) {
+        for (const internalName of ['session', 'stopped', 'evalOrder', 'handlePointer', 'emitFrame', 'isStopped', 'invalidateEvalOrder', 'detachLinks', 'requireFail', 'simultaneous']) {
             expect(new RegExp(`\\b${internalName}\\s*[:(]`).test(dtsCode)).toBe(false);
         }
     });

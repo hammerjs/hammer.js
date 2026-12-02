@@ -162,7 +162,7 @@ const mc = new Manager(el, {
 });
 ```
 
-Note that `requireFailure()` is strictly **one-way (directed)** in `3.0`: `tap.requireFailure(doubletap)` waits for `doubletap` to fail without making `doubletap` depend on `tap`.
+Note that `requireFailure()` is strictly **one-way (directed)** in `3.0`: `tap.requireFailure(doubletap)` waits for `doubletap` to fail without making `doubletap` depend on `tap`, and required recognizers on the same `Manager` automatically evaluate first regardless of registration order.
 
 ### Preventing Default Browser Behavior & `cssProps`
 

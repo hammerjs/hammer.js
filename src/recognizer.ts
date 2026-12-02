@@ -60,7 +60,6 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
         if (options.enable !== undefined && !isEnabled(this.options.enable, this)) {
             this.reset();
             this.state = 'failed';
-            this.manager?.releaseRecognizer(this);
         }
 
         this.manager?.updateTouchAction();
@@ -79,6 +78,9 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
                 } else {
                     ownSet.delete(resolved);
                     otherSet.delete(this);
+                }
+                if (!isSimultaneous) {
+                    this.manager?.invalidateEvalOrder();
                 }
             }
         }
@@ -103,6 +105,7 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
 
     /**
      * Require one or more other recognizers to fail before this recognizer can emit (one-way).
+     * Required recognizers on the same `Manager` are evaluated first regardless of registration order.
      * String references resolve by event name against the attached `Manager`.
      */
     requireFailure(...otherRecognizers: RecognizerRef[]): this {

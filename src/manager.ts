@@ -108,14 +108,14 @@ export class Manager {
     private readonly events = new EventEmitter<RecognizerEvent>();
     private session: GestureSession | null = null;
     private stopped: 'stop' | 'forced' | null = null;
-    private curRecognizer: Recognizer | null = null;
     private recognizerList: readonly Recognizer[] = [];
+    private evalOrder: readonly Recognizer[] | null = null;
     private styles: InlineStyles;
     private currentTouchAction = '';
     element: EventTarget | null;
     private pointers: PointerTracker | null = null;
 
-    /** Snapshot of attached recognizers in evaluation order. */
+    /** Snapshot of attached recognizers in registration order. */
     get recognizers(): readonly Recognizer[] {
         return this.recognizerList;
     }
@@ -224,7 +224,6 @@ export class Manager {
                 this.stopped = force ? 'forced' : 'stop';
             }
             if (force) {
-                this.curRecognizer = null;
                 this.session.end();
             } else {
                 this.updateTouchAction();
@@ -274,7 +273,6 @@ export class Manager {
         if (isFirst || !this.session) {
             this.session = new GestureSession();
             this.stopped = null;
-            this.curRecognizer = null;
         }
 
         if (this.stopped) {
@@ -286,18 +284,54 @@ export class Manager {
         this.recognize(frame);
     }
 
-    private findActiveRecognizer(exclude?: Recognizer | null): Recognizer | null {
-        for (const r of this.recognizerList) {
-            if (r !== exclude && r.isActive()) {
-                return r;
+    private getEvalOrder(): readonly Recognizer[] {
+        if (this.evalOrder) {
+            return this.evalOrder;
+        }
+        const list = this.recognizerList;
+        if (!list.some((r) => r.requireFail.size > 0)) {
+            this.evalOrder = list;
+            return list;
+        }
+        const order: Recognizer[] = [];
+        const visited = new Set<Recognizer>();
+        const visit = (recognizer: Recognizer): void => {
+            if (visited.has(recognizer)) {
+                return;
+            }
+            visited.add(recognizer);
+            for (const req of recognizer.requireFail) {
+                if (req.manager === this) {
+                    visit(req);
+                }
+            }
+            order.push(recognizer);
+        };
+        for (const recognizer of list) {
+            visit(recognizer);
+        }
+        this.evalOrder = order;
+        return order;
+    }
+
+    private isBlocked(recognizer: Recognizer, order: readonly Recognizer[], processedCount = order.length): boolean {
+        for (let i = 0; i < order.length; i++) {
+            const other = order[i];
+            if (other === recognizer || other.manager !== this) {
+                continue;
+            }
+            const blocking = other.isActive() ||
+                (i < processedCount && (other.state === 'ended' || other.state === 'recognized'));
+            if (blocking && !recognizer.canRecognizeWith(other)) {
+                return true;
             }
         }
-        return null;
+        return false;
     }
 
     private detachRecognizer(target: Recognizer): void {
         this.recognizerList = this.recognizerList.filter((r) => r !== target);
-        this.releaseRecognizer(target);
+        this.evalOrder = null;
         target.manager = null;
         target.detachLinks();
         target.reset();
@@ -306,39 +340,22 @@ export class Manager {
 
     private recognize(frame: GestureFrame): void {
         const session = this.session!;
+        const order = this.getEvalOrder();
 
-        // Holds the recognizer that is currently active or recognized in this frame
-        let curRecognizer = this.curRecognizer;
-
-        // Reset when the last recognizer is completed, cancelled, or failed (promoting any simultaneous active recognizer)
-        if (!curRecognizer || isTerminalState(curRecognizer.state)) {
-            curRecognizer = this.curRecognizer = this.findActiveRecognizer(curRecognizer);
-        }
-
-        for (const recognizer of this.recognizerList) {
+        for (let i = 0; i < order.length; i++) {
             if (this.session !== session || this.stopped === 'forced') {
                 break;
             }
+            const recognizer = order[i];
             if (recognizer.manager !== this) {
                 continue;
             }
-            // Allow recognition if no active recognizer yet, this is the active recognizer, or simultaneous
-            if (curRecognizer && recognizer !== curRecognizer && !recognizer.canRecognizeWith(curRecognizer)) {
+            if (this.isBlocked(recognizer, order, i)) {
                 recognizer.reset();
                 recognizer.state = 'possible';
                 continue;
             }
             recognizer.recognize(frame);
-            curRecognizer = this.curRecognizer;
-            if (curRecognizer === recognizer && (recognizer.state === 'cancelled' || recognizer.state === 'failed')) {
-                curRecognizer = this.curRecognizer = this.findActiveRecognizer(recognizer);
-            } else if (
-                !curRecognizer && recognizer.manager === this &&
-                (recognizer.state === 'began' || recognizer.state === 'changed' ||
-                    recognizer.state === 'ended' || recognizer.state === 'recognized')
-            ) {
-                curRecognizer = this.curRecognizer = recognizer;
-            }
         }
     }
 
@@ -385,6 +402,7 @@ export class Manager {
         }
 
         if (changed) {
+            this.evalOrder = null;
             this.updateTouchAction();
         }
         return this;
@@ -409,13 +427,11 @@ export class Manager {
     }
 
     /**
-     * Release `curRecognizer` if currently held by `recognizer`.
+     * Invalidate the cached topological evaluation order after a `requireFailure` link change.
      * @internal
      */
-    releaseRecognizer(recognizer: Recognizer): void {
-        if (this.curRecognizer === recognizer) {
-            this.curRecognizer = this.findActiveRecognizer(recognizer);
-        }
+    invalidateEvalOrder(): void {
+        this.evalOrder = null;
     }
 
     /**
@@ -423,27 +439,17 @@ export class Manager {
      * @internal
      */
     completeAsync(recognizer: Recognizer, frame: GestureFrame, state: RecognizerState = 'recognized'): void {
-        const cur = this.curRecognizer;
-        const active = Boolean(
-            !this.stopped &&
+        const active = !this.stopped &&
             isEnabled(this.options.enable, this) &&
             isEnabled(recognizer.options.enable, recognizer, frame) &&
-            (!cur || cur === recognizer || cur.state === 'failed' || cur.state === 'cancelled' || recognizer.canRecognizeWith(cur)),
-        );
+            !this.isBlocked(recognizer, this.recognizerList);
         if (!active) {
             recognizer.reset();
             recognizer.state = 'failed';
-            this.releaseRecognizer(recognizer);
             return;
         }
         recognizer.state = state;
         recognizer.tryEmit(frame);
-        if (!this.stopped && recognizer.manager === this && recognizer.state === state) {
-            const nextCur = this.curRecognizer;
-            if (!nextCur || isTerminalState(nextCur.state)) {
-                this.curRecognizer = recognizer;
-            }
-        }
     }
 
     /**
@@ -526,10 +532,10 @@ export class Manager {
             recognizer.state = 'possible';
         }
         this.recognizerList = [];
+        this.evalOrder = null;
         this.events.clear();
         this.session = null;
         this.stopped = null;
-        this.curRecognizer = null;
         this.pointers?.destroy();
         this.pointers = null;
         (this.options as Required<Omit<ManagerOptions, 'recognizers'>>).inputTarget = null;

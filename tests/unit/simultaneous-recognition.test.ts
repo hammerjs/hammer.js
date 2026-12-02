@@ -1,7 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Manager } from '../../src/manager.ts';
 import { Pan } from '../../src/recognizers/pan.ts';
 import { Pinch } from '../../src/recognizers/pinch.ts';
+import { Press } from '../../src/recognizers/press.ts';
 import { Rotate } from '../../src/recognizers/rotate.ts';
 import { Tap } from '../../src/recognizers/tap.ts';
 import {
@@ -43,6 +44,7 @@ describe('Simultaneous recognition', () => {
     });
 
     afterEach(() => {
+        vi.useRealTimers();
         if (hammer) {
             hammer.destroy();
             hammer = null;
@@ -172,5 +174,83 @@ describe('Simultaneous recognition', () => {
 
         expect(panDirections).toEqual(['right']);
         expect(rotateDirections).toEqual(['down']);
+    });
+
+    it('enforces pairwise recognizeWith compatibility across all active recognizers regardless of order', () => {
+        const cases: Array<[('pinch' | 'rotate' | 'pan')[], string[]]> = [
+            // Both [pinch, rotate, pan] and [rotate, pinch, pan] activate pinch + rotate and block unlinked pan
+            [['pinch', 'rotate', 'pan'], ['pinchstart', 'rotatestart']],
+            [['rotate', 'pinch', 'pan'], ['rotatestart', 'pinchstart']],
+            // [pinch, pan, rotate] activates pinch + pan and blocks unlinked rotate
+            [['pinch', 'pan', 'rotate'], ['pinchstart', 'panstart']],
+        ];
+
+        for (const [order, expected] of cases) {
+            const pinch = new Pinch({ threshold: 0, pointers: 2 });
+            const rotate = new Rotate({ threshold: 0, pointers: 2 });
+            const pan = new Pan({ threshold: 5, pointers: 2 });
+            // pinch <-> rotate and pinch <-> pan, but NOT rotate <-> pan
+            pinch.recognizeWith(rotate, pan);
+
+            const map = { pinch, rotate, pan };
+            hammer = new Manager(el, { touchAction: 'none', recognizers: order.map((k) => map[k]) });
+            const started = recordEvents(hammer, 'pinchstart rotatestart panstart');
+
+            const p1 = { pointerId: 1, clientX: 100, clientY: 100 };
+            const p2 = { pointerId: 2, clientX: 200, clientY: 100 };
+            const p2Move = { pointerId: 2, clientX: 250, clientY: 160 };
+
+            feedInput(hammer, 'start', [p1, p2], [p1, p2], { target: el, timeStamp: 1000 });
+            // Single pointermove spreads + rotates + translates so all three cross threshold on the same frame
+            feedInput(hammer, 'move', [p1, p2Move], [p2Move], { target: el, timeStamp: 1016 });
+
+            expect(started).toEqual(expected);
+            hammer.destroy();
+            hammer = null;
+        }
+
+        // Staggered multi-frame: pinch starts on frame 1, pan on frame 2, then rotation on frame 3
+        // must still be blocked by later-registered active pan even though rotate is compatible with pinch
+        const pinch = new Pinch({ threshold: 0, pointers: 2 });
+        const rotate = new Rotate({ threshold: 0, pointers: 2 });
+        const pan = new Pan({ threshold: 5, pointers: 2 });
+        pinch.recognizeWith(rotate, pan);
+        hammer = new Manager(el, { touchAction: 'none', recognizers: [pinch, rotate, pan] });
+        const started = recordEvents(hammer, 'pinchstart rotatestart panstart');
+
+        const p1 = { pointerId: 1, clientX: 100, clientY: 100 };
+        const p2 = { pointerId: 2, clientX: 200, clientY: 100 };
+        // Frame 1: small horizontal spread (scale changes, center shifts 2px < pan threshold, rotation = 0) -> pinch starts
+        const p2Spread = { pointerId: 2, clientX: 204, clientY: 100 };
+        // Frame 2: pure horizontal slide (distance > 5, rotation still 0) -> pan starts alongside pinch
+        const p2Pan = { pointerId: 2, clientX: 230, clientY: 100 };
+        // Frame 3: vertical deflection adds rotation -> rotate (index 1) must be blocked by active pan (index 2)
+        const p2Rotate = { pointerId: 2, clientX: 230, clientY: 160 };
+
+        feedInput(hammer, 'start', [p1, p2], [p1, p2], { target: el, timeStamp: 1000 });
+        feedInput(hammer, 'move', [p1, p2Spread], [p2Spread], { target: el, timeStamp: 1016 });
+        feedInput(hammer, 'move', [p1, p2Pan], [p2Pan], { target: el, timeStamp: 1032 });
+        feedInput(hammer, 'move', [p1, p2Rotate], [p2Rotate], { target: el, timeStamp: 1048 });
+
+        expect(started).toEqual(['pinchstart', 'panstart']);
+        hammer.destroy();
+        hammer = null;
+
+        // Async completeAsync() also checks all active recognizers: pinch <-> pan and pinch <-> press,
+        // NOT pan <-> press; once pan activates alongside pinch, pending press timer must be blocked
+        vi.useFakeTimers();
+        const asyncPinch = new Pinch({ threshold: 0, pointers: 2 });
+        const asyncPress = new Press({ pointers: 0, time: 30, threshold: 50 });
+        const asyncPan = new Pan({ threshold: 5, pointers: 2 });
+        asyncPinch.recognizeWith(asyncPan, asyncPress);
+        hammer = new Manager(el, { touchAction: 'none', recognizers: [asyncPinch, asyncPress, asyncPan] });
+        const asyncEvents = recordEvents(hammer, 'pinchstart panstart press');
+
+        feedInput(hammer, 'start', [p1, p2], [p1, p2], { target: el, timeStamp: 1000 });
+        feedInput(hammer, 'move', [p1, p2Spread], [p2Spread], { target: el, timeStamp: 1010 });
+        feedInput(hammer, 'move', [p1, p2Pan], [p2Pan], { target: el, timeStamp: 1020 });
+        vi.advanceTimersByTime(40);
+        expect(asyncEvents).toEqual(['pinchstart', 'panstart']);
+        expect(asyncPress.state).toBe('failed');
     });
 });

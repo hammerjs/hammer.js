@@ -4,6 +4,7 @@ import { Manager } from '../../src/manager.ts';
 import type { Recognizer } from '../../src/recognizer.ts';
 import { Pan } from '../../src/recognizers/pan.ts';
 import { Press } from '../../src/recognizers/press.ts';
+import { QuickScale } from '../../src/recognizers/quick_scale.ts';
 import { Swipe } from '../../src/recognizers/swipe.ts';
 import { Tap } from '../../src/recognizers/tap.ts';
 import {
@@ -230,5 +231,118 @@ describe('Require Failure', () => {
         feedPoint(pressOuter, 'move', 60, 50, { target: outerEl, timeStamp: 520 });
         feedPoint(pressOuter, 'end', 60, 50, { target: outerEl, timeStamp: 535 });
         expect(outerPressPan).toEqual(['panstart']);
+    });
+
+    it('evaluates same-Manager requireFailure dependencies first regardless of registration order', () => {
+        vi.useFakeTimers();
+
+        // 1. [tap, doubletap] reversed (both without and with recognizeWith)
+        for (const simultaneous of [false, true]) {
+            const area = createHitArea();
+            const tap = new Tap({ event: 'tap', interval: 40 });
+            const doubletap = new Tap({ event: 'doubletap', taps: 2, interval: 40 });
+            if (simultaneous) {
+                tap.recognizeWith(doubletap);
+            }
+            tap.requireFailure(doubletap);
+            const mc = track(new Manager(area, { recognizers: [tap, doubletap] }));
+            const events = recordEvents(mc, 'tap doubletap');
+
+            dispatchTap(area, 50, 50, 2);
+            expect(vi.getTimerCount()).toBe(0);
+            vi.advanceTimersByTime(60);
+            expect(events).toEqual(['doubletap']);
+
+            events.length = 0;
+            dispatchTap(area, 50, 50, 1);
+            vi.advanceTimersByTime(60);
+            expect(events).toEqual(['tap']);
+        }
+
+        // 2. [pan, quickscale] reversed with threshold: 0 Pan
+        {
+            const area = createHitArea();
+            const pan = new Pan({ threshold: 0, direction: 'all' });
+            const quickscale = new QuickScale({ threshold: 10 });
+            pan.requireFailure(quickscale);
+            const mc = track(new Manager(area, { recognizers: [pan, quickscale] }));
+            const events = recordEvents(mc, 'panstart quickscalestart');
+
+            // Tap + vertical drag activates QuickScale and blocks Pan
+            feedPoint(mc, 'start', 50, 50, { target: area, timeStamp: 10 });
+            feedPoint(mc, 'end', 50, 50, { target: area, timeStamp: 30 });
+            feedPoint(mc, 'start', 50, 50, { target: area, timeStamp: 100 });
+            feedPoint(mc, 'move', 50, 70, { target: area, timeStamp: 120 });
+            feedPoint(mc, 'end', 50, 70, { target: area, timeStamp: 140 });
+            expect(events).toEqual(['quickscalestart']);
+
+            // Tap + horizontal drag fails QuickScale and hands off to Pan
+            events.length = 0;
+            feedPoint(mc, 'start', 50, 50, { target: area, timeStamp: 500 });
+            feedPoint(mc, 'end', 50, 50, { target: area, timeStamp: 520 });
+            feedPoint(mc, 'start', 50, 50, { target: area, timeStamp: 590 });
+            feedPoint(mc, 'move', 75, 50, { target: area, timeStamp: 610 });
+            feedPoint(mc, 'end', 75, 50, { target: area, timeStamp: 630 });
+            expect(events).toEqual(['panstart']);
+        }
+
+        // 3. [press, swipe] reversed: swipe suppresses pressup
+        {
+            const area = createHitArea();
+            const press = new Press({ time: pressPeriod, threshold: pressThreshold });
+            const swipe = new Swipe({ threshold: 1 });
+            press.recognizeWith(swipe);
+            press.requireFailure(swipe);
+            const mc = track(new Manager(area, { recognizers: [press, swipe] }));
+            const events = recordEvents(mc, 'press pressup swipe');
+
+            feedPoint(mc, 'start', 50, 50, { target: area, timeStamp: 10 });
+            vi.advanceTimersByTime(pressPeriod + 40);
+            feedPoint(mc, 'move', 58, 50, { target: area, timeStamp: 60 });
+            feedPoint(mc, 'end', 65, 50, { target: area, timeStamp: 68 });
+            expect(events).toEqual(['press', 'swipe']);
+        }
+
+        // 4. Transitive chain [tap, doubletap, triple], real cycle safety, and dropRequireFailure cache invalidation
+        {
+            const area = createHitArea();
+            const tap = new Tap({ event: 'tap', interval: 40 });
+            const doubletap = new Tap({ event: 'doubletap', taps: 2, interval: 40 });
+            const triple = new Tap({ event: 'triple', taps: 3, interval: 40 });
+            const mc = track(new Manager(area, { recognizers: [tap, doubletap, triple] }));
+            const events = recordEvents(mc, 'tap doubletap triple');
+
+            // Prime cached eval order before adding requireFailure dynamically
+            dispatchTap(area, 50, 50, 1);
+            expect(events).toEqual(['tap']);
+
+            tap.requireFailure(doubletap);
+            doubletap.requireFailure(triple);
+            events.length = 0;
+
+            dispatchTap(area, 50, 50, 3);
+            expect(vi.getTimerCount()).toBe(0);
+            vi.advanceTimersByTime(60);
+            expect(events).toEqual(['triple']);
+
+            events.length = 0;
+            dispatchTap(area, 50, 50, 2);
+            expect(vi.getTimerCount()).toBe(1);
+            vi.advanceTimersByTime(60);
+            expect(events).toEqual(['doubletap']);
+
+            // Real 3-cycle (tap -> doubletap -> triple -> tap) terminates cleanly without stack overflow
+            triple.requireFailure(tap);
+            expect(() => dispatchTap(area, 50, 50, 1)).not.toThrow();
+            vi.advanceTimersByTime(60);
+
+            // Dropping all links restores registration order [tap, doubletap, triple] (proving cache invalidation)
+            tap.dropRequireFailure(doubletap);
+            doubletap.dropRequireFailure(triple);
+            triple.dropRequireFailure(tap);
+            events.length = 0;
+            dispatchTap(area, 50, 50, 2);
+            expect(events).toEqual(['tap', 'tap']);
+        }
     });
 });

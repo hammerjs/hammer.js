@@ -677,7 +677,7 @@ describe('Hammer & Manager', () => {
         expect(tapEvents).toEqual(['doubletap']);
         hammer.destroy();
 
-        // 2. Simultaneous partner promoted to curRecognizer when primary ends/cancels
+        // 2. Active simultaneous partner keeps blocking exclusive recognizers after primary ends/cancels
         const pinch = new Pinch({ enable: true, pointers: 2, threshold: 0 });
         const pan = new Pan({ pointers: 0, threshold: 5 }).recognizeWith(pinch);
         const exclusivePan = new Pan({ event: 'exclusive', pointers: 1, threshold: 5 });
@@ -721,7 +721,7 @@ describe('Hammer & Manager', () => {
         expect(el.style.touchAction).toBe('none');
         hammer.destroy();
 
-        // 5. Default Hammer preset orders doubletap before tap so tap.requireFailure('doubletap') works cleanly
+        // 5. Default Hammer preset handles tap.requireFailure('doubletap') without stray timers
         hammer = new Hammer(el);
         hammer.get('tap')!.requireFailure('doubletap');
         const presetTaps = recordEvents(hammer, 'tap doubletap');

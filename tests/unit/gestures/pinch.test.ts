@@ -95,7 +95,7 @@ describe('Pinch Gesture', () => {
         expect(moveDoubled.scale).toBe(2);
     });
 
-    it('cancelling 1-finger Pan on 2nd pointer releases curRecognizer so Pinch can recognize', () => {
+    it('cancelling 1-finger Pan on 2nd pointer unblocks Pinch', () => {
         const pan = new Pan({ threshold: 5 });
         const pinch = new Pinch({ enable: true, threshold: 0.1 });
         hammer.add(pan, pinch);

@@ -29,6 +29,7 @@
   - Removed `TouchInput`, `MouseInput`, `TouchMouseInput`, `SingleTouchInput`, `PointerEventInput`, `Input`, `TouchAction` class exports, the `inputClass` option, IE10 `MSPointer*` names, and the JS `preventDefault()` `touch-action` polyfill.
   - Internalized `PointerTracker`, `GestureSession`, `VelocityTracker`, `EventEmitter`, and `InlineStyles` as clean single-responsibility internal modules.
 - **Modern lifecycle & ergonomics:**
+  - **Order-independent `requireFailure` & pairwise `recognizeWith`:** `Manager` caches a topological evaluation order for same-manager `requireFailure` links so required recognizers always run before their dependents regardless of registration order, and enforces pairwise `recognizeWith` compatibility across all active recognizers (fixing 3+ recognizer non-transitive simultaneous graphs).
   - **Lazy `window` pointer listeners:** `PointerTracker` attaches `pointermove` / `pointerup` / `pointercancel` / `blur` on `window` only while at least one pointer is active.
   - **`{ once: true }`:** `mc.on(event, handler, { once: true })` supports one-shot listeners with clean `off()` and `destroy()` teardown.
   - **Variadic batch methods:** `Manager.add(...recognizers)`, `Manager.remove(...recognizers)`, `Recognizer.recognizeWith(...others)`, `dropRecognizeWith(...others)`, `requireFailure(...others)`, and `dropRequireFailure(...others)` accept rest arguments directly and batch `touch-action` updates once per call.
@@ -45,9 +46,9 @@
 - Replaced Grunt, ESLint, UglifyJS/Terser, QUnit, Puppeteer, `hammer-simulator`, and `jquery-hammerjs` with `tsdown` (`rolldown`), `oxlint --deny-warnings`, `publint`, TypeScript 7, and **Vitest 5 Browser Mode** (`@vitest/browser-playwright` + `@vitest/coverage-v8`), running in headless Chromium locally and across **Chromium, Firefox, and WebKit** in CI.
 - Added package tests verifying ESM/SSR safety, `HammerGlobal` `.d.ts` key parity, Rolldown tree-shaking, bundle-size budgets, stale-`dist/` detection, and external TypeScript consumer checks (`NodeNext` + `Bundler`).
 - Measured bundle sizes vs `2.1.0-rc.3` (`33.3 kB` min / `11.2 kB` gzip):
-  - Full browser global (`dist/hammer.global.min.js`): `26.49 kB` raw | `8.17 kB` gzip (`-27%`) | `7.41 kB` brotli
-  - Tree-shaken ESM (`import { Manager, Pan }`, minified): `19.66 kB` raw | `6.46 kB` gzip (`-42%`) | `5.87 kB` brotli
-  - TypeScript declarations (`dist/index.d.ts`): `25.03 kB` raw | `6.04 kB` gzip | `5.25 kB` brotli
+  - Full browser global (`dist/hammer.global.min.js`): `26.27 kB` raw | `8.15 kB` gzip (`-27%`) | `7.40 kB` brotli
+  - Tree-shaken ESM (`import { Manager, Pan }`, minified): `19.40 kB` raw | `6.44 kB` gzip (`-42%`) | `5.85 kB` brotli
+  - TypeScript declarations (`dist/index.d.ts`): `25.31 kB` raw | `6.13 kB` gzip | `5.33 kB` brotli
 
 
 ### 2.1.0-rc.3, 2026-11-30

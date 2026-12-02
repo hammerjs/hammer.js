@@ -190,7 +190,7 @@ describe('Press Gesture', () => {
         }
     });
 
-    it('Press timer respects dynamic enable, exclusive curRecognizer, set({enable: false}), and detached recognize', () => {
+    it('Press timer respects dynamic enable, active exclusive recognizers, set({enable: false}), and detached recognize', () => {
         vi.useFakeTimers();
 
         let pressAllowed = true;
@@ -234,7 +234,7 @@ describe('Press Gesture', () => {
         expect(() => press2.recognize(makePressInput())).not.toThrow();
     });
 
-    it('Press claims curRecognizer on emit so Tap is blocked and moving past threshold releases Pan', () => {
+    it('active Press blocks Tap on emit and moving past threshold unblocks Pan', () => {
         vi.useFakeTimers();
 
         manager = new Manager(el, {
