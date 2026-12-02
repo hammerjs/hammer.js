@@ -5,7 +5,7 @@ import { Manager } from '../../src/manager.ts';
 import { Pan } from '../../src/recognizers/pan.ts';
 import { cleanupHitAreas, createHitArea } from '../helpers/dom.ts';
 
-describe('InlineStyles (src/css.ts)', () => {
+describe('InlineStyles (src/inline_styles.ts)', () => {
     afterEach(() => {
         cleanupHitAreas();
     });
@@ -64,6 +64,7 @@ describe('InlineStyles (src/css.ts)', () => {
             tapHighlightColor: 'rgba(0, 0, 0, 0)',
             touchCallout: 'none',
             unsupportedFakeProp: 'none',
+            '-webkit-unsupported-fake-prop': 'none',
             touchAction: 'not-a-valid-value',
         });
 
@@ -76,6 +77,7 @@ describe('InlineStyles (src/css.ts)', () => {
         if (CSS.supports('-webkit-tap-highlight-color', 'rgba(0, 0, 0, 0)')) {
             expect(el.style.getPropertyValue('-webkit-tap-highlight-color')).not.toBe('');
         }
+        expect(el.style.getPropertyValue('-webkit-unsupported-fake-prop')).toBe('');
         expect(el.style.touchAction).toBe('');
         expect('undefined' in el.style).toBe(false);
 

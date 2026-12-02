@@ -297,5 +297,18 @@ describe('Pan Gesture', () => {
         allowActive = false;
         feedPoint(hammer, 'move', 55, 10, { target: el, timeStamp: 130 });
         expect(customEvents).toEqual(['boundedstart', 'boundedmove', 'boundedcancel']);
+
+        // Horizontal-only Pan moving vertically while returning to deltaX === 0 with zero X velocity reports direction 'none'
+        hammer.destroy();
+        hammer = new Hammer(el, { recognizers: [new Pan({ direction: 'horizontal', threshold: 5 })] });
+        const dirs: string[] = [];
+        hammer.on('panmove', (ev) => dirs.push(ev.direction));
+        feedPoint(hammer, 'start', 100, 100, { target: el, timeStamp: 10 });
+        feedPoint(hammer, 'move', 120, 100, { target: el, timeStamp: 20 });
+        // Return to origin X, hold past velocity horizon, then move purely vertically
+        feedPoint(hammer, 'move', 100, 100, { target: el, timeStamp: 30 });
+        feedPoint(hammer, 'move', 100, 100, { target: el, timeStamp: 200 });
+        feedPoint(hammer, 'move', 100, 140, { target: el, timeStamp: 220 });
+        expect(dirs[dirs.length - 1]).toBe('none');
     });
 });

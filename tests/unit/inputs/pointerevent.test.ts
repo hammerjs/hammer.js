@@ -283,5 +283,23 @@ describe('PointerTracker: lifecycle & edge cases', () => {
 
         vi.advanceTimersByTime(60);
         expect(pressCount).toBe(0);
+
+        // Destroying Manager inside a cancel listener triggered by stale primary purge aborts incoming pointerdown
+        manager.destroy();
+        const seenEvents: string[] = [];
+        manager = new Manager(el, { recognizers: [new Pan({ threshold: 5 }), new Tap()] });
+        manager.on('pancancel', () => {
+            seenEvents.push('pancancel');
+            manager!.destroy();
+        });
+        manager.on('tap', () => {
+            seenEvents.push('tap');
+        });
+        dispatchPtr(el, 'pointerdown', 20, 10, 10, { isPrimary: true });
+        dispatchPtr(el, 'pointermove', 20, 40, 10, { isPrimary: true });
+        dispatchPtr(el, 'pointerdown', 21, 10, 10, { isPrimary: true });
+        dispatchPtr(el, 'pointerup', 21, 10, 10, { isPrimary: true });
+        expect(seenEvents).toEqual(['pancancel']);
+        manager = null;
     });
 });

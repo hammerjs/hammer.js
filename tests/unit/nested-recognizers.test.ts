@@ -46,6 +46,8 @@ describe('Nested gesture recognizers', () => {
     });
 
     it('Tap Child + Pan/Swipe Parent: tap fires only on child; pan/swipe fires only on parent', async () => {
+        vi.useFakeTimers();
+
         const pan = new Pan({ direction: 'horizontal', threshold: 5, pointers: 1 });
         const swipe = new Swipe({ direction: 'horizontal', threshold: 20, velocity: 0.3 });
         swipe.recognizeWith(pan);

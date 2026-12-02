@@ -447,5 +447,21 @@ describe('Press Gesture', () => {
         vi.advanceTimersByTime(35);
         window.dispatchEvent(new FocusEvent('blur'));
         expect(log).toEqual(['press:start', 'presscancel:cancel']);
+
+        // 4. Press configured with an empty event name transitions cleanly without emitting
+        manager.destroy();
+        const silentPress = new Press({ event: '', time: 20, threshold: 9 });
+        manager = new Manager(el, { recognizers: [silentPress] });
+        feedPoint(manager, 'start', 50, 50, { target: el, timeStamp: 400 });
+        vi.advanceTimersByTime(30);
+        expect(silentPress.state).toBe('began');
+        feedPoint(manager, 'end', 50, 50, { target: el, timeStamp: 440 });
+        expect(silentPress.state).toBe('ended');
+
+        feedPoint(manager, 'start', 50, 50, { target: el, timeStamp: 500 });
+        vi.advanceTimersByTime(30);
+        expect(silentPress.state).toBe('began');
+        feedPoint(manager, 'cancel', 50, 50, { target: el, timeStamp: 540 });
+        expect(silentPress.state).toBe('cancelled');
     });
 });

@@ -376,5 +376,14 @@ describe('Velocity Tracker', () => {
 
         tracker.reset();
         expect(tracker.compute()).toEqual({ velocityX: 0, velocityY: 0, speed: 0 });
+
+        // Motion older than 100ms followed by continuous stationary samples (< 40ms apart) across the 100ms horizon returns zero velocity
+        tracker.addSample(0, 0, 0);
+        tracker.addSample(20, 50, 0);
+        tracker.addSample(50, 50, 0);
+        tracker.addSample(80, 50, 0);
+        tracker.addSample(110, 50, 0);
+        tracker.addSample(140, 50, 0);
+        expect(tracker.compute()).toEqual({ velocityX: 0, velocityY: 0, speed: 0 });
     });
 });

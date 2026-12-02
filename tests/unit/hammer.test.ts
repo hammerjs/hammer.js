@@ -733,5 +733,42 @@ describe('Hammer & Manager', () => {
         feedPoint(hammer, 'end', 60, 10, { target: el, timeStamp: 40 });
         expect(stoppedEvents).toEqual(['panstart']);
         expect(stoppedPan.state).toBe('possible');
+        hammer.destroy();
+
+        // 7. A recognizer left active across sessions is reset cleanly when a fresh primary start arrives
+        let resets = 0;
+        const stickyPress = new Press({ time: 0 });
+        const origReset = stickyPress.reset.bind(stickyPress);
+        stickyPress.reset = () => {
+            resets++;
+            origReset();
+        };
+        hammer = new Manager(el, { recognizers: [stickyPress] });
+        stickyPress.recognize({
+            phase: 'start',
+            pointers: [{ pointerId: 1, clientX: 10, clientY: 10 }] as PointerEvent[],
+            changedPointers: [{ pointerId: 1, clientX: 10, clientY: 10 }] as PointerEvent[],
+            center: { x: 10, y: 10 },
+            timeStamp: 10,
+            deltaTime: 0,
+            deltaX: 0,
+            deltaY: 0,
+            offsetDirection: 'none',
+            angle: 0,
+            distance: 0,
+            scale: 1,
+            rotation: 0,
+            maxPointers: 1,
+            target: el,
+            velocityX: 0,
+            velocityY: 0,
+            speed: 0,
+            direction: 'none',
+            srcEvent: new PointerEvent('pointerdown', { pointerId: 1, pointerType: 'touch', isPrimary: true }),
+        });
+        expect(stickyPress.isActive()).toBe(true);
+        resets = 0;
+        feedPoint(hammer, 'start', 20, 20, { target: el, timeStamp: 50 });
+        expect(resets).toBe(1);
     });
 });

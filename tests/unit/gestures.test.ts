@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Hammer } from '../../src/hammer.ts';
 import type { Manager } from '../../src/manager.ts';
 import {
@@ -27,6 +27,7 @@ describe('Gesture recognition (default Hammer preset)', () => {
     let events: Record<string, boolean>;
 
     beforeEach(() => {
+        vi.useFakeTimers();
         el = createHitArea();
         hammer = new Hammer(el);
         hammer.get('pinch')?.set({ enable: true, threshold: 0.1 });
@@ -38,6 +39,7 @@ describe('Gesture recognition (default Hammer preset)', () => {
     });
 
     afterEach(() => {
+        vi.useRealTimers();
         hammer.destroy();
         cleanupHitAreas();
     });

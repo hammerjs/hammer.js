@@ -48,5 +48,10 @@ jobs:
           VITEST_BROWSERS: chromium,firefox,webkit
         run: npm run build
 
+      - name: Verify Chromium V8 coverage thresholds
+        env:
+          VITEST_BROWSERS: chromium
+        run: npx vitest run --project browser --coverage
+
       - name: Verify npm package contents
         run: npm pack --dry-run --ignore-scripts

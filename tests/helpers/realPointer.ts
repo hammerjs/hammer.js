@@ -29,6 +29,22 @@ export async function realTap(el: Element, dx?: number, dy?: number): Promise<vo
 }
 
 /**
+ * Real browser-trusted touch double-tap across Chromium, Firefox, and WebKit.
+ */
+export async function realTapDouble(
+    el: Element,
+    opts: { at?: [number, number]; gapMs?: number; settleMs?: number } = {},
+): Promise<void> {
+    const pt = elementPoint(el, opts.at?.[0], opts.at?.[1]);
+    await commands.realTap(pt.x, pt.y);
+    await sleep(opts.gapMs ?? 60);
+    await commands.realTap(pt.x + 1, pt.y + 1);
+    if (opts.settleMs) {
+        await sleep(opts.settleMs);
+    }
+}
+
+/**
  * Real browser-trusted mouse click across Chromium, Firefox, and WebKit.
  */
 export async function realMouseClick(el: Element, dx?: number, dy?: number): Promise<void> {
@@ -37,25 +53,86 @@ export async function realMouseClick(el: Element, dx?: number, dy?: number): Pro
 }
 
 /**
+ * Real browser-trusted mouse double-click across Chromium, Firefox, and WebKit.
+ */
+export async function realMouseDoubleClick(
+    el: Element,
+    opts: { at?: [number, number]; gapMs?: number; settleMs?: number } = {},
+): Promise<void> {
+    const pt = elementPoint(el, opts.at?.[0], opts.at?.[1]);
+    const chain: RealMouseStep[] = [
+        { type: 'click', x: pt.x, y: pt.y },
+        { type: 'wait', ms: opts.gapMs ?? 60 },
+        { type: 'click', x: pt.x + 1, y: pt.y + 1 },
+    ];
+    if (opts.settleMs) {
+        chain.push({ type: 'wait', ms: opts.settleMs });
+    }
+    await commands.realMouse(chain);
+}
+
+/**
+ * Real browser-trusted mouse press-and-hold (optionally dragging away to cancel) across all engines.
+ */
+export async function realMousePress(
+    el: Element,
+    opts: {
+        at?: [number, number];
+        holdMs?: number;
+        dragAwayTo?: [number, number];
+        settleMs?: number;
+    } = {},
+): Promise<void> {
+    const start = elementPoint(el, opts.at?.[0], opts.at?.[1]);
+    const chain: RealMouseStep[] = [
+        { type: 'move', x: start.x, y: start.y },
+        { type: 'down', button: 'left' },
+        { type: 'wait', ms: opts.holdMs ?? 300 },
+    ];
+    if (opts.dragAwayTo) {
+        const end = elementPoint(el, opts.dragAwayTo[0], opts.dragAwayTo[1]);
+        chain.push({ type: 'move', x: end.x, y: end.y, steps: 4 });
+        chain.push({ type: 'wait', ms: 20 });
+    }
+    chain.push({ type: 'up', button: 'left' });
+    if (opts.settleMs) {
+        chain.push({ type: 'wait', ms: opts.settleMs });
+    }
+    await commands.realMouse(chain);
+}
+
+/**
  * Real browser-trusted mouse drag across Chromium, Firefox, and WebKit.
  */
 export async function realMouseDrag(
     el: Element,
-    opts: { from: [number, number]; to: [number, number]; steps?: number; settleMs?: number },
+    opts: { from: [number, number]; to: [number, number]; steps?: number; stepMs?: number; settleMs?: number },
 ): Promise<void> {
     const start = elementPoint(el, opts.from[0], opts.from[1]);
     const end = elementPoint(el, opts.to[0], opts.to[1]);
-    const midX = (start.x + end.x) / 2;
-    const midY = (start.y + end.y) / 2;
-    const halfSteps = Math.max(2, Math.ceil((opts.steps ?? 10) / 2));
 
     const chain: RealMouseStep[] = [
         { type: 'move', x: start.x, y: start.y },
         { type: 'down', button: 'left' },
-        { type: 'move', x: midX, y: midY, steps: halfSteps },
-        { type: 'move', x: end.x, y: end.y, steps: halfSteps },
-        { type: 'up', button: 'left' },
     ];
+    if (opts.stepMs !== undefined && opts.stepMs > 0) {
+        const count = opts.steps ?? 4;
+        for (let i = 1; i <= count; i++) {
+            chain.push({ type: 'wait', ms: opts.stepMs });
+            chain.push({
+                type: 'move',
+                x: Math.round(start.x + ((end.x - start.x) * i) / count),
+                y: Math.round(start.y + ((end.y - start.y) * i) / count),
+            });
+        }
+    } else {
+        const midX = (start.x + end.x) / 2;
+        const midY = (start.y + end.y) / 2;
+        const halfSteps = Math.max(2, Math.ceil((opts.steps ?? 10) / 2));
+        chain.push({ type: 'move', x: midX, y: midY, steps: halfSteps });
+        chain.push({ type: 'move', x: end.x, y: end.y, steps: halfSteps });
+    }
+    chain.push({ type: 'up', button: 'left' });
     if (opts.settleMs) {
         chain.push({ type: 'wait', ms: opts.settleMs });
     }

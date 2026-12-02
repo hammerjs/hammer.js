@@ -37,8 +37,16 @@ export default defineConfig({
         coverage: {
             provider: 'v8',
             include: ['src/**/*.ts'],
-            exclude: ['src/**/*.d.ts'],
+            // src/global.ts is an opt-in IIFE entry point verified via built dist/hammer.global.min.js
+            // in tests/node/package.test.ts and tests/e2e/real-pointer.test.ts.
+            exclude: ['src/**/*.d.ts', 'src/global.ts'],
             reporter: ['text', 'lcov'],
+            thresholds: {
+                statements: 96,
+                branches: 95,
+                functions: 98,
+                lines: 96,
+            },
         },
         projects: [
             {

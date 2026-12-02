@@ -84,7 +84,7 @@ describe.runIf(isChromium())('Fuzz (Tier 2): Real Chromium CDP Multi-Touch, Pen/
                 .map((intent) => ({ kind: 'press' as const, intent })),
             arbPanIntent({ pointerTypes: ['touch', 'mouse', 'pen'], stepMsRange: [10, 14], pauseBeforeUpMs: 0 })
                 .map((intent) => ({ kind: 'pan' as const, intent })),
-            arbSwipeIntent({ pointerTypes: ['touch', 'mouse', 'pen'], allowTooFast: false, stepMsRange: [6, 8] })
+            arbSwipeIntent({ pointerTypes: ['touch', 'mouse', 'pen'], allowTooFast: false, stepMsRange: [2, 4] })
                 .map((intent) => ({ kind: 'swipe' as const, intent })),
             arbPinchIntent({ stepMs: 12 })
                 .map((intent) => ({ kind: 'pinch' as const, intent })),
@@ -301,85 +301,108 @@ describe.runIf(isChromium())('Fuzz (Tier 2): Real Chromium CDP Multi-Touch, Pen/
         expect(oracle.violations).toEqual([]);
     }, cdpTimeout(6));
 
-    it('fuzzes native touch-action scroll handoff with horizontal Pan in a real scrollable container', async () => {
+    it('fuzzes native touch-action scroll handoff for both pan-y (horizontal Pan) and pan-x (vertical Pan) in real scrollable containers', async () => {
         const scroller = document.createElement('div');
-        scroller.style.cssText = 'width:340px;height:260px;overflow-y:auto;margin:16px;border:1px solid #999;';
+        scroller.style.cssText = 'width:340px;height:260px;overflow:auto;margin:16px;border:1px solid #999;';
         const content = document.createElement('div');
-        content.style.cssText = 'width:340px;height:2000px;background:linear-gradient(#fafafa,#ddd);';
+        content.style.cssText = 'width:2000px;height:2000px;background:linear-gradient(135deg,#fafafa,#ddd);';
         scroller.appendChild(content);
         root.appendChild(scroller);
 
-        const panMgr = track(new Manager(scroller, {
-            recognizers: [new Pan({ direction: 'horizontal' })],
-        }));
-        const panOracle = attachOracle(panMgr, { requireTrusted: true });
-
         const arbScrollPanCase = fc.record({
-            kind: fc.constantFrom<'vertical_scroll' | 'horizontal_pan' | 'diagonal'>(
-                'vertical_scroll',
-                'horizontal_pan',
+            panAxis: fc.constantFrom<'horizontal' | 'vertical'>('horizontal', 'vertical'),
+            kind: fc.constantFrom<'native_scroll' | 'hammer_pan' | 'diagonal'>(
+                'native_scroll',
+                'hammer_pan',
                 'diagonal',
             ),
             diagAngleDeg: fc.integer({ min: 20, max: 70 }),
-            signX: fc.constantFrom(1, -1),
+            sign: fc.constantFrom(1, -1),
             dist: fc.integer({ min: 70, max: 130 }),
         });
 
         await fc.assert(
             fc.asyncProperty(arbScrollPanCase, async (cfg) => {
-                scroller.scrollTop = 400;
-                panOracle.clear();
-                const startScroll = scroller.scrollTop;
+                const panMgr = new Manager(scroller, {
+                    recognizers: [new Pan({ direction: cfg.panAxis })],
+                });
+                const panOracle = attachOracle(panMgr, { requireTrusted: true });
 
-                let dx = 0;
-                let dy = 0;
-                if (cfg.kind === 'vertical_scroll') {
-                    dy = -cfg.dist;
-                } else if (cfg.kind === 'horizontal_pan') {
-                    dx = cfg.signX * cfg.dist;
-                } else {
-                    const rad = (cfg.diagAngleDeg * Math.PI) / 180;
-                    dx = Math.round(cfg.signX * cfg.dist * Math.cos(rad));
-                    dy = -Math.round(cfg.dist * Math.sin(rad));
-                }
+                try {
+                    scroller.scrollTop = 400;
+                    scroller.scrollLeft = 400;
+                    await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+                    const startScrollTop = scroller.scrollTop;
+                    const startScrollLeft = scroller.scrollLeft;
 
-                const x0 = 170;
-                const y0 = 190;
-                const steps = 6;
-                const actions: TraceAction[] = [
-                    { kind: 'down', id: 1, x: x0, y: y0, pointerType: 'touch' },
-                ];
-                for (let i = 1; i <= steps; i++) {
-                    actions.push({ kind: 'wait', ms: 12 });
-                    actions.push({
-                        kind: 'move',
-                        id: 1,
-                        x: Math.round(x0 + (dx * i) / steps),
-                        y: Math.round(y0 + (dy * i) / steps),
-                        pointerType: 'touch',
-                    });
-                }
-                // Hold 120ms (> Blink's 100ms fling velocity horizon) before liftoff so native drags do not launch momentum flings
-                actions.push({ kind: 'wait', ms: cfg.kind === 'horizontal_pan' ? 12 : 120 });
-                actions.push({ kind: 'up', id: 1, pointerType: 'touch' });
+                    let dx = 0;
+                    let dy = 0;
+                    if (cfg.panAxis === 'horizontal') {
+                        if (cfg.kind === 'native_scroll') {
+                            dy = -cfg.dist;
+                        } else if (cfg.kind === 'hammer_pan') {
+                            dx = cfg.sign * cfg.dist;
+                        } else {
+                            const rad = (cfg.diagAngleDeg * Math.PI) / 180;
+                            dx = Math.round(cfg.sign * cfg.dist * Math.cos(rad));
+                            dy = -Math.round(cfg.dist * Math.sin(rad));
+                        }
+                    } else {
+                        if (cfg.kind === 'native_scroll') {
+                            dx = -cfg.dist;
+                        } else if (cfg.kind === 'hammer_pan') {
+                            dy = cfg.sign * cfg.dist;
+                        } else {
+                            const rad = (cfg.diagAngleDeg * Math.PI) / 180;
+                            dx = -Math.round(cfg.dist * Math.sin(rad));
+                            dy = Math.round(cfg.sign * cfg.dist * Math.cos(rad));
+                        }
+                    }
 
-                await runCdpTrace(scroller, actions, { settleMs: 25 });
-                if (cfg.kind !== 'horizontal_pan') {
-                    await waitForScrollIdle(scroller);
-                }
-                panOracle.assertAll({ checkQuiescence: true });
+                    const x0 = cfg.panAxis === 'vertical' && cfg.kind === 'native_scroll' ? 240 : 170;
+                    const y0 = cfg.panAxis === 'horizontal' && cfg.kind === 'native_scroll' ? 190 : 130;
+                    const steps = 6;
+                    const actions: TraceAction[] = [
+                        { kind: 'down', id: 1, x: x0, y: y0, pointerType: 'touch' },
+                    ];
+                    for (let i = 1; i <= steps; i++) {
+                        actions.push({ kind: 'wait', ms: 12 });
+                        actions.push({
+                            kind: 'move',
+                            id: 1,
+                            x: Math.round(x0 + (dx * i) / steps),
+                            y: Math.round(y0 + (dy * i) / steps),
+                            pointerType: 'touch',
+                        });
+                    }
+                    // Hold 120ms (> Blink's 100ms fling velocity horizon) before liftoff so native drags do not launch momentum flings
+                    actions.push({ kind: 'wait', ms: cfg.kind === 'hammer_pan' ? 12 : 120 });
+                    actions.push({ kind: 'up', id: 1, pointerType: 'touch' });
 
-                if (cfg.kind === 'vertical_scroll') {
-                    expect(scroller.scrollTop).toBeGreaterThan(startScroll + 10);
-                    expect(panOracle.ofType('panstart')).toHaveLength(0);
-                } else if (cfg.kind === 'horizontal_pan') {
-                    expect(panOracle.ofType('panstart')).toHaveLength(1);
-                    expect(panOracle.ofType('panend')).toHaveLength(1);
+                    await runCdpTrace(scroller, actions, { settleMs: 25 });
+                    if (cfg.kind !== 'hammer_pan') {
+                        await waitForScrollIdle(scroller);
+                    }
+                    panOracle.assertAll({ checkQuiescence: true });
+
+                    if (cfg.kind === 'native_scroll') {
+                        if (cfg.panAxis === 'horizontal') {
+                            expect(scroller.scrollTop).toBeGreaterThan(startScrollTop + 10);
+                        } else {
+                            expect(scroller.scrollLeft).toBeGreaterThan(startScrollLeft + 10);
+                        }
+                        expect(panOracle.ofType('panstart')).toHaveLength(0);
+                    } else if (cfg.kind === 'hammer_pan') {
+                        expect(panOracle.ofType('panstart')).toHaveLength(1);
+                        expect(panOracle.ofType('panend')).toHaveLength(1);
+                    }
+                } finally {
+                    panMgr.destroy();
                 }
             }),
-            fuzzOptions(6, { cdp: true, seedOffset: 102 }),
+            fuzzOptions(8, { cdp: true, seedOffset: 102 }),
         );
-    }, cdpTimeout(6));
+    }, cdpTimeout(8));
 
     it('fuzzes dynamic QuickScale touch-action handoff (manipulation <-> pan-x) in a real scrollable container', async () => {
         const scroller = document.createElement('div');

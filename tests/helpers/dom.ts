@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import { getWindowForElement } from '../../src/dom.ts';
 import type { Manager } from '../../src/manager.ts';
 import type { GesturePhase, PointerType } from '../../src/pointer_tracker.ts';
@@ -286,18 +287,25 @@ function triggerSyntheticPoints(
     type: 'start' | 'move' | 'end' | 'cancel',
     ids: number[],
 ): void {
+    const fakeNow = vi.isFakeTimers() ? performance.now() : undefined;
     for (let i = 0; i < points.length; i++) {
         const pt = points[i];
-        pt.target.dispatchEvent(
-            createPointerEvent(type, Math.round(pt.x), Math.round(pt.y), ids[i], {
-                isPrimary: i === 0,
-            }),
-        );
+        const ev = createPointerEvent(type, Math.round(pt.x), Math.round(pt.y), ids[i], {
+            isPrimary: i === 0,
+        });
+        if (fakeNow !== undefined) {
+            Object.defineProperty(ev, 'timeStamp', { value: fakeNow, configurable: true });
+        }
+        pt.target.dispatchEvent(ev);
     }
 }
 
-function sleepMs(ms: number): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, ms));
+async function sleepMs(ms: number): Promise<void> {
+    if (vi.isFakeTimers()) {
+        await vi.advanceTimersByTimeAsync(ms);
+        return;
+    }
+    await new Promise<void>((resolve) => setTimeout(resolve, ms));
 }
 
 /**

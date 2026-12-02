@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { getWindowForElement, resolveEventTarget } from '../../src/dom.ts';
-import { getCenter, getDirection } from '../../src/geometry.ts';
+import { getCenter, getDirection, resolveDirection } from '../../src/geometry.ts';
 import { Hammer } from '../../src/hammer.ts';
 import { Manager } from '../../src/manager.ts';
 import type { GestureFrame } from '../../src/gesture_session.ts';
@@ -20,9 +20,18 @@ describe('utils', () => {
         cleanupHitAreas();
     });
 
-    it('assignDefined copies defined keys in place and omits undefined values', () => {
+    it('assignDefined copies defined own keys in place and ignores undefined or inherited keys', () => {
         const target: Record<string, unknown> = { b: 'keep' };
-        expect(assignDefined(target, { a: 1, b: undefined, c: false, d: 0, e: '', f: null })).toBe(target);
+        const proto = { inherited: 'skip' };
+        const withProto = Object.assign(Object.create(proto) as Record<string, unknown>, {
+            a: 1,
+            b: undefined,
+            c: false,
+            d: 0,
+            e: '',
+            f: null,
+        });
+        expect(assignDefined(target, withProto)).toBe(target);
         expect(target).toEqual({
             a: 1,
             b: 'keep',
@@ -31,7 +40,9 @@ describe('utils', () => {
             e: '',
             f: null,
         });
+        expect('inherited' in target).toBe(false);
         expect(assignDefined({}, undefined)).toEqual({});
+        expect(resolveDirection(undefined)).toBe(0);
     });
 
     it('isEnabled evaluates booleans and callbacks with context and optional frame', () => {
@@ -139,6 +150,22 @@ describe('utils', () => {
             expect(resolveEventTarget(targetEvent(shadowLeaf), outer)).toBe(shadowLeaf);
             expect(resolveEventTarget(targetEvent(shadow), host)).toBe(shadow);
             expect(resolveEventTarget(targetEvent(shadowLeaf), unrelated)).toBe(unrelated);
+
+            // Slotted Light-DOM node inside a ShadowRoot manager resolves via composedPath()
+            const slotted = document.createElement('span');
+            host.appendChild(slotted);
+            const slot = document.createElement('slot');
+            wrapper.appendChild(slot);
+            const slottedHit = createSrcEvent({
+                target: slotted,
+                composedPath: () => [slotted, slot, wrapper, shadow, host, outer],
+            });
+            expect(resolveEventTarget(slottedHit, wrapper)).toBe(slotted);
+            const outsideHit = createSrcEvent({
+                target: unrelated,
+                composedPath: () => [unrelated, outer],
+            });
+            expect(resolveEventTarget(outsideHit, wrapper)).toBe(wrapper);
         } finally {
             root.remove();
         }

@@ -355,5 +355,27 @@ describe('Input Data & Session', () => {
             pointers: spread2, changedPointers: spread2, timeStamp: 30, srcEvent: createSrcEvent({ timeStamp: 30 }),
         }, el);
         expect(f2.scale).toBe(2);
+
+        // First-frame cancel without prior frame produces direction 'none' and zero velocity
+        const cancelOnly = new GestureSession().createFrame('cancel', {
+            pointers: [{ pointerId: 1, clientX: 10, clientY: 10 }] as PointerEvent[],
+            changedPointers: [{ pointerId: 1, clientX: 10, clientY: 10 }] as PointerEvent[],
+            timeStamp: 10,
+            srcEvent: createSrcEvent({ timeStamp: 10 }),
+        }, el);
+        expect(cancelOnly.direction).toBe('none');
+        expect(cancelOnly.speed).toBe(0);
+
+        // Pair swap after pointers collapse to identical coordinates (scale === 0) preserves non-zero baseScale
+        const collapseSession = new GestureSession();
+        const a0 = { pointerId: 1, clientX: 0, clientY: 0 };
+        const b0 = { pointerId: 2, clientX: 100, clientY: 0 };
+        const bCollapsed = { pointerId: 2, clientX: 0, clientY: 0 };
+        const c0 = { pointerId: 3, clientX: 50, clientY: 0 };
+        feedSession(collapseSession, 'start', [a0, b0], [a0, b0], 10);
+        const collapsed = feedSession(collapseSession, 'move', [a0, bCollapsed], [bCollapsed], 20);
+        expect(collapsed.scale).toBe(0);
+        const swapped = feedSession(collapseSession, 'start', [a0, c0, bCollapsed], [c0], 30);
+        expect(swapped.scale).toBe(1);
     });
 });

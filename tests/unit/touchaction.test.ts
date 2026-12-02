@@ -18,16 +18,16 @@ function expectedPanAction(axis: 'pan-x' | 'pan-y'): string {
 }
 
 class ActionRecognizer extends Recognizer {
-    private readonly _tokens: string[];
+    private readonly tokens: string[];
     constructor(tokens: string[]) {
         super();
-        this._tokens = tokens;
+        this.tokens = tokens;
     }
     override process(): RecognizerState {
         return 'failed';
     }
     override getTouchAction(): string[] {
-        return this._tokens;
+        return this.tokens;
     }
 }
 

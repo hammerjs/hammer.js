@@ -1,16 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { page } from 'vitest/browser';
-import { Hammer, Manager, Pan, QuickScale, Tap, VERSION } from '../../src/index.ts';
+import { Hammer, Manager, Pan, Pinch, Press, QuickScale, Rotate, Tap, VERSION } from '../../src/index.ts';
 import type { RecognizerEvent } from '../../src/recognizer_event.ts';
 import type { GestureDirection } from '../../src/geometry.ts';
 import type { GesturePhase } from '../../src/pointer_tracker.ts';
 import {
     isChromium,
     realMouseClick,
+    realMouseDoubleClick,
     realMouseDrag,
+    realMousePress,
     realMouseQuickScale,
     realPenSequence,
     realTap,
+    realTapDouble,
     realTouchDoubleTap,
     realTouchDrag,
     realTouchPinch,
@@ -138,10 +141,11 @@ describe('Real browser-trusted Pointer Events E2E', () => {
         expect(touchTaps[0].tapCount).toBe(1);
     });
 
-    it('recognizes real Shadow DOM hit-testing and composed DOM tap events across all engines', async () => {
+    it('recognizes real Shadow DOM slotted hit-testing and composed DOM tap events across all engines', async () => {
         const host = document.createElement('div');
         host.style.cssText = 'width:260px;height:140px;margin:16px;';
-        const slotted = document.createElement('span');
+        const slotted = document.createElement('div');
+        slotted.style.cssText = 'width:200px;height:100px;background:#ccc;';
         slotted.textContent = 'Slotted';
         host.appendChild(slotted);
         root.appendChild(host);
@@ -152,22 +156,91 @@ describe('Real browser-trusted Pointer Events E2E', () => {
         inner.innerHTML = '<slot></slot>';
         shadow.appendChild(inner);
 
-        const composedEvents: Array<{ type: string; composed: boolean }> = [];
+        const composedEvents: Array<{ type: string; composed: boolean; target: EventTarget | null }> = [];
         host.addEventListener('tap', (e) => {
-            composedEvents.push({ type: e.type, composed: e.composed });
+            composedEvents.push({
+                type: e.type,
+                composed: e.composed,
+                target: (e as Event & { gesture?: RecognizerEvent }).gesture?.target ?? null,
+            });
         });
 
-        const shadowEvents: CapturedEvent[] = [];
+        const shadowEvents: Array<{ captured: CapturedEvent; target: EventTarget | null }> = [];
         const mc = track(new Hammer(inner, { domEvents: true }));
-        mc.on('tap', (ev) => shadowEvents.push(summarize(ev)));
+        mc.on('tap', (ev) => shadowEvents.push({ captured: summarize(ev), target: ev.target }));
 
-        await realTap(host, 60, 60);
+        // Tap directly inside the slotted Light-DOM element (exercises composedPath() slotted branch)
+        await realTap(slotted, 40, 40);
         await sleep(40);
 
         expect(shadowEvents).toHaveLength(1);
-        expect(shadowEvents[0].isTrusted).toBe(true);
+        expect(shadowEvents[0].captured.isTrusted).toBe(true);
+        expect(shadowEvents[0].target).toBe(slotted);
         expect(composedEvents).toHaveLength(1);
         expect(composedEvents[0].composed).toBe(true);
+        expect(composedEvents[0].target).toBe(slotted);
+    });
+
+    it('recognizes real mouse doubletap, press/pressup, presscancel, swipe, touch doubletap, and CSS restoration across all engines', async () => {
+        const box = document.createElement('div');
+        box.style.cssText = 'width:340px;height:280px;background:#eee;margin:16px;';
+        box.style.userSelect = 'text';
+        root.appendChild(box);
+
+        const mc = track(new Hammer(box));
+        mc.get('pan')?.set({ direction: 'all' });
+        mc.get('swipe')?.set({ direction: 'all', velocity: 0.2 });
+        mc.get('tap')?.requireFailure('doubletap');
+
+        // Default CSS protections & touch-action are applied in the live engine
+        const expectedUserSelect = CSS.supports('user-select', 'none') ? 'user-select' : '-webkit-user-select';
+        expect(box.style.getPropertyValue(expectedUserSelect)).toBe('none');
+        expect(box.style.touchAction).toBe('none');
+
+        const events: CapturedEvent[] = [];
+        bindEvents(mc, 'tap doubletap press pressup presscancel swipe panstart panend', (ev) => events.push(summarize(ev)));
+
+        // 1. Real mouse double-click suppresses single tap
+        await realMouseDoubleClick(box, { at: [140, 140], gapMs: 60, settleMs: 340 });
+        expect(events.filter((e) => e.type === 'doubletap')).toHaveLength(1);
+        expect(events.find((e) => e.type === 'doubletap')?.isTrusted).toBe(true);
+        expect(events.find((e) => e.type === 'doubletap')?.tapCount).toBe(2);
+        expect(events.filter((e) => e.type === 'tap')).toHaveLength(0);
+
+        // 2. Real mouse press + pressup
+        events.length = 0;
+        await realMousePress(box, { at: [150, 140], holdMs: 310, settleMs: 40 });
+        expect(events.some((e) => e.type === 'press' && e.isTrusted && e.pointerType === 'mouse')).toBe(true);
+        expect(events.some((e) => e.type === 'pressup' && e.isTrusted && e.phase === 'end')).toBe(true);
+        expect(events.some((e) => e.type === 'presscancel')).toBe(false);
+
+        // 3. Real mouse press followed by drag-away emits presscancel (not pressup)
+        events.length = 0;
+        await realMousePress(box, { at: [100, 140], holdMs: 310, dragAwayTo: [220, 140], settleMs: 40 });
+        expect(events.some((e) => e.type === 'press' && e.isTrusted)).toBe(true);
+        expect(events.some((e) => e.type === 'presscancel' && e.phase === 'cancel')).toBe(true);
+        expect(events.some((e) => e.type === 'pressup')).toBe(false);
+
+        // 4. Real mouse fast swipe (~6 px/ms: well above minVelocity 0.2 and well below maxVelocity 80)
+        events.length = 0;
+        await realMouseDrag(box, { from: [40, 140], to: [280, 140], steps: 4, stepMs: 10, settleMs: 40 });
+        const swipe = events.find((e) => e.type === 'swipe');
+        expect(swipe?.isTrusted).toBe(true);
+        expect(swipe?.pointerType).toBe('mouse');
+        expect(swipe?.direction).toBe('right');
+        expect(swipe?.velocityX).toBeGreaterThan(0.2);
+
+        // 5. Real touch double-tap via Playwright touchscreen.tap
+        events.length = 0;
+        await realTapDouble(box, { at: [160, 140], gapMs: 60, settleMs: 340 });
+        expect(events.filter((e) => e.type === 'doubletap')).toHaveLength(1);
+        expect(events.find((e) => e.type === 'doubletap')?.pointerType).toBe('touch');
+        expect(events.filter((e) => e.type === 'tap')).toHaveLength(0);
+
+        // 6. destroy() restores original inline CSS properties & touch-action
+        mc.destroy();
+        expect(box.style.userSelect).toBe('text');
+        expect(box.style.touchAction).toBe('');
     });
 
     it('imports built dist/index.js ESM cleanly in the browser without polluting window.Hammer', async () => {
@@ -532,6 +605,197 @@ describe('Real browser-trusted Pointer Events E2E', () => {
             expect(panEnd?.isTrusted).toBe(true);
             expect(panEnd?.pointerType).toBe('pen');
             expect(mc.get('pan')?.state).toBe('ended');
+        });
+
+        it('preserves native touch-action: pan-x horizontal scroll while recognizing vertical pan', async () => {
+            const scroller = document.createElement('div');
+            scroller.style.cssText = 'width:340px;height:240px;overflow-x:auto;margin:16px;border:1px solid #999;';
+            const content = document.createElement('div');
+            content.style.cssText = 'width:1400px;height:240px;background:#fafafa;';
+            scroller.appendChild(content);
+            root.appendChild(scroller);
+
+            const smc = track(new Manager(scroller, {
+                recognizers: [new Pan({ direction: 'vertical' })],
+            }));
+            const panEvents: string[] = [];
+            bindEvents(smc, 'panstart panmove panend', (ev) => panEvents.push(`${ev.type}:${ev.direction}`));
+
+            expect(scroller.style.touchAction).toContain('pan-x');
+            await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+
+            // Horizontal drag scrolls natively without triggering vertical Pan
+            await realTouchDrag(scroller, {
+                from: [260, 120],
+                to: [80, 120],
+                steps: 6,
+                stepMs: 16,
+                holdBeforeEndMs: 100,
+                settleMs: 100,
+            });
+            expect(scroller.scrollLeft).toBeGreaterThan(10);
+            expect(panEvents).toHaveLength(0);
+
+            // Vertical drag triggers vertical Pan cleanly
+            await realTouchDrag(scroller, {
+                from: [160, 60],
+                to: [160, 200],
+                steps: 6,
+                stepMs: 16,
+                settleMs: 40,
+            });
+            expect(panEvents).toContain('panstart:down');
+            expect(panEvents.some((e) => e.startsWith('panend:'))).toBe(true);
+        });
+
+        it('handles real browser-trusted touchCancel mid-gesture across Pan, Press, and Pinch and recovers cleanly', async () => {
+            const box = document.createElement('div');
+            box.style.cssText = 'width:340px;height:280px;background:#eee;margin:16px;';
+            root.appendChild(box);
+
+            const mc = track(new Manager(box, {
+                recognizers: [
+                    new Pan({ direction: 'all', threshold: 5 }),
+                    new Press({ time: 80 }),
+                    new Pinch({ enable: true, threshold: 0.08 }),
+                    new Tap(),
+                ],
+            }));
+            const log: Array<{ type: string; phase: GesturePhase; isTrusted: boolean }> = [];
+            bindEvents(mc, 'panstart pancancel press presscancel pinchstart pinchcancel tap', (ev) => {
+                log.push({ type: ev.type, phase: ev.phase, isTrusted: Boolean(ev.srcEvent?.isTrusted) });
+            });
+
+            // 1. Pan cancelled mid-drag by browser touchCancel
+            await realTouchSequence(box, [
+                { type: 'start', points: [{ id: 1, x: 60, y: 120 }] },
+                { type: 'wait', ms: 16 },
+                { type: 'move', points: [{ id: 1, x: 140, y: 120 }] },
+                { type: 'wait', ms: 16 },
+                { type: 'cancel' },
+                { type: 'wait', ms: 30 },
+            ]);
+            expect(log.map((e) => `${e.type}:${e.phase}`)).toEqual(['panstart:start', 'pancancel:cancel']);
+            expect(log.every((e) => e.isTrusted)).toBe(true);
+
+            // 2. Press cancelled after activating by browser touchCancel
+            log.length = 0;
+            await realTouchSequence(box, [
+                { type: 'start', points: [{ id: 2, x: 140, y: 120 }] },
+                { type: 'wait', ms: 120 },
+                { type: 'cancel' },
+                { type: 'wait', ms: 30 },
+            ]);
+            expect(log.map((e) => `${e.type}:${e.phase}`)).toEqual(['press:start', 'presscancel:cancel']);
+
+            // 3. 2-finger Pinch cancelled mid-pinch by browser touchCancel
+            log.length = 0;
+            await realTouchSequence(box, [
+                { type: 'start', points: [{ id: 3, x: 130, y: 140 }] },
+                { type: 'wait', ms: 16 },
+                { type: 'start', points: [{ id: 3, x: 130, y: 140 }, { id: 4, x: 190, y: 140 }] },
+                { type: 'wait', ms: 16 },
+                { type: 'move', points: [{ id: 3, x: 90, y: 140 }, { id: 4, x: 230, y: 140 }] },
+                { type: 'wait', ms: 16 },
+                { type: 'cancel' },
+                { type: 'wait', ms: 30 },
+            ]);
+            expect(log.map((e) => `${e.type}:${e.phase}`)).toEqual(['pinchstart:start', 'pinchcancel:cancel']);
+
+            // 4. Clean recovery on subsequent tap
+            log.length = 0;
+            await realTouchTap(box, { x: 160, y: 140, settleMs: 30 });
+            expect(log.map((e) => e.type)).toEqual(['tap']);
+        });
+
+        it('recognizes real CDP gestures on scrolled/CSS-transformed targets, nested managers, and simultaneous pinch+rotate+pan', async () => {
+            // 1. Scrolled document + CSS-scaled target
+            const spacer = document.createElement('div');
+            spacer.style.cssText = 'width:100%;height:500px;';
+            const scaled = document.createElement('div');
+            scaled.style.cssText = 'width:220px;height:220px;background:#e0e7ff;margin:40px;transform:scale(1.2);transform-origin:top left;';
+            const tail = document.createElement('div');
+            tail.style.cssText = 'width:100%;height:600px;';
+            root.append(spacer, scaled, tail);
+
+            window.scrollTo(0, 480);
+            await new Promise<void>((r) => requestAnimationFrame(() => r()));
+
+            try {
+                const pan = new Pan({ pointers: 0, threshold: 5 });
+                const pinch = new Pinch({ enable: true, threshold: 0.08 });
+                const rotate = new Rotate({ enable: true, threshold: 5 });
+                pan.recognizeWith(pinch, rotate);
+                pinch.recognizeWith(rotate);
+                const mc = track(new Manager(scaled, { recognizers: [pan, pinch, rotate] }));
+
+                const simEvents: CapturedEvent[] = [];
+                bindEvents(mc, 'panstart panend pinchstart pinchend rotatestart rotateend', (ev) => {
+                    simEvents.push(summarize(ev));
+                });
+
+                // Single 2-finger simultaneous translate + spread + 60deg CW rotation on scaled, scrolled target
+                const cx0 = 110;
+                const cy0 = 110;
+                const steps = 6;
+                const chain: Parameters<typeof realTouchSequence>[1] = [
+                    { type: 'start', points: [{ id: 1, x: cx0 - 35, y: cy0 }] },
+                    { type: 'wait', ms: 16 },
+                    { type: 'start', points: [{ id: 1, x: cx0 - 35, y: cy0 }, { id: 2, x: cx0 + 35, y: cy0 }] },
+                ];
+                for (let i = 1; i <= steps; i++) {
+                    const t = i / steps;
+                    const cx = cx0 + 45 * t;
+                    const cy = cy0 + 25 * t;
+                    const r = 35 + 45 * t;
+                    const rad = (60 * t * Math.PI) / 180;
+                    chain.push({ type: 'wait', ms: 16 });
+                    chain.push({
+                        type: 'move',
+                        points: [
+                            { id: 1, x: cx - r * Math.cos(rad), y: cy - r * Math.sin(rad) },
+                            { id: 2, x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) },
+                        ],
+                    });
+                }
+                chain.push({ type: 'end' });
+                chain.push({ type: 'wait', ms: 30 });
+
+                await realTouchSequence(scaled, chain);
+
+                expect(simEvents.some((e) => e.type === 'panstart' && e.isTrusted)).toBe(true);
+                expect(simEvents.some((e) => e.type === 'panend')).toBe(true);
+                expect(simEvents.find((e) => e.type === 'pinchend')?.scale).toBeGreaterThan(1.5);
+                expect(simEvents.find((e) => e.type === 'rotateend')?.rotation).toBeGreaterThan(35);
+
+                // 2. Nested parent (Pan) + child (Tap) managers with real browser touch
+                const parent = document.createElement('div');
+                parent.style.cssText = 'width:320px;height:220px;background:#eee;margin:16px;display:flex;align-items:center;justify-content:center;';
+                const child = document.createElement('div');
+                child.style.cssText = 'width:160px;height:120px;background:#ccc;';
+                parent.appendChild(child);
+                root.replaceChildren(parent);
+                window.scrollTo(0, 0);
+                await new Promise<void>((r) => requestAnimationFrame(() => r()));
+
+                const parentMgr = track(new Manager(parent, { recognizers: [new Pan({ direction: 'horizontal', threshold: 8 })] }));
+                const childMgr = track(new Manager(child, { recognizers: [new Tap()] }));
+                const parentLog: string[] = [];
+                const childLog: string[] = [];
+                bindEvents(parentMgr, 'panstart panend', (ev) => parentLog.push(ev.type));
+                bindEvents(childMgr, 'tap', (ev) => childLog.push(ev.type));
+
+                await realTouchTap(child, { x: 80, y: 60, settleMs: 30 });
+                expect(childLog).toEqual(['tap']);
+                expect(parentLog).toEqual([]);
+
+                childLog.length = 0;
+                await realTouchDrag(child, { from: [20, 60], to: [140, 60], steps: 6, stepMs: 16, settleMs: 30 });
+                expect(childLog).toEqual([]);
+                expect(parentLog).toEqual(['panstart', 'panend']);
+            } finally {
+                window.scrollTo(0, 0);
+            }
         });
     });
 });
