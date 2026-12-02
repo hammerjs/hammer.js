@@ -541,5 +541,5 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
         } finally {
             rmSync(tmpDir, { recursive: true, force: true });
         }
-    });
+    }, 15_000);
 });

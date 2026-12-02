@@ -233,11 +233,179 @@ export const realTap: BrowserCommand<[x: number, y: number]> = async (ctx, x, y)
     await ctx.page.touchscreen.tap(x + offset.x, y + offset.y);
 };
 
+export type CdpBatchStep =
+    | { type: 'touchStart'; points: TouchPointInput[] }
+    | { type: 'touchMove'; points: TouchPointInput[] }
+    | { type: 'touchEnd'; points: TouchPointInput[] }
+    | { type: 'touchCancel' }
+    | {
+        type: 'penDown' | 'penMove' | 'penUp';
+        x: number;
+        y: number;
+        button?: 'none' | 'left' | 'right' | 'middle';
+        buttons?: number;
+        force?: number;
+        tiltX?: number;
+        tiltY?: number;
+    }
+    | {
+        type: 'mouseDown' | 'mouseMove' | 'mouseUp';
+        x: number;
+        y: number;
+        button?: 'none' | 'left' | 'right' | 'middle';
+        buttons?: number;
+    }
+    | { type: 'wait'; ms: number };
+
+interface CachedCdpSession {
+    cdp: CDPSession;
+    touchEnabled: boolean;
+}
+
+const cachedCdpSessions = new WeakMap<object, Promise<CachedCdpSession>>();
+
+async function getCachedCdpSession(
+    ctx: Parameters<BrowserCommand<[]>>[0],
+    needTouch: boolean,
+): Promise<CDPSession> {
+    let entryPromise = cachedCdpSessions.get(ctx.page);
+    if (!entryPromise) {
+        entryPromise = ctx.context.newCDPSession(ctx.page).then((cdp) => {
+            ctx.page.once('close', () => {
+                cachedCdpSessions.delete(ctx.page);
+            });
+            return { cdp, touchEnabled: false };
+        });
+        cachedCdpSessions.set(ctx.page, entryPromise);
+    }
+    const entry = await entryPromise;
+    if (needTouch && !entry.touchEnabled) {
+        await entry.cdp.send('Emulation.setTouchEmulationEnabled', {
+            enabled: true,
+            maxTouchPoints: 5,
+        });
+        entry.touchEnabled = true;
+    }
+    return entry.cdp;
+}
+
+/**
+ * Detach any cached `CDPSession` for the current page (call in `afterAll` so touch emulation
+ * never leaks into other browser test files under `isolate: false`).
+ */
+export const releaseCdpSession: BrowserCommand<[]> = async (ctx) => {
+    const entryPromise = cachedCdpSessions.get(ctx.page);
+    if (!entryPromise) {
+        return;
+    }
+    cachedCdpSessions.delete(ctx.page);
+    try {
+        const entry = await entryPromise;
+        if (entry.touchEnabled) {
+            await entry.cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false }).catch(() => {});
+        }
+        await entry.cdp.detach().catch(() => {});
+    } catch {
+        // Ignore teardown errors if the page already closed
+    }
+};
+
+/**
+ * Dispatch a mixed batch of browser-trusted Chromium CDP touch, pen, and mouse events
+ * over a reused per-page `CDPSession` (minimizing IPC/session overhead for CDP fuzzing).
+ */
+export const realInputBatch: BrowserCommand<[steps: CdpBatchStep[]]> = async (ctx, steps) => {
+    const offset = await getFrameOffset(ctx);
+    const hasTouch = steps.some(
+        (s) => s.type === 'touchStart' || s.type === 'touchMove' || s.type === 'touchEnd' || s.type === 'touchCancel',
+    );
+    const cdp = await getCachedCdpSession(ctx, hasTouch);
+
+    const mapPoints = (points: TouchPointInput[]) =>
+        points.map((p) => ({
+            id: p.id,
+            x: Math.round(p.x + offset.x),
+            y: Math.round(p.y + offset.y),
+            ...(p.force !== undefined ? { force: p.force } : {}),
+            ...(p.radiusX !== undefined ? { radiusX: p.radiusX } : {}),
+            ...(p.radiusY !== undefined ? { radiusY: p.radiusY } : {}),
+        }));
+
+    for (const step of steps) {
+        switch (step.type) {
+            case 'touchStart':
+                await cdp.send('Input.dispatchTouchEvent', {
+                    type: 'touchStart',
+                    touchPoints: mapPoints(step.points),
+                });
+                break;
+            case 'touchMove':
+                await cdp.send('Input.dispatchTouchEvent', {
+                    type: 'touchMove',
+                    touchPoints: mapPoints(step.points),
+                });
+                break;
+            case 'touchEnd':
+                await cdp.send('Input.dispatchTouchEvent', {
+                    type: 'touchEnd',
+                    touchPoints: mapPoints(step.points),
+                });
+                break;
+            case 'touchCancel':
+                await cdp.send('Input.dispatchTouchEvent', {
+                    type: 'touchCancel',
+                    touchPoints: [],
+                });
+                break;
+            case 'penDown':
+            case 'penMove':
+            case 'penUp':
+                await cdp.send('Input.dispatchMouseEvent', {
+                    type: step.type === 'penDown'
+                        ? 'mousePressed'
+                        : (step.type === 'penMove' ? 'mouseMoved' : 'mouseReleased'),
+                    x: step.x + offset.x,
+                    y: step.y + offset.y,
+                    button: step.button ?? (step.type === 'penMove' ? 'none' : 'left'),
+                    buttons: step.buttons ?? (step.type === 'penUp' ? 0 : 1),
+                    clickCount: step.type === 'penMove' ? 0 : 1,
+                    ...(step.type !== 'penUp' ? {
+                        force: step.force ?? 0.5,
+                        tiltX: step.tiltX ?? 0,
+                        tiltY: step.tiltY ?? 0,
+                    } : {}),
+                    pointerType: 'pen',
+                });
+                break;
+            case 'mouseDown':
+            case 'mouseMove':
+            case 'mouseUp':
+                await cdp.send('Input.dispatchMouseEvent', {
+                    type: step.type === 'mouseDown'
+                        ? 'mousePressed'
+                        : (step.type === 'mouseMove' ? 'mouseMoved' : 'mouseReleased'),
+                    x: step.x + offset.x,
+                    y: step.y + offset.y,
+                    button: step.button ?? (step.type === 'mouseMove' ? 'none' : 'left'),
+                    buttons: step.buttons ?? (step.type === 'mouseUp' ? 0 : 1),
+                    clickCount: step.type === 'mouseMove' ? 0 : 1,
+                    pointerType: 'mouse',
+                });
+                break;
+            case 'wait':
+                await sleep(step.ms);
+                break;
+        }
+    }
+};
+
 export const pointerCommands = {
     realTouch,
     realPen,
     realMouse,
     realTap,
+    realInputBatch,
+    releaseCdpSession,
 };
 
 declare module 'vitest/browser' {
@@ -246,5 +414,7 @@ declare module 'vitest/browser' {
         realPen: (steps: RealPenStep[]) => Promise<void>;
         realMouse: (steps: RealMouseStep[]) => Promise<void>;
         realTap: (x: number, y: number) => Promise<void>;
+        realInputBatch: (steps: CdpBatchStep[]) => Promise<void>;
+        releaseCdpSession: () => Promise<void>;
     }
 }
