@@ -240,6 +240,17 @@ describe('Input Data & Session', () => {
         );
         expect(reanchored.deltaY).toBe(lifted3.deltaY);
         expect(reanchored.direction).toBe('none');
+        // Subsequent stationary move after re-anchor must also avoid 1-ULP drift into velocity or direction
+        const stationaryAfterReanchor = feedSession(
+            rebaseSession,
+            'move',
+            [{ pointerId: 1, clientX: 0, clientY: 100 }, { pointerId: 2, clientX: 10, clientY: 100 }],
+            [{ pointerId: 1, clientX: 0, clientY: 100 }],
+            220,
+        );
+        expect(stationaryAfterReanchor.deltaY).toBe(lifted3.deltaY);
+        expect(stationaryAfterReanchor.velocityY).toBe(0);
+        expect(stationaryAfterReanchor.direction).toBe('none');
     });
 
     it('3-finger Tap recognizes without distance jump; pointers[1] replacement rebases scale; throwing gesture listeners leave subsequent gestures healthy', () => {
