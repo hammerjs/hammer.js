@@ -70,7 +70,7 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
     private updateLinks(refs: readonly RecognizerRef[], isSimultaneous: boolean, add: boolean): this {
         for (const other of refs) {
             const resolved = resolveRecognizerRef(other, this);
-            if (resolved && (!add || resolved !== this)) {
+            if (resolved && resolved !== this) {
                 const ownSet = isSimultaneous ? this.simultaneous : this.requireFail;
                 const otherSet = isSimultaneous ? resolved.simultaneous : resolved.requiredBy;
                 if (add) {
@@ -156,34 +156,25 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
         this.manager?.completeAsync(this, frame, state);
     }
 
-    /** Return `true` when the attached `Manager` has been force-stopped for the current session. */
-    protected isStopped(): boolean {
-        return Boolean(this.manager?.isForcedStopped());
-    }
-
     /**
      * Emit gesture events via the attached manager for the current `state`:
      * emits `${event}start`/`${event}move` before `${event}` on `'began'`/`'changed'`,
      * and `${event}end`/`${event}cancel` after `${event}` on `'ended'`/`'cancelled'`.
      */
     protected emit(frame: GestureFrame, extra?: RecognizerEventExtra): void {
-        const manager = this.manager;
         const event = this.options.event;
-        if (!manager || !event || this.isStopped()) {
+        if (!this.manager || !event) {
             return;
         }
         const state = this.state;
         if (state === 'began' || state === 'changed') {
             this.emitEvent(state === 'began' ? `${event}start` : `${event}move`, frame, extra);
-            if (!canContinueEmit(this, manager)) {
+            if (this.state !== state) {
                 return;
             }
         }
         this.emitEvent(event, frame, extra);
-        if (state === 'ended' || state === 'cancelled') {
-            if (!canContinueEmit(this, manager)) {
-                return;
-            }
+        if ((state === 'ended' || state === 'cancelled') && this.state === state) {
             this.emitEvent(state === 'ended' ? `${event}end` : `${event}cancel`, frame, extra);
         }
     }
@@ -257,13 +248,6 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
      * Reset internal recognizer state.
      */
     reset(): void {}
-}
-
-function canContinueEmit(recognizer: Recognizer, manager: Manager): boolean {
-    return !manager.isForcedStopped() &&
-        recognizer.manager === manager &&
-        recognizer.state !== 'failed' &&
-        recognizer.state !== 'possible';
 }
 
 function resolveRecognizerRef(

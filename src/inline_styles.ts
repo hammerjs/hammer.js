@@ -39,8 +39,8 @@ export class InlineStyles {
     private style: CSSStyleDeclaration | null;
     private readonly saved = new Map<string, [string, string]>();
 
-    constructor(element: EventTarget | null) {
-        this.style = (element as (EventTarget & { style?: CSSStyleDeclaration }) | null)?.style ?? null;
+    constructor(element: EventTarget) {
+        this.style = (element as EventTarget & { style?: CSSStyleDeclaration }).style ?? null;
     }
 
     /**
@@ -65,7 +65,7 @@ export class InlineStyles {
      * Apply inline CSS properties, saving each property's original inline value and priority on first write.
      */
     apply(props: Readonly<CssProps>): void {
-        if (!this.style || typeof props !== 'object' || props === null) {
+        if (!this.style) {
             return;
         }
         for (const [key, value] of Object.entries(props)) {
@@ -77,7 +77,7 @@ export class InlineStyles {
     }
 
     /**
-     * Restore saved inline CSS properties (all, or a single property name) and clear their backup.
+     * Restore saved inline CSS properties (all, or a single already-resolved property name) and clear their backup.
      */
     restore(prop?: string): void {
         const style = this.style;
@@ -85,23 +85,10 @@ export class InlineStyles {
             return;
         }
         if (prop !== undefined) {
-            const kebab = toKebabCase(prop);
-            if (kebab.startsWith('-')) {
-                const saved = this.saved.get(kebab);
-                if (saved !== undefined) {
-                    restoreProperty(style, kebab, saved);
-                    this.saved.delete(kebab);
-                }
-                return;
-            }
-            for (const prefix of VENDOR_PREFIXES) {
-                const key = prefix + kebab;
-                const saved = this.saved.get(key);
-                if (saved !== undefined) {
-                    restoreProperty(style, key, saved);
-                    this.saved.delete(key);
-                    return;
-                }
+            const saved = this.saved.get(prop);
+            if (saved !== undefined) {
+                restoreProperty(style, prop, saved);
+                this.saved.delete(prop);
             }
             return;
         }

@@ -99,7 +99,7 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
             expect(/ - \d{4}-\d{2}-\d{2}/.test(code.slice(0, 200))).toBe(false);
         }
         const dtsCode = readFileSync(path.join(distDir, 'index.d.ts'), 'utf8');
-        for (const internalName of ['session', 'stopped', 'curRecognizer', 'handlePointer', 'emitFrame', 'isForcedStopped', 'claimRecognizer', 'releaseRecognizer', 'detachLinks', 'requireFail', 'simultaneous']) {
+        for (const internalName of ['session', 'stopped', 'curRecognizer', 'handlePointer', 'emitFrame', 'isStopped', 'releaseRecognizer', 'detachLinks', 'requireFail', 'simultaneous']) {
             expect(new RegExp(`\\b${internalName}\\s*[:(]`).test(dtsCode)).toBe(false);
         }
     });
@@ -153,7 +153,7 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
         expect(pkgMod.default).toBe(esmMod.default);
     });
 
-    it('exposes window/self Hammer in global IIFE bundles and guards frozen or headless globals', () => {
+    it('exposes window.Hammer in global IIFE bundles and stays safe in headless globals', () => {
         const globalCode = readFileSync(path.join(distDir, 'hammer.global.js'), 'utf8');
         const globalMinCode = readFileSync(path.join(distDir, 'hammer.global.min.js'), 'utf8');
 
@@ -184,23 +184,12 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
             }
             const GlobalRecognizer = winHammer.Recognizer as { prototype: Record<string, unknown> };
             const GlobalSimple = winHammer.SimpleRecognizer as new () => Record<string, unknown>;
-            for (const hook of ['emitEvent', 'completeAsync', 'isStopped']) {
+            for (const hook of ['emitEvent', 'completeAsync']) {
                 expect(typeof GlobalRecognizer.prototype[hook]).toBe('function');
             }
             expect(new GlobalSimple().minPointers).toBe(1);
 
-            // Web Worker self (no window)
-            const workerSandbox: Record<string, unknown> = { console };
-            workerSandbox.self = workerSandbox;
-            vm.runInNewContext(code, workerSandbox, { filename: label });
-            expect(typeof workerSandbox.Hammer).toBe('function');
-
-            // Frozen window global (must not throw)
-            const frozenWin = Object.freeze({ console }) as Record<string, unknown>;
-            expect(() => vm.runInNewContext(code, { window: frozenWin, console }, { filename: label })).not.toThrow();
-            expect(frozenWin.Hammer).toBeUndefined();
-
-            // SSR / headless context without window or self
+            // SSR / headless context without window
             expect(() => vm.runInNewContext(code, { console }, { filename: label })).not.toThrow();
         }
     });

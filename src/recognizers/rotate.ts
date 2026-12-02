@@ -36,7 +36,7 @@ export class Rotate extends SimpleRecognizer<RotateOptions> {
 
     protected override test(frame: GestureFrame): boolean {
         return super.test(frame) &&
-            (this.state === 'began' || this.state === 'changed' || Math.abs(frame.rotation) > this.options.threshold!);
+            (this.isActive() || Math.abs(frame.rotation) > this.options.threshold!);
     }
 
     protected override emit(frame: GestureFrame): void {

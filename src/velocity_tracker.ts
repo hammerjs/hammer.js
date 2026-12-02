@@ -42,14 +42,10 @@ export class VelocityTracker {
      * backward clock jumps, sub-ms deduplication, and bounded ring-buffer recycling.
      */
     addSample(timeStamp: number, x: number, y: number): void {
-        if (!Number.isFinite(timeStamp) || !Number.isFinite(x) || !Number.isFinite(y)) {
-            return;
-        }
-
         if (this.size > 0) {
             const lastIdx = (this.head + this.size - 1) & CAPACITY_MASK;
             const dt = timeStamp - this.t[lastIdx];
-            if (dt > VELOCITY_ASSUME_STOPPED_MS || dt < -VELOCITY_HORIZON_MS) {
+            if (dt > VELOCITY_ASSUME_STOPPED_MS) {
                 this.reset();
             } else if (dt < 0) {
                 return;
@@ -88,42 +84,38 @@ export class VelocityTracker {
     ): void {
         // getCoalescedEvents() landed in Safari 18.2 (Baseline Newly available), so keep the runtime guard
         if (singlePointer && srcEvent.timeStamp > 0) {
-            const getCoalesced = (srcEvent as PointerEvent).getCoalescedEvents;
-            if (typeof getCoalesced === 'function') {
-                const coalesced = getCoalesced.call(srcEvent);
-                if (coalesced.length > 1) {
-                    let lastRecordedT = -1;
-                    let lastRecordedX = 0;
-                    let lastRecordedY = 0;
-                    const pe = srcEvent as PointerEvent;
+            const pe = srcEvent as PointerEvent;
+            const coalesced = pe.getCoalescedEvents?.();
+            if (coalesced && coalesced.length > 1) {
+                let latestT = this.size > 0 ? this.t[(this.head + this.size - 1) & CAPACITY_MASK] : -Infinity;
+                let lastRecordedT = -1;
+                let lastRecordedX = 0;
+                let lastRecordedY = 0;
 
-                    for (const c of coalesced) {
-                        const cTime = c.timeStamp;
-                        const latestT = this.size > 0 ? this.t[(this.head + this.size - 1) & CAPACITY_MASK] : undefined;
-                        if (
-                            cTime > 0 &&
-                            (timeStamp - cTime) >= VELOCITY_MIN_SAMPLE_INTERVAL_MS &&
-                            (timeStamp - cTime) <= VELOCITY_HORIZON_MS &&
-                            (latestT === undefined || (cTime - latestT) >= VELOCITY_MIN_COALESCED_INTERVAL_MS)
-                        ) {
-                            const cx = x + (c.clientX - pe.clientX);
-                            const cy = y + (c.clientY - pe.clientY);
-                            if (Number.isFinite(cx) && Number.isFinite(cy)) {
-                                this.addSample(cTime, cx, cy);
-                                lastRecordedT = cTime;
-                                lastRecordedX = cx;
-                                lastRecordedY = cy;
-                            }
-                        }
-                    }
-
+                for (const c of coalesced) {
+                    const cTime = c.timeStamp;
                     if (
-                        lastRecordedT !== -1 &&
-                        lastRecordedX === x && lastRecordedY === y &&
-                        (timeStamp - lastRecordedT) <= VSYNC_DUPLICATE_WINDOW_MS
+                        cTime > 0 &&
+                        (timeStamp - cTime) >= VELOCITY_MIN_SAMPLE_INTERVAL_MS &&
+                        (timeStamp - cTime) <= VELOCITY_HORIZON_MS &&
+                        (cTime - latestT) >= VELOCITY_MIN_COALESCED_INTERVAL_MS
                     ) {
-                        return;
+                        const cx = x + (c.clientX - pe.clientX);
+                        const cy = y + (c.clientY - pe.clientY);
+                        this.addSample(cTime, cx, cy);
+                        latestT = cTime;
+                        lastRecordedT = cTime;
+                        lastRecordedX = cx;
+                        lastRecordedY = cy;
                     }
+                }
+
+                if (
+                    lastRecordedT !== -1 &&
+                    lastRecordedX === x && lastRecordedY === y &&
+                    (timeStamp - lastRecordedT) <= VSYNC_DUPLICATE_WINDOW_MS
+                ) {
+                    return;
                 }
             }
         }
@@ -136,7 +128,7 @@ export class VelocityTracker {
      * and records 1-frame or stationary-then-flick liftoffs.
      */
     endSample(timeStamp: number, x: number, y: number): void {
-        if (this.size === 0 || !Number.isFinite(timeStamp)) {
+        if (this.size === 0) {
             return;
         }
         const lastIdx = (this.head + this.size - 1) & CAPACITY_MASK;
@@ -145,7 +137,7 @@ export class VelocityTracker {
         const lastY = this.y[lastIdx];
         const dt = timeStamp - lastT;
 
-        if (dt > VELOCITY_ASSUME_STOPPED_MS || dt < -VELOCITY_HORIZON_MS) {
+        if (dt > VELOCITY_ASSUME_STOPPED_MS) {
             this.reset();
         } else if (
             dt >= VELOCITY_MIN_SAMPLE_INTERVAL_MS &&
@@ -184,46 +176,40 @@ export class VelocityTracker {
             }
 
             const oldestIdx = (head + startOffset) & CAPACITY_MASK;
-            const span = newestTime - t[oldestIdx];
-            if (span > 0) {
-                const invSpan = 1 / span;
+            const invSpan = 1 / (newestTime - t[oldestIdx]);
+            if (len - startOffset === 2) {
                 velocityX = (newestX - x[oldestIdx]) * invSpan;
                 velocityY = (newestY - y[oldestIdx]) * invSpan;
+            } else {
+                let sw = 1;
+                let st = 0;
+                let stt = 0;
+                let sx = 0;
+                let stx = 0;
+                let sy = 0;
+                let sty = 0;
 
-                if (len - startOffset > 2) {
-                    let sw = 1;
-                    let st = 0;
-                    let stt = 0;
-                    let sx = 0;
-                    let stx = 0;
-                    let sy = 0;
-                    let sty = 0;
+                for (let i = startOffset; i < len - 1; i++) {
+                    const idx = (head + i) & CAPACITY_MASK;
+                    const tau = (t[idx] - newestTime) * invSpan;
+                    const u = 1 + tau;
+                    const w = 0.1 + 0.9 * u * u;
+                    const wt = w * tau;
+                    const dx = x[idx] - newestX;
+                    const dy = y[idx] - newestY;
 
-                    for (let i = startOffset; i < len - 1; i++) {
-                        const idx = (head + i) & CAPACITY_MASK;
-                        const tau = (t[idx] - newestTime) * invSpan;
-                        const u = 1 + tau;
-                        const w = 0.1 + 0.9 * u * u;
-                        const wt = w * tau;
-                        const dx = x[idx] - newestX;
-                        const dy = y[idx] - newestY;
-
-                        sw += w;
-                        st += wt;
-                        stt += wt * tau;
-                        sx += w * dx;
-                        stx += wt * dx;
-                        sy += w * dy;
-                        sty += wt * dy;
-                    }
-
-                    let denom = sw * stt - st * st;
-                    if (denom > 1e-12) {
-                        denom = invSpan / denom;
-                        velocityX = (sw * stx - st * sx) * denom;
-                        velocityY = (sw * sty - st * sy) * denom;
-                    }
+                    sw += w;
+                    st += wt;
+                    stt += wt * tau;
+                    sx += w * dx;
+                    stx += wt * dx;
+                    sy += w * dy;
+                    sty += wt * dy;
                 }
+
+                const scale = invSpan / (sw * stt - st * st);
+                velocityX = (sw * stx - st * sx) * scale;
+                velocityY = (sw * sty - st * sy) * scale;
             }
         }
 

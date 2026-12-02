@@ -6,7 +6,7 @@
 
 ##### Breaking Changes
 - **TypeScript rewrite & pure ESM package (`"type": "module"`):** Rewrote the entire source tree in strict TypeScript (`src/*.ts`) built with `tsdown` (`rolldown` + `oxc`), publishing `dist/index.js` + `dist/index.d.ts` via `package.json` `"exports"`. Exported runtime surface is strictly lean and tree-shakeable: default (`Hammer`) and named `Hammer`, `Manager`, `Recognizer`, `SimpleRecognizer`, `Tap`, `Pan`, `Swipe`, `Pinch`, `QuickScale`, `Rotate`, `Press`, `VERSION`, plus public TypeScript types. Importing `hammerjs` never mutates `window.Hammer`.
-- **Opt-in browser global build (`hammerjs/global`):** Standalone `<script>` / CDN global exposure (`window.Hammer` / `self.Hammer`) is opt-in via `dist/hammer.global.js` (`"exports"."./global"`), `dist/hammer.global.min.js` (`"jsdelivr"` / `"unpkg"`), and `dist/hammer.global.d.ts`, with `"sideEffects": ["./dist/hammer.global.js", "./dist/hammer.global.min.js"]`. Dropped AMD/UMD and CommonJS wrappers.
+- **Opt-in browser global build (`hammerjs/global`):** Standalone `<script>` / CDN global exposure (`window.Hammer`) is opt-in via `dist/hammer.global.js` (`"exports"."./global"`), `dist/hammer.global.min.js` (`"jsdelivr"` / `"unpkg"`), and `dist/hammer.global.d.ts`, with `"sideEffects": ["./dist/hammer.global.js", "./dist/hammer.global.min.js"]`. Dropped AMD/UMD and CommonJS wrappers.
 - **Native ES2022 classes & `new Hammer(el)` required:** `Hammer` (a subclass of `Manager`), `Manager`, `Recognizer`, `SimpleRecognizer` (replacing `AttrRecognizer`), and all built-in recognizers (`Tap`, `Pan`, `Swipe`, `Pinch`, `QuickScale`, `Rotate`, `Press`) are native ES2022 classes and must be constructed with `new`. Dropped tuple syntax in `ManagerOptions.recognizers` (pass recognizer instances directly, e.g. `[new Pan()]`).
 - **New `QuickScale` one-handed zoom recognizer (`QuickScale`, `QuickScaleEvent`, `QuickScaleOptions`):** Two-step tap + vertical drag zoom recognizer (disabled by default in the `Hammer` preset like `Pinch`/`Rotate`) that locks `ev.center` to the priming tap anchor, emits cumulative exponential `ev.scale` (`2 ** (dy / sensitivity)`, drag down zooms in, negative `sensitivity` inverts), and dynamically switches `touch-action` (`'manipulation'` while idle → `'pan-x'` only after the priming tap until `interval` expires or scaling finishes) so native vertical page scrolling remains intact.
 - **Single event names & no sugar events:**
@@ -22,10 +22,9 @@
   - Removed `offsetDirection`, `additionalEvent`, `changedPointers`, `maxPointers`, `pointerType`, and `ev.preventDefault()` from emitted `RecognizerEvent` objects (use `ev.srcEvent.pointerType` and `ev.srcEvent.preventDefault()`; `offsetDirection`, `changedPointers`, and `maxPointers` remain on `GestureFrame` for custom recognizer subclasses).
   - Scoped gesture-specific properties with typed `Manager.on()` / `Manager.off()` / `Manager.emit()` overloads (`RecognizerEventMap` + `RecognizerEventFor<S>`): `tapCount` only on `TapEvent` (`tap`, `doubletap`), `scale` only on `PinchEvent` (`pinch*`) and `QuickScaleEvent` (`quickscale*`), and `rotation` only on `RotateEvent` (`rotate*`).
 - **Tightened public contract & protected hooks:**
-  - Made `Manager.options`, `Manager.recognizers`, `Manager.touchAction`, `Recognizer.options`, and all built-in `static readonly defaults` read-only in TypeScript, and prevented external mutation of `Manager.recognizers` via a cached snapshot.
+  - Made `Manager.options`, `Manager.recognizers`, `Manager.touchAction`, `Recognizer.options`, and all built-in `static readonly defaults` read-only in TypeScript.
   - Unified `Press` onto continuous recognizer states (`'possible'` → `'began'` while held → `'ended'` on `pressup` / `'cancelled'` on invalidation), eliminating emission-time state mutation.
   - Narrowed subclass extension hooks `Recognizer.process`, `Recognizer.emit`, and `SimpleRecognizer.test` (and built-in overrides) to `protected`.
-  - Added fail-fast `TypeError` guard for invalid `element` in `new Manager()`, and guarded `Manager.get('')`, `Manager.emit('')`, and non-array/prototype inputs in `resolveDirection()`.
 - **Pointer Events & native CSS `touch-action` only:**
   - Removed `TouchInput`, `MouseInput`, `TouchMouseInput`, `SingleTouchInput`, `PointerEventInput`, `Input`, `TouchAction` class exports, the `inputClass` option, IE10 `MSPointer*` names, and the JS `preventDefault()` `touch-action` polyfill.
   - Internalized `PointerTracker`, `GestureSession`, `VelocityTracker`, `EventEmitter`, and `InlineStyles` as clean single-responsibility internal modules.
@@ -37,18 +36,18 @@
 
 ##### Security, Performance & Bug Fixes
 - **Event isolation & immutability:** Eliminated shared-object `ev.type` clobbering across emits within a frame, kept `Pan`'s axis-clamped direction local to `Pan` without mutating simultaneous `Rotate` frames, and tightened `ev.srcEvent` to `PointerEvent | FocusEvent`.
-- **Lean, clobber-safe DOM target resolution (`src/dom.ts`):** Consolidated `getWindowForElement()` and Shadow DOM/slot/iframe-aware `resolveEventTarget()` using native `Node.prototype.contains`, `getRootNode({ composed: true })`, and `srcEvent.composedPath()`, resisting `<form>`/`<img>` DOM clobbering.
-- **CSS inline style management (`src/inline_styles.ts`):** Uses `CSS.supports()` and `CSSStyleDeclaration.setProperty()` / `removeProperty()`, preserving original inline values and `!important` priorities on restore and ignoring prototype/hostile keys.
-- **Hot-path optimizations:** Reuses cached `recognizers` snapshot during recognition, skips event allocation when no listeners and `domEvents: false`, bounds velocity motion checks to the 100 ms horizon, and keeps plain `static readonly defaults` literals so ESM tree-shaking works with zero annotations.
+- **Lean DOM target resolution (`src/dom.ts`):** Consolidated `getWindowForElement()` and Shadow DOM/slot/iframe-aware `resolveEventTarget()` using native `Node.prototype.contains`, `getRootNode({ composed: true })`, and `srcEvent.composedPath()`.
+- **CSS inline style management (`src/inline_styles.ts`):** Uses `CSS.supports()` and `CSSStyleDeclaration.setProperty()` / `removeProperty()`, preserving original inline values and `!important` priorities on restore.
+- **Hot-path optimizations:** Copy-on-write `recognizers` list during recognition, skips event allocation when no listeners and `domEvents: false`, bounds velocity motion checks to the 100 ms horizon, and keeps plain `static readonly defaults` literals so ESM tree-shaking works with zero annotations.
 - **Multi-pointer & pen fixes:** Uniform rebased `distance`/`angle` across 3+ fingers, chorded pen barrel-button checks via `!(ev.buttons & 1)`, and `SimpleRecognizer` `pointers: 0` continuity across partial liftoff.
 
 ##### Build, Tests & Bundle Size
 - Replaced Grunt, ESLint, UglifyJS/Terser, QUnit, Puppeteer, `hammer-simulator`, and `jquery-hammerjs` with `tsdown` (`rolldown`), `oxlint --deny-warnings`, `publint`, TypeScript 7, and **Vitest 5 Browser Mode** (`@vitest/browser-playwright` + `@vitest/coverage-v8`), running in headless Chromium locally and across **Chromium, Firefox, and WebKit** in CI.
 - Added package tests verifying ESM/SSR safety, `HammerGlobal` `.d.ts` key parity, Rolldown tree-shaking, bundle-size budgets, stale-`dist/` detection, and external TypeScript consumer checks (`NodeNext` + `Bundler`).
 - Measured bundle sizes vs `2.1.0-rc.3` (`33.3 kB` min / `11.2 kB` gzip):
-  - Full browser global (`dist/hammer.global.min.js`): `29.25 kB` raw | `8.98 kB` gzip (`-20%`) | `8.15 kB` brotli
-  - Tree-shaken ESM (`import { Manager, Pan }`, minified): `22.17 kB` raw | `7.19 kB` gzip (`-36%`) | `6.56 kB` brotli
-  - TypeScript declarations (`dist/index.d.ts`): `25.19 kB` raw | `6.08 kB` gzip | `5.28 kB` brotli
+  - Full browser global (`dist/hammer.global.min.js`): `26.49 kB` raw | `8.17 kB` gzip (`-27%`) | `7.41 kB` brotli
+  - Tree-shaken ESM (`import { Manager, Pan }`, minified): `19.66 kB` raw | `6.46 kB` gzip (`-42%`) | `5.87 kB` brotli
+  - TypeScript declarations (`dist/index.d.ts`): `25.03 kB` raw | `6.04 kB` gzip | `5.25 kB` brotli
 
 
 ### 2.1.0-rc.3, 2026-11-30

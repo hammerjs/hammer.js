@@ -27,13 +27,10 @@ export class SimpleRecognizer<TOptions extends SimpleRecognizerOptions = SimpleR
     }
 
     protected override process(frame: GestureFrame): RecognizerState {
-        const { state } = this;
         const { phase } = frame;
+        const isRecognized = this.isActive();
 
-        const isRecognized = state === 'began' || state === 'changed';
-        const isValid = this.test(frame);
-
-        if (phase === 'cancel' || !isValid) {
+        if (phase === 'cancel' || !this.test(frame)) {
             return isRecognized ? 'cancelled' : 'failed';
         }
         if (phase === 'end') {

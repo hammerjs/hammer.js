@@ -18,15 +18,12 @@ function getTimeStamp(ev: Event): number {
     return ev.timeStamp > 0 ? ev.timeStamp : performance.now();
 }
 
-function toPointerPhase(type: string): GesturePhase | undefined {
-    switch (type) {
-        case 'pointerdown': return 'start';
-        case 'pointermove': return 'move';
-        case 'pointerup': return 'end';
-        case 'pointercancel': return 'cancel';
-        default: return undefined;
-    }
-}
+const POINTER_PHASES: Record<string, GesturePhase> = {
+    pointerdown: 'start',
+    pointermove: 'move',
+    pointerup: 'end',
+    pointercancel: 'cancel',
+};
 
 const POINTER_WINDOW_EVENTS = ['pointermove', 'pointerup', 'pointercancel', 'blur'] as const;
 
@@ -134,32 +131,24 @@ export class PointerTracker {
     }
 
     private handler(ev: PointerEvent | FocusEvent): void {
-        if (this.destroyed) {
-            return;
-        }
         const { store } = this;
         let removePointer = false;
 
         if (ev.type === 'blur') {
-            if (store.length) {
-                const cancelled = store.slice();
-                store.length = 0;
-                this.unbindWindowEvents();
-                this.callback('cancel', {
-                    pointers: cancelled,
-                    changedPointers: cancelled,
-                    timeStamp: getTimeStamp(ev),
-                    srcEvent: ev,
-                });
-            }
+            const cancelled = store.slice();
+            store.length = 0;
+            this.unbindWindowEvents();
+            this.callback('cancel', {
+                pointers: cancelled,
+                changedPointers: cancelled,
+                timeStamp: getTimeStamp(ev),
+                srcEvent: ev,
+            });
             return;
         }
 
         const pe = ev as PointerEvent;
-        let phase = toPointerPhase(pe.type);
-        if (!phase || (phase !== 'start' && !store.length)) {
-            return;
-        }
+        let phase: GesturePhase = POINTER_PHASES[pe.type];
         const { pointerType } = pe;
 
         if (this.pointerTypes && !this.pointerTypes.includes(pointerType)) {

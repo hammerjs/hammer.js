@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { normalizeAngle } from '../../src/geometry.ts';
 import { Manager } from '../../src/manager.ts';
 import type { GestureFrame } from '../../src/gesture_session.ts';
 import { Tap } from '../../src/recognizers/tap.ts';
@@ -143,7 +142,7 @@ describe('Input Data & Session', () => {
         expect(midStream.deltaY).toBe(0);
     });
 
-    it('GestureSession clears multi-touch on lift-and-retouch, rebases on 3->2 liftoff and lower-ID insertion, and guards empty pointers/normalizeAngle(-0)', () => {
+    it('GestureSession clears multi-touch on lift-and-retouch and rebases on 3->2 liftoff and lower-ID insertion', () => {
         // 1. Lift-and-retouch without 1-finger move clears stale multi-touch baseline
         let session = new GestureSession();
         const f1 = { pointerId: 1, clientX: 0, clientY: 0 };
@@ -185,13 +184,6 @@ describe('Input Data & Session', () => {
         const inserted = feedSession(session, 'start', [low, a, b2], [low], 30);
         expect(Math.abs(inserted.scale - 2)).toBeLessThan(1e-6);
         expect(Math.abs(inserted.rotation)).toBeLessThan(1e-6);
-
-        // 4. Empty pointers array does not throw when multi-touch was active
-        const emptyOut = feedSession(session, 'cancel', [], [], 40);
-        expect(emptyOut.scale).toBe(1);
-
-        // 5. normalizeAngle(-0) returns +0
-        expect(1 / normalizeAngle(-0)).toBe(Number.POSITIVE_INFINITY);
     });
 
     it('GestureSession.isActive() clears on final end and cancel', () => {

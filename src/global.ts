@@ -24,14 +24,6 @@ class HammerGlobal extends Hammer {
     static Tap = Tap;
 }
 
-const globalTarget = typeof window !== 'undefined'
-    ? window
-    : (typeof self !== 'undefined' ? self : null);
-
-if (globalTarget) {
-    try {
-        (globalTarget as typeof globalThis & { Hammer?: typeof HammerGlobal }).Hammer = HammerGlobal;
-    } catch {
-        // Ignore non-writable or frozen global objects
-    }
+if (typeof window !== 'undefined') {
+    (window as Window & { Hammer?: typeof HammerGlobal }).Hammer = HammerGlobal;
 }

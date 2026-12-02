@@ -198,21 +198,7 @@ describe('EventEmitter & DOM Events', () => {
         expect(outerEvents[0].target).toBe(shadowLeaf);
     });
 
-    it('domEvents: true falls back to manager.element and uses target realm Event', () => {
-        const manager = track(new Manager(el, { domEvents: true, recognizers: [] }));
-        let received: Event | null = null;
-        const onEvent = (ev: Event) => {
-            received = ev;
-        };
-
-        el.addEventListener('notarget', onEvent, false);
-        try {
-            manager.emit('notarget', { srcEvent: createSrcEvent() } as unknown as RecognizerEvent);
-            expect((received as Event | null)?.type).toBe('notarget');
-        } finally {
-            el.removeEventListener('notarget', onEvent, false);
-        }
-
+    it('domEvents: true uses target realm Event constructor across iframes', () => {
         const iframe = document.createElement('iframe');
         document.body.appendChild(iframe);
         try {

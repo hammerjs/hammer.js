@@ -91,7 +91,7 @@ describe('utils', () => {
         }
     });
 
-    it('resolveEventTarget handles HTML, SVG, window, detached nodes, Shadow DOM, and DOM clobbering', () => {
+    it('resolveEventTarget handles HTML, SVG, window, detached nodes, and Shadow DOM', () => {
         const root = document.createElement('div');
         const mid = document.createElement('div');
         const leaf = document.createElement('span');
@@ -121,26 +121,6 @@ describe('utils', () => {
             expect(resolveEventTarget(targetEvent(window), window)).toBe(window);
             expect(resolveEventTarget(targetEvent(detached), window)).toBe(window);
 
-            // Detached <a> has a string .host property and must never throw or match an ancestor
-            const detachedAnchor = document.createElement('a');
-            detachedAnchor.href = 'https://example.com/';
-            expect(resolveEventTarget(targetEvent(detachedAnchor), root)).toBe(root);
-
-            // Window named-access DOM clobbering (#parentNode / #assignedSlot)
-            const clobberParentDiv = document.createElement('div');
-            clobberParentDiv.id = 'parentNode';
-            const clobberSlotDiv = document.createElement('div');
-            clobberSlotDiv.id = 'assignedSlot';
-            document.body.appendChild(clobberParentDiv);
-            document.body.appendChild(clobberSlotDiv);
-            try {
-                expect(resolveEventTarget(targetEvent(document.body), root)).toBe(root);
-                expect(resolveEventTarget(targetEvent(window), root)).toBe(root);
-            } finally {
-                clobberParentDiv.remove();
-                clobberSlotDiv.remove();
-            }
-
             // Shadow DOM traversal (composedPath retargeting + shadow host traversal)
             const outer = document.createElement('div');
             const host = document.createElement('div');
@@ -159,12 +139,6 @@ describe('utils', () => {
             expect(resolveEventTarget(targetEvent(shadowLeaf), outer)).toBe(shadowLeaf);
             expect(resolveEventTarget(targetEvent(shadow), host)).toBe(shadow);
             expect(resolveEventTarget(targetEvent(shadowLeaf), unrelated)).toBe(unrelated);
-
-            // Non-Node EventTarget must fall back to managerElement without throwing
-            const customTarget = new EventTarget();
-            expect(resolveEventTarget(targetEvent(customTarget), root)).toBe(root);
-            expect(resolveEventTarget(targetEvent(root), customTarget)).toBe(customTarget);
-            expect(resolveEventTarget(targetEvent(customTarget), customTarget)).toBe(customTarget);
         } finally {
             root.remove();
         }
@@ -217,12 +191,9 @@ describe('utils', () => {
         expect(getDirection(-50, 50)).toBe('left');
         expect(getDirection(10, 50)).toBe('down');
         expect(getDirection(10, -50)).toBe('up');
-        expect(getDirection(Number.NaN, 0)).toBe('none');
-        expect(getDirection(0, Number.NaN)).toBe('none');
-        expect(getDirection(Number.NaN, Number.NaN)).toBe('none');
     });
 
-    it('getCenter and GestureSession.createFrame preserve sub-pixel precision and handle empty pointers', () => {
+    it('getCenter and GestureSession.createFrame preserve sub-pixel precision', () => {
         const singleCenter = getCenter([{ clientX: 10.25, clientY: 20.75 }]);
         expect(singleCenter.x).toBe(10.25);
         expect(singleCenter.y).toBe(20.75);
@@ -233,10 +204,6 @@ describe('utils', () => {
         ]);
         expect(multiCenter.x).toBe(10.75);
         expect(multiCenter.y).toBe(20.75);
-
-        const emptyCenter = getCenter([]);
-        expect(emptyCenter.x).toBe(0);
-        expect(emptyCenter.y).toBe(0);
 
         const session = new GestureSession();
         const pt = [{ clientX: 12.4, clientY: 34.6 }] as PointerEvent[];

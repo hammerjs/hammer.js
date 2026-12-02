@@ -271,31 +271,13 @@ describe('Pan Gesture', () => {
         pan.set({ direction: 'vertical' });
         expect(pan.getTouchAction()).toEqual(['pan-x']);
 
-        // Empty array, unknown strings, prototype keys, and legacy numeric bitmasks fail closed
+        // Empty direction array produces no touch-action tokens
         pan.set({ direction: [] });
         expect(pan.getTouchAction()).toEqual([]);
-        pan.set({ direction: 'diagonal' as unknown as 'all' });
-        expect(pan.getTouchAction()).toEqual([]);
-        pan.set({ direction: 'toString' as unknown as 'all' });
-        expect(pan.getTouchAction()).toEqual([]);
-        pan.set({ direction: 6 as unknown as 'all' });
-        expect(pan.getTouchAction()).toEqual([]);
-        pan.set({ direction: ['left', 'constructor' as unknown as 'left'] });
-        expect(pan.getTouchAction()).toEqual(['pan-y']);
     });
 
-    it('SimpleRecognizer re-evaluates test() on active frames (dynamic empty direction and custom subclasses)', () => {
-        // 1. Dynamic pan.set({ direction: [] }) mid-pan cancels active gesture
-        const pan = new Pan({ direction: 'horizontal', threshold: 5 });
-        hammer.add(pan);
-        const panEvents = recordEvents(hammer, 'panstart panmove pancancel');
-        feedPoint(hammer, 'start', 10, 10, { target: el, timeStamp: 10 });
-        feedPoint(hammer, 'move', 30, 10, { target: el, timeStamp: 20 });
-        pan.set({ direction: [] });
-        feedPoint(hammer, 'move', 50, 10, { target: el, timeStamp: 30 });
-        expect(panEvents).toEqual(['panstart', 'pancancel']);
-
-        // 2. Custom SimpleRecognizer subclass overriding test() cancels when test() turns false mid-gesture
+    it('SimpleRecognizer re-evaluates test() on active frames for custom subclasses', () => {
+        // Custom SimpleRecognizer subclass overriding test() cancels when test() turns false mid-gesture
         let allowActive = true;
         class BoundedRecognizer extends SimpleRecognizer {
             static override readonly defaults = { event: 'bounded', pointers: 1 };
@@ -303,7 +285,6 @@ describe('Pan Gesture', () => {
                 return super.test(frame) && allowActive && frame.distance >= 5;
             }
         }
-        hammer.remove(pan);
         hammer.add(new BoundedRecognizer());
         const customEvents = recordEvents(hammer, 'boundedstart boundedmove boundedcancel');
         feedPoint(hammer, 'start', 10, 10, { target: el, timeStamp: 100 });

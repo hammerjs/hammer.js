@@ -111,7 +111,7 @@ export class Tap extends Recognizer<TapOptions> {
             }
         } else if (
             !validMovement ||
-            (reqPointers > 0 && (frame.pointers.length > reqPointers || frame.maxPointers > reqPointers)) ||
+            (reqPointers > 0 && frame.maxPointers > reqPointers) ||
             (frame.phase === 'end' && (reqPointers > 0 || validPointers || !validTouchTime)) ||
             frame.phase === 'cancel'
         ) {
@@ -128,8 +128,6 @@ export class Tap extends Recognizer<TapOptions> {
     }
 
     protected override emit(frame: GestureFrame): void {
-        if (this.state === 'recognized') {
-            super.emit(frame, { tapCount: this.count });
-        }
+        super.emit(frame, { tapCount: this.count });
     }
 }

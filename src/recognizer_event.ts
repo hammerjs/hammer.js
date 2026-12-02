@@ -89,20 +89,15 @@ export function createRecognizerEvent(
     if (extra) {
         assignDefined(event as unknown as Record<string, unknown>, extra);
     }
-    (event as { center: Point }).center = { x: event.center.x, y: event.center.y };
     return event;
 }
 
 /**
  * Dispatch a composed DOM `Event` with `event.gesture = data`.
  */
-export function triggerDomEvent(event: string, data: RecognizerEvent, fallbackTarget: EventTarget): void {
-    const target = data.target || fallbackTarget;
-    if (!target.dispatchEvent) {
-        return;
-    }
-    const EventCtor = (getWindowForElement(target) as Window & typeof globalThis).Event;
+export function triggerDomEvent(event: string, data: RecognizerEvent): void {
+    const EventCtor = (getWindowForElement(data.target) as Window & typeof globalThis).Event;
     const gestureEvent = new EventCtor(event, DOM_EVENT_INIT) as Event & { gesture: RecognizerEvent };
     gestureEvent.gesture = data;
-    target.dispatchEvent(gestureEvent);
+    data.target.dispatchEvent(gestureEvent);
 }

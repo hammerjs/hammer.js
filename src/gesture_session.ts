@@ -118,7 +118,8 @@ export class GestureSession {
         const deltaX = center.x - this.anchorX;
         const deltaY = center.y - this.anchorY;
 
-        if (pointers.length <= 1 && !this.multiActive) {
+        if (pointers.length <= 1) {
+            this.multiActive = false;
             this.scale = 1;
             this.rotation = 0;
         } else {
@@ -194,43 +195,26 @@ export class GestureSession {
         pointers: readonly PointerEvent[],
         changedPointers: readonly PointerEvent[],
     ): void {
-        const pointersLength = pointers.length;
-        if (pointersLength <= 1) {
-            this.multiActive = false;
-            this.scale = 1;
-            this.rotation = 0;
-            return;
-        }
-
         const p0 = pointers[0];
         const p1 = pointers[1];
-        let isNewMultiple = false;
         const samePair = this.multiActive &&
             this.multiId0 === p0.pointerId &&
             this.multiId1 === p1.pointerId;
+
         if (!samePair) {
-            const prevForRebase = this.multiActive ? this.prevFrame : null;
+            this.baseScale = this.multiActive ? (this.scale || this.baseScale) : 1;
+            this.baseRotation = this.multiActive ? this.rotation : 0;
             this.multiActive = true;
             this.multiId0 = p0.pointerId;
             this.multiId1 = p1.pointerId;
-            this.baseScale = prevForRebase
-                ? (prevForRebase.scale > 0 ? prevForRebase.scale : this.baseScale)
-                : 1;
-            this.baseRotation = prevForRebase ? prevForRebase.rotation : 0;
             this.startDist = pointerDistance(p0, p1);
             this.startAngle = this.startDist ? pointerAngle(p1, p0) : 0;
-            isNewMultiple = true;
-        }
-
-        if (isNewMultiple) {
             this.scale = this.baseScale;
             this.rotation = this.baseRotation;
         } else {
-            const hasPrevMultiple = Boolean(this.prevFrame && this.prevFrame.pointers.length > 1);
             const endDist = pointerDistance(p0, p1);
             if (!endDist) {
                 this.scale = this.baseScale * (this.startDist ? 0 : 1);
-                this.rotation = hasPrevMultiple ? this.prevFrame!.rotation : this.baseRotation;
             } else if (!this.startDist) {
                 // Re-anchor once pointers that started at identical coordinates separate
                 this.startDist = endDist;
@@ -240,12 +224,11 @@ export class GestureSession {
             } else {
                 this.scale = this.baseScale * (endDist / this.startDist);
                 const rawAngle = this.baseRotation + (pointerAngle(p1, p0) - this.startAngle);
-                const refRotation = hasPrevMultiple ? this.prevFrame!.rotation : this.baseRotation;
-                this.rotation = refRotation + normalizeAngle(rawAngle - refRotation);
+                this.rotation += normalizeAngle(rawAngle - this.rotation);
             }
         }
 
-        if ((phase === 'end' || phase === 'cancel') && (pointersLength - changedPointers.length) < 2) {
+        if ((phase === 'end' || phase === 'cancel') && (pointers.length - changedPointers.length) < 2) {
             this.multiActive = false;
         }
     }

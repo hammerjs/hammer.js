@@ -1,5 +1,4 @@
 import {
-    DIR_ALL,
     DIR_HORIZONTAL,
     DIR_VERTICAL,
     matchesDirection,
@@ -42,10 +41,7 @@ function resolvePanDirection(frame: GestureFrame, optDirection: number, useOffse
         }
         return frame.direction;
     }
-    if (useOffset && (optDirection !== DIR_ALL || !matchesDirection(optDirection, frame.direction))) {
-        return frame.offsetDirection;
-    }
-    return frame.direction;
+    return useOffset ? frame.offsetDirection : frame.direction;
 }
 
 /**
@@ -67,12 +63,12 @@ export class Pan extends SimpleRecognizer<PanOptions> {
         if (!super.test(frame)) {
             return false;
         }
+        if (this.isActive()) {
+            return true;
+        }
         const optDirection = resolveDirection(this.options.direction);
         if (!optDirection) {
             return false;
-        }
-        if (this.state === 'began' || this.state === 'changed') {
-            return true;
         }
         const isHorizontal = Boolean(optDirection & DIR_HORIZONTAL);
         const isVertical = Boolean(optDirection & DIR_VERTICAL);

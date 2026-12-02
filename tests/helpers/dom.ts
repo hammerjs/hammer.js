@@ -51,6 +51,9 @@ export function createSrcEvent(extra?: Record<string, unknown>): PointerEvent & 
         preventDefault() {
             this.prevented = true;
         },
+        composedPath() {
+            return [];
+        },
         ...extra,
     };
     return srcEvent as unknown as PointerEvent & { prevented: boolean };

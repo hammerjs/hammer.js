@@ -73,10 +73,6 @@ describe('Hammer & Manager', () => {
         expect(hammer.options.enable).toBe(true);
         expect(hammer.touchAction).toBe('none');
         expect(sharedOptions.recognizers).toBeUndefined();
-        (hammer.options.cssProps as CssProps).userSelect = 'text';
-        hammer2 = new Hammer(el2);
-        expect((hammer2.options.cssProps as CssProps).userSelect).toBe('none');
-        hammer2.destroy();
 
         const frozenOptions = Object.freeze({ touchAction: 'pan-y' });
         hammer2 = new Hammer(el2, frozenOptions);
@@ -164,7 +160,7 @@ describe('Hammer & Manager', () => {
         expect(hammer.get('tap')?.requireFail.size).toBe(0);
     });
 
-    it('Manager cssProps applies, updates, restores on destroy/disable, and guards unsupported/method/null targets', () => {
+    it('Manager cssProps applies, updates, restores on destroy/disable, and guards unsupported/method keys and unstyled targets', () => {
         const defaultCssProps: CssProps = {
             userSelect: 'none',
             touchCallout: 'none',
@@ -234,12 +230,9 @@ describe('Hammer & Manager', () => {
         const docManager = new Manager(document, { recognizers: [] });
         expect(docManager).toBeInstanceOf(Manager);
         docManager.destroy();
-
-        hammer.destroy();
-        expect(() => hammer!.set({ cssProps: { userSelect: 'text' } })).not.toThrow();
     });
 
-    it('Manager.set updates touchAction, rebinds/resets inputTarget, detects input on target, and is no-op after destroy', () => {
+    it('Manager.set updates touchAction, rebinds/resets inputTarget, and detects input on target', () => {
         hammer = new Manager(el, { recognizers: [new Tap()] });
         const taps = recordEvents(hammer, 'tap');
 
@@ -258,10 +251,6 @@ describe('Hammer & Manager', () => {
         expect(taps).toHaveLength(1);
         dispatchTap(el, 20, 20);
         expect(taps).toHaveLength(2);
-
-        hammer.destroy();
-        hammer.set({ inputTarget: el2, touchAction: 'pan-y' });
-        expect(hammer.options.inputTarget).toBeNull();
     });
 
     it('Manager.destroy clears DOM references and session, halts JS listeners, detaches recognizers, and is idempotent', () => {
@@ -556,7 +545,7 @@ describe('Hammer & Manager', () => {
         expect(panStarts).toHaveLength(1);
     });
 
-    it('toggleCssProps blocks __proto__/read-only/indexed keys and string cssProps; Manager.set and post-destroy methods guard safely', () => {
+    it('InlineStyles ignores __proto__/read-only/indexed keys; Manager.set ignores undefined options and DOM destroy halts JS listeners', () => {
         const origProto = Object.getPrototypeOf(el.style);
         el.style.color = 'red';
         const hostileCss = JSON.parse(
@@ -592,15 +581,6 @@ describe('Hammer & Manager', () => {
         } finally {
             el.removeEventListener('customdestroy', onDomDestroy, false);
         }
-
-        const orphanRec = new Tap();
-        hammer.add(orphanRec);
-        expect(orphanRec.manager).toBeNull();
-        expect(hammer.recognizers).toHaveLength(0);
-        let called = false;
-        expect(hammer.on('tap', () => { called = true; })).toBe(hammer);
-        hammer.emit('tap', { ...createRecognizerEvent('tap', createInputData()), tapCount: 1 });
-        expect(called).toBe(false);
     });
 
     it('Manager clears active state on stop(true), resets blocked recognizer state, and restores styles cleanly on destroy', () => {
@@ -679,7 +659,7 @@ describe('Hammer & Manager', () => {
         expect(hammer.get(r3)).toBe(r3);
     });
 
-    it('Manager enforces completeAsync exclusivity, simultaneous promotion, add deduplication, re-entrant off(), disable touchAction, and doubletap preset order', () => {
+    it('Manager enforces completeAsync exclusivity, simultaneous promotion, re-entrant off(), disable touchAction, and doubletap preset order', () => {
         vi.useFakeTimers();
 
         // 1. completeAsync does not fire after an exclusive recognizer already won the session
@@ -718,16 +698,7 @@ describe('Hammer & Manager', () => {
         expect(seq).not.toContain('exclusivestart');
         hammer.destroy();
 
-        // 3. Manager.add does not insert duplicate instances after event rename
-        const pA = new Pan({ event: 'pan1' });
-        const pB = new Pan({ event: 'pan2' });
-        hammer = new Manager(el, { recognizers: [pA, pB] });
-        pB.set({ event: 'pan1' });
-        hammer.add(pB);
-        expect(hammer.recognizers).toEqual([pB]);
-        hammer.destroy();
-
-        // 4. Re-entrant off() during multi-listener emit prevents removed listener from running
+        // 3. Re-entrant off() during multi-listener emit prevents removed listener from running
         hammer = new Manager(el, { recognizers: [new Tap()] });
         const seen: string[] = [];
         const listener2 = () => seen.push('second');
@@ -740,7 +711,7 @@ describe('Hammer & Manager', () => {
         expect(seen).toEqual(['first']);
         hammer.destroy();
 
-        // 5. Disabling Manager restores touch-action and re-enabling reapplies it
+        // 4. Disabling Manager restores touch-action and re-enabling reapplies it
         el.style.touchAction = 'auto';
         hammer = new Manager(el, { recognizers: [new Pan({ direction: 'all' })] });
         expect(el.style.touchAction).toBe('none');
@@ -750,7 +721,7 @@ describe('Hammer & Manager', () => {
         expect(el.style.touchAction).toBe('none');
         hammer.destroy();
 
-        // 6. Default Hammer preset orders doubletap before tap so tap.requireFailure('doubletap') works cleanly
+        // 5. Default Hammer preset orders doubletap before tap so tap.requireFailure('doubletap') works cleanly
         hammer = new Hammer(el);
         hammer.get('tap')!.requireFailure('doubletap');
         const presetTaps = recordEvents(hammer, 'tap doubletap');
@@ -763,7 +734,7 @@ describe('Hammer & Manager', () => {
         expect(presetTaps).toEqual(['doubletap']);
         hammer.destroy();
 
-        // 7. Subsequent moves/ends on a force-stopped session emit nothing and reset cleanly on next start
+        // 6. Subsequent moves/ends on a force-stopped session emit nothing and reset cleanly on next start
         const stoppedPan = new Pan({ threshold: 5 });
         hammer = new Manager(el, { recognizers: [stoppedPan] });
         const stoppedEvents = recordEvents(hammer, 'panstart panmove panend');
@@ -775,28 +746,5 @@ describe('Hammer & Manager', () => {
         feedPoint(hammer, 'end', 60, 10, { target: el, timeStamp: 40 });
         expect(stoppedEvents).toEqual(['panstart']);
         expect(stoppedPan.state).toBe('possible');
-    });
-
-    it('guards invalid Manager element and empty get()/emit() names', () => {
-        const origTouchAction = el.style.touchAction;
-        expect(() => new Manager(null as unknown as EventTarget)).toThrow(TypeError);
-        expect(() => new Manager({} as unknown as EventTarget)).toThrow(TypeError);
-        expect(el.style.touchAction).toBe(origTouchAction);
-
-        const silent = new Press({ event: '', time: 0 });
-        hammer = new Manager(el, { domEvents: true, recognizers: [silent] });
-        expect(hammer.get('')).toBeNull();
-
-        let emptyDomFired = false;
-        const onEmpty = () => {
-            emptyDomFired = true;
-        };
-        el.addEventListener('', onEmpty);
-        try {
-            hammer.emit('', createRecognizerEvent('', createInputData({ target: el })));
-            expect(emptyDomFired).toBe(false);
-        } finally {
-            el.removeEventListener('', onEmpty);
-        }
     });
 });

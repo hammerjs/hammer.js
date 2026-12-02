@@ -22,6 +22,7 @@ function createDefaultRecognizers(): Recognizer[] {
     pinch.recognizeWith(rotate);
     pan.recognizeWith(swipe);
     doubletap.recognizeWith(tap);
+    pan.requireFailure(quickscale);
     press.requireFailure(quickscale);
 
     return [rotate, pinch, quickscale, pan, swipe, doubletap, tap, press];

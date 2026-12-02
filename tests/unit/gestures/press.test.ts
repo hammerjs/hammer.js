@@ -391,7 +391,7 @@ describe('Press Gesture', () => {
         expect(events).toEqual(['press', 'pressup']);
     });
 
-    it('promotes active Press to exclusive owner when a simultaneous recognizer disables, and suppresses empty event names', () => {
+    it('promotes active Press to exclusive owner when a simultaneous recognizer disables', () => {
         const pan = new Pan({ threshold: 0, pointers: 1 });
         const press = new Press({ time: 0, threshold: 20, pointers: 1 });
         const tap = new Tap();
@@ -407,27 +407,5 @@ describe('Press Gesture', () => {
         // Promoted Press blocks non-simultaneous Tap on pointer end and completes pressup
         feedPoint(manager, 'end', 52, 50, { target: el, timeStamp: 30 });
         expect(events).toEqual(['press', 'pressup']);
-        manager.destroy();
-
-        const domEvents: string[] = [];
-        const onUp = (ev: Event) => domEvents.push(ev.type);
-        el.addEventListener('up', onUp);
-        try {
-            const silentPress = new Press({ event: '', time: 0 });
-            const blockedTap = new Tap();
-            manager = new Manager(el, {
-                domEvents: true,
-                recognizers: [silentPress, blockedTap],
-            });
-            const silentEvents = recordEvents(manager, 'tap');
-            feedPoint(manager, 'start', 50, 50, { target: el, timeStamp: 10 });
-            expect(silentPress.state).toBe('began');
-            feedPoint(manager, 'end', 50, 50, { target: el, timeStamp: 20 });
-            expect(silentPress.state).toBe('ended');
-            expect(silentEvents).toEqual([]);
-            expect(domEvents).toEqual([]);
-        } finally {
-            el.removeEventListener('up', onUp);
-        }
     });
 });

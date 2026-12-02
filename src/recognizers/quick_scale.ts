@@ -31,9 +31,9 @@ export interface QuickScaleOptions extends RecognizerOptions {
  * One-handed zoom recognizer: quick single tap followed by touch-down and vertical drag.
  * Locks `ev.center` to the priming tap anchor while updating `ev.scale` exponentially (`2 ** (dy / sensitivity)`).
  *
- * When registering manually on a `Manager`, place `QuickScale` before `Tap`, vertical `Pan`, and `Swipe`
- * (and link `press.requireFailure(quickscale)` alongside `Press`). On a `Hammer` preset instance, prefer
- * `mc.get('quickscale')?.set({ enable: true, ... })` over replacing it with `mc.add(...)`.
+ * When registering manually on a `Manager`, place `QuickScale` before `Tap`, `Pan`, and `Swipe`
+ * (and link `pan.requireFailure(quickscale)` / `press.requireFailure(quickscale)` alongside `Pan`/`Press`).
+ * On a `Hammer` preset instance, prefer `mc.get('quickscale')?.set({ enable: true, ... })` over replacing it with `mc.add(...)`.
  */
 export class QuickScale extends Recognizer<QuickScaleOptions> {
     static override readonly defaults: Readonly<QuickScaleOptions> = {
@@ -56,8 +56,7 @@ export class QuickScale extends Recognizer<QuickScaleOptions> {
     private scale = 1;
 
     private isBlockingVertical(): boolean {
-        return (this.primeTimer !== null && this.options.interval! > 0) ||
-            (this.armed && this.tapPointerType !== 'mouse');
+        return this.primeTimer !== null || (this.armed && this.tapPointerType !== 'mouse');
     }
 
     override getTouchAction(): string[] {
@@ -81,17 +80,16 @@ export class QuickScale extends Recognizer<QuickScaleOptions> {
     }
 
     private computeScale(y: number): number {
-        return 2 ** ((y - this.anchorY) / (this.options.sensitivity || 150));
+        return 2 ** ((y - this.anchorY) / this.options.sensitivity!);
     }
 
     protected override process(frame: GestureFrame): RecognizerState {
-        const { options, state } = this;
+        const { options } = this;
         const { phase } = frame;
-        const isActive = state === 'began' || state === 'changed';
         const isSinglePointer = frame.pointers.length === 1;
 
-        if (isActive) {
-            if ((phase !== 'move' && phase !== 'end') || !isSinglePointer) {
+        if (this.isActive()) {
+            if (phase === 'cancel' || !isSinglePointer) {
                 this.disarm();
                 return 'cancelled';
             }
@@ -109,12 +107,17 @@ export class QuickScale extends Recognizer<QuickScaleOptions> {
                 this.disarm();
                 return 'failed';
             }
-            const threshold = Math.max(0, options.threshold!);
-            const absY = Math.abs(frame.deltaY);
-            if (frame.distance > threshold && absY >= Math.abs(frame.deltaX)) {
-                this.anchorY = (frame.center.y - frame.deltaY) + Math.sign(frame.deltaY) * Math.min(absY, threshold);
-                this.scale = this.computeScale(frame.center.y);
-                return 'began';
+            const threshold = options.threshold!;
+            if (frame.distance > threshold) {
+                const absY = Math.abs(frame.deltaY);
+                if (absY >= Math.abs(frame.deltaX)) {
+                    this.anchorY = (frame.center.y - frame.deltaY) + Math.sign(frame.deltaY) * Math.min(absY, threshold);
+                    this.scale = this.computeScale(frame.center.y);
+                    return 'began';
+                }
+                this.anchor = null;
+                this.disarm();
+                return 'failed';
             }
             return 'pending';
         }
@@ -127,18 +130,17 @@ export class QuickScale extends Recognizer<QuickScaleOptions> {
             this.tapCenter = null;
             this.tapPointerType = null;
 
-            const pointerType = frame.pointers[0]?.pointerType ?? null;
-            const dt = tapTime !== null ? frame.timeStamp - tapTime : -1;
             let nextState: RecognizerState = 'failed';
             if (
                 isSinglePointer &&
+                tapTime !== null &&
                 tapCenter !== null &&
-                pointerType === tapPointerType &&
-                dt >= 0 && dt < options.interval! &&
+                frame.pointers[0].pointerType === tapPointerType &&
+                frame.timeStamp - tapTime < options.interval! &&
                 Math.hypot(frame.center.x - tapCenter.x, frame.center.y - tapCenter.y) < options.posThreshold!
             ) {
                 this.armed = true;
-                this.tapPointerType = pointerType;
+                this.tapPointerType = tapPointerType;
                 this.anchor = tapCenter;
                 this.scale = 1;
                 nextState = 'pending';
@@ -153,14 +155,13 @@ export class QuickScale extends Recognizer<QuickScaleOptions> {
             phase === 'end' &&
             isSinglePointer &&
             frame.maxPointers === 1 &&
-            options.interval! > 0 &&
             frame.distance < options.tapThreshold! &&
             frame.deltaTime < options.time!
         ) {
-            const pointerType = frame.pointers[0]?.pointerType ?? null;
+            const pointerType = frame.pointers[0].pointerType;
             this.clearPrimeTimer();
             this.tapTime = frame.timeStamp;
-            this.tapCenter = { x: frame.center.x, y: frame.center.y };
+            this.tapCenter = frame.center;
             this.tapPointerType = pointerType;
             if (pointerType !== 'mouse') {
                 this.primeTimer = setTimeout(() => {
@@ -192,7 +193,7 @@ export class QuickScale extends Recognizer<QuickScaleOptions> {
     protected override emit(frame: GestureFrame): void {
         super.emit(frame, {
             scale: this.scale,
-            center: this.anchor ?? frame.center,
+            center: this.anchor!,
         });
     }
 }

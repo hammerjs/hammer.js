@@ -40,10 +40,6 @@ const DIRECTION_MASK: Record<string, number> = {
 export function getCenter(pointers: readonly { clientX: number; clientY: number }[]): Point {
     const pointersLength = pointers.length;
 
-    if (!pointersLength) {
-        return { x: 0, y: 0 };
-    }
-
     if (pointersLength === 1) {
         return {
             x: pointers[0].clientX,
@@ -68,16 +64,10 @@ export function getDirection(x: number, y: number): GestureDirection {
     if (x === 0 && y === 0) {
         return 'none';
     }
-
-    const ax = Math.abs(x);
-    const ay = Math.abs(y);
-    if (ax >= ay) {
+    if (Math.abs(x) >= Math.abs(y)) {
         return x < 0 ? 'left' : 'right';
     }
-    if (ay > ax) {
-        return y < 0 ? 'up' : 'down';
-    }
-    return 'none';
+    return y < 0 ? 'up' : 'down';
 }
 
 export function pointerDistance(
@@ -105,7 +95,7 @@ export function normalizeAngle(angle: number): number {
     } else if (angle < -180) {
         angle += 360;
     }
-    return angle || 0;
+    return angle;
 }
 
 export function matchesDirection(mask: number, direction: GestureDirection): boolean {
@@ -117,16 +107,11 @@ export function resolveDirection(direction: DirectionOption | undefined): number
         return DIR_NONE;
     }
     if (typeof direction === 'string') {
-        return Object.hasOwn(DIRECTION_MASK, direction) ? DIRECTION_MASK[direction] : DIR_NONE;
-    }
-    if (!Array.isArray(direction)) {
-        return DIR_NONE;
+        return DIRECTION_MASK[direction] ?? DIR_NONE;
     }
     let mask = DIR_NONE;
     for (const item of direction) {
-        if (Object.hasOwn(DIRECTION_MASK, item)) {
-            mask |= DIRECTION_MASK[item];
-        }
+        mask |= DIRECTION_MASK[item] ?? DIR_NONE;
     }
     return mask;
 }

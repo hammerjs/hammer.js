@@ -36,7 +36,7 @@ export class Pinch extends SimpleRecognizer<PinchOptions> {
 
     protected override test(frame: GestureFrame): boolean {
         return super.test(frame) &&
-            (this.state === 'began' || this.state === 'changed' || Math.abs(frame.scale - 1) > this.options.threshold!);
+            (this.isActive() || Math.abs(frame.scale - 1) > this.options.threshold!);
     }
 
     protected override emit(frame: GestureFrame): void {

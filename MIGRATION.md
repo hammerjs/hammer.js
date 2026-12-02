@@ -66,7 +66,7 @@ In TypeScript, the compiler catches almost every v2 → v3 breaking change immed
 |---|---|---|
 | `mc.on('panstart panmove', fn)` | Registers a literal event named `'panstart panmove'` that never fires | Call `mc.on('panstart', fn)` and `mc.on('panmove', fn)` separately |
 | `mc.on('panleft', fn)` / `mc.on('swipeup', fn)` / `mc.on('pinchin', fn)` / `mc.on('hammer.input', fn)` | Listener registers cleanly and never fires | Listen to `'pan'`/`'swipe'` and inspect `ev.direction`; listen to `'pinch'` and inspect `ev.scale`; use native `pointerdown`/`pointermove` for raw input |
-| `new Pan({ direction: Hammer.DIRECTION_ALL })` | `Hammer.DIRECTION_ALL` is `undefined`, so `Pan` silently inherits its default (`'all'`) or fails closed if passed to `set()` | Use string `'all'`, `'horizontal'`, `'vertical'`, `'left'`, `'right'`, `'up'`, `'down'`, or `['left', 'right']` |
+| `new Pan({ direction: Hammer.DIRECTION_ALL })` | `Hammer.DIRECTION_ALL` is `undefined`, so `Pan` silently keeps its default (`'all'`) in the constructor or ignores it in `set()` | Use string `'all'`, `'horizontal'`, `'vertical'`, `'left'`, `'right'`, `'up'`, `'down'`, or `['left', 'right']` |
 | `if (ev.direction === Hammer.DIRECTION_LEFT)` | `'left' === undefined` is always `false` | `if (ev.direction === 'left')` |
 | `if (ev.isFirst)` / `if (ev.isFinal)` | Always `undefined` (falsy) | `ev.phase === 'start'` / `ev.phase === 'end' \|\| ev.phase === 'cancel'` |
 | `ev.velocity` / `ev.overallVelocity` / `ev.pointerType` | Always `undefined` | `ev.speed` (unsigned), `ev.velocityX`/`ev.velocityY` (signed), `ev.srcEvent.pointerType` |

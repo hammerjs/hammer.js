@@ -31,9 +31,7 @@ export class Press extends Recognizer<PressOptions> {
     protected override process(frame: GestureFrame): RecognizerState {
         const { options } = this;
         const isRecognized = this.state === 'began';
-        const validPointers = options.pointers === 0
-            ? frame.pointers.length > 0
-            : frame.pointers.length === options.pointers;
+        const validPointers = options.pointers === 0 || frame.pointers.length === options.pointers;
         const validMovement = frame.distance < options.threshold!;
         const isPartialEnd = frame.phase === 'end' && options.pointers === 0 &&
             (frame.pointers.length - frame.changedPointers.length) > 0;
@@ -54,16 +52,14 @@ export class Press extends Recognizer<PressOptions> {
         }
         if (frame.phase === 'start' && this.timer === null) {
             const holdTime = options.time!;
-            this.frame = frame;
-            this.startNow = performance.now();
             if (holdTime <= 0) {
                 return 'began';
             }
+            this.frame = frame;
+            this.startNow = performance.now();
             this.timer = setTimeout(() => {
                 this.timer = null;
-                if (this.frame) {
-                    this.completeAsync(this.frame, 'began');
-                }
+                this.completeAsync(this.frame!, 'began');
             }, holdTime);
             return 'possible';
         }
@@ -87,22 +83,16 @@ export class Press extends Recognizer<PressOptions> {
     }
 
     protected override emit(frame: GestureFrame): void {
-        if (!this.manager || this.isStopped()) {
-            return;
-        }
-
-        const event = this.options.event;
+        const event = this.options.event!;
         if (this.state === 'began') {
-            const pressFrame = this.frame ?? frame;
-            const elapsed = this.frame ? Math.max(0, performance.now() - this.startNow) : 0;
+            const elapsed = this.frame ? performance.now() - this.startNow : 0;
             this.frame = null;
-            if (event) {
-                this.emitEvent(event, pressFrame, {
-                    timeStamp: pressFrame.timeStamp + elapsed,
-                    deltaTime: pressFrame.deltaTime + elapsed,
-                });
-            }
-        } else if (this.state === 'ended' && event) {
+            this.startNow = 0;
+            this.emitEvent(event, frame, elapsed ? {
+                timeStamp: frame.timeStamp + elapsed,
+                deltaTime: frame.deltaTime + elapsed,
+            } : undefined);
+        } else if (this.state === 'ended') {
             this.emitEvent(`${event}up`, frame);
         }
     }

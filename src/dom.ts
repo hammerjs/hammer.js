@@ -13,58 +13,38 @@ export function getWindowForElement(element: EventTarget | null): Window {
 }
 
 /**
- * Check whether `node` is equal to or contained within `parent`
- * (supports HTML, SVG, Shadow DOM hosts, Document, Window, and iframes).
+ * Resolve the deepest DOM target within `managerElement`, supporting Shadow DOM retargeting and slots.
  */
-function hasParent(node: EventTarget | null, parent: EventTarget | null): boolean {
-    if (!node || !parent) {
-        return false;
+export function resolveEventTarget(srcEvent: PointerEvent | FocusEvent, managerElement: EventTarget): EventTarget {
+    let target = srcEvent.target;
+    if (!target || isWindow(target)) {
+        return managerElement;
     }
-    if (node === parent) {
-        return true;
+    let path: EventTarget[] | undefined;
+    if ((target as Element).shadowRoot) {
+        path = srcEvent.composedPath();
+        target = path[0] || target;
     }
-    if (isWindow(node) || typeof (node as Node).getRootNode !== 'function') {
-        return false;
+    if (target === managerElement) {
+        return managerElement;
     }
-    if (isWindow(parent)) {
-        return (node as Node).getRootNode({ composed: true }) === parent.document;
+    if (isWindow(managerElement)) {
+        return (target as Node).getRootNode({ composed: true }) === managerElement.document ? target : managerElement;
     }
-    if (typeof (parent as Node).contains !== 'function') {
-        return false;
-    }
-    let cur: Node | null = node as Node;
-    while (cur) {
-        if ((parent as Node).contains(cur)) {
-            return true;
+    for (let cur: Node | null = target as Node; cur; ) {
+        if ((managerElement as Node).contains(cur)) {
+            return target;
         }
         const root = cur.getRootNode();
         cur = root.nodeType === 11 /* DOCUMENT_FRAGMENT_NODE */
             ? (root as ShadowRoot).host ?? null
             : null;
     }
-    return false;
-}
-
-/**
- * Resolve the deepest DOM target within `managerElement`, supporting Shadow DOM retargeting and slots.
- */
-export function resolveEventTarget(srcEvent: PointerEvent | FocusEvent, managerElement: EventTarget): EventTarget {
-    let srcEventTarget = srcEvent.target;
-    if (isWindow(srcEventTarget)) {
-        return managerElement;
-    }
-    let path: EventTarget[] | undefined;
-    if (!srcEventTarget || (srcEventTarget as Element).shadowRoot) {
-        path = srcEvent.composedPath?.();
-        srcEventTarget = path?.[0] || srcEventTarget;
-    }
-    if (
-        srcEventTarget && srcEventTarget !== managerElement && (
-            hasParent(srcEventTarget, managerElement) ||
-            (path ?? ((managerElement as Node).getRootNode?.().nodeType === 11 ? srcEvent.composedPath?.() : undefined))?.includes(managerElement)
-        )
-    ) {
-        return srcEventTarget;
+    if ((managerElement as Node).getRootNode().nodeType === 11) {
+        const composed = path ?? srcEvent.composedPath();
+        if (composed.includes(managerElement)) {
+            return target;
+        }
     }
     return managerElement;
 }

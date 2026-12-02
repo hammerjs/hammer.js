@@ -107,8 +107,8 @@ describe('InlineStyles (src/css.ts)', () => {
         expect(el.style.getPropertyValue('-webkit-user-select')).toBe('');
     });
 
-    it('safely no-ops on unstyled targets (window, document, null)', () => {
-        for (const target of [window, document, null]) {
+    it('safely no-ops on unstyled targets (window, document)', () => {
+        for (const target of [window, document]) {
             const styles = new InlineStyles(target);
             expect(() => styles.apply({ touchAction: 'none', userSelect: 'none' })).not.toThrow();
             expect(() => styles.restore()).not.toThrow();
@@ -150,7 +150,7 @@ describe('InlineStyles (src/css.ts)', () => {
         expect(el.style.color).toBe('red');
     });
 
-    it('InlineStyles preserves !important priority, custom property casing, and camelCase restore()', () => {
+    it('InlineStyles preserves !important priority, custom property casing, and single-property restore()', () => {
         const el = createHitArea();
         el.style.setProperty('touch-action', 'pan-y', 'important');
         el.style.setProperty('--gestureActive', '0');
@@ -161,13 +161,12 @@ describe('InlineStyles (src/css.ts)', () => {
         expect(el.style.getPropertyPriority('touch-action')).toBe('');
         expect(el.style.getPropertyValue('--gestureActive')).toBe('1');
 
-        styles.restore('userSelect');
-        expect(el.style.getPropertyValue('user-select')).toBe('');
-        expect(el.style.getPropertyValue('-webkit-user-select')).toBe('');
-
-        styles.restore();
+        styles.restore('touch-action');
         expect(el.style.getPropertyValue('touch-action')).toBe('pan-y');
         expect(el.style.getPropertyPriority('touch-action')).toBe('important');
+
+        styles.restore();
+        expect(el.style.getPropertyValue('user-select')).toBe('');
         expect(el.style.getPropertyValue('--gestureActive')).toBe('0');
     });
 });

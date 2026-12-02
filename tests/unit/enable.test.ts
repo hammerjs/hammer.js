@@ -208,7 +208,7 @@ describe('Recognizer & Manager enable', () => {
         sendPtr('start', 1, 10, 'mouse', 1);
         sendPtr('start', 1, 20, 'mouse', 1);
         sendPtr('move', 1, 30, 'mouse', 1);
-        expect(stopCalls).toBe(1);
+        expect(stopCalls).toBe(0);
 
         enabled = true;
         sendPtr('start', 2, 10, 'mouse', 1);
@@ -216,7 +216,7 @@ describe('Recognizer & Manager enable', () => {
         enabled = false;
         sendPtr('end', 2, 10, 'mouse', 0);
         sendPtr('move', 2, 30, 'mouse', 0);
-        expect(stopCalls).toBe(2);
+        expect(stopCalls).toBe(1);
 
         enabled = true;
         sendPtr('move', 2, 30, 'mouse', 1);

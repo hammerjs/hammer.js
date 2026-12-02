@@ -56,6 +56,11 @@
     mc.get('pinch').set({ enable: true });
     mc.get('rotate').set({ enable: true });
     mc.get('quickscale').set({ enable: true });
+    mc.get('pan').set({ direction: 'all', pointers: 0 });
+    mc.get('swipe').set({ direction: 'all' });
+    mc.get('pinch').recognizeWith('pan');
+    mc.get('rotate').recognizeWith('pan');
+    mc.get('doubletap').dropRecognizeWith('tap');
 
     mc.on("panstart", onPan);
     mc.on("panmove", onPan);
