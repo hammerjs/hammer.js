@@ -209,7 +209,7 @@ export class GestureSession {
             this.startAngle = this.startDist ? pointerAngle(p1, p0) : 0;
             this.scale = this.baseScale;
             this.rotation = this.baseRotation;
-        } else {
+        } else if (phase !== 'end' && phase !== 'cancel') {
             const endDist = pointerDistance(p0, p1);
             if (!endDist) {
                 this.scale = this.baseScale * (this.startDist ? 0 : 1);

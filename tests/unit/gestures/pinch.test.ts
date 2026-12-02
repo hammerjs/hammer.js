@@ -133,4 +133,51 @@ describe('Pinch Gesture', () => {
         pinch.recognize(createInputData({ phase: 'end', pointers: [p1, p2], changedPointers: [p2], scale: 1.5 }));
         expect(events).toEqual(['pinchstart', 'pinchmove', 'pinchend']);
     });
+
+    it('preserves last valid scale and rotation when end or cancel reports coincident/swapped coordinates (iOS Safari liftoff quirk)', () => {
+        const pinch = new Pinch({ enable: true, threshold: 0.08 });
+        hammer.add(pinch);
+        const scales: Array<{ type: string; scale: number }> = [];
+        for (const name of ['pinchstart', 'pinchmove', 'pinchend', 'pinchcancel'] as const) {
+            hammer.on(name, (ev) => {
+                scales.push({ type: ev.type, scale: ev.scale });
+            });
+        }
+
+        // Exact iOS 26.2 Safari liftoff sequence: finger 1 lifts reporting finger 2's coordinates (distance === 0)
+        const p1Start = { pointerId: 1, clientX: 219, clientY: 200 };
+        const p2Start = { pointerId: 2, clientX: 179, clientY: 200 };
+        const p1Moved = { pointerId: 1, clientX: 239, clientY: 200 };
+        const p2Moved = { pointerId: 2, clientX: 159, clientY: 200 };
+        const p1SwappedUp = { pointerId: 1, clientX: 159, clientY: 200 };
+
+        feedInput(hammer, 'start', [p1Start, p2Start], [p1Start, p2Start], { target: el, timeStamp: 10 });
+        feedInput(hammer, 'move', [p1Moved, p2Moved], [p1Moved, p2Moved], { target: el, timeStamp: 167 });
+        feedInput(hammer, 'end', [p1SwappedUp, p2Moved], [p1SwappedUp], { target: el, timeStamp: 200 });
+        feedInput(hammer, 'end', [p2Moved], [p2Moved], { target: el, timeStamp: 234 });
+
+        expect(scales.map((e) => e.type)).toEqual(['pinchstart', 'pinchmove', 'pinchend']);
+        expect(scales[0].scale).toBeCloseTo(1.5, 5);
+        expect(scales[1].scale).toBeCloseTo(2, 5);
+        expect(scales[2].scale).toBeCloseTo(2, 5);
+
+        // Same preservation on cancel (plus direct GestureSession verification for rotation)
+        scales.length = 0;
+        feedInput(hammer, 'start', [p1Start, p2Start], [p1Start, p2Start], { target: el, timeStamp: 300 });
+        feedInput(hammer, 'move', [p1Moved, p2Moved], [p1Moved, p2Moved], { target: el, timeStamp: 350 });
+        feedInput(hammer, 'cancel', [p1SwappedUp, p2Moved], [p1SwappedUp, p2Moved], { target: el, timeStamp: 370 });
+
+        expect(scales.map((e) => e.type)).toEqual(['pinchstart', 'pinchmove', 'pinchcancel']);
+        expect(scales[2].scale).toBeCloseTo(2, 5);
+
+        const session = new GestureSession();
+        const r1 = [{ pointerId: 1, clientX: 0, clientY: 0 }, { pointerId: 2, clientX: 0, clientY: -100 }] as PointerEvent[];
+        const r2 = [{ pointerId: 1, clientX: 0, clientY: 0 }, { pointerId: 2, clientX: 100, clientY: -100 }] as PointerEvent[];
+        const rSwapped = [{ pointerId: 1, clientX: 100, clientY: -100 }, { pointerId: 2, clientX: 100, clientY: -100 }] as PointerEvent[];
+        session.createFrame('start', { pointers: r1, changedPointers: r1, timeStamp: 10, srcEvent: createSrcEvent({ target: el, timeStamp: 10 }) }, el);
+        const moved = session.createFrame('move', { pointers: r2, changedPointers: r2, timeStamp: 20, srcEvent: createSrcEvent({ target: el, timeStamp: 20 }) }, el);
+        const cancelled = session.createFrame('cancel', { pointers: rSwapped, changedPointers: rSwapped, timeStamp: 30, srcEvent: createSrcEvent({ target: el, timeStamp: 30 }) }, el);
+        expect(cancelled.scale).toBeCloseTo(moved.scale, 6);
+        expect(cancelled.rotation).toBeCloseTo(moved.rotation, 6);
+    });
 });
