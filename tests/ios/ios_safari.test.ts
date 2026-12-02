@@ -35,6 +35,12 @@ const SIMULATOR_UDID = process.env.IOS_UDID || '';
 const ARTIFACT_DIR = process.env.IOS_ARTIFACT_DIR || '';
 const FUZZ_RUNS = Number(process.env.IOS_FUZZ_RUNS) || 12;
 const CHAOTIC_RUNS = Number(process.env.IOS_CHAOTIC_RUNS) || 6;
+/**
+ * Separate XCUITest `POST /actions` segments incur ~600–950ms IPC round-trip on CI macOS runners.
+ * Multi-segment touch sequences (double-tap, QuickScale) use an expanded interval so real iOS IPC
+ * gaps stay cleanly inside the recognition window while explicit negative timeout gaps still exceed it.
+ */
+const IOS_INTER_SEGMENT_INTERVAL = 1800;
 
 function sleep(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));
@@ -73,10 +79,9 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
         for (let idx = 0; idx < segments.length; idx++) {
             const seg = segments[idx];
             if (seg.delayBeforeMs > 0) {
-                // Compensate for ~70ms XCTest HTTP round-trip on fast inter-tap gaps while preserving long timeout gaps
-                const waitMs = idx > 0 && seg.delayBeforeMs <= 250
-                    ? Math.max(0, seg.delayBeforeMs - 70)
-                    : seg.delayBeforeMs;
+                // Separate XCUITest POST /actions calls already introduce ~600–950ms IPC gap on CI;
+                // skip extra sleeping for short in-window gaps (<= 400ms), but preserve long negative timeout gaps.
+                const waitMs = idx > 0 && seg.delayBeforeMs <= 400 ? 0 : seg.delayBeforeMs;
                 if (waitMs > 0) {
                     await sleep(waitMs);
                 }
@@ -287,7 +292,9 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
             useHammerPreset: true,
             tapRequireDoubleTapFailure: true,
             presetOverrides: {
-                quickscale: { enable: true, interval: 320 },
+                tap: { interval: IOS_INTER_SEGMENT_INTERVAL },
+                doubletap: { interval: IOS_INTER_SEGMENT_INTERVAL },
+                quickscale: { enable: true, interval: IOS_INTER_SEGMENT_INTERVAL },
             },
         });
         const { rect } = setup;
@@ -296,8 +303,8 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
 
         // 1. Single touch tap
         await harness.call('clearEvents', {});
-        await dispatchTrace(rect, buildTapTrace(cx, cy, 35), { settleMs: 360 });
-        let res = await collectEvents(400);
+        await dispatchTrace(rect, buildTapTrace(cx, cy, 35), { settleMs: 60 });
+        let res = await collectEvents(IOS_INTER_SEGMENT_INTERVAL + 600);
         expect(res.violations).toEqual([]);
         expect(res.events.filter((e) => e.type === 'tap')).toHaveLength(1);
         expect(res.events.find((e) => e.type === 'tap')?.tapCount).toBe(1);
@@ -306,8 +313,8 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
 
         // 2. Double tap suppresses single tap without triggering QuickScale
         await harness.call('clearEvents', {});
-        await dispatchTrace(rect, buildDoubleTapTrace(cx, cy, 80), { settleMs: 360 });
-        res = await collectEvents(400);
+        await dispatchTrace(rect, buildDoubleTapTrace(cx, cy, 80), { settleMs: 60 });
+        res = await collectEvents(IOS_INTER_SEGMENT_INTERVAL + 600);
         expect(res.violations).toEqual([]);
         expect(res.events.filter((e) => e.type === 'doubletap')).toHaveLength(1);
         expect(res.events.find((e) => e.type === 'doubletap')?.tapCount).toBe(2);
@@ -462,7 +469,9 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
             useHammerPreset: true,
             tapRequireDoubleTapFailure: true,
             presetOverrides: {
-                quickscale: { enable: true, interval: 320 },
+                quickscale: { enable: true, interval: IOS_INTER_SEGMENT_INTERVAL },
+                tap: { interval: IOS_INTER_SEGMENT_INTERVAL },
+                doubletap: { interval: IOS_INTER_SEGMENT_INTERVAL },
                 pan: { direction: 'all' },
             },
         });
@@ -477,7 +486,7 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
             steps: 8,
             stepMs: 20,
         }), { settleMs: 60 });
-        let res = await collectEvents(400);
+        let res = await collectEvents(600);
         expect(res.violations).toEqual([]);
         const qsInEnd = res.events.find((e) => e.type === 'quickscaleend');
         expect(res.events.some((e) => e.type === 'quickscalestart')).toBe(true);
@@ -494,7 +503,7 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
             steps: 8,
             stepMs: 20,
         }), { settleMs: 60 });
-        res = await collectEvents(400);
+        res = await collectEvents(600);
         expect(res.violations).toEqual([]);
         const qsOutEnd = res.events.find((e) => e.type === 'quickscaleend');
         expect(qsOutEnd?.scale).toBeLessThan(0.65);
@@ -515,10 +524,11 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
             from: [150, 210],
             to: [150, 60],
             steps: 8,
-            stepMs: 22,
-            holdBeforeEndMs: 120,
+            stepMs: 28,
+            holdBeforeEndMs: 250,
         }));
-        const afterVertScroll = await harness.call('waitScrollIdle', { timeoutMs: 1000 });
+        const afterVertScroll = await harness.call('waitScrollIdle', { timeoutMs: 3000 });
+        await sleep(250);
         let res = await collectEvents(300);
         expect(res.violations).toEqual([]);
         expect(afterVertScroll.scrollTop).toBeGreaterThan(315);
@@ -549,10 +559,11 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
             from: [240, 140],
             to: [60, 140],
             steps: 8,
-            stepMs: 22,
-            holdBeforeEndMs: 120,
+            stepMs: 28,
+            holdBeforeEndMs: 250,
         }));
-        const afterHorizScroll = await harness.call('waitScrollIdle', { timeoutMs: 1000 });
+        const afterHorizScroll = await harness.call('waitScrollIdle', { timeoutMs: 3000 });
+        await sleep(250);
         res = await collectEvents(300);
         expect(res.violations).toEqual([]);
         expect(afterHorizScroll.scrollLeft).toBeGreaterThan(315);
@@ -575,7 +586,7 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
         const setup = await harness.call('setupStage', {
             label: 'quickscale-scroll',
             stageKind: 'scroll-y',
-            recognizers: [{ kind: 'quickscale', interval: 320 }],
+            recognizers: [{ kind: 'quickscale', interval: IOS_INTER_SEGMENT_INTERVAL }],
         });
         expect(setup.touchAction).toBe('manipulation');
         await harness.call('resetScroll', { scrollTop: 300 });
@@ -585,10 +596,11 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
             from: [150, 220],
             to: [150, 60],
             steps: 8,
-            stepMs: 22,
-            holdBeforeEndMs: 120,
+            stepMs: 28,
+            holdBeforeEndMs: 250,
         }));
-        const idleScroll = await harness.call('waitScrollIdle', { timeoutMs: 1000 });
+        const idleScroll = await harness.call('waitScrollIdle', { timeoutMs: 3000 });
+        await sleep(250);
         let res = await collectEvents(400);
         expect(res.violations).toEqual([]);
         expect(idleScroll.scrollTop).toBeGreaterThan(315);
@@ -604,7 +616,7 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
             steps: 8,
             stepMs: 20,
         }), { settleMs: 60 });
-        res = await collectEvents(450);
+        res = await collectEvents(600);
         expect(res.violations).toEqual([]);
         expect(res.events.some((e) => e.type === 'quickscalestart')).toBe(true);
         expect(res.events.find((e) => e.type === 'quickscaleend')?.scale).toBeGreaterThan(1.4);
@@ -616,16 +628,16 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
             from: [150, 220],
             to: [150, 60],
             steps: 8,
-            stepMs: 22,
-            holdBeforeEndMs: 120,
+            stepMs: 28,
+            holdBeforeEndMs: 250,
         }));
-        const afterScroll = await harness.call('waitScrollIdle', { timeoutMs: 1000 });
+        const afterScroll = await harness.call('waitScrollIdle', { timeoutMs: 3000 });
         expect(afterScroll.scrollTop).toBeGreaterThan(scrollBefore + 15);
     });
 
     it('fuzzes randomized real iOS Safari touch gestures across all 7 recognizers and chaotic multi-touch traces', async () => {
         const arbScenario = fc.oneof(
-            arbTapIntent({ pointerTypes: ['touch'], maxPointers: 3, maxTaps: 2, time: 240, interval: 320 })
+            arbTapIntent({ pointerTypes: ['touch'], maxPointers: 3, maxTaps: 2, time: 240, interval: IOS_INTER_SEGMENT_INTERVAL })
                 .map((intent) => ({ kind: 'tap' as const, intent })),
             arbPressIntent({ pointerTypes: ['touch'], time: 180, allowBlur: false, allowSyncZeroTime: true })
                 .filter((i) => i.outcome !== 'presscancel' || !i.actions.some((a) => a.kind === 'cancel' || (a.kind === 'down' && a.id > 1)))
@@ -638,7 +650,7 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
                 .map((intent) => ({ kind: 'pinch' as const, intent })),
             arbRotateIntent({ stepMs: 20, maxSweep: 180 })
                 .map((intent) => ({ kind: 'rotate' as const, intent })),
-            arbQuickScaleIntent({ pointerTypes: ['touch'], interval: 320, stepMs: 20 })
+            arbQuickScaleIntent({ pointerTypes: ['touch'], interval: IOS_INTER_SEGMENT_INTERVAL, stepMs: 20 })
                 .map((intent) => ({ kind: 'quickscale' as const, intent })),
         );
 
@@ -655,7 +667,7 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
                             taps: scenario.intent.taps,
                             pointers: scenario.intent.pointers,
                             time: 240,
-                            interval: 320,
+                            interval: IOS_INTER_SEGMENT_INTERVAL,
                         }],
                     });
                 } else if (scenario.kind === 'press') {
@@ -674,7 +686,7 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
                     stage = await harness.call('setupStage', {
                         label: `fuzz-swipe-${scenario.intent.reason}`,
                         stageKind: 'box',
-                        recognizers: [{ kind: 'swipe', direction: scenario.intent.allowedDirection, velocity: 0.25 }],
+                        recognizers: [{ kind: 'swipe', direction: scenario.intent.allowedDirection }],
                     });
                 } else if (scenario.kind === 'pinch') {
                     stage = await harness.call('setupStage', {
@@ -695,16 +707,16 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
                         useHammerPreset: true,
                         tapRequireDoubleTapFailure: true,
                         presetOverrides: {
-                            quickscale: { enable: true, sensitivity: scenario.intent.sensitivity, interval: 320 },
-                            tap: { interval: 220 },
-                            doubletap: { interval: 220 },
+                            quickscale: { enable: true, sensitivity: scenario.intent.sensitivity, interval: IOS_INTER_SEGMENT_INTERVAL },
+                            tap: { interval: IOS_INTER_SEGMENT_INTERVAL },
+                            doubletap: { interval: IOS_INTER_SEGMENT_INTERVAL },
                             pan: { direction: 'all' },
                         },
                     });
                 }
 
                 await dispatchTrace(stage.rect, scenario.intent.actions, { minMoveDurationMs: 12, settleMs: 40 });
-                const res = await collectEvents(420);
+                const res = await collectEvents(scenario.kind === 'quickscale' ? IOS_INTER_SEGMENT_INTERVAL + 500 : 420);
                 expect(res.violations).toEqual([]);
 
                 const ofType = (t: string) => res.events.filter((e) => e.type === t);

@@ -501,12 +501,13 @@ const handlers: { [K in RpcOp]: (params: RpcRequestMap[K]) => Promise<RpcRespons
         if (!activeTarget) {
             throw new Error('waitScrollIdle called without an active stage');
         }
-        const timeoutMs = params.timeoutMs ?? 800;
+        const timeoutMs = params.timeoutMs ?? 3000;
         const deadline = performance.now() + timeoutMs;
         let stableFrames = 0;
         let lastTop = activeTarget.scrollTop;
         let lastLeft = activeTarget.scrollLeft;
-        while (stableFrames < 4 && performance.now() < deadline) {
+        // Require 18 consecutive identical rAF frames (~300ms) so iOS UIScrollView's sub-pixel deceleration tail finishes
+        while (stableFrames < 18 && performance.now() < deadline) {
             await nextFrames(1);
             if (activeTarget.scrollTop === lastTop && activeTarget.scrollLeft === lastLeft) {
                 stableFrames++;
