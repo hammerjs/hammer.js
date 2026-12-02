@@ -1,0 +1,734 @@
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import fc from 'fast-check';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import type { TraceAction } from '../fuzz/trace.ts';
+import {
+    arbChaoticTrace,
+    arbPanIntent,
+    arbPinchIntent,
+    arbPressIntent,
+    arbQuickScaleIntent,
+    arbRotateIntent,
+    arbSwipeIntent,
+    arbTapIntent,
+} from '../fuzz/generators.ts';
+import { HarnessServer } from './harness_server.ts';
+import type { ElementRect, ViewportTransform } from './w3c_actions.ts';
+import {
+    buildDoubleTapTrace,
+    buildDragTrace,
+    buildMultiFingerTapTrace,
+    buildPinchTrace,
+    buildQuickScaleTrace,
+    buildRotateTrace,
+    buildTapTrace,
+    compileToW3cTouchActions,
+    computeViewportTransform,
+} from './w3c_actions.ts';
+import { waitForWebDriverReady, WebDriverClient } from './webdriver_client.ts';
+
+const WEBDRIVER_URL = process.env.IOS_WEBDRIVER_URL || 'http://127.0.0.1:4723';
+const SIMULATOR_UDID = process.env.IOS_UDID || '';
+const ARTIFACT_DIR = process.env.IOS_ARTIFACT_DIR || '';
+const FUZZ_RUNS = Number(process.env.IOS_FUZZ_RUNS) || 12;
+const CHAOTIC_RUNS = Number(process.env.IOS_CHAOTIC_RUNS) || 6;
+
+function sleep(ms: number): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function openUrlInSafari(wd: WebDriverClient, url: string): Promise<void> {
+    if (SIMULATOR_UDID && !process.env.IOS_USE_DEEPLINK) {
+        execFileSync('xcrun', ['simctl', 'openurl', SIMULATOR_UDID, url], { stdio: 'inherit' });
+        return Promise.resolve();
+    }
+    return wd.executeScript('mobile: deepLink', [{ url, bundleId: 'com.apple.mobilesafari' }]).then(() => {});
+}
+
+describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITest)', () => {
+    let harness: HarnessServer;
+    let wd: WebDriverClient;
+    let viewportTransform: ViewportTransform;
+
+    async function dispatchTrace(
+        rect: ElementRect,
+        trace: readonly TraceAction[],
+        opts?: { minMoveDurationMs?: number; minTapHoldMs?: number; settleMs?: number },
+    ): Promise<void> {
+        const actions = compileToW3cTouchActions(trace, rect, viewportTransform, {
+            minMoveDurationMs: opts?.minMoveDurationMs ?? 12,
+            minTapHoldMs: opts?.minTapHoldMs ?? 25,
+        });
+        if (actions.length > 0) {
+            await wd.performActions(actions);
+        }
+        if (opts?.settleMs) {
+            await sleep(opts.settleMs);
+        }
+    }
+
+    async function saveFailureScreenshot(name: string): Promise<void> {
+        if (!ARTIFACT_DIR || !wd) {
+            return;
+        }
+        try {
+            mkdirSync(ARTIFACT_DIR, { recursive: true });
+            const png = await wd.takeScreenshot();
+            const safe = name.replace(/[^a-z0-9_-]+/gi, '_').slice(0, 80);
+            writeFileSync(path.join(ARTIFACT_DIR, `fail-${safe}.png`), png);
+        } catch {
+            // Best-effort diagnostic artifact
+        }
+    }
+
+    beforeAll(async () => {
+        await waitForWebDriverReady(WEBDRIVER_URL, 60_000);
+        harness = await HarnessServer.start('127.0.0.1', 0);
+
+        const capabilities: Record<string, unknown> = {
+            platformName: 'iOS',
+            'appium:automationName': 'XCUITest',
+            'appium:bundleId': 'com.apple.mobilesafari',
+            'appium:noReset': true,
+            'appium:shouldTerminateApp': false,
+            'appium:newCommandTimeout': 240,
+            'appium:wdaLaunchTimeout': 180_000,
+            'appium:wdaStartupRetries': 3,
+            'appium:wdaStartupRetryInterval': 5_000,
+        };
+        if (SIMULATOR_UDID) {
+            capabilities['appium:udid'] = SIMULATOR_UDID;
+        }
+        if (process.env.IOS_DEVICE_NAME) {
+            capabilities['appium:deviceName'] = process.env.IOS_DEVICE_NAME;
+        }
+        if (process.env.IOS_PLATFORM_VERSION) {
+            capabilities['appium:platformVersion'] = process.env.IOS_PLATFORM_VERSION;
+        }
+        if (process.env.IOS_WDA_DERIVED_DATA) {
+            capabilities['appium:derivedDataPath'] = process.env.IOS_WDA_DERIVED_DATA;
+        }
+
+        wd = await WebDriverClient.create(WEBDRIVER_URL, capabilities);
+
+        // Open our local HTTP harness page directly inside Mobile Safari
+        await openUrlInSafari(wd, harness.url);
+        await harness.waitForClient(45_000);
+
+        // Auto-calibrate native iOS screen points <-> CSS viewport coordinates with 2 real taps
+        const winRect = await wd.getWindowRect();
+        const tap1Screen = { x: Math.round(winRect.width * 0.3), y: Math.round(winRect.height * 0.38) };
+        const tap2Screen = { x: Math.round(winRect.width * 0.7), y: Math.round(winRect.height * 0.62) };
+
+        const sendScreenTap = async (pt: { x: number; y: number }) => {
+            await wd.performActions([{
+                type: 'pointer',
+                id: 'cal_finger',
+                parameters: { pointerType: 'touch' },
+                actions: [
+                    { type: 'pointerMove', duration: 0, x: pt.x, y: pt.y, origin: 'viewport' },
+                    { type: 'pointerDown', button: 0 },
+                    { type: 'pause', duration: 30 },
+                    { type: 'pointerUp', button: 0 },
+                ],
+            }]);
+        };
+
+        await harness.call('startCalibration', { label: 'tap 1' });
+        const hit1Promise = harness.call('readCalibration', { timeoutMs: 15_000 });
+        await sendScreenTap(tap1Screen);
+        const hit1 = await hit1Promise;
+        if (!hit1.isTrusted || hit1.pointerType !== 'touch') {
+            throw new Error(`Unexpected calibration tap 1: ${JSON.stringify(hit1)}`);
+        }
+
+        await sleep(150);
+
+        await harness.call('startCalibration', { label: 'tap 2' });
+        const hit2Promise = harness.call('readCalibration', { timeoutMs: 15_000 });
+        await sendScreenTap(tap2Screen);
+        const hit2 = await hit2Promise;
+        if (!hit2.isTrusted || hit2.pointerType !== 'touch') {
+            throw new Error(`Unexpected calibration tap 2: ${JSON.stringify(hit2)}`);
+        }
+
+        viewportTransform = computeViewportTransform(
+            tap1Screen,
+            { x: hit1.clientX, y: hit1.clientY },
+            tap2Screen,
+            { x: hit2.clientX, y: hit2.clientY },
+        );
+
+        const env = await harness.call('ping', {});
+        console.info(
+            `[ios-safari] Connected: ${env.userAgent}\n` +
+            `  viewport=${env.innerWidth}x${env.innerHeight} dpr=${env.devicePixelRatio} maxTouchPoints=${env.maxTouchPoints}\n` +
+            `  transform=origin(${viewportTransform.originX.toFixed(1)}, ${viewportTransform.originY.toFixed(1)}) scale(${viewportTransform.scaleX.toFixed(3)}, ${viewportTransform.scaleY.toFixed(3)})\n` +
+            `  CSS.supports: pinch-zoom=${env.supportsPinchZoom}, pan-y pinch-zoom=${env.supportsPanYPinchZoom}, -webkit-touch-callout=${env.supportsTouchCallout}`,
+        );
+    }, 240_000);
+
+    afterEach(async (ctx) => {
+        if (ctx.task.result?.state === 'fail') {
+            await saveFailureScreenshot(ctx.task.name);
+        }
+    });
+
+    afterAll(async () => {
+        if (harness) {
+            await harness.call('destroyStage', {}).catch(() => {});
+            await harness.close().catch(() => {});
+        }
+        if (wd) {
+            await wd.deleteSession().catch(() => {});
+        }
+    }, 60_000);
+
+    it('verifies real iOS Mobile Safari environment, touch-action fallback, and -webkit CSS protection restoration', async () => {
+        const env = await harness.call('ping', {});
+        expect(env.userAgent).toMatch(/iPhone|iPad|Mobile/);
+        expect(env.maxTouchPoints).toBeGreaterThanOrEqual(5);
+        expect(env.supportsTouchCallout).toBe(true);
+
+        const setup = await harness.call('setupStage', {
+            label: 'css-props',
+            stageKind: 'box',
+            recognizers: [{ kind: 'pan', direction: 'horizontal' }],
+            initialInlineStyles: {
+                '-webkit-touch-callout': 'default',
+                '-webkit-user-select': 'text',
+            },
+        });
+
+        // Horizontal Pan must emit `pan-y pinch-zoom` if Safari supports it, or graceful `pan-y` fallback otherwise
+        const expectedTouchAction = env.supportsPanYPinchZoom ? 'pan-y pinch-zoom' : 'pan-y';
+        expect(setup.computedTouchAction).toBe(expectedTouchAction);
+        expect(setup.touchAction).toBe(expectedTouchAction);
+        expect(setup.inlineStyles['-webkit-touch-callout']).toBe('none');
+        if (env.supportsUserSelect) {
+            expect(setup.inlineStyles['user-select']).toBe('none');
+        } else if (env.supportsWebkitUserSelect) {
+            expect(setup.inlineStyles['-webkit-user-select']).toBe('none');
+        }
+
+        const destroyed = await harness.call('destroyStage', {});
+        expect(destroyed.touchAction).toBe('');
+        expect(destroyed.inlineStyles['-webkit-touch-callout']).toBe('default');
+        expect(destroyed.inlineStyles['-webkit-user-select']).toBe('text');
+        expect(harness.browserErrors).toEqual([]);
+    });
+
+    it('recognizes real iOS touch tap, doubletap, press/pressup, presscancel, pan, swipe, pinch, rotate, quickscale, and 3-finger tap', async () => {
+        const setup = await harness.call('setupStage', {
+            label: 'all-7-recognizers',
+            stageKind: 'box',
+            useHammerPreset: true,
+            tapRequireDoubleTapFailure: true,
+            presetOverrides: {
+                pinch: { enable: true, threshold: 0.08 },
+                rotate: { enable: true, threshold: 5 },
+                quickscale: { enable: true, interval: 320 },
+                pan: { direction: 'all' },
+                swipe: { direction: 'all', velocity: 0.25 },
+            },
+        });
+        const { rect } = setup;
+        const cx = Math.round(rect.width / 2);
+        const cy = Math.round(rect.height / 2);
+
+        // 1. Single touch tap
+        await harness.call('clearEvents', {});
+        await dispatchTrace(rect, buildTapTrace(cx, cy, 35), { settleMs: 360 });
+        let res = await harness.call('collect', { waitQuiescentMs: 400 });
+        expect(res.violations).toEqual([]);
+        expect(res.events.filter((e) => e.type === 'tap')).toHaveLength(1);
+        expect(res.events.find((e) => e.type === 'tap')?.tapCount).toBe(1);
+        expect(res.events.find((e) => e.type === 'tap')?.isTrusted).toBe(true);
+        expect(res.events.some((e) => e.type === 'quickscalestart')).toBe(false);
+
+        // 2. Double tap suppresses single tap without triggering QuickScale
+        await harness.call('clearEvents', {});
+        await dispatchTrace(rect, buildDoubleTapTrace(cx, cy, 80), { settleMs: 360 });
+        res = await harness.call('collect', { waitQuiescentMs: 400 });
+        expect(res.violations).toEqual([]);
+        expect(res.events.filter((e) => e.type === 'doubletap')).toHaveLength(1);
+        expect(res.events.find((e) => e.type === 'doubletap')?.tapCount).toBe(2);
+        expect(res.events.filter((e) => e.type === 'tap')).toHaveLength(0);
+        expect(res.events.some((e) => e.type === 'quickscalestart')).toBe(false);
+
+        // 3. Long press + pressup (verifies -webkit-touch-callout: none prevents callout interruption)
+        await harness.call('clearEvents', {});
+        await dispatchTrace(rect, buildTapTrace(cx, cy, 340), { settleMs: 60 });
+        res = await harness.call('collect', { waitQuiescentMs: 300 });
+        expect(res.violations).toEqual([]);
+        expect(res.events.some((e) => e.type === 'press' && e.isTrusted)).toBe(true);
+        expect(res.events.some((e) => e.type === 'pressup' && e.phase === 'end')).toBe(true);
+        expect(res.events.some((e) => e.type === 'presscancel')).toBe(false);
+
+        // 4. Press followed by drag-away emits presscancel
+        await harness.call('clearEvents', {});
+        await dispatchTrace(rect, [
+            { kind: 'down', id: 1, x: 90, y: cy, pointerType: 'touch' },
+            { kind: 'wait', ms: 340 },
+            { kind: 'move', id: 1, x: 180, y: cy, pointerType: 'touch' },
+            { kind: 'wait', ms: 30 },
+            { kind: 'up', id: 1, pointerType: 'touch' },
+        ], { settleMs: 60 });
+        res = await harness.call('collect', { waitQuiescentMs: 300 });
+        expect(res.violations).toEqual([]);
+        expect(res.events.some((e) => e.type === 'press')).toBe(true);
+        expect(res.events.some((e) => e.type === 'presscancel' && e.phase === 'cancel')).toBe(true);
+        expect(res.events.some((e) => e.type === 'pressup')).toBe(false);
+
+        // 5. Slow horizontal pan
+        await harness.call('clearEvents', {});
+        await dispatchTrace(rect, buildDragTrace({
+            from: [55, cy],
+            to: [235, cy],
+            steps: 8,
+            stepMs: 28,
+            holdBeforeEndMs: 70,
+        }), { settleMs: 50 });
+        res = await harness.call('collect', { waitQuiescentMs: 300 });
+        expect(res.violations).toEqual([]);
+        expect(res.events.some((e) => e.type === 'panstart' && e.direction === 'right')).toBe(true);
+        expect(res.events.find((e) => e.type === 'panend')?.deltaX).toBeGreaterThanOrEqual(110);
+
+        // 6. Fast swipe right
+        await harness.call('clearEvents', {});
+        await dispatchTrace(rect, buildDragTrace({
+            from: [45, cy],
+            to: [265, cy],
+            steps: 4,
+            stepMs: 14,
+        }), { minMoveDurationMs: 12, settleMs: 50 });
+        res = await harness.call('collect', { waitQuiescentMs: 300 });
+        expect(res.violations).toEqual([]);
+        const swipe = res.events.find((e) => e.type === 'swipe');
+        expect(swipe?.isTrusted).toBe(true);
+        expect(swipe?.direction).toBe('right');
+        expect(swipe?.velocityX).toBeGreaterThan(0.25);
+
+        // 7. 2-finger pinch out
+        await harness.call('clearEvents', {});
+        await dispatchTrace(rect, buildPinchTrace({
+            center: [cx, cy],
+            fromRadius: 32,
+            toRadius: 112,
+            steps: 8,
+            stepMs: 20,
+        }), { settleMs: 60 });
+        res = await harness.call('collect', { waitQuiescentMs: 300 });
+        expect(res.violations).toEqual([]);
+        const pinchEnd = res.events.find((e) => e.type === 'pinchend');
+        expect(res.events.some((e) => e.type === 'pinchstart')).toBe(true);
+        expect(pinchEnd?.scale).toBeGreaterThan(1.4);
+
+        // 8. 2-finger rotate (~90deg CW)
+        await harness.call('clearEvents', {});
+        await dispatchTrace(rect, buildRotateTrace({
+            center: [cx, cy],
+            radius: 75,
+            degrees: 90,
+            steps: 8,
+            stepMs: 20,
+        }), { settleMs: 60 });
+        res = await harness.call('collect', { waitQuiescentMs: 300 });
+        expect(res.violations).toEqual([]);
+        const rotateEvents = res.events.filter((e) => e.type === 'rotatemove' || e.type === 'rotateend');
+        const maxRot = Math.max(0, ...rotateEvents.map((e) => Math.abs(e.rotation ?? 0)));
+        expect(maxRot).toBeGreaterThanOrEqual(50);
+        expect(maxRot).toBeLessThanOrEqual(130);
+
+        // 9. 1-finger QuickScale zoom in (drag down) & zoom out (drag up) with locked focal anchor
+        await harness.call('clearEvents', {});
+        await dispatchTrace(rect, buildQuickScaleTrace({
+            at: [cx, 70],
+            deltaY: 165,
+            gapMs: 80,
+            steps: 8,
+            stepMs: 20,
+        }), { settleMs: 60 });
+        res = await harness.call('collect', { waitQuiescentMs: 400 });
+        expect(res.violations).toEqual([]);
+        const qsInEnd = res.events.find((e) => e.type === 'quickscaleend');
+        expect(res.events.some((e) => e.type === 'quickscalestart')).toBe(true);
+        expect(qsInEnd?.scale).toBeGreaterThan(1.5);
+        expect(res.events.some((e) => e.type === 'panstart' || e.type === 'doubletap')).toBe(false);
+        expect(Math.abs((qsInEnd?.center.x ?? 0) - (rect.left + cx))).toBeLessThanOrEqual(6);
+        expect(Math.abs((qsInEnd?.center.y ?? 0) - (rect.top + 70))).toBeLessThanOrEqual(6);
+
+        await harness.call('clearEvents', {});
+        await dispatchTrace(rect, buildQuickScaleTrace({
+            at: [cx, 240],
+            deltaY: -165,
+            gapMs: 80,
+            steps: 8,
+            stepMs: 20,
+        }), { settleMs: 60 });
+        res = await harness.call('collect', { waitQuiescentMs: 400 });
+        expect(res.violations).toEqual([]);
+        const qsOutEnd = res.events.find((e) => e.type === 'quickscaleend');
+        expect(qsOutEnd?.scale).toBeLessThan(0.65);
+        expect(qsOutEnd?.scale).toBeGreaterThan(0.3);
+
+        // 10. 3-finger touch tap
+        const tap3Setup = await harness.call('setupStage', {
+            label: '3-finger-tap',
+            stageKind: 'box',
+            recognizers: [{ kind: 'tap', pointers: 3 }],
+        });
+        await dispatchTrace(
+            tap3Setup.rect,
+            buildMultiFingerTapTrace([[70, 150], [160, 150], [250, 150]], 45),
+            { settleMs: 60 },
+        );
+        res = await harness.call('collect', { waitQuiescentMs: 350 });
+        expect(res.violations).toEqual([]);
+        expect(res.events.filter((e) => e.type === 'tap')).toHaveLength(1);
+        expect(res.events[0].isTrusted).toBe(true);
+    });
+
+    it('preserves real iOS Safari native scroll for both pan-y (horizontal Pan) and pan-x (vertical Pan)', async () => {
+        // 1. Vertical native scroll + horizontal Pan (`touch-action: pan-y`)
+        const ySetup = await harness.call('setupStage', {
+            label: 'scroll-pan-y',
+            stageKind: 'scroll-y',
+            recognizers: [{ kind: 'pan', direction: 'horizontal' }],
+        });
+        expect(ySetup.touchAction).toContain('pan-y');
+        await harness.call('resetScroll', { scrollTop: 300 });
+
+        await dispatchTrace(ySetup.rect, buildDragTrace({
+            from: [150, 210],
+            to: [150, 60],
+            steps: 8,
+            stepMs: 22,
+            holdBeforeEndMs: 120,
+        }));
+        const afterVertScroll = await harness.call('waitScrollIdle', { timeoutMs: 1000 });
+        let res = await harness.call('collect', { waitQuiescentMs: 300 });
+        expect(res.violations).toEqual([]);
+        expect(afterVertScroll.scrollTop).toBeGreaterThan(315);
+        expect(res.events.filter((e) => e.type === 'panstart')).toHaveLength(0);
+
+        await harness.call('clearEvents', {});
+        await dispatchTrace(ySetup.rect, buildDragTrace({
+            from: [60, 140],
+            to: [240, 140],
+            steps: 8,
+            stepMs: 20,
+        }), { settleMs: 50 });
+        res = await harness.call('collect', { waitQuiescentMs: 300 });
+        expect(res.violations).toEqual([]);
+        expect(res.events.some((e) => e.type === 'panstart' && e.direction === 'right')).toBe(true);
+        expect(res.events.some((e) => e.type === 'panend')).toBe(true);
+
+        // 2. Horizontal native scroll + vertical Pan (`touch-action: pan-x`)
+        const xSetup = await harness.call('setupStage', {
+            label: 'scroll-pan-x',
+            stageKind: 'scroll-x',
+            recognizers: [{ kind: 'pan', direction: 'vertical' }],
+        });
+        expect(xSetup.touchAction).toContain('pan-x');
+        await harness.call('resetScroll', { scrollLeft: 300 });
+
+        await dispatchTrace(xSetup.rect, buildDragTrace({
+            from: [240, 140],
+            to: [60, 140],
+            steps: 8,
+            stepMs: 22,
+            holdBeforeEndMs: 120,
+        }));
+        const afterHorizScroll = await harness.call('waitScrollIdle', { timeoutMs: 1000 });
+        res = await harness.call('collect', { waitQuiescentMs: 300 });
+        expect(res.violations).toEqual([]);
+        expect(afterHorizScroll.scrollLeft).toBeGreaterThan(315);
+        expect(res.events.filter((e) => e.type === 'panstart')).toHaveLength(0);
+
+        await harness.call('clearEvents', {});
+        await dispatchTrace(xSetup.rect, buildDragTrace({
+            from: [150, 50],
+            to: [150, 220],
+            steps: 8,
+            stepMs: 20,
+        }), { settleMs: 50 });
+        res = await harness.call('collect', { waitQuiescentMs: 300 });
+        expect(res.violations).toEqual([]);
+        expect(res.events.some((e) => e.type === 'panstart' && e.direction === 'down')).toBe(true);
+        expect(res.events.some((e) => e.type === 'panend')).toBe(true);
+    });
+
+    it('dynamically toggles QuickScale touch-action on real iOS Safari to preserve idle vertical scroll and scale without scrolling after tap', async () => {
+        const setup = await harness.call('setupStage', {
+            label: 'quickscale-scroll',
+            stageKind: 'scroll-y',
+            recognizers: [{ kind: 'quickscale', interval: 320 }],
+        });
+        expect(setup.touchAction).toBe('manipulation');
+        await harness.call('resetScroll', { scrollTop: 300 });
+
+        // 1. Idle vertical drag scrolls natively
+        await dispatchTrace(setup.rect, buildDragTrace({
+            from: [150, 220],
+            to: [150, 60],
+            steps: 8,
+            stepMs: 22,
+            holdBeforeEndMs: 120,
+        }));
+        const idleScroll = await harness.call('waitScrollIdle', { timeoutMs: 1000 });
+        let res = await harness.call('collect', { waitQuiescentMs: 400 });
+        expect(res.violations).toEqual([]);
+        expect(idleScroll.scrollTop).toBeGreaterThan(315);
+        expect(res.events).toHaveLength(0);
+
+        // 2. Tap + vertical drag dynamically toggles touch-action to block vertical scroll and scale cleanly
+        const scrollBefore = idleScroll.scrollTop;
+        await harness.call('clearEvents', {});
+        await dispatchTrace(setup.rect, buildQuickScaleTrace({
+            at: [150, 55],
+            deltaY: 170,
+            gapMs: 85,
+            steps: 8,
+            stepMs: 20,
+        }), { settleMs: 60 });
+        res = await harness.call('collect', { waitQuiescentMs: 450 });
+        expect(res.violations).toEqual([]);
+        expect(res.events.some((e) => e.type === 'quickscalestart')).toBe(true);
+        expect(res.events.find((e) => e.type === 'quickscaleend')?.scale).toBeGreaterThan(1.4);
+        expect(Math.abs(res.scrollTop - scrollBefore)).toBeLessThanOrEqual(2);
+        expect(res.touchAction).toBe('manipulation');
+
+        // 3. After release, native vertical scrolling works again
+        await dispatchTrace(setup.rect, buildDragTrace({
+            from: [150, 220],
+            to: [150, 60],
+            steps: 8,
+            stepMs: 22,
+            holdBeforeEndMs: 120,
+        }));
+        const afterScroll = await harness.call('waitScrollIdle', { timeoutMs: 1000 });
+        expect(afterScroll.scrollTop).toBeGreaterThan(scrollBefore + 15);
+    });
+
+    it('fuzzes randomized real iOS Safari touch gestures across all 7 recognizers and chaotic multi-touch traces', async () => {
+        const arbScenario = fc.oneof(
+            arbTapIntent({ pointerTypes: ['touch'], maxPointers: 3, maxTaps: 2, time: 240, interval: 320 })
+                .map((intent) => ({ kind: 'tap' as const, intent })),
+            arbPressIntent({ pointerTypes: ['touch'], time: 180, allowBlur: false, allowSyncZeroTime: true })
+                .filter((i) => i.outcome !== 'presscancel' || !i.actions.some((a) => a.kind === 'cancel'))
+                .map((intent) => ({ kind: 'press' as const, intent })),
+            arbPanIntent({ pointerTypes: ['touch'], stepMsRange: [16, 22], pauseBeforeUpMs: 0 })
+                .map((intent) => ({ kind: 'pan' as const, intent })),
+            arbSwipeIntent({ pointerTypes: ['touch'], allowTooFast: false, stepMsRange: [12, 16] })
+                .map((intent) => ({ kind: 'swipe' as const, intent })),
+            arbPinchIntent({ stepMs: 20 })
+                .map((intent) => ({ kind: 'pinch' as const, intent })),
+            arbRotateIntent({ stepMs: 20, maxSweep: 180 })
+                .map((intent) => ({ kind: 'rotate' as const, intent })),
+            arbQuickScaleIntent({ pointerTypes: ['touch'], interval: 320, stepMs: 20 })
+                .map((intent) => ({ kind: 'quickscale' as const, intent })),
+        );
+
+        await fc.assert(
+            fc.asyncProperty(arbScenario, async (scenario) => {
+                let stage: Awaited<ReturnType<HarnessServer['call']>> & { rect: ElementRect };
+                if (scenario.kind === 'tap') {
+                    stage = await harness.call('setupStage', {
+                        label: `fuzz-tap-${scenario.intent.taps}x${scenario.intent.pointers}`,
+                        stageKind: 'box',
+                        recognizers: [{
+                            kind: 'tap',
+                            event: 'tap',
+                            taps: scenario.intent.taps,
+                            pointers: scenario.intent.pointers,
+                            time: 240,
+                            interval: 320,
+                        }],
+                    });
+                } else if (scenario.kind === 'press') {
+                    stage = await harness.call('setupStage', {
+                        label: `fuzz-press-${scenario.intent.outcome}`,
+                        stageKind: 'box',
+                        recognizers: [{ kind: 'press', time: scenario.intent.time }],
+                    });
+                } else if (scenario.kind === 'pan') {
+                    stage = await harness.call('setupStage', {
+                        label: `fuzz-pan-${scenario.intent.direction}`,
+                        stageKind: 'box',
+                        recognizers: [{ kind: 'pan', direction: scenario.intent.allowedDirection }],
+                    });
+                } else if (scenario.kind === 'swipe') {
+                    stage = await harness.call('setupStage', {
+                        label: `fuzz-swipe-${scenario.intent.reason}`,
+                        stageKind: 'box',
+                        recognizers: [{ kind: 'swipe', direction: scenario.intent.allowedDirection, velocity: 0.25 }],
+                    });
+                } else if (scenario.kind === 'pinch') {
+                    stage = await harness.call('setupStage', {
+                        label: 'fuzz-pinch',
+                        stageKind: 'box',
+                        recognizers: [{ kind: 'pinch', threshold: 0.08 }],
+                    });
+                } else if (scenario.kind === 'rotate') {
+                    stage = await harness.call('setupStage', {
+                        label: 'fuzz-rotate',
+                        stageKind: 'box',
+                        recognizers: [{ kind: 'rotate', threshold: 5 }],
+                    });
+                } else {
+                    stage = await harness.call('setupStage', {
+                        label: `fuzz-quickscale-${scenario.intent.reason}`,
+                        stageKind: 'box',
+                        useHammerPreset: true,
+                        tapRequireDoubleTapFailure: true,
+                        presetOverrides: {
+                            quickscale: { enable: true, sensitivity: scenario.intent.sensitivity, interval: 320 },
+                            tap: { interval: 220 },
+                            doubletap: { interval: 220 },
+                            pan: { direction: 'all' },
+                        },
+                    });
+                }
+
+                await dispatchTrace(stage.rect, scenario.intent.actions, { minMoveDurationMs: 12, settleMs: 40 });
+                const res = await harness.call('collect', { waitQuiescentMs: 420 });
+                expect(res.violations).toEqual([]);
+
+                const ofType = (t: string) => res.events.filter((e) => e.type === t);
+                switch (scenario.kind) {
+                    case 'tap':
+                        if (scenario.intent.positive) {
+                            expect(ofType('tap')).toHaveLength(1);
+                            expect(ofType('tap')[0].tapCount).toBe(scenario.intent.taps);
+                        } else {
+                            expect(ofType('tap')).toHaveLength(0);
+                        }
+                        break;
+                    case 'press':
+                        if (scenario.intent.outcome === 'pressup') {
+                            expect(ofType('press')).toHaveLength(1);
+                            expect(ofType('pressup')).toHaveLength(1);
+                            expect(ofType('presscancel')).toHaveLength(0);
+                        } else if (scenario.intent.outcome === 'presscancel') {
+                            expect(ofType('press')).toHaveLength(1);
+                            expect(ofType('presscancel')).toHaveLength(1);
+                            expect(ofType('pressup')).toHaveLength(0);
+                        } else {
+                            expect(ofType('press')).toHaveLength(0);
+                        }
+                        break;
+                    case 'pan':
+                        if (scenario.intent.positive) {
+                            expect(ofType('panstart')).toHaveLength(1);
+                            expect(ofType('panend')).toHaveLength(1);
+                            expect(ofType('panstart')[0].direction).toBe(scenario.intent.direction);
+                        } else {
+                            expect(ofType('panstart')).toHaveLength(0);
+                        }
+                        break;
+                    case 'swipe':
+                        if (scenario.intent.positive) {
+                            expect(ofType('swipe')).toHaveLength(1);
+                            expect(ofType('swipe')[0].direction).toBe(scenario.intent.direction);
+                        } else {
+                            expect(ofType('swipe')).toHaveLength(0);
+                        }
+                        break;
+                    case 'pinch':
+                        if (scenario.intent.positive) {
+                            expect(ofType('pinchstart')).toHaveLength(1);
+                            expect(ofType('pinchend')).toHaveLength(1);
+                            expect(Math.abs((ofType('pinchend')[0].scale ?? 0) - scenario.intent.expectedScale)).toBeLessThan(0.35);
+                        } else {
+                            expect(ofType('pinchstart')).toHaveLength(0);
+                        }
+                        break;
+                    case 'rotate':
+                        if (scenario.intent.positive) {
+                            expect(ofType('rotatestart')).toHaveLength(1);
+                            expect(ofType('rotateend')).toHaveLength(1);
+                            expect(Math.abs((ofType('rotateend')[0].rotation ?? 0) - scenario.intent.expectedDegrees)).toBeLessThan(18);
+                        } else {
+                            expect(ofType('rotatestart')).toHaveLength(0);
+                        }
+                        break;
+                    case 'quickscale':
+                        if (scenario.intent.positive) {
+                            expect(ofType('quickscalestart')).toHaveLength(1);
+                            expect(ofType('quickscaleend')).toHaveLength(1);
+                            expect(ofType('panstart')).toHaveLength(0);
+                            expect(ofType('doubletap')).toHaveLength(0);
+                        } else if (scenario.intent.reason === 'second_finger_cancel') {
+                            if (ofType('quickscalestart').length > 0) {
+                                expect(ofType('quickscalecancel')).toHaveLength(1);
+                            }
+                        } else {
+                            expect(ofType('quickscalestart')).toHaveLength(0);
+                        }
+                        break;
+                }
+            }),
+            { numRuns: FUZZ_RUNS },
+        );
+
+        // Chaotic 1-3 finger real iOS multi-touch traces + sentinel recovery
+        const chaosSetup = await harness.call('setupStage', {
+            label: 'fuzz-chaos-ios',
+            stageKind: 'box',
+            useHammerPreset: true,
+            tapRequireDoubleTapFailure: true,
+            presetOverrides: {
+                pinch: { enable: true, pointers: 0 },
+                rotate: { enable: true, pointers: 0 },
+                quickscale: { enable: true, interval: 140, time: 180 },
+                tap: { interval: 140, time: 180 },
+                doubletap: { interval: 140, time: 180 },
+                press: { time: 120 },
+                pan: { direction: 'all' },
+                swipe: { direction: 'all' },
+            },
+        });
+
+        await fc.assert(
+            fc.asyncProperty(
+                arbChaoticTrace({
+                    maxPointers: 3,
+                    minSteps: 5,
+                    maxSteps: 14,
+                    pointerTypes: ['touch'],
+                    allowMalformed: false,
+                    maxWaitMs: 25,
+                    width: Math.floor(chaosSetup.rect.width - 20),
+                    height: Math.floor(chaosSetup.rect.height - 20),
+                }),
+                async (actions) => {
+                    await harness.call('clearEvents', {});
+                    await dispatchTrace(chaosSetup.rect, actions, { minMoveDurationMs: 12, settleMs: 30 });
+                    const res = await harness.call('collect', { waitQuiescentMs: 300 });
+                    expect(res.violations).toEqual([]);
+                },
+            ),
+            { numRuns: CHAOTIC_RUNS },
+        );
+
+        // Sentinel recovery: single tap + horizontal pan still work cleanly after chaotic multi-touch
+        await harness.call('clearEvents', {});
+        await dispatchTrace(chaosSetup.rect, buildTapTrace(140, 140, 30), { settleMs: 200 });
+        await dispatchTrace(chaosSetup.rect, buildDragTrace({
+            from: [55, 140],
+            to: [230, 140],
+            steps: 6,
+            stepMs: 20,
+            holdBeforeEndMs: 50,
+        }), { settleMs: 40 });
+        const sentinel = await harness.call('collect', { waitQuiescentMs: 300 });
+        expect(sentinel.violations).toEqual([]);
+        expect(sentinel.events.some((e) => e.type === 'tap')).toBe(true);
+        expect(sentinel.events.some((e) => e.type === 'panstart')).toBe(true);
+        expect(sentinel.events.some((e) => e.type === 'panend')).toBe(true);
+        expect(harness.browserErrors).toEqual([]);
+    });
+});

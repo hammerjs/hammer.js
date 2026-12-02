@@ -19,6 +19,7 @@ results
 # build artifacts
 /coverage/
 /dist/
+/ios-artifacts/
 /hammer.js
 /hammer.mjs
 /hammer.min.js

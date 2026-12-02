@@ -1,0 +1,143 @@
+name: iOS Safari E2E & Fuzz
+
+on:
+  push:
+    branches:
+      - master
+      - 3.0.0
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      ios_fuzz_runs:
+        description: 'Randomized iOS Safari intent runs'
+        default: '16'
+      ios_chaotic_runs:
+        description: 'Randomized iOS Safari chaotic multi-touch runs'
+        default: '8'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ios-safari:
+    name: Real iOS Safari (Simulator + Appium XCUITest)
+    runs-on: macos-15
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install project dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Select and boot newest available iPhone Simulator
+        run: |
+          mkdir -p ios-artifacts
+          XCODE_VER="$(xcodebuild -version | tr '\n' ' ' | sed 's/[^a-zA-Z0-9._-]/-/g')"
+          echo "XCODE_VER=${XCODE_VER}" >> "$GITHUB_ENV"
+          echo "IOS_WDA_DERIVED_DATA=${HOME}/Library/Developer/Xcode/DerivedData/HammerWDA" >> "$GITHUB_ENV"
+          echo "Xcode: $(xcodebuild -version | tr '\n' ' ')"
+
+          node -e '
+            const { execFileSync } = require("node:child_process");
+            const fs = require("node:fs");
+            const data = JSON.parse(execFileSync("xcrun", ["simctl", "list", "devices", "available", "-j"], { encoding: "utf8" }));
+            const runtimes = Object.keys(data.devices)
+              .filter((k) => k.includes("SimRuntime.iOS-"))
+              .sort((a, b) => {
+                const ver = (s) => (s.match(/iOS-(\d+)-(\d+)/) || [0, 0, 0]).slice(1).map(Number);
+                const [ma, mi] = ver(a);
+                const [mb, nj] = ver(b);
+                return mb - ma || nj - mi;
+              });
+            let chosen = null;
+            for (const rt of runtimes) {
+              const iphones = (data.devices[rt] || []).filter((d) => d.isAvailable && /iPhone/.test(d.name));
+              if (iphones.length === 0) continue;
+              const preferred = iphones.find((d) => !/\b(SE|mini)\b/i.test(d.name)) || iphones[0];
+              const m = rt.match(/iOS-(\d+)-(\d+)/);
+              chosen = { udid: preferred.udid, name: preferred.name, version: m ? `${m[1]}.${m[2]}` : "" };
+              break;
+            }
+            if (!chosen) {
+              console.error("No available iPhone Simulator found:", JSON.stringify(Object.keys(data.devices)));
+              process.exit(1);
+            }
+            console.log("Selected iOS Simulator:", chosen);
+            fs.appendFileSync(process.env.GITHUB_ENV,
+              `IOS_UDID=${chosen.udid}\nIOS_DEVICE_NAME=${chosen.name}\nIOS_PLATFORM_VERSION=${chosen.version}\n`
+            );
+          '
+
+      - name: Boot iPhone Simulator
+        run: |
+          xcrun simctl boot "$IOS_UDID" || true
+          open -a Simulator --args -CurrentDeviceUDID "$IOS_UDID" || true
+          xcrun simctl bootstatus "$IOS_UDID" -b
+          xcrun simctl openurl "$IOS_UDID" "about:blank" || true
+
+      - name: Install Appium and XCUITest driver
+        run: |
+          npm install -g appium
+          appium driver install xcuitest
+          XCUITEST_VER="$(appium driver list --installed --json | node -e 'const d = JSON.parse(require("node:fs").readFileSync(0,"utf8")); console.log(d.xcuitest?.version || "unknown");')"
+          echo "XCUITEST_VER=${XCUITEST_VER}" >> "$GITHUB_ENV"
+          echo "Installed Appium $(appium -v) with xcuitest@${XCUITEST_VER}"
+
+      - name: Cache WebDriverAgent DerivedData
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/Library/Developer/Xcode/DerivedData/HammerWDA
+          key: ios-wda-${{ runner.os }}-${{ env.XCODE_VER }}-${{ env.XCUITEST_VER }}
+          restore-keys: |
+            ios-wda-${{ runner.os }}-${{ env.XCODE_VER }}-
+
+      - name: Start Appium server
+        run: |
+          nohup appium --port 4723 --log-timestamp </dev/null > ios-artifacts/appium.log 2>&1 &
+          disown || true
+          for i in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:4723/status | grep -q '"ready":true'; then
+              echo "Appium server is ready."
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Appium server failed to start:"
+          cat ios-artifacts/appium.log
+          exit 1
+
+      - name: Run real iOS Safari E2E & fuzz suite
+        env:
+          IOS_WEBDRIVER_URL: http://127.0.0.1:4723
+          IOS_ARTIFACT_DIR: ios-artifacts
+          IOS_FUZZ_RUNS: ${{ inputs.ios_fuzz_runs || '12' }}
+          IOS_CHAOTIC_RUNS: ${{ inputs.ios_chaotic_runs || '6' }}
+        run: npm run test:ios
+
+      - name: Capture diagnostic artifacts on failure
+        if: failure()
+        run: |
+          xcrun simctl io "$IOS_UDID" screenshot ios-artifacts/final-simulator.png || true
+          tail -n 200 ios-artifacts/appium.log || true
+
+      - name: Upload iOS failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ios-safari-diagnostics
+          path: ios-artifacts/
+          if-no-files-found: ignore
