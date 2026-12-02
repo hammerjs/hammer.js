@@ -274,9 +274,11 @@
         }, function() {
             // 1. Unsupported compound "pan-y pinch-zoom" runs JS polyfill even when plain "pan-y" is supported
             manager = new Hammer.Manager(el, {recognizers: [], touchAction: 'pan-y pinch-zoom'});
-            assert.equal(preventDefaultWith(manager, {offsetDirection: Hammer.DIRECTION_RIGHT}), true, 'polyfill prevents horizontal scroll for unsupported compound "pan-y pinch-zoom"');
+            assert.equal(preventDefaultWith(manager, {offsetDirection: Hammer.DIRECTION_RIGHT}), true, 'polyfill prevents 1-finger horizontal scroll for unsupported compound "pan-y pinch-zoom"');
             manager.session = {};
             assert.equal(preventDefaultWith(manager, {offsetDirection: Hammer.DIRECTION_DOWN}), false, 'polyfill still allows vertical scroll for "pan-y pinch-zoom"');
+            manager.session = {};
+            assert.equal(preventDefaultWith(manager, {offsetDirection: Hammer.DIRECTION_RIGHT, pointers: [{}, {}]}), false, 'polyfill allows 2-finger pinch-zoom for "pan-y pinch-zoom"');
 
             // 2. Unsupported "pinch-zoom" blocks single-pointer panning but allows 2-pointer pinch and short taps
             manager.session = {};

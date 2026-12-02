@@ -220,6 +220,7 @@ Recognizer.prototype = {
      */
     tryEmit: function(input) {
         if (this.canEmit()) {
+            var state = this.state;
             if (!this._timer && this._requiredBy.length) {
                 for (var i = 0; i < this._requiredBy.length; i++) {
                     var dep = this._requiredBy[i];
@@ -232,7 +233,11 @@ Recognizer.prototype = {
                     }
                 }
             }
-            return this.emit(input);
+            this.emit(input);
+            if (state === STATE_RECOGNIZED && this.state === STATE_FAILED && this.manager) {
+                this.state = STATE_RECOGNIZED;
+            }
+            return;
         }
         // it's failing anyway
         this.reset();

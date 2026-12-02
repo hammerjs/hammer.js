@@ -132,5 +132,20 @@
         manager.input.handler({type: 'touchstart', currentTarget: window, touches: [held, second], changedTouches: [second]});
         assert.strictEqual(manager.input.started, true, '2nd-finger touchstart outside target preserves active multi-touch');
         assert.equal(inputCalls.length, 1, '2nd-finger touchstart outside target dispatches INPUT_START');
+
+        // Starting a fresh gesture on target while another finger rests outside target resets prior stopped session
+        manager.input.handler({type: 'touchend', currentTarget: window, touches: [], changedTouches: [held, second]});
+        manager.stop();
+        var outerResting = {identifier: 9, clientX: 150, clientY: 150, target: sibling};
+        var innerStart = {identifier: 10, clientX: 30, clientY: 30, target: el};
+        var sawIsFirst = false;
+        manager.on('hammer.input', function(ev) {
+            if (ev.isFirst) {
+                sawIsFirst = true;
+            }
+        });
+        manager.input.handler({type: 'touchstart', currentTarget: el, touches: [outerResting, innerStart], changedTouches: [innerStart]});
+        assert.strictEqual(sawIsFirst, true, 'starting on target while another finger rests outside sets isFirst = true');
+        assert.strictEqual(manager.session.stopped, undefined, 'prior session.stopped is cleared for the new gesture');
     });
 })();

@@ -124,17 +124,18 @@ TouchAction.prototype = {
         var hasNone = this._hasNone;
         var hasPanY = this._hasPanY;
         var hasPanX = this._hasPanX;
+        var singlePointer = input.pointers.length === 1;
 
-        if (hasNone || (this._hasPinchZoom && !hasPanX && !hasPanY && input.pointers.length === 1)) {
+        if (hasNone || (this._hasPinchZoom && !hasPanX && !hasPanY && singlePointer)) {
             // do not prevent defaults if this is a tap gesture
-            if (input.pointers.length === 1 && input.distance < 2 && input.deltaTime < 250) {
+            if (singlePointer && input.distance < 2 && input.deltaTime < 250) {
                 return;
             }
             return this.preventSrc(srcEvent);
         }
 
-        if (hasPanX && hasPanY) {
-            // `pan-x pan-y` means browser handles all scrolling/panning, do not prevent
+        if ((hasPanX && hasPanY) || (this._hasPinchZoom && !singlePointer)) {
+            // `pan-x pan-y` allows all scrolling; `pinch-zoom` allows multi-pointer pinch
             return;
         }
 

@@ -124,7 +124,7 @@
 
     QUnit.test('requireFailure is directed (works with default Hammer preset and 3 rapid taps) and cancels armed dependents on commit', function(assert) {
         var done = assert.async();
-        assert.expect(5);
+        assert.expect(8);
 
         var localEl = utils.createHitArea();
         var mc = track(new Hammer(localEl));
@@ -157,8 +157,27 @@
         utils.dispatchTap(localEl2, 50, 50, 3);
         assert.equal(dt2Events.length, 1, '3 rapid taps emit doubletap on tap 2 without being swallowed');
 
+        // Reverse order [doubletap, tap]: disabling doubletap in its handler still suppresses tap on that gesture, then allows next tap
+        var localEl3 = utils.createHitArea();
+        var mc3 = track(new Hammer.Manager(localEl3, {recognizers: []}));
+        var dt3 = mc3.add(new Hammer.Tap({event: 'doubletap', taps: 2, interval: 40}));
+        var st3 = mc3.add(new Hammer.Tap({event: 'tap', taps: 1, interval: 40}));
+        st3.recognizeWith(dt3);
+        st3.requireFailure(dt3);
+        var dt3Events = utils.recordEvents(mc3, 'doubletap');
+        var st3Events = utils.recordEvents(mc3, 'tap');
+        mc3.on('doubletap', function() {
+            dt3.set({enable: false});
+        });
+        utils.dispatchTap(localEl3, 50, 50, 2);
+        assert.equal(dt3Events.length, 1, 'reverse-ordered doubletap fires on tap 2');
+        assert.equal(st3Events.length, 0, 'disabling doubletap in handler suppresses later-ordered tap on same gesture');
+
+        utils.dispatchTap(localEl3, 50, 50, 1);
+
         setTimeout(function() {
             assert.equal(taps.length, 0, 'single tap remains suppressed even after doubletap disables itself');
+            assert.equal(st3Events.length, 1, 'subsequent single tap fires cleanly once doubletap is disabled');
             done();
         }, 70);
     });
