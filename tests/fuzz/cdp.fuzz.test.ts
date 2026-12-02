@@ -84,7 +84,7 @@ describe.runIf(isChromium())('Fuzz (Tier 2): Real Chromium CDP Multi-Touch, Pen/
                 .map((intent) => ({ kind: 'press' as const, intent })),
             arbPanIntent({ pointerTypes: ['touch', 'mouse', 'pen'], stepMsRange: [10, 14], pauseBeforeUpMs: 0 })
                 .map((intent) => ({ kind: 'pan' as const, intent })),
-            arbSwipeIntent({ pointerTypes: ['touch', 'mouse', 'pen'], allowTooFast: false })
+            arbSwipeIntent({ pointerTypes: ['touch', 'mouse', 'pen'], allowTooFast: false, stepMsRange: [2, 4] })
                 .map((intent) => ({ kind: 'swipe' as const, intent })),
             arbPinchIntent({ stepMs: 12 })
                 .map((intent) => ({ kind: 'pinch' as const, intent })),

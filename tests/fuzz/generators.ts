@@ -517,10 +517,12 @@ export function arbSwipeIntent(opts?: {
     threshold?: number;
     allowTooFast?: boolean;
     directions?: readonly DirectionOption[];
+    stepMsRange?: readonly [number, number];
 }): fc.Arbitrary<SwipeIntent> {
     const pointerTypes = opts?.pointerTypes ?? (['touch', 'mouse', 'pen'] as const);
     const threshold = opts?.threshold ?? 30;
     const allowTooFast = opts?.allowTooFast ?? true;
+    const [minStepMs, maxStepMs] = opts?.stepMsRange ?? [8, 12];
     const arbAllowed = opts?.directions
         ? fc.constantFrom(...opts.directions)
         : arbDirectionOption;
@@ -548,7 +550,7 @@ export function arbSwipeIntent(opts?: {
             // Keep nominal speed ~2.0-3.5 px/ms so even slow CI runners stay well above 0.3 px/ms
             distance: fc.integer({ min: threshold + 65, max: 145 }),
             steps: fc.integer({ min: 3, max: 4 }),
-            stepMs: fc.integer({ min: 8, max: 12 }),
+            stepMs: fc.integer({ min: minStepMs, max: maxStepMs }),
             wobbleDeg: fc.integer({ min: -14, max: 14 }),
             pointerType: fc.constantFrom(...pointerTypes),
         }).map((cfg) => {
