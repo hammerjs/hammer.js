@@ -147,5 +147,13 @@
         manager.input.handler({type: 'touchstart', currentTarget: el, touches: [outerResting, innerStart], changedTouches: [innerStart]});
         assert.strictEqual(sawIsFirst, true, 'starting on target while another finger rests outside sets isFirst = true');
         assert.strictEqual(manager.session.stopped, undefined, 'prior session.stopped is cleared for the new gesture');
+
+        // Mid-gesture disable/re-enable leaves session.prevInput non-null while resetting started -> next start with resting outer finger still resets session
+        manager.set({enable: false});
+        manager.set({enable: true});
+        sawIsFirst = false;
+        manager.input.handler({type: 'touchstart', currentTarget: el, touches: [outerResting, innerStart], changedTouches: [innerStart]});
+        assert.strictEqual(sawIsFirst, true, 'fresh start with resting outer finger after mid-gesture disable/re-enable sets isFirst = true');
+        assert.strictEqual(manager.session.stopped, undefined, 'FORCED_STOP cleared on new gesture after mid-gesture disable/re-enable');
     });
 })();

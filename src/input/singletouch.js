@@ -43,6 +43,9 @@ inherit(SingleTouchInput, Input, {
         var touches = normalizeSingleTouches(ev, type);
 
         if (isTargetStart) {
+            if (!this.started) {
+                this.manager.session.prevInput = null;
+            }
             this.started = true;
         }
 
