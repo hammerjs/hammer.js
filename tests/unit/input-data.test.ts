@@ -219,6 +219,27 @@ describe('Input Data & Session', () => {
         const backMove = feedSession(session, 'move', [{ pointerId: 2, clientX: 100.5, clientY: 50 }], null, 50);
         expect(Math.abs(backMove.distance - 100)).toBeLessThan(1e-6);
         expect(Math.round(backMove.angle)).toBe(180);
+
+        // Re-anchor frame preserves exact prevFrame.deltaX/deltaY without 1-ULP rounding noise flipping direction
+        const rebaseSession = new GestureSession();
+        const a = { pointerId: 1, clientX: 0, clientY: 0 };
+        const b = { pointerId: 2, clientX: 10, clientY: 0 };
+        const c0 = { pointerId: 3, clientX: 20, clientY: 0 };
+        const c1 = { pointerId: 3, clientX: 20, clientY: 1 };
+        feedSession(rebaseSession, 'start', [a, b, c0], [a, b, c0], 10);
+        const moved3 = feedSession(rebaseSession, 'move', [a, b, c1], [c1], 20);
+        expect(moved3.deltaY).toBe(1 / 3);
+        const lifted3 = feedSession(rebaseSession, 'end', [a, b, c1], [c1], 200);
+        expect(lifted3.direction).toBe('none');
+        const reanchored = feedSession(
+            rebaseSession,
+            'move',
+            [{ pointerId: 1, clientX: 0, clientY: 100 }, { pointerId: 2, clientX: 10, clientY: 100 }],
+            [{ pointerId: 1, clientX: 0, clientY: 100 }],
+            210,
+        );
+        expect(reanchored.deltaY).toBe(lifted3.deltaY);
+        expect(reanchored.direction).toBe('none');
     });
 
     it('3-finger Tap recognizes without distance jump; pointers[1] replacement rebases scale; throwing gesture listeners leave subsequent gestures healthy', () => {

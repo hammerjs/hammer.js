@@ -8,6 +8,7 @@ import { Pinch } from '../../src/recognizers/pinch.ts';
 import { Press } from '../../src/recognizers/press.ts';
 import { Rotate } from '../../src/recognizers/rotate.ts';
 import { Swipe } from '../../src/recognizers/swipe.ts';
+import { Tap } from '../../src/recognizers/tap.ts';
 import { computeTouchAction } from '../../src/touch_action.ts';
 import { cleanupHitAreas, createHitArea } from '../helpers/dom.ts';
 
@@ -124,6 +125,15 @@ describe('TouchAction', () => {
         manager.remove('rotate');
         manager.add(new Pinch({ enable: true }));
         expect(manager.touchAction).toBe('none');
+
+        manager.remove('pinch');
+        const tap = new Tap({ pointers: 1 });
+        manager.add(tap);
+        expect(manager.touchAction).toBe('manipulation');
+        tap.set({ pointers: 2 });
+        expect(manager.touchAction).toBe('none');
+        tap.set({ pointers: 0 });
+        expect(manager.touchAction).toBe('manipulation');
     });
 
     it('Manager.destroy restores original inline touch-action style', () => {

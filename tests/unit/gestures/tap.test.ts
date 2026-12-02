@@ -295,6 +295,11 @@ describe('Tap Gesture', () => {
         // Within posThreshold (5px < 10px) and interval (440 - 410 < 100ms): completes doubletap
         tapAt(105, 50, 440);
         expect(doubles).toHaveLength(1);
+
+        // Backward timestamp jump (210 - 610 = -400 < 100ms) must not satisfy interval
+        tapAt(105, 50, 600);
+        tapAt(105, 50, 200);
+        expect(doubles).toHaveLength(1);
     });
 
     it('delayed Tap timer aborts when disabled or blocked by an active exclusive recognizer', () => {

@@ -105,12 +105,17 @@ export class GestureSession {
         const center = getCenter(pointers);
         const deltaTime = Math.max(0, timeStamp - this.startTime);
 
+        let deltaX: number;
+        let deltaY: number;
         if (!prevFrame || phase === 'start' || prevFrame.phase === 'end' || prevFrame.phase === 'cancel') {
-            this.anchorX = center.x - (prevFrame ? prevFrame.deltaX : 0);
-            this.anchorY = center.y - (prevFrame ? prevFrame.deltaY : 0);
+            deltaX = prevFrame ? prevFrame.deltaX : 0;
+            deltaY = prevFrame ? prevFrame.deltaY : 0;
+            this.anchorX = center.x - deltaX;
+            this.anchorY = center.y - deltaY;
+        } else {
+            deltaX = center.x - this.anchorX;
+            deltaY = center.y - this.anchorY;
         }
-        const deltaX = center.x - this.anchorX;
-        const deltaY = center.y - this.anchorY;
 
         if (pointers.length <= 1) {
             this.multiActive = false;

@@ -137,6 +137,7 @@ export class QuickScale extends Recognizer<Required<QuickScaleOptions>> {
                 tapTime !== null &&
                 tapCenter !== null &&
                 frame.pointers[0].pointerType === tapPointerType &&
+                frame.timeStamp >= tapTime &&
                 frame.timeStamp - tapTime < options.interval &&
                 Math.hypot(frame.center.x - tapCenter.x, frame.center.y - tapCenter.y) < options.posThreshold
             ) {

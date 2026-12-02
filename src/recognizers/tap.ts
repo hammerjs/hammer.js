@@ -47,7 +47,7 @@ export class Tap extends Recognizer<Required<TapOptions>> {
     private count = 0;
 
     override getTouchAction(): readonly string[] {
-        return ['manipulation'];
+        return this.options.pointers > 1 ? ['none'] : ['manipulation'];
     }
 
     private clearPending(): void {
@@ -82,7 +82,8 @@ export class Tap extends Recognizer<Required<TapOptions>> {
         this.clearPending();
 
         if (frame.phase === 'end' && validMovement && validTouchTime && validPointers) {
-            const validInterval = this.pTime !== null ? (frame.timeStamp - this.pTime < options.interval) : true;
+            const elapsed = this.pTime !== null ? frame.timeStamp - this.pTime : 0;
+            const validInterval = this.pTime === null || (elapsed >= 0 && elapsed < options.interval);
             let validMultiTap = true;
             if (this.pCenter) {
                 const dx = frame.center.x - this.pCenter.x;
