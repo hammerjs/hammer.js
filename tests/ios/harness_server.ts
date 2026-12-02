@@ -45,6 +45,7 @@ export class HarnessServer {
     readonly port: number;
     private readonly server: Server;
     private readonly bundleJs: string;
+    private readonly verbose: boolean;
     private nextRpcId = 1;
     private readonly commandQueue: RpcEnvelope[] = [];
     private readonly pendingRpcs = new Map<number, PendingRpc>();
@@ -54,14 +55,19 @@ export class HarnessServer {
     private clientWaiters: Array<{ resolve: () => void; reject: (err: Error) => void; timer: ReturnType<typeof setTimeout> }> = [];
     readonly browserErrors: string[] = [];
 
-    private constructor(server: Server, port: number, bundleJs: string) {
+    private constructor(server: Server, port: number, bundleJs: string, verbose: boolean) {
         this.server = server;
         this.port = port;
         this.url = `http://127.0.0.1:${port}/`;
         this.bundleJs = bundleJs;
+        this.verbose = verbose;
     }
 
-    static async start(host = '127.0.0.1', port = 0): Promise<HarnessServer> {
+    get isConnected(): boolean {
+        return this.clientConnected;
+    }
+
+    static async start(host = '127.0.0.1', port = 0, options?: { verbose?: boolean }): Promise<HarnessServer> {
         const build = await rolldown({ input: clientEntry });
         const { output } = await build.generate({ format: 'esm' });
         await build.close();
@@ -77,7 +83,7 @@ export class HarnessServer {
         });
 
         const addr = server.address() as AddressInfo;
-        const instance = new HarnessServer(server, addr.port, bundleJs);
+        const instance = new HarnessServer(server, addr.port, bundleJs, options?.verbose ?? false);
         server.on('request', (req, res) => {
             void instance.handleRequest(req, res);
         });
@@ -87,6 +93,9 @@ export class HarnessServer {
     private markConnected(): void {
         if (!this.clientConnected) {
             this.clientConnected = true;
+            if (this.verbose) {
+                console.info(`[ios-safari] Harness client connected via /next (${this.url})`);
+            }
             for (const w of this.clientWaiters) {
                 clearTimeout(w.timer);
                 w.resolve();
@@ -117,6 +126,9 @@ export class HarnessServer {
         const pathname = (req.url ?? '/').split('?')[0];
 
         if (req.method === 'GET' && pathname === '/') {
+            if (this.verbose) {
+                console.info(`[ios-safari] HTTP GET / (UA=${req.headers['user-agent'] ?? 'unknown'})`);
+            }
             res.writeHead(200, {
                 'content-type': 'text/html; charset=utf-8',
                 'cache-control': 'no-store',
@@ -126,6 +138,9 @@ export class HarnessServer {
         }
 
         if (req.method === 'GET' && pathname === '/bundle.js') {
+            if (this.verbose) {
+                console.info(`[ios-safari] HTTP GET /bundle.js (${this.bundleJs.length} bytes)`);
+            }
             res.writeHead(200, {
                 'content-type': 'application/javascript; charset=utf-8',
                 'cache-control': 'no-store',

@@ -85,7 +85,7 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
 
     beforeAll(async () => {
         await waitForWebDriverReady(WEBDRIVER_URL, 60_000);
-        harness = await HarnessServer.start('127.0.0.1', 0);
+        harness = await HarnessServer.start('127.0.0.1', 0, { verbose: true });
 
         const capabilities: Record<string, unknown> = {
             platformName: 'iOS',
@@ -117,14 +117,16 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
         console.info(`[ios-safari] XCUITest session ${wd.sessionId} ready in ${((Date.now() - sessionStart) / 1000).toFixed(1)}s`);
 
         // Open our local HTTP harness page directly inside Mobile Safari
+        const navStart = Date.now();
         console.info(`[ios-safari] Opening harness ${harness.url} in Mobile Safari...`);
         await openUrlInSafari(wd, harness.url);
-        await harness.waitForClient(45_000);
+        await harness.waitForClient(120_000);
+        console.info(`[ios-safari] Safari connected in ${((Date.now() - navStart) / 1000).toFixed(1)}s`);
 
         // Auto-calibrate native iOS screen points <-> CSS viewport coordinates with 2 real taps
         const winRect = await wd.getWindowRect();
-        const tap1Screen = { x: Math.round(winRect.width * 0.3), y: Math.round(winRect.height * 0.38) };
-        const tap2Screen = { x: Math.round(winRect.width * 0.7), y: Math.round(winRect.height * 0.62) };
+        const tap1Screen = { x: Math.round(winRect.width * 0.3), y: Math.round(winRect.height * 0.25) };
+        const tap2Screen = { x: Math.round(winRect.width * 0.7), y: Math.round(winRect.height * 0.52) };
 
         const sendScreenTap = async (pt: { x: number; y: number }) => {
             await wd.performActions([{
@@ -140,23 +142,34 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
             }]);
         };
 
-        await harness.call('startCalibration', { label: 'tap 1' });
-        const hit1Promise = harness.call('readCalibration', { timeoutMs: 15_000 });
-        await sendScreenTap(tap1Screen);
-        const hit1 = await hit1Promise;
-        if (!hit1.isTrusted || hit1.pointerType !== 'touch') {
-            throw new Error(`Unexpected calibration tap 1: ${JSON.stringify(hit1)}`);
-        }
+        // Dismiss any first-run iOS Safari tip popover (e.g. iOS 26 "View Bookmarks, Share Menu, and Open Tabs")
+        await sendScreenTap({ x: Math.round(winRect.width * 0.5), y: Math.round(winRect.height * 0.22) });
+        await sleep(350);
 
+        const calibrateTap = async (label: string, pt: { x: number; y: number }) => {
+            for (let attempt = 1; attempt <= 3; attempt++) {
+                await harness.call('startCalibration', { label: `${label} (#${attempt})` });
+                const hitPromise = harness.call('readCalibration', { timeoutMs: 5_000 });
+                await sendScreenTap(pt);
+                try {
+                    const hit = await hitPromise;
+                    if (!hit.isTrusted || hit.pointerType !== 'touch') {
+                        throw new Error(`Unexpected calibration ${label}: ${JSON.stringify(hit)}`);
+                    }
+                    return hit;
+                } catch (err) {
+                    if (attempt === 3) {
+                        throw err;
+                    }
+                    await sleep(300);
+                }
+            }
+            throw new Error(`Calibration ${label} failed`);
+        };
+
+        const hit1 = await calibrateTap('tap 1', tap1Screen);
         await sleep(150);
-
-        await harness.call('startCalibration', { label: 'tap 2' });
-        const hit2Promise = harness.call('readCalibration', { timeoutMs: 15_000 });
-        await sendScreenTap(tap2Screen);
-        const hit2 = await hit2Promise;
-        if (!hit2.isTrusted || hit2.pointerType !== 'touch') {
-            throw new Error(`Unexpected calibration tap 2: ${JSON.stringify(hit2)}`);
-        }
+        const hit2 = await calibrateTap('tap 2', tap2Screen);
 
         viewportTransform = computeViewportTransform(
             tap1Screen,
@@ -182,7 +195,9 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
 
     afterAll(async () => {
         if (harness) {
-            await harness.call('destroyStage', {}).catch(() => {});
+            if (harness.isConnected) {
+                await harness.call('destroyStage', {}).catch(() => {});
+            }
             await harness.close().catch(() => {});
         }
         if (wd) {
