@@ -38,6 +38,7 @@ const CONTINUOUS_BASES = ['pan', 'pinch', 'rotate', 'quickscale'] as const;
 let rootEl: HTMLDivElement;
 let statusEl: HTMLDivElement;
 let activeTarget: HTMLDivElement | null = null;
+let activeScroller: HTMLDivElement | null = null;
 let activeManager: Manager | null = null;
 let capturedEvents: CapturedIosEvent[] = [];
 let violations: string[] = [];
@@ -295,6 +296,7 @@ function tearDownStage(): void {
         calibrationOverlay = null;
     }
     activeTarget = null;
+    activeScroller = null;
     rootEl.replaceChildren();
     capturedEvents = [];
     violations = [];
@@ -381,23 +383,28 @@ const handlers: { [K in RpcOp]: (params: RpcRequestMap[K]) => Promise<RpcRespons
         tearDownStage();
         setStatus(`Stage: ${cfg.label}`);
 
-        const target = document.createElement('div');
+        const container = document.createElement('div');
         // Keep stage comfortably inside iPhone safe area and >= 30px away from left/right system edge-swipe zones
         const stageW = Math.min(320, Math.max(260, window.innerWidth - 64));
         const stageH = Math.min(320, Math.max(260, window.innerHeight - 120));
 
+        let target: HTMLDivElement;
         if (cfg.stageKind === 'box') {
-            target.style.cssText = `width:${stageW}px;height:${stageH}px;background:#e2e8f0;border:2px solid #64748b;margin:16px auto 0;position:relative;`;
+            container.style.cssText = `width:${stageW}px;height:${stageH}px;background:#e2e8f0;border:2px solid #64748b;margin:16px auto 0;position:relative;`;
+            target = container;
         } else {
             const overflowCss = cfg.stageKind === 'scroll-y'
                 ? 'overflow-y:auto;overflow-x:hidden;'
                 : (cfg.stageKind === 'scroll-x' ? 'overflow-x:auto;overflow-y:hidden;' : 'overflow:auto;');
-            target.style.cssText = `width:${stageW}px;height:${Math.min(280, stageH)}px;${overflowCss}border:2px solid #475569;margin:16px auto 0;-webkit-overflow-scrolling:touch;`;
+            container.style.cssText = `width:${stageW}px;height:${Math.min(280, stageH)}px;${overflowCss}border:2px solid #475569;margin:16px auto 0;`;
             const inner = document.createElement('div');
             const innerW = cfg.stageKind === 'scroll-y' ? `${stageW}px` : '1800px';
             const innerH = cfg.stageKind === 'scroll-x' ? `${Math.min(280, stageH)}px` : '1800px';
             inner.style.cssText = `width:${innerW};height:${innerH};background:repeating-linear-gradient(135deg,#f8fafc 0 24px,#e2e8f0 24px 48px);`;
-            target.appendChild(inner);
+            container.appendChild(inner);
+            // Attach Hammer to the scrolled content element inside the scroll container so touch-action
+            // restricts its scroll container ancestor across both WebKit/iOS Safari and Blink.
+            target = inner;
         }
 
         if (cfg.initialInlineStyles) {
@@ -406,7 +413,8 @@ const handlers: { [K in RpcOp]: (params: RpcRequestMap[K]) => Promise<RpcRespons
             }
         }
 
-        rootEl.appendChild(target);
+        rootEl.appendChild(container);
+        activeScroller = container;
         activeTarget = target;
 
         target.addEventListener('pointerdown', recordRawPointer);
@@ -456,14 +464,14 @@ const handlers: { [K in RpcOp]: (params: RpcRequestMap[K]) => Promise<RpcRespons
         }
 
         await nextFrames(3);
-        const rect = target.getBoundingClientRect();
+        const rect = container.getBoundingClientRect();
         return {
             rect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
             touchAction: target.style.touchAction,
             computedTouchAction: mc.touchAction,
             inlineStyles: readInlineStyles(target, DEFAULT_INSPECT_PROPS),
-            scrollTop: target.scrollTop,
-            scrollLeft: target.scrollLeft,
+            scrollTop: container.scrollTop,
+            scrollLeft: container.scrollLeft,
         };
     },
 
@@ -478,53 +486,53 @@ const handlers: { [K in RpcOp]: (params: RpcRequestMap[K]) => Promise<RpcRespons
     },
 
     async resetScroll(params) {
-        if (!activeTarget) {
+        if (!activeTarget || !activeScroller) {
             throw new Error('resetScroll called without an active stage');
         }
         if (params.scrollTop !== undefined) {
-            activeTarget.scrollTop = params.scrollTop;
+            activeScroller.scrollTop = params.scrollTop;
         }
         if (params.scrollLeft !== undefined) {
-            activeTarget.scrollLeft = params.scrollLeft;
+            activeScroller.scrollLeft = params.scrollLeft;
         }
         await nextFrames(3);
-        const rect = activeTarget.getBoundingClientRect();
+        const rect = activeScroller.getBoundingClientRect();
         return {
-            scrollTop: activeTarget.scrollTop,
-            scrollLeft: activeTarget.scrollLeft,
+            scrollTop: activeScroller.scrollTop,
+            scrollLeft: activeScroller.scrollLeft,
             rect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
             touchAction: activeTarget.style.touchAction,
         };
     },
 
     async waitScrollIdle(params) {
-        if (!activeTarget) {
+        if (!activeScroller) {
             throw new Error('waitScrollIdle called without an active stage');
         }
         const timeoutMs = params.timeoutMs ?? 3000;
         const deadline = performance.now() + timeoutMs;
         let stableFrames = 0;
-        let lastTop = activeTarget.scrollTop;
-        let lastLeft = activeTarget.scrollLeft;
+        let lastTop = activeScroller.scrollTop;
+        let lastLeft = activeScroller.scrollLeft;
         // Require 18 consecutive identical rAF frames (~300ms) so iOS UIScrollView's sub-pixel deceleration tail finishes
         while (stableFrames < 18 && performance.now() < deadline) {
             await nextFrames(1);
-            if (activeTarget.scrollTop === lastTop && activeTarget.scrollLeft === lastLeft) {
+            if (activeScroller.scrollTop === lastTop && activeScroller.scrollLeft === lastLeft) {
                 stableFrames++;
             } else {
                 stableFrames = 0;
-                lastTop = activeTarget.scrollTop;
-                lastLeft = activeTarget.scrollLeft;
+                lastTop = activeScroller.scrollTop;
+                lastLeft = activeScroller.scrollLeft;
             }
         }
         return {
-            scrollTop: activeTarget.scrollTop,
-            scrollLeft: activeTarget.scrollLeft,
+            scrollTop: activeScroller.scrollTop,
+            scrollLeft: activeScroller.scrollLeft,
         };
     },
 
     async collect(params): Promise<CollectResult> {
-        if (!activeManager || !activeTarget) {
+        if (!activeManager || !activeTarget || !activeScroller) {
             throw new Error('collect called without an active stage');
         }
         const maxMs = params.waitQuiescentMs ?? 450;
@@ -553,8 +561,8 @@ const handlers: { [K in RpcOp]: (params: RpcRequestMap[K]) => Promise<RpcRespons
             violations: violations.slice(),
             states,
             touchAction: activeTarget.style.touchAction,
-            scrollTop: activeTarget.scrollTop,
-            scrollLeft: activeTarget.scrollLeft,
+            scrollTop: activeScroller.scrollTop,
+            scrollLeft: activeScroller.scrollLeft,
             viewportScale: Math.round((window.visualViewport?.scale ?? 1) * 1000) / 1000,
             innerWidth: window.innerWidth,
             rawPointerCount,

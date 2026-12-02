@@ -137,12 +137,37 @@ describe('iOS Safari W3C Multi-Touch Driver, Calibration & Harness Server', () =
             { kind: 'move', id: 1, x: 100, y: 160, pointerType: 'touch' },
             { kind: 'move', id: 2, x: 220, y: 160, pointerType: 'touch' },
             { kind: 'up', id: 1, pointerType: 'touch' },
+            { kind: 'wait', ms: 15 },
             { kind: 'up', id: 2, pointerType: 'touch' },
         ];
-        const coalesced = compileToW3cTouchSegments(staggeredPinch, RECT, TRANSFORM, { coalesceMultiTouchDownMs: 25 });
+        const coalesced = compileToW3cTouchSegments(staggeredPinch, RECT, TRANSFORM, {
+            coalesceMultiTouchDownMs: 25,
+            coalesceMultiTouchUpMs: 10,
+        });
         expect(coalesced).toHaveLength(1);
         expect(coalesced[0].actions[0].actions[1]).toEqual({ type: 'pointerDown', button: 0 });
         expect(coalesced[0].actions[1].actions[1]).toEqual({ type: 'pointerDown', button: 0 });
+        // 15ms up stagger > 10ms stays staggered, whereas a 6ms tap up stagger coalesces cleanly
+        const lastIdx0 = coalesced[0].actions[0].actions.findIndex((a) => a.type === 'pointerUp');
+        const lastIdx1 = coalesced[0].actions[1].actions.findIndex((a) => a.type === 'pointerUp');
+        expect(lastIdx1).toBeGreaterThan(lastIdx0);
+
+        const staggeredTwoTap: TraceAction[] = [
+            { kind: 'down', id: 1, x: 60, y: 60, pointerType: 'touch' },
+            { kind: 'wait', ms: 6 },
+            { kind: 'down', id: 2, x: 88, y: 60, pointerType: 'touch' },
+            { kind: 'wait', ms: 12 },
+            { kind: 'up', id: 1, pointerType: 'touch' },
+            { kind: 'wait', ms: 6 },
+            { kind: 'up', id: 2, pointerType: 'touch' },
+        ];
+        const coalescedTap = compileToW3cTouchSegments(staggeredTwoTap, RECT, TRANSFORM, {
+            coalesceMultiTouchDownMs: 25,
+            coalesceMultiTouchUpMs: 10,
+        });
+        expect(coalescedTap).toHaveLength(1);
+        expect(coalescedTap[0].actions[0].actions.at(-1)).toEqual({ type: 'pointerUp', button: 0 });
+        expect(coalescedTap[0].actions[1].actions.at(-1)).toEqual({ type: 'pointerUp', button: 0 });
     });
 
     it('compileToW3cTouchActions enforces minimum tap hold, auto-releases active touches, and filters non-touch inputs', () => {

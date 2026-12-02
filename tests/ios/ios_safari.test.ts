@@ -75,6 +75,7 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
             minMoveDurationMs: opts?.minMoveDurationMs ?? 12,
             minTapHoldMs: opts?.minTapHoldMs ?? 25,
             coalesceMultiTouchDownMs: 25,
+            coalesceMultiTouchUpMs: 10,
         });
         for (let idx = 0; idx < segments.length; idx++) {
             const seg = segments[idx];

@@ -60,6 +60,12 @@ export interface CompileW3cOptions {
      * offset glitches on multi-finger paths. @default 0
      */
     coalesceMultiTouchDownMs?: number;
+    /**
+     * Coalesce sub-frame liftoff staggers (`<= ms`) between consecutive multi-touch `up` events into
+     * a single simultaneous touch-up tick so XCUITest does not swap remaining touch identities mid-frame.
+     * @default 0
+     */
+    coalesceMultiTouchUpMs?: number;
 }
 
 /**
@@ -105,6 +111,7 @@ export function compileToW3cTouchActions(
     const minTapHoldMs = opts?.minTapHoldMs ?? 25;
     const holdBeforeMoveThresholdMs = opts?.holdBeforeMoveThresholdMs ?? 50;
     const coalesceMultiTouchDownMs = opts?.coalesceMultiTouchDownMs ?? 0;
+    const coalesceMultiTouchUpMs = opts?.coalesceMultiTouchUpMs ?? 0;
 
     const toScreen = (x: number, y: number): { x: number; y: number } => {
         const clampedX = clampToElement ? Math.max(1, Math.min(Math.max(1, rect.width - 1), x)) : x;
@@ -335,24 +342,36 @@ export function compileToW3cTouchActions(
                 i++;
                 continue;
             }
-            // Batch consecutive `up` actions for distinct active fingers into one simultaneous tick
+            // Batch consecutive `up` actions (plus optional sub-frame multi-touch liftoff staggers) into one tick
             const batchUps: number[] = [];
             const seenUps = new Set<number>();
             while (i < trace.length) {
                 const cur = trace[i];
-                if (cur.kind !== 'up') {
-                    break;
-                }
-                if (!active.has(cur.id)) {
+                if (cur.kind === 'up') {
+                    if (!active.has(cur.id)) {
+                        i++;
+                        continue;
+                    }
+                    if (seenUps.has(cur.id)) {
+                        break;
+                    }
+                    seenUps.add(cur.id);
+                    batchUps.push(cur.id);
                     i++;
                     continue;
                 }
-                if (seenUps.has(cur.id)) {
-                    break;
+                if (
+                    coalesceMultiTouchUpMs > 0 &&
+                    cur.kind === 'wait' &&
+                    cur.ms <= coalesceMultiTouchUpMs
+                ) {
+                    const next = trace[i + 1];
+                    if (next && next.kind === 'up' && active.has(next.id) && !seenUps.has(next.id)) {
+                        i++;
+                        continue;
+                    }
                 }
-                seenUps.add(cur.id);
-                batchUps.push(cur.id);
-                i++;
+                break;
             }
 
             if (batchUps.length > 0) {
