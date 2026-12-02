@@ -6,7 +6,7 @@ export default defineConfig({
         environment: 'node',
         include: ['tests/ios/**/*.test.ts'],
         testTimeout: 180_000,
-        hookTimeout: 240_000,
+        hookTimeout: 480_000,
         fileParallelism: false,
     },
 });

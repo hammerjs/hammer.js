@@ -97,8 +97,9 @@ jobs:
           echo "XCUITEST_VER=${XCUITEST_VER}" >> "$GITHUB_ENV"
           echo "Installed Appium $(appium -v) with xcuitest@${XCUITEST_VER}"
 
-      - name: Cache WebDriverAgent DerivedData
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      - name: Restore WebDriverAgent DerivedData cache
+        id: wda-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/Library/Developer/Xcode/DerivedData/HammerWDA
           key: ios-wda-${{ runner.os }}-${{ env.XCODE_VER }}-${{ env.XCUITEST_VER }}
@@ -128,6 +129,14 @@ jobs:
           IOS_CHAOTIC_RUNS: ${{ inputs.ios_chaotic_runs || '6' }}
         run: npm run test:ios
 
+      - name: Save WebDriverAgent DerivedData cache
+        if: always() && steps.wda-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Library/Developer/Xcode/DerivedData/HammerWDA
+          key: ios-wda-${{ runner.os }}-${{ env.XCODE_VER }}-${{ env.XCUITEST_VER }}
+
       - name: Capture diagnostic artifacts on failure
         if: failure()
         run: |
@@ -136,7 +145,7 @@ jobs:
 
       - name: Upload iOS failure artifacts
         if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ios-safari-diagnostics
           path: ios-artifacts/

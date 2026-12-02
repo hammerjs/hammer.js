@@ -94,7 +94,7 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
             'appium:noReset': true,
             'appium:shouldTerminateApp': false,
             'appium:newCommandTimeout': 240,
-            'appium:wdaLaunchTimeout': 180_000,
+            'appium:wdaLaunchTimeout': 360_000,
             'appium:wdaStartupRetries': 3,
             'appium:wdaStartupRetryInterval': 5_000,
         };
@@ -111,9 +111,13 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
             capabilities['appium:derivedDataPath'] = process.env.IOS_WDA_DERIVED_DATA;
         }
 
-        wd = await WebDriverClient.create(WEBDRIVER_URL, capabilities);
+        const sessionStart = Date.now();
+        console.info(`[ios-safari] Creating XCUITest session against ${WEBDRIVER_URL}...`);
+        wd = await WebDriverClient.create(WEBDRIVER_URL, capabilities, 480_000);
+        console.info(`[ios-safari] XCUITest session ${wd.sessionId} ready in ${((Date.now() - sessionStart) / 1000).toFixed(1)}s`);
 
         // Open our local HTTP harness page directly inside Mobile Safari
+        console.info(`[ios-safari] Opening harness ${harness.url} in Mobile Safari...`);
         await openUrlInSafari(wd, harness.url);
         await harness.waitForClient(45_000);
 
@@ -168,7 +172,7 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
             `  transform=origin(${viewportTransform.originX.toFixed(1)}, ${viewportTransform.originY.toFixed(1)}) scale(${viewportTransform.scaleX.toFixed(3)}, ${viewportTransform.scaleY.toFixed(3)})\n` +
             `  CSS.supports: pinch-zoom=${env.supportsPinchZoom}, pan-y pinch-zoom=${env.supportsPanYPinchZoom}, -webkit-touch-callout=${env.supportsTouchCallout}`,
         );
-    }, 240_000);
+    }, 480_000);
 
     afterEach(async (ctx) => {
         if (ctx.task.result?.state === 'fail') {
