@@ -31,6 +31,11 @@ function enableAllPresetRecognizers(mc: Hammer): void {
     mc.get('tap')?.requireFailure('doubletap');
 }
 
+function isExact45Tie(a: number, b: number): boolean {
+    return Math.max(Math.abs(a), Math.abs(b)) > 1e-9 &&
+        Math.abs(Math.abs(a) - Math.abs(b)) < 1e-9;
+}
+
 describe('Fuzz (Tier 1): Synthetic PointerEvent & Fake-Timer Property Suite', () => {
     let el: HTMLDivElement;
 
@@ -498,18 +503,9 @@ describe('Fuzz (Tier 1): Synthetic PointerEvent & Fake-Timer Property Suite', ()
                             runSyntheticTrace(el, actions, { ...opts, autoFinish: true, settleMs: 400 });
                             oracle.assertAll({ checkQuiescence: true });
                             return oracle.records.map((r) => ({
-                                type: r.snapshot.type,
-                                phase: r.snapshot.phase,
-                                direction: r.snapshot.direction,
-                                dx: Math.round(r.snapshot.deltaX * 100),
-                                dy: Math.round(r.snapshot.deltaY * 100),
-                                vx: Math.round(r.snapshot.velocityX * 100),
-                                vy: Math.round(r.snapshot.velocityY * 100),
-                                scale: r.snapshot.scale !== undefined ? Math.round(r.snapshot.scale * 1000) : undefined,
-                                rot: r.snapshot.rotation !== undefined ? Math.round(r.snapshot.rotation * 100) : undefined,
-                                taps: r.snapshot.tapCount,
-                                cx: Math.round((r.snapshot.centerX - (opts.offsetX ?? 0)) * 100),
-                                cy: Math.round((r.snapshot.centerY - (opts.offsetY ?? 0)) * 100),
+                                ...r.snapshot,
+                                relCenterX: r.snapshot.centerX - (opts.offsetX ?? 0),
+                                relCenterY: r.snapshot.centerY - (opts.offsetY ?? 0),
                             }));
                         } finally {
                             mc.destroy();
@@ -518,7 +514,32 @@ describe('Fuzz (Tier 1): Synthetic PointerEvent & Fake-Timer Property Suite', ()
 
                     const baseline = runWith({});
                     const shifted = runWith({ offsetX: ox, offsetY: oy, timeOffsetMs: tShift });
-                    expect(shifted).toEqual(baseline);
+                    expect(shifted).toHaveLength(baseline.length);
+                    for (let i = 0; i < baseline.length; i++) {
+                        const b = baseline[i];
+                        const s = shifted[i];
+                        expect(s.type).toBe(b.type);
+                        expect(s.phase).toBe(b.phase);
+                        expect(s.tapCount).toBe(b.tapCount);
+                        // On an exact 45deg diagonal (|x| === |y|), 1-ULP rounding of 1/3 fractions can flip the >= branch cut
+                        const on45Tie = b.direction !== 'none' && s.direction !== 'none' &&
+                            (isExact45Tie(b.velocityX, b.velocityY) || isExact45Tie(b.deltaX, b.deltaY));
+                        if (!on45Tie) {
+                            expect(s.direction).toBe(b.direction);
+                        }
+                        expect(Math.abs(s.deltaX - b.deltaX)).toBeLessThan(1e-9);
+                        expect(Math.abs(s.deltaY - b.deltaY)).toBeLessThan(1e-9);
+                        expect(Math.abs(s.velocityX - b.velocityX)).toBeLessThan(1e-9);
+                        expect(Math.abs(s.velocityY - b.velocityY)).toBeLessThan(1e-9);
+                        expect(Math.abs(s.relCenterX - b.relCenterX)).toBeLessThan(1e-9);
+                        expect(Math.abs(s.relCenterY - b.relCenterY)).toBeLessThan(1e-9);
+                        if (b.scale !== undefined || s.scale !== undefined) {
+                            expect(Math.abs((s.scale ?? Number.NaN) - (b.scale ?? Number.NaN))).toBeLessThan(1e-9);
+                        }
+                        if (b.rotation !== undefined || s.rotation !== undefined) {
+                            expect(Math.abs((s.rotation ?? Number.NaN) - (b.rotation ?? Number.NaN))).toBeLessThan(1e-9);
+                        }
+                    }
                 },
             ),
             fuzzOptions(50, { seedOffset: 18 }),
