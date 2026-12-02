@@ -7,8 +7,10 @@ import {
     buildDoubleTapTrace,
     buildMultiFingerTapTrace,
     buildPinchTrace,
+    buildQuickScaleTrace,
     buildRotateTrace,
     compileToW3cTouchActions,
+    compileToW3cTouchSegments,
     computeViewportTransform,
 } from '../ios/w3c_actions.ts';
 import type { ElementRect, ViewportTransform } from '../ios/w3c_actions.ts';
@@ -90,6 +92,57 @@ describe('iOS Safari W3C Multi-Touch Driver, Calibration & Harness Server', () =
         );
         expect(rot).toHaveLength(2);
         expect(rot[0].actions.length).toBe(rot[1].actions.length);
+    });
+
+    it('compileToW3cTouchSegments splits sequential touches, pins hold-before-move, and coalesces startup multi-touch staggers', () => {
+        // 1. Double-tap and QuickScale split cleanly into 2 offset-0 segments with inter-segment delay
+        const dblSegs = compileToW3cTouchSegments(buildDoubleTapTrace(120, 120, 80), RECT, TRANSFORM);
+        expect(dblSegs).toHaveLength(2);
+        expect(dblSegs[0].delayBeforeMs).toBe(0);
+        expect(dblSegs[0].actions).toHaveLength(1);
+        expect(dblSegs[1].delayBeforeMs).toBe(80);
+        expect(dblSegs[1].actions).toHaveLength(1);
+
+        const qsSegs = compileToW3cTouchSegments(
+            buildQuickScaleTrace({ at: [150, 60], deltaY: 160, gapMs: 85, steps: 4, stepMs: 20 }),
+            RECT,
+            TRANSFORM,
+        );
+        expect(qsSegs).toHaveLength(2);
+        expect(qsSegs[1].delayBeforeMs).toBe(85);
+        expect(qsSegs[1].actions).toHaveLength(1);
+
+        // 2. Hold-before-move (> 50ms) emits a stationary hold-in-place pointerMove before sliding
+        const pressCancel: TraceAction[] = [
+            { kind: 'down', id: 1, x: 90, y: 150, pointerType: 'touch' },
+            { kind: 'wait', ms: 340 },
+            { kind: 'move', id: 1, x: 180, y: 150, pointerType: 'touch' },
+            { kind: 'up', id: 1, pointerType: 'touch' },
+        ];
+        const compiledPressCancel = compileToW3cTouchActions(pressCancel, RECT, TRANSFORM);
+        expect(compiledPressCancel[0].actions).toEqual([
+            { type: 'pointerMove', duration: 0, x: 125, y: 268, origin: 'viewport' },
+            { type: 'pointerDown', button: 0 },
+            { type: 'pointerMove', duration: 340, x: 125, y: 268, origin: 'viewport' },
+            { type: 'pointerMove', duration: 20, x: 215, y: 268, origin: 'viewport' },
+            { type: 'pointerUp', button: 0 },
+        ]);
+
+        // 3. Startup stagger (<= 25ms) between initial multi-touch fingers coalesces into simultaneous down
+        const staggeredPinch: TraceAction[] = [
+            { kind: 'down', id: 1, x: 120, y: 160, pointerType: 'touch' },
+            { kind: 'wait', ms: 20 },
+            { kind: 'down', id: 2, x: 200, y: 160, pointerType: 'touch' },
+            { kind: 'wait', ms: 20 },
+            { kind: 'move', id: 1, x: 100, y: 160, pointerType: 'touch' },
+            { kind: 'move', id: 2, x: 220, y: 160, pointerType: 'touch' },
+            { kind: 'up', id: 1, pointerType: 'touch' },
+            { kind: 'up', id: 2, pointerType: 'touch' },
+        ];
+        const coalesced = compileToW3cTouchSegments(staggeredPinch, RECT, TRANSFORM, { coalesceMultiTouchDownMs: 25 });
+        expect(coalesced).toHaveLength(1);
+        expect(coalesced[0].actions[0].actions[1]).toEqual({ type: 'pointerDown', button: 0 });
+        expect(coalesced[0].actions[1].actions[1]).toEqual({ type: 'pointerDown', button: 0 });
     });
 
     it('compileToW3cTouchActions enforces minimum tap hold, auto-releases active touches, and filters non-touch inputs', () => {

@@ -31,6 +31,13 @@ export interface W3cPointerSource {
     actions: W3cPointerAction[];
 }
 
+export interface W3cTouchSegment {
+    /** Inter-segment wait (ms) requested before executing this touch cluster. */
+    delayBeforeMs: number;
+    /** Synchronized W3C pointer sources starting at offset 0. */
+    actions: W3cPointerSource[];
+}
+
 export interface CompileW3cOptions {
     /** Automatically lift any pointers still active at the end of the trace. @default true */
     autoRelease?: boolean;
@@ -40,6 +47,19 @@ export interface CompileW3cOptions {
     minMoveDurationMs?: number;
     /** Minimum pause (ms) between pointerDown and immediate pointerUp so iOS registers taps cleanly. @default 25 */
     minTapHoldMs?: number;
+    /**
+     * When a wait longer than this threshold (ms) precedes a `move`, emit a stationary hold-in-place
+     * `pointerMove` first so XCUITest's `XCPointerEventPath` pins the finger during the hold instead
+     * of linearly interpolating across the entire hold duration (e.g. `press` followed by drag-away).
+     * Set to `0` to disable. @default 50
+     */
+    holdBeforeMoveThresholdMs?: number;
+    /**
+     * Coalesce small startup staggers (`<= ms`) between initial multi-touch `down` events (before any
+     * move/up) into a single simultaneous `offset = 0` touch-down tick to avoid iOS XCTest non-zero
+     * offset glitches on multi-finger paths. @default 0
+     */
+    coalesceMultiTouchDownMs?: number;
 }
 
 /**
@@ -83,6 +103,8 @@ export function compileToW3cTouchActions(
     const clampToElement = opts?.clampToElement ?? true;
     const minMoveDurationMs = opts?.minMoveDurationMs ?? 10;
     const minTapHoldMs = opts?.minTapHoldMs ?? 25;
+    const holdBeforeMoveThresholdMs = opts?.holdBeforeMoveThresholdMs ?? 50;
+    const coalesceMultiTouchDownMs = opts?.coalesceMultiTouchDownMs ?? 0;
 
     const toScreen = (x: number, y: number): { x: number; y: number } => {
         const clampedX = clampToElement ? Math.max(1, Math.min(Math.max(1, rect.width - 1), x)) : x;
@@ -174,19 +196,33 @@ export function compileToW3cTouchActions(
                 i++;
                 continue;
             }
-            // Batch consecutive touch `down` actions with no intervening wait into one simultaneous tick
+            // Batch consecutive touch `down` actions (plus optional tiny initial startup staggers) into one tick
+            const isInitialDown = active.size === 0;
             const batchDowns: Array<{ id: number; x: number; y: number }> = [];
             const batchIds = new Set<number>();
             while (i < trace.length) {
                 const cur = trace[i];
-                if (cur.kind !== 'down' || cur.pointerType !== 'touch' || batchIds.has(cur.id)) {
-                    break;
+                if (cur.kind === 'down' && cur.pointerType === 'touch' && !batchIds.has(cur.id)) {
+                    if (!active.has(cur.id)) {
+                        batchDowns.push({ id: cur.id, ...toScreen(cur.x, cur.y) });
+                        batchIds.add(cur.id);
+                    }
+                    i++;
+                    continue;
                 }
-                if (!active.has(cur.id)) {
-                    batchDowns.push({ id: cur.id, ...toScreen(cur.x, cur.y) });
-                    batchIds.add(cur.id);
+                if (
+                    isInitialDown &&
+                    coalesceMultiTouchDownMs > 0 &&
+                    cur.kind === 'wait' &&
+                    cur.ms <= coalesceMultiTouchDownMs
+                ) {
+                    const next = trace[i + 1];
+                    if (next && next.kind === 'down' && next.pointerType === 'touch' && !batchIds.has(next.id)) {
+                        i++;
+                        continue;
+                    }
                 }
-                i++;
+                break;
             }
 
             if (batchDowns.length > 0) {
@@ -237,8 +273,35 @@ export function compileToW3cTouchActions(
             }
 
             if (batchMoves.size > 0) {
-                const duration = Math.max(minMoveDurationMs, Math.round(pendingWaitMs));
-                pendingWaitMs = 0;
+                // If a long hold preceded this move, pin active fingers in place for the full hold first
+                // so XCPointerEventPath does not linearly interpolate across the hold interval.
+                let duration: number;
+                if (holdBeforeMoveThresholdMs > 0 && pendingWaitMs > holdBeforeMoveThresholdMs) {
+                    const holdMs = Math.round(pendingWaitMs);
+                    pendingWaitMs = 0;
+                    const holdEntries = new Map<number, W3cPointerAction>();
+                    for (const id of fingerIds) {
+                        const st = active.get(id);
+                        if (st) {
+                            holdEntries.set(id, {
+                                type: 'pointerMove',
+                                duration: holdMs,
+                                x: st.x,
+                                y: st.y,
+                                origin: 'viewport',
+                            });
+                            st.justPressed = false;
+                        } else {
+                            holdEntries.set(id, { type: 'pause', duration: holdMs });
+                        }
+                    }
+                    pushTick(holdEntries);
+                    duration = Math.max(minMoveDurationMs, 20);
+                } else {
+                    duration = Math.max(minMoveDurationMs, Math.round(pendingWaitMs));
+                    pendingWaitMs = 0;
+                }
+
                 const moveEntries = new Map<number, W3cPointerAction>();
                 for (const id of fingerIds) {
                     const target = batchMoves.get(id);
@@ -357,6 +420,103 @@ export function compileToW3cTouchActions(
         parameters: { pointerType: 'touch' },
         actions: streams.get(id)!,
     }));
+}
+
+/**
+ * Split a `TraceAction[]` into sequential W3C touch segments whenever all touches have lifted
+ * (`active === 0`) before a new touch begins (e.g. `doubletap`, `QuickScale`, multi-tap).
+ *
+ * Each segment starts cleanly at `offset = 0`, avoiding iOS XCTest `XCSynthesizedEventRecord`
+ * drops on secondary pointer paths that begin after earlier paths have already lifted, and
+ * letting Safari commit dynamic `touch-action` updates (such as QuickScale's `manipulation -> pan-x`
+ * transition) between priming tap and follow-up drag.
+ */
+export function compileToW3cTouchSegments(
+    trace: readonly TraceAction[],
+    rect: ElementRect,
+    transform: ViewportTransform,
+    opts?: CompileW3cOptions,
+): W3cTouchSegment[] {
+    const segments: W3cTouchSegment[] = [];
+    let currentSlice: TraceAction[] = [];
+    let hasTouchInCurrent = false;
+    let interSegmentWaitMs = 0;
+    const activeIds = new Set<number>();
+
+    const flushSegment = (delayBeforeMs: number): void => {
+        if (!hasTouchInCurrent) {
+            return;
+        }
+        const actions = compileToW3cTouchActions(currentSlice, rect, transform, opts);
+        if (actions.length > 0) {
+            segments.push({ delayBeforeMs, actions });
+        }
+        currentSlice = [];
+        hasTouchInCurrent = false;
+    };
+
+    let currentDelayBeforeMs = 0;
+    for (const action of trace) {
+        if (action.kind === 'wait') {
+            if (activeIds.size === 0) {
+                interSegmentWaitMs += Math.max(0, action.ms);
+            } else {
+                currentSlice.push(action);
+            }
+            continue;
+        }
+
+        if (action.kind === 'down') {
+            if (action.pointerType !== 'touch') {
+                continue;
+            }
+            if (activeIds.size === 0) {
+                if (hasTouchInCurrent) {
+                    flushSegment(currentDelayBeforeMs);
+                    currentDelayBeforeMs = interSegmentWaitMs;
+                    interSegmentWaitMs = 0;
+                } else {
+                    currentDelayBeforeMs += interSegmentWaitMs;
+                    interSegmentWaitMs = 0;
+                }
+            }
+            activeIds.add(action.id);
+            hasTouchInCurrent = true;
+            currentSlice.push(action);
+            continue;
+        }
+
+        if (action.kind === 'move') {
+            if (activeIds.has(action.id)) {
+                currentSlice.push(action);
+            }
+            continue;
+        }
+
+        if (action.kind === 'up') {
+            if (activeIds.has(action.id)) {
+                activeIds.delete(action.id);
+                currentSlice.push(action);
+            }
+            continue;
+        }
+
+        if (action.kind === 'cancel') {
+            if (action.id === undefined) {
+                if (activeIds.size > 0) {
+                    activeIds.clear();
+                    currentSlice.push(action);
+                }
+            } else if (activeIds.has(action.id)) {
+                activeIds.delete(action.id);
+                currentSlice.push(action);
+            }
+            continue;
+        }
+    }
+
+    flushSegment(currentDelayBeforeMs);
+    return segments;
 }
 
 /**

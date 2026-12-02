@@ -97,8 +97,9 @@ jobs:
           echo "XCUITEST_VER=${XCUITEST_VER}" >> "$GITHUB_ENV"
           echo "Installed Appium $(appium -v) with xcuitest@${XCUITEST_VER}"
 
-          mkdir -p "$HOME/wda-prebuilt"
-          if appium driver run xcuitest download-wda -- --outdir="$HOME/wda-prebuilt" --kind=sim --platform=ios; then
+          rm -rf "$HOME/wda-prebuilt"
+          if appium driver run xcuitest download-wda -- --outdir="$HOME/wda-prebuilt" --kind=sim --platform=ios --fallback-queue-max-len=3; then
+            ls -la "$HOME/wda-prebuilt"
             WDA_APP="$(find "$HOME/wda-prebuilt" -maxdepth 4 -name 'WebDriverAgentRunner-Runner.app' -type d | head -n 1)"
             if [ -n "$WDA_APP" ]; then
               echo "IOS_PREBUILT_WDA_PATH=${WDA_APP}" >> "$GITHUB_ENV"

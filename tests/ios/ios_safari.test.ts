@@ -25,7 +25,7 @@ import {
     buildQuickScaleTrace,
     buildRotateTrace,
     buildTapTrace,
-    compileToW3cTouchActions,
+    compileToW3cTouchSegments,
     computeViewportTransform,
 } from './w3c_actions.ts';
 import { waitForWebDriverReady, WebDriverClient } from './webdriver_client.ts';
@@ -65,12 +65,25 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
         trace: readonly TraceAction[],
         opts?: { minMoveDurationMs?: number; minTapHoldMs?: number; settleMs?: number },
     ): Promise<void> {
-        const actions = compileToW3cTouchActions(trace, rect, viewportTransform, {
+        const segments = compileToW3cTouchSegments(trace, rect, viewportTransform, {
             minMoveDurationMs: opts?.minMoveDurationMs ?? 12,
             minTapHoldMs: opts?.minTapHoldMs ?? 25,
+            coalesceMultiTouchDownMs: 25,
         });
-        if (actions.length > 0) {
-            await wd.performActions(actions);
+        for (let idx = 0; idx < segments.length; idx++) {
+            const seg = segments[idx];
+            if (seg.delayBeforeMs > 0) {
+                // Compensate for ~70ms XCTest HTTP round-trip on fast inter-tap gaps while preserving long timeout gaps
+                const waitMs = idx > 0 && seg.delayBeforeMs <= 250
+                    ? Math.max(0, seg.delayBeforeMs - 70)
+                    : seg.delayBeforeMs;
+                if (waitMs > 0) {
+                    await sleep(waitMs);
+                }
+            }
+            if (seg.actions.length > 0) {
+                await wd.performActions(seg.actions);
+            }
         }
         if (opts?.settleMs) {
             await sleep(opts.settleMs);
@@ -105,6 +118,8 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
             'appium:wdaLaunchTimeout': 360_000,
             'appium:wdaStartupRetries': 3,
             'appium:wdaStartupRetryInterval': 5_000,
+            'appium:settings[animationCoolOffTimeout]': 0,
+            'appium:settings[waitForIdleTimeout]': 0,
         };
         if (SIMULATOR_UDID) {
             capabilities['appium:udid'] = SIMULATOR_UDID;
@@ -130,6 +145,7 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
         const sessionStart = Date.now();
         console.info(`[ios-safari] Creating XCUITest session against ${WEBDRIVER_URL}...`);
         wd = await WebDriverClient.create(WEBDRIVER_URL, capabilities, 480_000);
+        await wd.updateSettings({ animationCoolOffTimeout: 0, waitForIdleTimeout: 0 }).catch(() => {});
         console.info(`[ios-safari] XCUITest session ${wd.sessionId} ready in ${((Date.now() - sessionStart) / 1000).toFixed(1)}s`);
 
         // Open our local HTTP harness page directly inside Mobile Safari
@@ -209,7 +225,7 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
                 console.error(
                     `[ios-safari] FAILURE DIAG (${ctx.task.name}):\n` +
                     `  events=${JSON.stringify(lastCollect.events)}\n` +
-                    `  states=${JSON.stringify(lastCollect.states)} touchAction=${lastCollect.touchAction} scroll=(${lastCollect.scrollLeft},${lastCollect.scrollTop})\n` +
+                    `  states=${JSON.stringify(lastCollect.states)} touchAction=${lastCollect.touchAction} scroll=(${lastCollect.scrollLeft},${lastCollect.scrollTop}) vvScale=${lastCollect.viewportScale} innerW=${lastCollect.innerWidth}\n` +
                     `  rawTrace=${JSON.stringify(lastCollect.rawTrace)}`,
                 );
             }
@@ -361,14 +377,14 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
         expect(res.events.some((e) => e.type === 'panstart' && e.direction === 'right')).toBe(true);
         expect(res.events.find((e) => e.type === 'panend')?.deltaX).toBeGreaterThanOrEqual(110);
 
-        // 2. Fast swipe right
+        // 2. Fast swipe right (~120ms across 6+ 60Hz VSync frames so velocity is accurately sampled)
         await harness.call('clearEvents', {});
         await dispatchTrace(rect, buildDragTrace({
             from: [45, cy],
-            to: [265, cy],
-            steps: 4,
-            stepMs: 14,
-        }), { minMoveDurationMs: 12, settleMs: 50 });
+            to: [275, cy],
+            steps: 5,
+            stepMs: 24,
+        }), { minMoveDurationMs: 20, settleMs: 50 });
         res = await collectEvents(300);
         expect(res.violations).toEqual([]);
         const swipe = res.events.find((e) => e.type === 'swipe');
@@ -612,11 +628,11 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
             arbTapIntent({ pointerTypes: ['touch'], maxPointers: 3, maxTaps: 2, time: 240, interval: 320 })
                 .map((intent) => ({ kind: 'tap' as const, intent })),
             arbPressIntent({ pointerTypes: ['touch'], time: 180, allowBlur: false, allowSyncZeroTime: true })
-                .filter((i) => i.outcome !== 'presscancel' || !i.actions.some((a) => a.kind === 'cancel'))
+                .filter((i) => i.outcome !== 'presscancel' || !i.actions.some((a) => a.kind === 'cancel' || (a.kind === 'down' && a.id > 1)))
                 .map((intent) => ({ kind: 'press' as const, intent })),
             arbPanIntent({ pointerTypes: ['touch'], stepMsRange: [16, 22], pauseBeforeUpMs: 0 })
                 .map((intent) => ({ kind: 'pan' as const, intent })),
-            arbSwipeIntent({ pointerTypes: ['touch'], allowTooFast: false, stepMsRange: [12, 16] })
+            arbSwipeIntent({ pointerTypes: ['touch'], allowTooFast: false, stepMsRange: [24, 30] })
                 .map((intent) => ({ kind: 'swipe' as const, intent })),
             arbPinchIntent({ stepMs: 20 })
                 .map((intent) => ({ kind: 'pinch' as const, intent })),

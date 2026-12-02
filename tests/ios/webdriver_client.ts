@@ -169,6 +169,13 @@ export class WebDriverClient {
         return Buffer.from(base64, 'base64');
     }
 
+    async updateSettings(settings: Record<string, unknown>): Promise<void> {
+        await requestJson(this.baseUrl, `/session/${this.sessionId}/appium/settings`, {
+            method: 'POST',
+            body: JSON.stringify({ settings }),
+        });
+    }
+
     async deleteSession(): Promise<void> {
         await requestJson(this.baseUrl, `/session/${this.sessionId}`, {
             method: 'DELETE',

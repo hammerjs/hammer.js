@@ -554,6 +554,8 @@ const handlers: { [K in RpcOp]: (params: RpcRequestMap[K]) => Promise<RpcRespons
             touchAction: activeTarget.style.touchAction,
             scrollTop: activeTarget.scrollTop,
             scrollLeft: activeTarget.scrollLeft,
+            viewportScale: Math.round((window.visualViewport?.scale ?? 1) * 1000) / 1000,
+            innerWidth: window.innerWidth,
             rawPointerCount,
             rawTrace: rawTrace.slice(),
         };

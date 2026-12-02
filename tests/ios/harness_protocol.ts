@@ -96,6 +96,8 @@ export interface CollectResult {
     touchAction: string;
     scrollTop: number;
     scrollLeft: number;
+    viewportScale: number;
+    innerWidth: number;
     rawPointerCount: number;
     rawTrace: RawPointerTraceEntry[];
 }
