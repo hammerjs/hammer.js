@@ -104,7 +104,8 @@ export class GestureSession {
         }
 
         const prevFrame = this.prevFrame;
-        const center = getCenter(pointers);
+        const isMultiEnd = prevFrame !== null && pointers.length > 1 && (phase === 'end' || phase === 'cancel');
+        const center = isMultiEnd ? prevFrame.center : getCenter(pointers);
         const deltaTime = Math.max(0, timeStamp - this.startTime);
 
         if (!prevFrame || phase === 'start' || prevFrame.phase === 'end' || prevFrame.phase === 'cancel') {
@@ -113,8 +114,8 @@ export class GestureSession {
             this.baseDeltaX = prevFrame ? prevFrame.deltaX : 0;
             this.baseDeltaY = prevFrame ? prevFrame.deltaY : 0;
         }
-        const deltaX = this.baseDeltaX + (center.x - this.anchorX);
-        const deltaY = this.baseDeltaY + (center.y - this.anchorY);
+        const deltaX = isMultiEnd ? prevFrame.deltaX : this.baseDeltaX + (center.x - this.anchorX);
+        const deltaY = isMultiEnd ? prevFrame.deltaY : this.baseDeltaY + (center.y - this.anchorY);
 
         if (pointers.length <= 1) {
             this.multiActive = false;

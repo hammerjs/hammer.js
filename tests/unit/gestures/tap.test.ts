@@ -432,4 +432,26 @@ describe('Tap Gesture', () => {
         vi.advanceTimersByTime(60);
         expect(fired).toEqual(['tapa']);
     });
+
+    it('2-finger Tap recognizes without distance jump when staggered liftoff reports swapped coordinates (iOS Safari quirk)', () => {
+        const localEl = createHitArea();
+        const mgr = track(new Manager(localEl, {
+            recognizers: [new Tap({ pointers: 2, threshold: 9 })],
+        }));
+        const taps: Array<{ x: number; y: number; distance: number }> = [];
+        mgr.on('tap', (ev) => {
+            taps.push({ x: ev.center.x, y: ev.center.y, distance: ev.distance });
+        });
+
+        // Exact iOS 26.2 Safari trace: finger 1 at (127, 76) lifts reporting finger 2's coordinate (99, 76)
+        const p1Down = { pointerId: 1, clientX: 127, clientY: 76 };
+        const p2Down = { pointerId: 2, clientX: 99, clientY: 76 };
+        const p1SwappedUp = { pointerId: 1, clientX: 99, clientY: 76 };
+
+        feedInput(mgr, 'start', [p1Down, p2Down], [p1Down, p2Down], { target: localEl, timeStamp: 10 });
+        feedInput(mgr, 'end', [p1SwappedUp, p2Down], [p1SwappedUp], { target: localEl, timeStamp: 44 });
+        feedInput(mgr, 'end', [p2Down], [p2Down], { target: localEl, timeStamp: 44 });
+
+        expect(taps).toEqual([{ x: 113, y: 76, distance: 0 }]);
+    });
 });
