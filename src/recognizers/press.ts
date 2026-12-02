@@ -28,6 +28,11 @@ export class Press extends Recognizer<PressOptions> {
     private frame: GestureFrame | null = null;
     private startNow = 0;
 
+    /** @internal */
+    override isPending(): boolean {
+        return this.timer !== null;
+    }
+
     protected override process(frame: GestureFrame): RecognizerState {
         const { options } = this;
         const isRecognized = this.state === 'began';
@@ -44,7 +49,6 @@ export class Press extends Recognizer<PressOptions> {
             return isRecognized ? 'cancelled' : 'failed';
         }
         if (frame.phase === 'end' && !isPartialEnd) {
-            this.reset();
             return 'ended';
         }
         if (isRecognized) {

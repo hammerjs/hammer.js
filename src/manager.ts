@@ -220,9 +220,7 @@ export class Manager {
      */
     stop(force?: boolean): this {
         if (this.session) {
-            if (force || this.stopped !== 'forced') {
-                this.stopped = force ? 'forced' : 'stop';
-            }
+            this.stopped = force ? 'forced' : (this.stopped ?? 'stop');
             if (force) {
                 this.session.end();
             } else {

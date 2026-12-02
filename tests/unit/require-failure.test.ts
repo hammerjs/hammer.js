@@ -345,4 +345,135 @@ describe('Require Failure', () => {
             expect(events).toEqual(['tap', 'tap']);
         }
     });
+
+    it('preserves terminal state when a recognizer disables itself during emit so dependents and siblings stay blocked', () => {
+        vi.useFakeTimers();
+
+        // 1. Self-disabling doubletap during 'doubletap' still blocks tap.requireFailure(doubletap) on tap 2
+        {
+            const area = createHitArea();
+            const doubletap = new Tap({ event: 'doubletap', taps: 2, interval: 40 });
+            const tap = new Tap({ event: 'tap', interval: 40 });
+            tap.recognizeWith(doubletap);
+            tap.requireFailure(doubletap);
+            const mc = track(new Manager(area, { recognizers: [doubletap, tap] }));
+            const events = recordEvents(mc, 'tap doubletap');
+            mc.on('doubletap', () => {
+                doubletap.set({ enable: false });
+            });
+
+            dispatchTap(area, 50, 50, 2);
+            expect(vi.getTimerCount()).toBe(0);
+            vi.advanceTimersByTime(60);
+            expect(events).toEqual(['doubletap']);
+
+            // Subsequent single tap succeeds now that doubletap is disabled
+            events.length = 0;
+            dispatchTap(area, 50, 50, 1);
+            vi.advanceTimersByTime(60);
+            expect(events).toEqual(['tap']);
+        }
+
+        // 2. Self-disabling Pan during 'panend' still blocks an exclusive sibling Tap on that same pointerup
+        {
+            const area = createHitArea();
+            const pan = new Pan({ threshold: 5, direction: 'all' });
+            const tap = new Tap({ threshold: 50, time: 250 });
+            const mc = track(new Manager(area, { recognizers: [pan, tap] }));
+            const events = recordEvents(mc, 'panend tap');
+            mc.on('panend', () => {
+                pan.set({ enable: false });
+            });
+
+            feedPoint(mc, 'start', 50, 50, { target: area, timeStamp: 10 });
+            feedPoint(mc, 'move', 62, 50, { target: area, timeStamp: 20 });
+            feedPoint(mc, 'end', 62, 50, { target: area, timeStamp: 30 });
+            expect(events).toEqual(['panend']);
+
+            events.length = 0;
+            dispatchTap(area, 50, 50, 1);
+            expect(events).toEqual(['tap']);
+        }
+    });
+
+    it('cancels pending requireFailure dependents (Tap, Press, QuickScale) immediately when a required recognizer commits', () => {
+        vi.useFakeTimers();
+
+        // 1. Cross-manager pending child Tap cancelled when parent DoubleTap commits on parent-only tap 2
+        {
+            const parentEl = createHitArea();
+            const childEl = document.createElement('div');
+            parentEl.appendChild(childEl);
+
+            const parentMgr = track(new Manager(parentEl, {
+                recognizers: [new Tap({ event: 'doubletap', taps: 2, interval: 40 })],
+            }));
+            const childTap = new Tap({ event: 'tap', interval: 40 });
+            const childMgr = track(new Manager(childEl, { recognizers: [childTap] }));
+            childTap.requireFailure(parentMgr.get('doubletap')!);
+
+            const parentEvents = recordEvents(parentMgr, 'doubletap');
+            const childEvents = recordEvents(childMgr, 'tap');
+
+            // Tap 1 on child bubbles to parent and arms childTap
+            dispatchTap(childEl, 50, 50, 1);
+            expect(vi.getTimerCount()).toBe(1);
+
+            // Tap 2 on parent only commits doubletap and cancels childTap's timer immediately
+            dispatchTap(parentEl, 50, 50, 1);
+            expect(parentEvents).toEqual(['doubletap']);
+            expect(vi.getTimerCount()).toBe(0);
+            expect(childTap.state).toBe('failed');
+
+            vi.advanceTimersByTime(60);
+            expect(childEvents).toEqual([]);
+        }
+
+        // 2. Pending Press (with recognizeWith + requireFailure) cancelled immediately when Pan commits
+        {
+            const area = createHitArea();
+            const pan = new Pan({ threshold: 10, direction: 'all' });
+            const press = new Press({ time: 100, threshold: 25 });
+            press.recognizeWith(pan);
+            press.requireFailure(pan);
+            const mc = track(new Manager(area, { recognizers: [pan, press] }));
+            const events = recordEvents(mc, 'panstart press');
+            mc.on('panstart', () => {
+                pan.set({ enable: false });
+            });
+
+            feedPoint(mc, 'start', 50, 50, { target: area, timeStamp: 10 });
+            expect(vi.getTimerCount()).toBe(1);
+
+            feedPoint(mc, 'move', 65, 50, { target: area, timeStamp: 20 });
+            expect(events).toEqual(['panstart']);
+            expect(vi.getTimerCount()).toBe(0);
+            expect(press.state).toBe('failed');
+
+            vi.advanceTimersByTime(150);
+            expect(events).toEqual(['panstart']);
+        }
+
+        // 3. Armed QuickScale disarms immediately when a required Pan commits
+        {
+            const area = createHitArea();
+            const pan = new Pan({ threshold: 5, direction: 'horizontal' });
+            const quickscale = new QuickScale({ threshold: 15 });
+            quickscale.recognizeWith(pan);
+            quickscale.requireFailure(pan);
+            const mc = track(new Manager(area, { recognizers: [pan, quickscale] }));
+
+            // Tap 1 primes QuickScale, tap 2 start arms it ('pending')
+            feedPoint(mc, 'start', 50, 50, { target: area, timeStamp: 10 });
+            feedPoint(mc, 'end', 50, 50, { target: area, timeStamp: 30 });
+            feedPoint(mc, 'start', 50, 50, { target: area, timeStamp: 100 });
+            expect(quickscale.state).toBe('pending');
+            expect(mc.touchAction).toBe('none');
+
+            // Horizontal move triggers Pan (< QuickScale threshold) and immediately disarms QuickScale
+            feedPoint(mc, 'move', 60, 50, { target: area, timeStamp: 120 });
+            expect(quickscale.state).toBe('failed');
+            expect(mc.touchAction).toBe('pan-y pinch-zoom');
+        }
+    });
 });

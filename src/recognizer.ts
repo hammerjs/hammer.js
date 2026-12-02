@@ -149,6 +149,11 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
         return this.state === 'began' || this.state === 'changed';
     }
 
+    /** @internal */
+    isPending(): boolean {
+        return this.state === 'pending';
+    }
+
     /** Emit a single named event derived from `frame` through the attached `Manager`. */
     protected emitEvent(eventName: string, frame: GestureFrame, extra?: RecognizerEventExtra): void {
         this.manager?.emitFrame(eventName, frame, extra);
@@ -188,7 +193,19 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
      */
     tryEmit(frame: GestureFrame): void {
         if (this.canEmit()) {
+            const state = this.state;
+            if (state !== 'cancelled') {
+                for (const dep of this.requiredBy) {
+                    if (dep.isPending()) {
+                        dep.reset();
+                        dep.state = 'failed';
+                    }
+                }
+            }
             this.emit(frame);
+            if ((state === 'recognized' || state === 'ended') && this.state === 'failed' && this.manager) {
+                this.state = state;
+            }
             return;
         }
         this.reset();

@@ -176,8 +176,7 @@ export class PointerTracker {
         }
         if (phase === 'start') {
             if (storeIndex < 0) {
-                store.push(pe);
-                storeIndex = store.length - 1;
+                storeIndex = store.length;
             }
         } else {
             if (storeIndex < 0) {
@@ -185,11 +184,7 @@ export class PointerTracker {
             }
             if (phase === 'end' || phase === 'cancel') {
                 removePointer = true;
-            } else if (
-                phase === 'move' &&
-                (pointerType === 'mouse' || pointerType === 'pen') &&
-                !(pe.buttons & 1)
-            ) {
+            } else if (pointerType !== 'touch' && !(pe.buttons & 1)) {
                 phase = 'end';
                 removePointer = true;
             }
