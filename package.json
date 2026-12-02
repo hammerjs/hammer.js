@@ -25,6 +25,8 @@
     "tap",
     "rotate",
     "press",
+    "quickscale",
+    "zoom",
     "mobile"
   ],
   "repository": {
