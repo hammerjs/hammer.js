@@ -170,7 +170,7 @@ describe('Require Failure', () => {
         expect(taps).toHaveLength(0);
     });
 
-    it('cross-manager requireFailure does not deadlock after prior session ends or non-forced stop(), and cleans up on destroy', () => {
+    it('cross-manager requireFailure does not deadlock after prior session ends or stop(), and cleans up on destroy', () => {
         const outerEl = createHitArea();
         const innerEl = document.createElement('div');
         outerEl.appendChild(innerEl);
@@ -194,7 +194,7 @@ describe('Require Failure', () => {
         feedPoint(outerMgr, 'end', 60, 50, { target: outerEl, timeStamp: 135 });
         expect(outerStarts).toHaveLength(1);
 
-        // Non-forced stop() on innerMgr leaving inner pan in STATE_BEGAN
+        // stop() on innerMgr resets inner pan so outerMgr is not blocked
         innerMgr.on('panstart', () => {
             innerMgr.stop();
         });
@@ -212,7 +212,7 @@ describe('Require Failure', () => {
         expect(outerMgr.get('pan')?.requireFail).toHaveLength(0);
         expect(innerPan.requireFail).toHaveLength(0);
 
-        // Non-forced stop() leaving an active inner Press gets reset when outer starts a new gesture
+        // stop() immediately resets active inner Press so outer can start cleanly without deadlocking
         const pressInner = track(new Manager(innerEl, { recognizers: [new Press({ time: 0 })] }));
         const pressOuter = track(new Manager(outerEl, { recognizers: [new Pan({ direction: 'horizontal', threshold: 10 })] }));
         const innerPress = pressInner.get('press')!;
@@ -222,12 +222,11 @@ describe('Require Failure', () => {
         });
         feedPoint(pressInner, 'start', 50, 50, { target: innerEl, timeStamp: 400 });
         feedPoint(pressInner, 'end', 50, 50, { target: innerEl, timeStamp: 410 });
-        expect(innerPress.isActive()).toBe(true);
+        expect(innerPress.isActive()).toBe(false);
+        expect(innerPress.state).toBe('possible');
 
         const outerPressPan = recordEvents(pressOuter, 'panstart');
         feedPoint(pressOuter, 'start', 10, 50, { target: outerEl, timeStamp: 500 });
-        expect(innerPress.isActive()).toBe(false);
-        expect(innerPress.state).toBe('possible');
         feedPoint(pressOuter, 'move', 60, 50, { target: outerEl, timeStamp: 520 });
         feedPoint(pressOuter, 'end', 60, 50, { target: outerEl, timeStamp: 535 });
         expect(outerPressPan).toEqual(['panstart']);

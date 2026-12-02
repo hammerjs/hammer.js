@@ -11,6 +11,7 @@ export type RecognizerEventExtra = Partial<Omit<RecognizerEvent, 'type'>> & {
 
 export type RecognizerEventListener<TEvent extends RecognizerEvent = RecognizerEvent> = (event: TEvent) => void;
 
+/** Composed DOM `Event` dispatched when `domEvents: true`, carrying the gesture payload on `event.gesture`. */
 export interface GestureDomEvent<TEvent extends RecognizerEvent = RecognizerEvent> extends Event {
     readonly gesture: TEvent;
 }
@@ -31,7 +32,7 @@ export interface RecognizerEvent {
     readonly target: EventTarget;
     /** Underlying native DOM event (`PointerEvent` or `FocusEvent` on window blur). */
     readonly srcEvent: PointerEvent | FocusEvent;
-    /** Lifecycle phase of this frame (`'start' | 'move' | 'end' | 'cancel'`). */
+    /** Gesture lifecycle phase (`'start' | 'move' | 'end' | 'cancel'`). */
     readonly phase: GesturePhase;
     /** Monotonic timestamp in milliseconds (`DOMHighResTimeStamp`). */
     readonly timeStamp: number;
@@ -55,7 +56,7 @@ export interface RecognizerEvent {
     readonly velocityY: number;
     /** Unsigned movement speed (`Math.hypot(velocityX, velocityY)`) in `px/ms`. */
     readonly speed: number;
-    /** Movement direction (`'none' | 'left' | 'right' | 'up' | 'down'`). */
+    /** Movement direction (`panstart`/`swipe` use cumulative offset; `panmove`/`panend` use velocity and may be `'none'` after a pause). */
     readonly direction: GestureDirection;
 }
 
@@ -65,13 +66,14 @@ export interface RecognizerEvent {
 export function createRecognizerEvent(
     type: string,
     frame: GestureFrame,
+    phase: GesturePhase = frame.phase,
     extra?: RecognizerEventExtra,
 ): RecognizerEvent {
     const event: RecognizerEvent = {
         type,
         target: frame.target,
         srcEvent: frame.srcEvent,
-        phase: frame.phase,
+        phase,
         timeStamp: frame.timeStamp,
         deltaTime: frame.deltaTime,
         pointers: frame.pointers,

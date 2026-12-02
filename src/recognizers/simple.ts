@@ -2,7 +2,7 @@ import type { GestureFrame } from '../gesture_session.ts';
 import { Recognizer } from '../recognizer.ts';
 import type { RecognizerOptions, RecognizerState } from '../recognizer.ts';
 
-export interface SimpleRecognizerOptions extends RecognizerOptions {
+export interface SimpleRecognizerOptions<TContext = SimpleRecognizer<any>> extends RecognizerOptions<TContext> {
     /** Required number of active pointers (`0` matches any number of pointers). @default 1 */
     pointers?: number;
 }
@@ -10,7 +10,7 @@ export interface SimpleRecognizerOptions extends RecognizerOptions {
 /**
  * Base class for attribute-driven continuous recognizers (`Pan`, `Pinch`, `Rotate`).
  */
-export class SimpleRecognizer<TOptions extends SimpleRecognizerOptions = SimpleRecognizerOptions> extends Recognizer<TOptions> {
+export class SimpleRecognizer<TOptions extends SimpleRecognizerOptions<any> = SimpleRecognizerOptions> extends Recognizer<TOptions> {
     static override readonly defaults: Readonly<SimpleRecognizerOptions> = {
         pointers: 1,
     };

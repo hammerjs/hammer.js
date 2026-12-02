@@ -5,7 +5,7 @@ import { Recognizer } from '../recognizer.ts';
 import type { RecognizerOptions, RecognizerState } from '../recognizer.ts';
 import { getDirectionTouchAction } from '../touch_action.ts';
 
-export interface SwipeOptions extends RecognizerOptions {
+export interface SwipeOptions extends RecognizerOptions<Swipe> {
     /** Base event name. @default 'swipe' */
     event?: string;
     /** Minimum distance in pixels (`px`) required to trigger a swipe. @default 30 */
@@ -23,8 +23,8 @@ export interface SwipeOptions extends RecognizerOptions {
 /**
  * Recognized when the pointer moves fast enough over a minimum distance in an allowed direction.
  */
-export class Swipe extends Recognizer<SwipeOptions> {
-    static override readonly defaults: Readonly<SwipeOptions> = {
+export class Swipe extends Recognizer<Required<SwipeOptions>> {
+    static override readonly defaults: Readonly<Required<Omit<SwipeOptions, 'enable'>>> = {
         event: 'swipe',
         threshold: 30,
         velocity: 0.3,
@@ -33,7 +33,7 @@ export class Swipe extends Recognizer<SwipeOptions> {
         pointers: 1,
     };
 
-    override getTouchAction(): string[] {
+    override getTouchAction(): readonly string[] {
         return getDirectionTouchAction(resolveDirection(this.options.direction));
     }
 
@@ -63,8 +63,8 @@ export class Swipe extends Recognizer<SwipeOptions> {
 
         const matched = validPointers &&
             matchesDirection(resolveDirection(this.options.direction), offsetDirection) &&
-            frame.distance > threshold! &&
-            velocity > minVelocity! &&
+            frame.distance > threshold &&
+            velocity > minVelocity &&
             (!maxVelocity || velocity <= maxVelocity);
 
         return matched ? 'recognized' : 'failed';

@@ -1,3 +1,6 @@
+import { supportsCss } from './utils.ts';
+
+/** Map of inline CSS property names (camelCase or kebab-case) to values. */
 export type CssProps = Record<string, string>;
 
 const VENDOR_PREFIXES = ['', '-webkit-'] as const;
@@ -12,11 +15,11 @@ function toKebabCase(prop: string): string {
 function resolveCssProp(property: string, value: string): string | undefined {
     const kebab = toKebabCase(property);
     if (kebab.startsWith('-')) {
-        return CSS.supports(kebab, value) ? kebab : undefined;
+        return supportsCss(kebab, value) ? kebab : undefined;
     }
     for (const prefix of VENDOR_PREFIXES) {
         const prop = prefix + kebab;
-        if (CSS.supports(prop, value)) {
+        if (supportsCss(prop, value)) {
             return prop;
         }
     }

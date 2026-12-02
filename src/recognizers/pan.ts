@@ -10,7 +10,7 @@ import { getDirectionTouchAction } from '../touch_action.ts';
 import { SimpleRecognizer } from './simple.ts';
 import type { SimpleRecognizerOptions } from './simple.ts';
 
-export interface PanOptions extends SimpleRecognizerOptions {
+export interface PanOptions extends SimpleRecognizerOptions<Pan> {
     /** Base event name. @default 'pan' */
     event?: string;
     /** Minimum movement distance in pixels (`px`) before recognition starts. @default 10 */
@@ -47,15 +47,15 @@ function resolvePanDirection(frame: GestureFrame, optDirection: number, useOffse
 /**
  * Recognized when the pointer is down and moved in the allowed direction.
  */
-export class Pan extends SimpleRecognizer<PanOptions> {
-    static override readonly defaults: Readonly<PanOptions> = {
+export class Pan extends SimpleRecognizer<Required<PanOptions>> {
+    static override readonly defaults: Readonly<Required<Omit<PanOptions, 'enable'>>> = {
         event: 'pan',
         threshold: 10,
         pointers: 1,
         direction: 'all',
     };
 
-    override getTouchAction(): string[] {
+    override getTouchAction(): readonly string[] {
         return getDirectionTouchAction(resolveDirection(this.options.direction));
     }
 
@@ -76,7 +76,7 @@ export class Pan extends SimpleRecognizer<PanOptions> {
             ? Math.abs(frame.deltaX)
             : (isVertical && !isHorizontal ? Math.abs(frame.deltaY) : frame.distance);
 
-        if (distance <= this.options.threshold!) {
+        if (distance <= this.options.threshold) {
             return false;
         }
         return matchesDirection(optDirection, resolvePanDirection(frame, optDirection, true));

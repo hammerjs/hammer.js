@@ -9,7 +9,7 @@ export interface RotateEvent extends RecognizerEvent {
     readonly rotation: number;
 }
 
-export interface RotateOptions extends SimpleRecognizerOptions {
+export interface RotateOptions extends SimpleRecognizerOptions<Rotate> {
     /** Base event name. @default 'rotate' */
     event?: string;
     /** Minimum rotation angle in degrees (`deg`) before recognition starts. @default 0 */
@@ -21,8 +21,8 @@ export interface RotateOptions extends SimpleRecognizerOptions {
 /**
  * Recognized when two or more pointers move in a circular motion.
  */
-export class Rotate extends SimpleRecognizer<RotateOptions> {
-    static override readonly defaults: Readonly<RotateOptions> = {
+export class Rotate extends SimpleRecognizer<Required<RotateOptions>> {
+    static override readonly defaults: Readonly<Required<Omit<RotateOptions, 'enable'>>> = {
         event: 'rotate',
         threshold: 0,
         pointers: 2,
@@ -30,13 +30,13 @@ export class Rotate extends SimpleRecognizer<RotateOptions> {
 
     protected override minPointers = 2;
 
-    override getTouchAction(): string[] {
+    override getTouchAction(): readonly string[] {
         return ['none'];
     }
 
     protected override test(frame: GestureFrame): boolean {
         return super.test(frame) &&
-            (this.isActive() || Math.abs(frame.rotation) > this.options.threshold!);
+            (this.isActive() || Math.abs(frame.rotation) > this.options.threshold);
     }
 
     protected override emit(frame: GestureFrame): void {

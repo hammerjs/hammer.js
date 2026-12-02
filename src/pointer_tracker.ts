@@ -3,6 +3,7 @@ import { getWindowForElement } from './dom.ts';
 /** Lifecycle phase of a pointer frame or emitted gesture event. */
 export type GesturePhase = 'start' | 'move' | 'end' | 'cancel';
 
+/** Pointer device type reported by `PointerEvent.pointerType`. */
 export type PointerType = 'touch' | 'pen' | 'mouse' | (string & {});
 
 export interface PointerSnapshot {

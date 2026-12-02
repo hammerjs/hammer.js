@@ -10,7 +10,7 @@ export interface TapEvent extends RecognizerEvent {
     readonly tapCount: number;
 }
 
-export interface TapOptions extends RecognizerOptions {
+export interface TapOptions extends RecognizerOptions<Tap> {
     /** Base event name. @default 'tap' */
     event?: string;
     /** Required number of simultaneous pointers (`0` matches any count). @default 1 */
@@ -30,8 +30,8 @@ export interface TapOptions extends RecognizerOptions {
 /**
  * Recognized when the pointer performs one or more short taps within `time`, `threshold`, and `interval`.
  */
-export class Tap extends Recognizer<TapOptions> {
-    static override readonly defaults: Readonly<TapOptions> = {
+export class Tap extends Recognizer<Required<TapOptions>> {
+    static override readonly defaults: Readonly<Required<Omit<TapOptions, 'enable'>>> = {
         event: 'tap',
         pointers: 1,
         taps: 1,
@@ -46,7 +46,7 @@ export class Tap extends Recognizer<TapOptions> {
     private timer: ReturnType<typeof setTimeout> | null = null;
     private count = 0;
 
-    override getTouchAction(): string[] {
+    override getTouchAction(): readonly string[] {
         return ['manipulation'];
     }
 
@@ -59,13 +59,13 @@ export class Tap extends Recognizer<TapOptions> {
 
     protected override process(frame: GestureFrame): RecognizerState {
         const { options } = this;
-        const reqPointers = options.pointers!;
+        const reqPointers = options.pointers;
 
         const validPointers = reqPointers === 0
             ? frame.pointers.length === frame.changedPointers.length
             : (frame.pointers.length === reqPointers && frame.maxPointers === reqPointers);
-        const validMovement = frame.distance < options.threshold!;
-        const validTouchTime = frame.deltaTime < options.time!;
+        const validMovement = frame.distance < options.threshold;
+        const validTouchTime = frame.deltaTime < options.time;
 
         // Trailing finger move/liftoff after a multi-pointer tap already matched
         if (
@@ -82,12 +82,12 @@ export class Tap extends Recognizer<TapOptions> {
         this.clearPending();
 
         if (frame.phase === 'end' && validMovement && validTouchTime && validPointers) {
-            const validInterval = this.pTime !== null ? (frame.timeStamp - this.pTime < options.interval!) : true;
+            const validInterval = this.pTime !== null ? (frame.timeStamp - this.pTime < options.interval) : true;
             let validMultiTap = true;
             if (this.pCenter) {
                 const dx = frame.center.x - this.pCenter.x;
                 const dy = frame.center.y - this.pCenter.y;
-                validMultiTap = Math.sqrt(dx * dx + dy * dy) < options.posThreshold!;
+                validMultiTap = Math.sqrt(dx * dx + dy * dy) < options.posThreshold;
             }
 
             this.pTime = frame.timeStamp;
@@ -95,7 +95,7 @@ export class Tap extends Recognizer<TapOptions> {
 
             this.count = (validMultiTap && validInterval) ? this.count + 1 : 1;
 
-            if ((this.count % options.taps!) === 0) {
+            if ((this.count % options.taps) === 0) {
                 if (!this.requireFail.size) {
                     return 'recognized';
                 }

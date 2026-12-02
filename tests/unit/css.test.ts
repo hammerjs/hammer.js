@@ -169,4 +169,18 @@ describe('InlineStyles (src/css.ts)', () => {
         expect(el.style.getPropertyValue('user-select')).toBe('');
         expect(el.style.getPropertyValue('--gestureActive')).toBe('0');
     });
+
+    it('gracefully handles environments without CSS.supports (such as jsdom)', () => {
+        const el = createHitArea();
+        const origCss = globalThis.CSS;
+        Object.defineProperty(globalThis, 'CSS', { value: undefined, configurable: true, writable: true });
+        try {
+            const mgr = new Manager(el, { recognizers: [new Pan({ direction: 'horizontal' })] });
+            expect(mgr.touchAction).toBe('pan-y');
+            expect(el.style.getPropertyValue('touch-action')).toBe('');
+            mgr.destroy();
+        } finally {
+            Object.defineProperty(globalThis, 'CSS', { value: origCss, configurable: true, writable: true });
+        }
+    });
 });

@@ -214,7 +214,7 @@ describe('Swipe Gesture', () => {
 
         events.length = 0;
         feedInput(hammer, 'start', [f1Start, f2Start], undefined, { target: el, timeStamp: 2000 });
-        hammer.stop(true);
+        hammer.stop();
         feedInput(hammer, 'move', [f1End, f2End], undefined, { target: el, timeStamp: 2020 });
         feedInput(hammer, 'end', [f1End, f2End], undefined, { target: el, timeStamp: 2030 });
         expect(events).toHaveLength(0);

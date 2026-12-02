@@ -87,12 +87,6 @@ export class GestureSession {
         this.prevFrame = null;
     }
 
-    endIfFinal(phase: GesturePhase, snapshot: PointerSnapshot): void {
-        if ((phase === 'end' || phase === 'cancel') && snapshot.pointers.length === snapshot.changedPointers.length) {
-            this.prevFrame = null;
-        }
-    }
-
     /**
      * Update session tracking state and return an immutable `GestureFrame` snapshot for recognizers.
      */

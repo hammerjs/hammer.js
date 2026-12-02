@@ -20,7 +20,7 @@ Distribution artifacts (`dist/`) are **not** committed to git. Instead, publishi
 `hammerjs@3.x` targets **Baseline Widely available** browsers (`Chrome >= 111`, `Edge >= 111`, `Firefox >= 114`, `Safari >= 16.4`, `iOS >= 16.4`) using TypeScript source, pure ESM (`"type": "module"`), native Pointer Events, and native CSS `touch-action`:
 
 - **Minor & patch releases (`3.x`)** must be strictly backwards-compatible: no breaking API or TypeScript declaration changes, no behavioral regressions in recognizer semantics, no new runtime `dependencies`, and **ES2022** output in `dist/index.js`, `dist/hammer.global.js`, and `dist/hammer.global.min.js`.
-- The published npm tarball ships `dist/` (`index.js`, `index.js.map`, `index.d.ts`, `hammer.global.js`, `hammer.global.js.map`, `hammer.global.min.js`, `hammer.global.min.js.map`, `hammer.global.d.ts`) and `CHANGELOG.md` (built automatically via `"prepack": "npm run dist"`).
+- The published npm tarball ships `dist/` (`index.js`, `index.js.map`, `index.d.ts`, `hammer.global.js`, `hammer.global.js.map`, `hammer.global.min.js`, `hammer.global.min.js.map`, `hammer.global.d.ts`), `CHANGELOG.md`, and `MIGRATION.md` (built automatically via `"prepack": "npm run dist"`).
 - Legacy ES5 / Touch+Mouse fallback maintenance remains on the `2.x` line; `release.yml` automatically publishes lower-major maintenance releases under `legacy-<major>` so they cannot overwrite `latest`.
 
 ---

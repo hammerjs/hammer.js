@@ -44,30 +44,60 @@ For tree-shaking and full control over recognizers and how they interact (such a
 ```ts
 import { Manager, Pan, Tap } from 'hammerjs';
 
-const mc = new Manager(element);
+const pan = new Pan({ direction: 'all', threshold: 0 });
+const doubletap = new Tap({ event: 'doubletap', taps: 2 });
+const tap = new Tap().requireFailure(doubletap); // order-independent on the same Manager
 
-mc.add(
-    new Pan({ direction: 'all', threshold: 0 }),
-    new Tap({ event: 'doubletap', taps: 2 }),
-    new Tap(),
-);
-
-mc.get('doubletap')?.recognizeWith('tap');
-mc.get('tap')?.requireFailure('doubletap');
+const mc = new Manager(element, {
+    recognizers: [pan, tap, doubletap],
+});
 
 mc.on('tap', (ev) => {
     console.log(ev.type, ev.tapCount, ev.center);
 });
 mc.on('doubletap', (ev) => {
     console.log(ev.type, ev.tapCount, ev.center);
-});
+}, { once: true });
 
 mc.on('pan', (ev) => {
-    console.log(ev.direction, ev.deltaX, ev.deltaY, ev.speed);
+    console.log(ev.phase, ev.direction, ev.deltaX, ev.deltaY, ev.speed);
 });
 
 // Later: mc.destroy() cleans up all listeners and styles
 ```
+
+### Recognizers
+
+| Recognizer | Events | Notes |
+|---|---|---|
+| `Pan` | `pan`, `panstart`, `panmove`, `panend`, `pancancel` | Continuous drag; supports `'all'`, `'horizontal'`, `'vertical'`, cardinal strings, or direction arrays. |
+| `Swipe` | `swipe` | Fast flick exceeding `threshold` (`30px`) and axis `velocity` (`0.3px/ms`, capped by `maxVelocity`). |
+| `Tap` | `tap` *(customizable via `event`, e.g. `'doubletap'`)* | Emits `TapEvent` (`tapCount`); supports multi-tap (`taps`) and multi-finger (`pointers`). |
+| `Press` | `press`, `pressup`, `presscancel` | Continuous hold (`time: 251ms`, `0` fires synchronously); emits `presscancel` on drag-away, 2nd finger, `pointercancel`, or `blur`. |
+| `Pinch` | `pinch`, `pinchstart`, `pinchmove`, `pinchend`, `pinchcancel` | Two-or-more-finger spread/pinch emitting `PinchEvent` (`scale`). |
+| `Rotate` | `rotate`, `rotatestart`, `rotatemove`, `rotateend`, `rotatecancel` | Two-or-more-finger rotation emitting `RotateEvent` (continuously unwrapped `rotation` in degrees). |
+| `QuickScale` | `quickscale`, `quickscalestart`, `quickscalemove`, `quickscaleend`, `quickscalecancel` | One-handed zoom: tap, then touch down and drag vertically. Locks `ev.center` to the priming tap anchor, emits exponential `QuickScaleEvent` (`scale = 2 ** (dy / sensitivity)`), and dynamically switches `touch-action` (`'manipulation'` → `'pan-x'` only while primed/scaling) so native vertical scroll stays intact. |
+
+```ts
+import { Manager, Pan, QuickScale } from 'hammerjs';
+
+const quickscale = new QuickScale({ sensitivity: 150 }); // drag down zooms in; negative inverts
+const pan = new Pan({ direction: 'all' }).requireFailure(quickscale);
+
+const mc = new Manager(element, { recognizers: [quickscale, pan] });
+mc.on('quickscale', (ev) => {
+    zoomAt(ev.center.x, ev.center.y, ev.scale);
+});
+```
+
+### Manager Options & Interop
+
+- **`touchAction`** (`'compute'` default): Automatically computes and applies native CSS `touch-action` from enabled recognizers (preserving native `pinch-zoom` on single-axis `pan-x`/`pan-y`).
+- **`pointerTypes`** (`null` default): Restrict recognition to specific pointer types, e.g. `['touch', 'pen']`.
+- **`cssProps`**: Defaults to `{ userSelect: 'none', touchCallout: 'none', tapHighlightColor: 'rgba(0,0,0,0)' }`, restored on `destroy()`. Pass `cssProps: false` to opt out — note that in Safari/WebKit, `user-select: none` on a container can prevent focusing/selecting text inside nested `<input>`, `<textarea>`, or `[contenteditable]` elements unless overridden (`user-select: text`) on those controls.
+- **`domEvents`** (`false` default): Also dispatch composed (`composed: true`) DOM `Event`s (`GestureDomEvent`, with `event.gesture`) that cross Shadow DOM boundaries.
+- **`inputTarget`**: Alternate `EventTarget` for `pointerdown` listening (defaults to `element`); target resolution is Shadow DOM and `<slot>` aware via `composedPath()`.
+- **Linking recognizers**: `requireFailure(...others)` is strictly one-way and order-independent on the same `Manager`; `recognizeWith(...others)` is bidirectional and enforced pairwise across all active recognizers.
 
 ### Opt-in Browser Global (`window.Hammer`)
 
@@ -89,18 +119,20 @@ import 'hammerjs/global';
 
 ## Browser Support & Module Formats
 
-Hammer.js `3.x` is written in **TypeScript**, ships **pure ESM (`"type": "module"`)** with bundled `.d.ts` declarations, targets **Baseline Widely available** browsers (`ES2022`), and is built exclusively on standard **Pointer Events** and native CSS **`touch-action`** (no legacy Touch/Mouse fallback drivers or JS `touch-action` polyfill):
+Hammer.js `3.x` is written in **TypeScript**, ships **pure ESM (`"type": "module"`)** with bundled `.d.ts` declarations (and works with Node `>= 22.12` `require('hammerjs')` via native `require(esm)`), targets **Baseline Widely available** browsers (`ES2022`), and is built exclusively on standard **Pointer Events** and native CSS **`touch-action`** (no legacy Touch/Mouse fallback drivers or JS `touch-action` polyfill):
 
 - **Chrome / Edge** `>= 111`
 - **Firefox** `>= 114`
 - **Safari / iOS Safari** `>= 16.4`
+
+*(Note: Desktop trackpad pinch-to-zoom dispatches `wheel` events with `ev.ctrlKey === true` rather than multi-touch `PointerEvent`s, so it is outside Hammer's Pointer Events-only scope — attach a separate `wheel` listener if desktop trackpad zoom is needed.)*
 
 Distribution files in `dist/`:
 
 - **`dist/index.js` + `dist/index.d.ts`** — pure ESM default (`Hammer`) and tree-shakeable named exports (`Manager`, `Recognizer`, `SimpleRecognizer`, `Tap`, `Pan`, `Swipe`, `Pinch`, `QuickScale`, `Rotate`, `Press`, `VERSION`, and TypeScript types) with zero `window.Hammer` global side effects
 - **`dist/hammer.global.js` / `dist/hammer.global.min.js` + `dist/hammer.global.d.ts`** — opt-in standalone browser/CDN IIFE bundle exposing `window.Hammer` with global TypeScript declarations (`import 'hammerjs/global'`)
 
-If you need ES5 output, CommonJS `require('hammerjs')` on older Node versions, legacy Touch/Mouse event fallbacks, or the JS `touch-action` polyfill for older browsers, stay on `hammerjs@2` (`npm install hammerjs@^2.0.10`).
+If you need ES5 output, CommonJS `require('hammerjs')` on Node `< 22.12`, legacy Touch/Mouse event fallbacks, or the JS `touch-action` polyfill for older browsers, stay on `hammerjs@2` (`npm install hammerjs@^2.0.10`).
 
 ## Building & Testing
 

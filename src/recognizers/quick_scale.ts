@@ -10,7 +10,7 @@ export interface QuickScaleEvent extends RecognizerEvent {
     readonly scale: number;
 }
 
-export interface QuickScaleOptions extends RecognizerOptions {
+export interface QuickScaleOptions extends RecognizerOptions<QuickScale> {
     /** Base event name. @default 'quickscale' */
     event?: string;
     /** Minimum drag distance in pixels (`px`) along a vertical drag on the second touch before scaling starts. @default 10 */
@@ -36,8 +36,8 @@ export interface QuickScaleOptions extends RecognizerOptions {
  * unlinked `Tap` (or link `tap.requireFailure(quickscale)` to suppress single taps during quick-scale).
  * On a `Hammer` preset instance, prefer `mc.get('quickscale')?.set({ enable: true, ... })` over replacing it with `mc.add(...)` so preset links are preserved.
  */
-export class QuickScale extends Recognizer<QuickScaleOptions> {
-    static override readonly defaults: Readonly<QuickScaleOptions> = {
+export class QuickScale extends Recognizer<Required<QuickScaleOptions>> {
+    static override readonly defaults: Readonly<Required<Omit<QuickScaleOptions, 'enable'>>> = {
         event: 'quickscale',
         threshold: 10,
         interval: 300,
@@ -60,8 +60,8 @@ export class QuickScale extends Recognizer<QuickScaleOptions> {
         return this.primeTimer !== null || (this.armed && this.tapPointerType !== 'mouse');
     }
 
-    override getTouchAction(): string[] {
-        return this.isBlockingVertical() && !this.manager?.isStopped() ? ['pan-x'] : ['manipulation'];
+    override getTouchAction(): readonly string[] {
+        return this.isBlockingVertical() ? ['pan-x'] : ['manipulation'];
     }
 
     private clearPrimeTimer(): void {
@@ -76,12 +76,12 @@ export class QuickScale extends Recognizer<QuickScaleOptions> {
         this.armed = false;
         this.tapPointerType = null;
         if (wasBlocking) {
-            this.manager?.updateTouchAction();
+            this.owner?.updateTouchAction();
         }
     }
 
     private computeScale(y: number): number {
-        return 2 ** ((y - this.anchorY) / this.options.sensitivity!);
+        return 2 ** ((y - this.anchorY) / this.options.sensitivity);
     }
 
     protected override process(frame: GestureFrame): RecognizerState {
@@ -108,7 +108,7 @@ export class QuickScale extends Recognizer<QuickScaleOptions> {
                 this.disarm();
                 return 'failed';
             }
-            const threshold = options.threshold!;
+            const threshold = options.threshold;
             if (frame.distance > threshold) {
                 const absY = Math.abs(frame.deltaY);
                 if (absY >= Math.abs(frame.deltaX)) {
@@ -137,8 +137,8 @@ export class QuickScale extends Recognizer<QuickScaleOptions> {
                 tapTime !== null &&
                 tapCenter !== null &&
                 frame.pointers[0].pointerType === tapPointerType &&
-                frame.timeStamp - tapTime < options.interval! &&
-                Math.hypot(frame.center.x - tapCenter.x, frame.center.y - tapCenter.y) < options.posThreshold!
+                frame.timeStamp - tapTime < options.interval &&
+                Math.hypot(frame.center.x - tapCenter.x, frame.center.y - tapCenter.y) < options.posThreshold
             ) {
                 this.armed = true;
                 this.tapPointerType = tapPointerType;
@@ -147,7 +147,7 @@ export class QuickScale extends Recognizer<QuickScaleOptions> {
                 nextState = 'pending';
             }
             if (wasBlocking !== this.isBlockingVertical()) {
-                this.manager?.updateTouchAction();
+                this.owner?.updateTouchAction();
             }
             return nextState;
         }
@@ -156,8 +156,8 @@ export class QuickScale extends Recognizer<QuickScaleOptions> {
             phase === 'end' &&
             isSinglePointer &&
             frame.maxPointers === 1 &&
-            frame.distance < options.tapThreshold! &&
-            frame.deltaTime < options.time!
+            frame.distance < options.tapThreshold &&
+            frame.deltaTime < options.time
         ) {
             const pointerType = frame.pointers[0].pointerType;
             this.clearPrimeTimer();
@@ -167,9 +167,9 @@ export class QuickScale extends Recognizer<QuickScaleOptions> {
             if (pointerType !== 'mouse') {
                 this.primeTimer = setTimeout(() => {
                     this.primeTimer = null;
-                    this.manager?.updateTouchAction();
+                    this.owner?.updateTouchAction();
                 }, options.interval);
-                this.manager?.updateTouchAction();
+                this.owner?.updateTouchAction();
             }
         }
 
@@ -187,7 +187,7 @@ export class QuickScale extends Recognizer<QuickScaleOptions> {
         this.anchorY = 0;
         this.scale = 1;
         if (wasBlocking) {
-            this.manager?.updateTouchAction();
+            this.owner?.updateTouchAction();
         }
     }
 

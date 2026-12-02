@@ -1,5 +1,6 @@
 import type { RecognizerEventExtra } from './recognizer_event.ts';
-import type { Manager } from './manager.ts';
+import type { Manager, RecognizerMap } from './manager.ts';
+import type { GesturePhase } from './pointer_tracker.ts';
 import type { GestureFrame } from './gesture_session.ts';
 import { assignDefined, isEnabled } from './utils.ts';
 
@@ -14,18 +15,28 @@ export type RecognizerState =
     | 'cancelled'
     | 'failed';
 
+/** Boolean or dynamic predicate controlling whether a recognizer is enabled. */
 export type EnableOption<TContext = Recognizer> =
     | boolean
-    | ((context: TContext, frame?: GestureFrame) => boolean);
+    | { enable(context: TContext, frame?: GestureFrame): boolean }['enable'];
 
-export interface RecognizerOptions {
+export interface RecognizerOptions<TContext = Recognizer<any>> {
     /** Base event name emitted by this recognizer. */
     event?: string;
     /** Enable or disable recognition (boolean or dynamic callback). @default true */
-    enable?: EnableOption<Recognizer>;
+    enable?: EnableOption<TContext>;
 }
 
-export type RecognizerRef = Recognizer | string;
+/** Reference to a recognizer by instance or event name. */
+export type RecognizerRef = Recognizer | keyof RecognizerMap | (string & {});
+
+const STATE_PHASES: Partial<Record<RecognizerState, GesturePhase>> = {
+    began: 'start',
+    changed: 'move',
+    ended: 'end',
+    recognized: 'end',
+    cancelled: 'cancel',
+};
 
 export function isTerminalState(state: RecognizerState): boolean {
     return state === 'recognized' || state === 'ended' || state === 'cancelled' || state === 'failed';
@@ -34,20 +45,32 @@ export function isTerminalState(state: RecognizerState): boolean {
 /**
  * Abstract base class for all gesture recognizers.
  */
-export abstract class Recognizer<TOptions extends RecognizerOptions = RecognizerOptions> {
+export abstract class Recognizer<TOptions extends RecognizerOptions<any> = RecognizerOptions> {
     static readonly defaults: Readonly<RecognizerOptions> = { enable: true };
 
     readonly options: Readonly<TOptions>;
-    manager: Manager | null = null;
-    state: RecognizerState = 'possible';
+    /** @internal */
+    owner: Manager | null = null;
+    /** @internal */
+    currentState: RecognizerState = 'possible';
     /** @internal */
     simultaneous = new Set<Recognizer>();
     /** @internal */
     requireFail = new Set<Recognizer>();
     private requiredBy = new Set<Recognizer>();
 
-    constructor(options?: TOptions) {
-        const ctor = this.constructor as { defaults?: Readonly<TOptions> };
+    /** Attached `Manager` instance, or `null` when detached. */
+    get manager(): Manager | null {
+        return this.owner;
+    }
+
+    /** Current lifecycle state of this recognizer. */
+    get state(): RecognizerState {
+        return this.currentState;
+    }
+
+    constructor(options?: Partial<TOptions>) {
+        const ctor = this.constructor as { defaults?: Readonly<Partial<TOptions>> };
         this.options = assignDefined({ enable: true, ...ctor.defaults } as TOptions, options);
     }
 
@@ -59,10 +82,10 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
 
         if (options.enable !== undefined && !isEnabled(this.options.enable, this)) {
             this.reset();
-            this.state = 'failed';
+            this.currentState = 'failed';
         }
 
-        this.manager?.updateTouchAction();
+        this.owner?.updateTouchAction();
         return this;
     }
 
@@ -80,7 +103,7 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
                     otherSet.delete(this);
                 }
                 if (!isSimultaneous) {
-                    this.manager?.invalidateEvalOrder();
+                    this.owner?.invalidateEvalOrder();
                 }
             }
         }
@@ -144,24 +167,24 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
         return this.simultaneous.has(otherRecognizer);
     }
 
-    /** @internal */
+    /** Return `true` while this recognizer is actively recognizing (`'began'` or `'changed'`). */
     isActive(): boolean {
-        return this.state === 'began' || this.state === 'changed';
+        return this.currentState === 'began' || this.currentState === 'changed';
     }
 
     /** @internal */
     isPending(): boolean {
-        return this.state === 'pending';
+        return this.currentState === 'pending';
     }
 
     /** Emit a single named event derived from `frame` through the attached `Manager`. */
     protected emitEvent(eventName: string, frame: GestureFrame, extra?: RecognizerEventExtra): void {
-        this.manager?.emitFrame(eventName, frame, extra);
+        this.owner?.emitFrame(eventName, frame, STATE_PHASES[this.currentState] ?? frame.phase, extra);
     }
 
     /** Complete a deferred asynchronous recognition (such as a hold or multi-tap timer) via the attached `Manager`. */
-    protected completeAsync(frame: GestureFrame, state: RecognizerState = 'recognized'): void {
-        this.manager?.completeAsync(this, frame, state);
+    protected completeAsync(frame: GestureFrame, state: 'recognized' | 'began' = 'recognized'): void {
+        this.owner?.completeAsync(this, frame, state);
     }
 
     /**
@@ -171,18 +194,18 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
      */
     protected emit(frame: GestureFrame, extra?: RecognizerEventExtra): void {
         const event = this.options.event;
-        if (!this.manager || !event) {
+        if (!this.owner || !event) {
             return;
         }
-        const state = this.state;
+        const state = this.currentState;
         if (state === 'began' || state === 'changed') {
             this.emitEvent(state === 'began' ? `${event}start` : `${event}move`, frame, extra);
-            if (this.state !== state) {
+            if (this.currentState !== state) {
                 return;
             }
         }
         this.emitEvent(event, frame, extra);
-        if ((state === 'ended' || state === 'cancelled') && this.state === state) {
+        if ((state === 'ended' || state === 'cancelled') && this.currentState === state) {
             this.emitEvent(state === 'ended' ? `${event}end` : `${event}cancel`, frame, extra);
         }
     }
@@ -193,23 +216,23 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
      */
     tryEmit(frame: GestureFrame): void {
         if (this.canEmit()) {
-            const state = this.state;
+            const state = this.currentState;
             if (state !== 'cancelled') {
                 for (const dep of this.requiredBy) {
                     if (dep.isPending()) {
                         dep.reset();
-                        dep.state = 'failed';
+                        dep.currentState = 'failed';
                     }
                 }
             }
             this.emit(frame);
-            if ((state === 'recognized' || state === 'ended') && this.state === 'failed' && this.manager) {
-                this.state = state;
+            if ((state === 'recognized' || state === 'ended') && this.currentState === 'failed' && this.owner) {
+                this.currentState = state;
             }
             return;
         }
         this.reset();
-        this.state = 'failed';
+        this.currentState = 'failed';
     }
 
     /** @internal */
@@ -218,7 +241,7 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
             return true;
         }
         for (const req of this.requireFail) {
-            if (req.state !== 'failed' && req.state !== 'possible') {
+            if (req.currentState !== 'failed' && req.currentState !== 'possible') {
                 return false;
             }
         }
@@ -232,20 +255,20 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
     recognize(frame: GestureFrame): void {
         if (!isEnabled(this.options.enable, this, frame)) {
             this.reset();
-            this.state = 'failed';
+            this.currentState = 'failed';
             return;
         }
 
-        const prevState = this.state;
+        const prevState = this.currentState;
         if (isTerminalState(prevState)) {
-            this.state = 'possible';
+            this.currentState = 'possible';
         }
 
-        this.state = this.process(frame);
+        this.currentState = this.process(frame);
 
         if (
-            this.state !== 'possible' && this.state !== 'pending' && this.state !== 'failed' &&
-            !(prevState === 'began' && this.state === 'began')
+            this.currentState !== 'possible' && this.currentState !== 'pending' && this.currentState !== 'failed' &&
+            !(prevState === 'began' && this.currentState === 'began')
         ) {
             this.tryEmit(frame);
         }
@@ -258,9 +281,9 @@ export abstract class Recognizer<TOptions extends RecognizerOptions = Recognizer
     protected abstract process(frame: GestureFrame): RecognizerState;
 
     /**
-     * Return preferred CSS `touch-action` tokens for this recognizer.
+     * Return preferred CSS `touch-action` tokens (`'none'`, `'pan-x'`, `'pan-y'`, `'pinch-zoom'`, `'manipulation'`).
      */
-    getTouchAction(): string[] {
+    getTouchAction(): readonly string[] {
         return [];
     }
 
@@ -277,5 +300,5 @@ function resolveRecognizerRef(
     if (otherRecognizer instanceof Recognizer) {
         return otherRecognizer;
     }
-    return recognizer.manager?.get(otherRecognizer) ?? null;
+    return recognizer.owner?.get(otherRecognizer) ?? null;
 }

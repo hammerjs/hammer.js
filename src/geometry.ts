@@ -1,3 +1,4 @@
+/** 2D viewport coordinates in CSS pixels (`px`). */
 export interface Point {
     x: number;
     y: number;

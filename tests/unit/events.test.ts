@@ -272,11 +272,40 @@ describe('EventEmitter & DOM Events', () => {
 
         expect(panCaptured.map((ev) => ev.type)).toEqual(['panstart', 'pan', 'pan', 'panend']);
         expect(new Set(panCaptured).size).toBe(panCaptured.length);
-        expect(panCaptured[0].phase).toBe('move');
+        expect(panCaptured[0].phase).toBe('start');
+        expect(panCaptured[1].phase).toBe('start');
         expect(panCaptured[0].direction).toBe('right');
         expect(panCaptured[0].speed).toBeGreaterThan(0);
         expect(panCaptured[0].speed).toBeCloseTo(Math.hypot(panCaptured[0].velocityX, panCaptured[0].velocityY), 6);
         expect(panCaptured[panCaptured.length - 1].phase).toBe('end');
+
+        // Gesture lifecycle phase stays accurate even when underlying DOM pointer phase differs:
+        // - 2nd pointer down cancels 1-finger Pan -> 'cancel' (not 'start')
+        // - staggered liftoff on pointers: 0 Pan continues moving -> 'move' (not 'end')
+        const cancelMgr = track(new Manager(el, { recognizers: [new Pan({ threshold: 5, pointers: 1 })] }));
+        const cancelPhases: string[] = [];
+        cancelMgr.on('pan', (ev) => cancelPhases.push(`${ev.type}:${ev.phase}`));
+        cancelMgr.on('pancancel', (ev) => cancelPhases.push(`${ev.type}:${ev.phase}`));
+        const fp1 = { pointerId: 1, clientX: 10, clientY: 50 };
+        const fp1m = { pointerId: 1, clientX: 30, clientY: 50 };
+        const fp2 = { pointerId: 2, clientX: 80, clientY: 50 };
+        feedInput(cancelMgr, 'start', [fp1], [fp1], { target: el, timeStamp: 1100 });
+        feedInput(cancelMgr, 'move', [fp1m], [fp1m], { target: el, timeStamp: 1110 });
+        feedInput(cancelMgr, 'start', [fp1m, fp2], [fp2], { target: el, timeStamp: 1120 });
+        expect(cancelPhases).toEqual(['pan:start', 'pan:cancel', 'pancancel:cancel']);
+
+        const anyPanMgr = track(new Manager(el, { recognizers: [new Pan({ threshold: 5, pointers: 0 })] }));
+        const anyPhases: string[] = [];
+        anyPanMgr.on('pan', (ev) => anyPhases.push(ev.phase));
+        const ap1 = { pointerId: 1, clientX: 10, clientY: 50 };
+        const ap2 = { pointerId: 2, clientX: 50, clientY: 50 };
+        const ap1m = { pointerId: 1, clientX: 40, clientY: 50 };
+        const ap2m = { pointerId: 2, clientX: 80, clientY: 50 };
+        feedInput(anyPanMgr, 'start', [ap1, ap2], [ap1, ap2], { target: el, timeStamp: 1200 });
+        feedInput(anyPanMgr, 'move', [ap1m, ap2m], [ap1m, ap2m], { target: el, timeStamp: 1210 });
+        feedInput(anyPanMgr, 'end', [ap1m, ap2m], [ap2m], { target: el, timeStamp: 1220 });
+        feedInput(anyPanMgr, 'end', [ap1m], [ap1m], { target: el, timeStamp: 1230 });
+        expect(anyPhases).toEqual(['start', 'move', 'move', 'end']);
 
         for (const ev of panCaptured) {
             expect(Object.getPrototypeOf(ev)).toBe(Object.prototype);

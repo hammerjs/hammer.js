@@ -134,7 +134,7 @@ describe('Recognizer & SimpleRecognizer', () => {
         expect(rotateEvents).toEqual([]);
     });
 
-    it('Recognizer.emit and Swipe.emit abort remaining emits on manager.stop(true)', () => {
+    it('Recognizer.emit and Swipe.emit abort remaining emits on manager.stop()', () => {
         let events: string[] = [];
         manager = new Manager(el, {
             recognizers: [
@@ -147,7 +147,7 @@ describe('Recognizer & SimpleRecognizer', () => {
             manager.on(name, (ev) => {
                 events.push(ev.type);
                 if (ev.type === 'panstart' || ev.type === 'swipe') {
-                    manager!.stop(true);
+                    manager!.stop();
                 }
             });
         }

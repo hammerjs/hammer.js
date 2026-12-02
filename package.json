@@ -41,11 +41,11 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "default": "./dist/index.js"
     },
     "./global": {
       "types": "./dist/hammer.global.d.ts",
-      "import": "./dist/hammer.global.js"
+      "default": "./dist/hammer.global.js"
     },
     "./package.json": "./package.json"
   },
@@ -57,11 +57,9 @@
   "unpkg": "dist/hammer.global.min.js",
   "files": [
     "CHANGELOG.md",
+    "MIGRATION.md",
     "dist/"
   ],
-  "engines": {
-    "node": ">=22.18.0"
-  },
   "devDependencies": {
     "@types/node": "^26.6.11",
     "@vitest/browser-playwright": "^5.1.2",

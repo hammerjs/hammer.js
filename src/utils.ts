@@ -25,3 +25,10 @@ export function assignDefined<T extends object>(target: T, source?: Partial<T>):
     }
     return target;
 }
+
+/**
+ * Safe `CSS.supports(prop, value)` check that guards environments without `CSS.supports` (such as jsdom).
+ */
+export function supportsCss(prop: string, value: string): boolean {
+    return typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports(prop, value);
+}

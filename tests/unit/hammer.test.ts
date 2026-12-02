@@ -424,7 +424,7 @@ describe('Hammer & Manager', () => {
         expect(emitted).toEqual(['panstart']);
     });
 
-    it('Manager.stop and forced stop halt recognition and do not downgrade forced stop', () => {
+    it('Manager.stop() immediately halts recognition, resets recognizers, and recovers on next gesture', () => {
         const events: string[] = [];
         const pan1 = new Pan({ event: 'pan1', threshold: 1 });
         const pan2 = new Pan({ event: 'pan2', threshold: 1 }).recognizeWith(pan1);
@@ -434,7 +434,7 @@ describe('Hammer & Manager', () => {
 
         hammer.on('pan1start', () => {
             events.push('pan1start');
-            hammer!.stop(true);
+            hammer!.stop();
         });
         hammer.on('pan2start', () => {
             events.push('pan2start');
@@ -449,33 +449,20 @@ describe('Hammer & Manager', () => {
         feedPoint(hammer, 'end', 40, 0, { target: el, timeStamp: 40 });
         expect(events).toEqual(['pan1start']);
 
-        // Soft stop halts subsequent moves on the active session but resets on next start
-        events.length = 0;
+        // Calling stop() after start halts subsequent moves on the active session and recovers on next start
         hammer.destroy();
         hammer = new Manager(el, { recognizers: [new Pan({ threshold: 5 })] });
-        const softSeen = recordEvents(hammer, 'panstart panmove panend');
+        const seen = recordEvents(hammer, 'panstart panmove panend');
         feedPoint(hammer, 'start', 0, 0, { target: el, timeStamp: 50 });
         hammer.stop();
         feedPoint(hammer, 'move', 30, 0, { target: el, timeStamp: 60 });
         feedPoint(hammer, 'end', 30, 0, { target: el, timeStamp: 70 });
-        expect(softSeen).toEqual([]);
-        hammer.destroy();
+        expect(seen).toEqual([]);
 
-        hammer = new Manager(el, { recognizers: [new Pan({ threshold: 5 })] });
-        const seen: string[] = [];
-        hammer.on('panstart', () => {
-            seen.push('panstart-1');
-            hammer!.stop(true);
-        });
-        hammer.on('panstart', () => {
-            seen.push('panstart-2');
-            hammer!.stop();
-        });
-        hammer.on('pan', (ev) => seen.push(ev.type));
-        feedPoint(hammer, 'start', 0, 0, { target: el, timeStamp: 10 });
-        feedPoint(hammer, 'move', 20, 0, { target: el, timeStamp: 20 });
-        // Forced stop must not be downgraded to soft stop (so 'pan' never emits)
-        expect(seen).toEqual(['panstart-1', 'panstart-2']);
+        feedPoint(hammer, 'start', 0, 0, { target: el, timeStamp: 100 });
+        feedPoint(hammer, 'move', 30, 0, { target: el, timeStamp: 110 });
+        feedPoint(hammer, 'end', 30, 0, { target: el, timeStamp: 120 });
+        expect(seen).toEqual(['panstart', 'panend']);
     });
 
     it('Manager updates exclusive ownership across failed, mid-loop cancel, and simultaneous cancel', () => {
@@ -583,15 +570,15 @@ describe('Hammer & Manager', () => {
         }
     });
 
-    it('Manager clears active state on stop(true), resets blocked recognizer state, and restores styles cleanly on destroy', () => {
-        // 1. stop(true) resets active recognizer to possible and prevents further events in the session
+    it('Manager clears active state on stop(), resets blocked recognizer state, and restores styles cleanly on destroy', () => {
+        // 1. stop() resets active recognizer to possible and prevents further events in the session
         const pan = new Pan({ threshold: 5 });
         hammer = new Manager(el, { recognizers: [pan] });
         const events = recordEvents(hammer, 'panstart panmove panend');
         feedPoint(hammer, 'start', 0, 0, { target: el, timeStamp: 10 });
         feedPoint(hammer, 'move', 20, 0, { target: el, timeStamp: 20 });
         expect(pan.state).toBe('began');
-        hammer.stop(true);
+        hammer.stop();
         expect(pan.state).toBe('possible');
         feedPoint(hammer, 'move', 40, 0, { target: el, timeStamp: 30 });
         feedPoint(hammer, 'end', 40, 0, { target: el, timeStamp: 40 });
@@ -734,13 +721,13 @@ describe('Hammer & Manager', () => {
         expect(presetTaps).toEqual(['doubletap']);
         hammer.destroy();
 
-        // 6. Subsequent moves/ends on a force-stopped session emit nothing and reset cleanly on next start
+        // 6. Subsequent moves/ends on a stopped session emit nothing and reset cleanly on next start
         const stoppedPan = new Pan({ threshold: 5 });
         hammer = new Manager(el, { recognizers: [stoppedPan] });
         const stoppedEvents = recordEvents(hammer, 'panstart panmove panend');
         feedPoint(hammer, 'start', 10, 10, { target: el, timeStamp: 10 });
         feedPoint(hammer, 'move', 30, 10, { target: el, timeStamp: 20 });
-        hammer.stop(true);
+        hammer.stop();
         expect(stoppedPan.state).toBe('possible');
         feedPoint(hammer, 'move', 60, 10, { target: el, timeStamp: 30 });
         feedPoint(hammer, 'end', 60, 10, { target: el, timeStamp: 40 });

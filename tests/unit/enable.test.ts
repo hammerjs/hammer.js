@@ -148,7 +148,7 @@ describe('Recognizer & Manager enable', () => {
         expect(getterReads).toBe(0);
     });
 
-    it('dynamic enable: () => false and manager.stop(true) cancel Press and Tap timers', () => {
+    it('dynamic enable: () => false and manager.stop() cancel Press and Tap timers', () => {
         vi.useFakeTimers();
 
         let enabled = true;
@@ -167,7 +167,7 @@ describe('Recognizer & Manager enable', () => {
         }));
         const stopPressEvents = recordEvents(mgr2Press, 'press');
         dispatchPointerEvent(elPress, 'start', 20, 20);
-        mgr2Press.stop(true);
+        mgr2Press.stop();
 
         const doubleTap = new Tap({ event: 'doubletap', taps: 2, interval: 30 });
         const singleTap = new Tap({ event: 'tap', interval: 30 });
@@ -177,7 +177,7 @@ describe('Recognizer & Manager enable', () => {
         }));
         const stopTapEvents = recordEvents(mgr2Tap, 'tap');
         dispatchTap(elTap, 20, 20);
-        mgr2Tap.stop(true);
+        mgr2Tap.stop();
 
         vi.advanceTimersByTime(60);
         expect(pressEvents).toHaveLength(0);

@@ -207,7 +207,7 @@ describe('QuickScale Gesture', () => {
         feedInput(hammer, 'move', [p1Start, p2Spread], [p2Spread], { target: el, timeStamp: 1320 });
         expect(events).toEqual(['pinchstart']);
 
-        // 5. stop(true) and set({ enable: false }) while primed cancel timers and restore touch-action cleanly
+        // 5. stop() and set({ enable: false }) while primed cancel timers and restore touch-action cleanly
         vi.useFakeTimers();
         const isolatedEl = createHitArea();
         const isolatedQs = new QuickScale({ interval: 300 });
@@ -216,7 +216,7 @@ describe('QuickScale Gesture', () => {
         feedPoint(isolated, 'end', 100, 100, { target: isolatedEl, timeStamp: 40 });
         expect(isolated.touchAction).not.toBe('manipulation');
         expect(vi.getTimerCount()).toBe(1);
-        isolated.stop(true);
+        isolated.stop();
         expect(isolated.touchAction).toBe('manipulation');
         expect(vi.getTimerCount()).toBe(0);
 
@@ -348,7 +348,7 @@ describe('QuickScale Gesture', () => {
         expect(upScale).toBeCloseTo(0.5, 6);
         hammer.destroy();
 
-        // 2. Soft mc.stop() inside quickscalestart, panstart, and priming tap immediately restores touch-action and recovers cleanly
+        // 2. mc.stop() inside quickscalestart, panstart, and priming tap immediately restores touch-action and recovers cleanly
         hammer = new Manager(el, { recognizers: [new QuickScale()] });
         let stopOnce = true;
         const postStopEvents: string[] = [];
@@ -368,7 +368,7 @@ describe('QuickScale Gesture', () => {
         expect(el.style.touchAction).toBe('manipulation');
         feedPoint(hammer, 'end', 100, 160, { target: el, timeStamp: 120 });
         expect(hammer.touchAction).toBe('manipulation');
-        // Fresh QuickScale session works cleanly after soft stop()
+        // Fresh QuickScale session works cleanly after stop()
         postStopEvents.length = 0;
         primeTap(hammer, 100, 100, 400, 30);
         feedPoint(hammer, 'start', 100, 100, { target: el, timeStamp: 500 });
@@ -386,7 +386,7 @@ describe('QuickScale Gesture', () => {
         primeTap(hammer, 100, 100, 10, 30);
         expect(hammer.touchAction).toBe('none');
         feedPoint(hammer, 'start', 100, 100, { target: el, timeStamp: 100 });
-        feedPoint(hammer, 'move', 140, 100, { target: el, timeStamp: 110 }); // horizontal pan triggers soft stop while qs armed
+        feedPoint(hammer, 'move', 140, 100, { target: el, timeStamp: 110 }); // horizontal pan triggers stop() while qs armed
         expect(hammer.touchAction).toBe('pan-y pinch-zoom');
         expect(el.style.touchAction).toBe('pan-y pinch-zoom');
         feedPoint(hammer, 'end', 140, 100, { target: el, timeStamp: 120 });

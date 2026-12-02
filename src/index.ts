@@ -14,10 +14,10 @@ export type {
 export { Hammer, Hammer as default } from './hammer.ts';
 export { Manager } from './manager.ts';
 export type {
-    BuiltinRecognizerMap,
     ManagerOptions,
     RecognizerEventFor,
     RecognizerEventMap,
+    RecognizerMap,
 } from './manager.ts';
 export type { GesturePhase, PointerType } from './pointer_tracker.ts';
 export type { GestureFrame } from './gesture_session.ts';
@@ -46,4 +46,5 @@ export type { SwipeOptions } from './recognizers/swipe.ts';
 export { Tap } from './recognizers/tap.ts';
 export type { TapEvent, TapOptions } from './recognizers/tap.ts';
 
+/** Package version string. */
 export const VERSION: string = __PKG_VERSION__;

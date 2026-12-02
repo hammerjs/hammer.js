@@ -9,7 +9,7 @@ export interface PinchEvent extends RecognizerEvent {
     readonly scale: number;
 }
 
-export interface PinchOptions extends SimpleRecognizerOptions {
+export interface PinchOptions extends SimpleRecognizerOptions<Pinch> {
     /** Base event name. @default 'pinch' */
     event?: string;
     /** Minimum scale delta from `1` (`Math.abs(scale - 1)`) before recognition starts. @default 0 */
@@ -21,8 +21,8 @@ export interface PinchOptions extends SimpleRecognizerOptions {
 /**
  * Recognized when two or more pointers move toward (pinch / zoom out) or away from each other (spread / zoom in).
  */
-export class Pinch extends SimpleRecognizer<PinchOptions> {
-    static override readonly defaults: Readonly<PinchOptions> = {
+export class Pinch extends SimpleRecognizer<Required<PinchOptions>> {
+    static override readonly defaults: Readonly<Required<Omit<PinchOptions, 'enable'>>> = {
         event: 'pinch',
         threshold: 0,
         pointers: 2,
@@ -30,13 +30,13 @@ export class Pinch extends SimpleRecognizer<PinchOptions> {
 
     protected override minPointers = 2;
 
-    override getTouchAction(): string[] {
+    override getTouchAction(): readonly string[] {
         return ['none'];
     }
 
     protected override test(frame: GestureFrame): boolean {
         return super.test(frame) &&
-            (this.isActive() || Math.abs(frame.scale - 1) > this.options.threshold!);
+            (this.isActive() || Math.abs(frame.scale - 1) > this.options.threshold);
     }
 
     protected override emit(frame: GestureFrame): void {

@@ -2,7 +2,7 @@ import type { GestureFrame } from '../gesture_session.ts';
 import { Recognizer } from '../recognizer.ts';
 import type { RecognizerOptions, RecognizerState } from '../recognizer.ts';
 
-export interface PressOptions extends RecognizerOptions {
+export interface PressOptions extends RecognizerOptions<Press> {
     /** Base event name. @default 'press' */
     event?: string;
     /** Required number of active pointers (`0` matches any count). @default 1 */
@@ -15,9 +15,10 @@ export interface PressOptions extends RecognizerOptions {
 
 /**
  * Recognized when the pointer is held down for `time` ms without moving past `threshold`.
+ * Emits `press`, followed by `pressup` on release or `presscancel` if invalidated while active.
  */
-export class Press extends Recognizer<PressOptions> {
-    static override readonly defaults: Readonly<PressOptions> = {
+export class Press extends Recognizer<Required<PressOptions>> {
+    static override readonly defaults: Readonly<Required<Omit<PressOptions, 'enable'>>> = {
         event: 'press',
         pointers: 1,
         time: 251,
@@ -37,7 +38,7 @@ export class Press extends Recognizer<PressOptions> {
         const { options } = this;
         const isRecognized = this.state === 'began';
         const validPointers = options.pointers === 0 || frame.pointers.length === options.pointers;
-        const validMovement = frame.distance < options.threshold!;
+        const validMovement = frame.distance < options.threshold;
         const isPartialEnd = frame.phase === 'end' && options.pointers === 0 &&
             (frame.pointers.length - frame.changedPointers.length) > 0;
 
@@ -55,7 +56,7 @@ export class Press extends Recognizer<PressOptions> {
             return 'began';
         }
         if (frame.phase === 'start' && this.timer === null) {
-            const holdTime = options.time!;
+            const holdTime = options.time;
             if (holdTime <= 0) {
                 return 'began';
             }
@@ -87,17 +88,21 @@ export class Press extends Recognizer<PressOptions> {
     }
 
     protected override emit(frame: GestureFrame): void {
-        const event = this.options.event!;
+        const event = this.options.event;
         if (this.state === 'began') {
             const elapsed = this.frame ? performance.now() - this.startNow : 0;
             this.frame = null;
             this.startNow = 0;
-            this.emitEvent(event, frame, elapsed ? {
-                timeStamp: frame.timeStamp + elapsed,
-                deltaTime: frame.deltaTime + elapsed,
-            } : undefined);
-        } else if (this.state === 'ended') {
+            if (event) {
+                this.emitEvent(event, frame, elapsed ? {
+                    timeStamp: frame.timeStamp + elapsed,
+                    deltaTime: frame.deltaTime + elapsed,
+                } : undefined);
+            }
+        } else if (event && this.state === 'ended') {
             this.emitEvent(`${event}up`, frame);
+        } else if (event && this.state === 'cancelled') {
+            this.emitEvent(`${event}cancel`, frame);
         }
     }
 }

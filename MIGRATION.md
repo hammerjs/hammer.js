@@ -8,8 +8,8 @@ Hammer.js `3.0` is a ground-up TypeScript rewrite targeting **Baseline Widely av
 
 1. **Check browser & runtime requirements:**
    - Browsers: `Chrome/Edge >= 111`, `Firefox >= 114`, `Safari/iOS >= 16.4` (ES2022, Pointer Events, native CSS `touch-action`).
-   - Node / tooling: `Node.js >= 22.18.0` and ESM-compatible bundler/runtime (`"type": "module"`).
-   - If you need ES5 output, CommonJS `require('hammerjs')` on older Node versions, legacy Touch/Mouse drivers, or the JS `touch-action` polyfill, stay on `hammerjs@2` (`npm install hammerjs@^2.0.10`).
+   - Packaging: pure ESM (`"type": "module"`), also loadable via `require('hammerjs')` on `Node.js >= 22.12`. (Developing/building this repository requires `Node.js >= 22.18.0`.)
+   - If you need ES5 output, CommonJS `require('hammerjs')` on Node `< 22.12`, legacy Touch/Mouse drivers, or the JS `touch-action` polyfill, stay on `hammerjs@2` (`npm install hammerjs@^2.0.10`).
 2. **Remove `@types/hammerjs`:**
    ```bash
    npm uninstall @types/hammerjs
@@ -22,7 +22,7 @@ Hammer.js `3.0` is a ground-up TypeScript rewrite targeting **Baseline Widely av
 
 ## 2. Automated Call-Site Discovery (`rg`)
 
-Run these 10 patterns across your codebase to surface nearly all v2 usages before upgrading:
+Run these patterns across your codebase to surface nearly all v2 usages before upgrading:
 
 ```bash
 # 1. Calling Hammer(el) without `new`
@@ -46,11 +46,11 @@ rg -n '\.(isFirst|isFinal|eventType|offsetDirection|additionalEvent|overallVeloc
 # 7. Tuple recognizer definitions or array args to add/remove/recognizeWith/requireFailure
 rg -n '\.(add|remove|recognizeWith|dropRecognizeWith|requireFailure|dropRequireFailure)\(\s*\[' src/
 
-# 8. Removed classes & custom input drivers
-rg -n '\b(AttrRecognizer|TouchInput|MouseInput|TouchMouseInput|SingleTouchInput|PointerEventInput|inputClass)\b' src/
+# 8. Removed classes, custom input drivers, TouchAction methods, and stop(force)
+rg -n '\b(AttrRecognizer|TouchInput|MouseInput|TouchMouseInput|SingleTouchInput|PointerEventInput|inputClass)\b|\.(touchAction\.(update|set|preventDefaults)|stop\([^)]+\))' src/
 
-# 9. Direct mutation of recognizer/manager properties or static defaults
-rg -n '\.(recognizers\.push|defaults\.\w+\s*=|state\s*=|manager\s*=)' src/
+# 9. Direct mutation of read-only recognizer/manager properties or static defaults
+rg -n '\.(recognizers\.push|defaults\.\w+\s*=|state\s*=|manager\s*=|element\s*=)' src/
 
 # 10. Legacy script / CDN paths
 rg -n 'hammer(\.min)?\.js' index.html public/ src/
@@ -69,7 +69,7 @@ In TypeScript, the compiler catches almost every v2 → v3 breaking change immed
 | `new Pan({ direction: Hammer.DIRECTION_ALL })` | `Hammer.DIRECTION_ALL` is `undefined`, so `Pan` silently keeps its default (`'all'`) in the constructor or ignores it in `set()` | Use string `'all'`, `'horizontal'`, `'vertical'`, `'left'`, `'right'`, `'up'`, `'down'`, or `['left', 'right']` |
 | `if (ev.direction === Hammer.DIRECTION_LEFT)` | `'left' === undefined` is always `false` | `if (ev.direction === 'left')` |
 | `if (ev.isFirst)` / `if (ev.isFinal)` | Always `undefined` (falsy) | `ev.phase === 'start'` / `ev.phase === 'end' \|\| ev.phase === 'cancel'` |
-| `ev.velocity` / `ev.overallVelocity` / `ev.pointerType` | Always `undefined` | `ev.speed` (unsigned), `ev.velocityX`/`ev.velocityY` (signed), `ev.srcEvent.pointerType` |
+| `ev.velocity` / `ev.overallVelocity` / `ev.pointerType` | Always `undefined` | `ev.speed` (unsigned), `ev.velocityX`/`ev.velocityY` (signed), `ev.pointers[0]?.pointerType` |
 | `Date.now() - ev.timeStamp` | `ev.timeStamp` is a monotonic `DOMHighResTimeStamp` (like `performance.now()`), not Unix epoch ms — subtraction produces nonsense | Compare against `performance.now()` or another `ev.timeStamp`, or use `ev.deltaTime` |
 | `ev.scale` on `pan`, or `ev.tapCount` on `pan` | Gesture-specific fields only exist on their own event payloads (`PinchEvent`, `QuickScaleEvent`, `RotateEvent`, `TapEvent`) | Read `ev.scale` in `pinch*`/`quickscale*`, `ev.rotation` in `rotate*`, `ev.tapCount` in `tap`/`doubletap` |
 | `mc.add(new Pan()).recognizeWith(...)` | `Manager.add()` returns `Manager` (not the recognizer); calling `.recognizeWith()` throws `TypeError` | Create the recognizer first: `const pan = new Pan(); pan.recognizeWith(...); mc.add(pan);` |
@@ -190,11 +190,13 @@ const mc2 = new Hammer(el, {
 });
 ```
 
-### Read-Only Options, `defaults`, and `Press` States
+### Read-Only Properties, `touchAction`, `stop()`, and `Press` States
 
-- `mc.options`, `mc.recognizers`, `mc.touchAction`, `rec.options`, and `*.defaults` are read-only in TypeScript. Always update options via `mc.set(...)` / `rec.set(...)` and attach/remove recognizers via `mc.add(...)` / `mc.remove(...)`.
+- `mc.element`, `mc.options`, `mc.recognizers`, `mc.touchAction`, `rec.manager`, `rec.state`, `rec.options`, and `*.defaults` are read-only. Always update options via `mc.set(...)` / `rec.set(...)` and attach/remove recognizers via `mc.add(...)` / `mc.remove(...)`.
+- `mc.touchAction` is now a read-only `string` getter returning the computed CSS `touch-action` value (instead of a `TouchAction` class instance). Use `mc.set({ touchAction: '...' })` to override it.
 - `Manager.set()` does not accept `recognizers` — use `mc.add(...)` / `mc.remove(...)`.
-- `Press` uses continuous lifecycle states: `'possible'` (timer armed) → `'began'` (hold recognized, `'press'` emitted) → `'ended'` (`'pressup'` emitted) or `'cancelled'` (invalidated while held).
+- `mc.stop()` is now parameterless and immediately stops the active session and resets all recognizers (replacing both `mc.stop(true)` and legacy soft `mc.stop()`).
+- `Press` uses continuous lifecycle states: `'possible'` (timer armed) → `'began'` (`'press'` emitted) → `'ended'` (`'pressup'` emitted) or `'cancelled'` (`'presscancel'` emitted when invalidated by drag-away, a second pointer, `pointercancel`, or `blur`).
 
 ---
 
@@ -205,23 +207,23 @@ const mc2 = new Hammer(el, {
 | `ev.type` | `ev.type` | Fresh immutable snapshot per emit (never clobbered by subsequent emits in the same frame) |
 | `ev.target` | `ev.target` | Shadow DOM aware via `composedPath()` |
 | `ev.srcEvent` | `ev.srcEvent` | `PointerEvent \| FocusEvent` |
-| `ev.eventType` (`INPUT_*`) | `ev.phase` | `'start' \| 'move' \| 'end' \| 'cancel'` |
-| `ev.isFirst` | `ev.phase === 'start'` | Removed |
-| `ev.isFinal` | `ev.phase === 'end' \|\| ev.phase === 'cancel'` | Removed |
+| `ev.eventType` (`INPUT_*`) | `ev.phase` | Gesture lifecycle phase: `'start' \| 'move' \| 'end' \| 'cancel'` |
+| `ev.isFirst` | `ev.phase === 'start'` | `'start'` on `*start` and `press` |
+| `ev.isFinal` | `ev.phase === 'end' \|\| ev.phase === 'cancel'` | `'end'` on `*end`/`pressup`/`tap`/`swipe`; `'cancel'` on `*cancel`/`presscancel` |
 | `ev.timeStamp` | `ev.timeStamp` | Monotonic `DOMHighResTimeStamp` (not Unix epoch `Date.now()`) |
 | `ev.deltaTime` | `ev.deltaTime` | Elapsed ms since gesture start |
 | `ev.pointers` | `ev.pointers` | `readonly PointerEvent[]` snapshot |
 | `ev.changedPointers` | *(removed on event)* | Use `ev.pointers` or `ev.srcEvent` (still available on `GestureFrame` in custom recognizers) |
 | `ev.maxPointers` | *(removed on event)* | Still available on `GestureFrame` in custom recognizers |
-| `ev.pointerType` | `ev.srcEvent.pointerType` | Guard `'pointerType' in ev.srcEvent` if handling `blur` (`FocusEvent`) |
+| `ev.pointerType` | `ev.pointers[0]?.pointerType` | Always typed as `PointerEvent` (even on `blur`), or narrow `'pointerType' in ev.srcEvent` |
 | `ev.center` | `ev.center` | `Readonly<{ x: number; y: number }>` (sub-pixel precision preserved) |
 | `ev.deltaX` / `ev.deltaY` | `ev.deltaX` / `ev.deltaY` | Cumulative displacement in CSS px |
 | `ev.distance` / `ev.angle` | `ev.distance` / `ev.angle` | Euclidean px / degrees (`-180` to `180`) |
 | `ev.velocityX` / `ev.velocityY` | `ev.velocityX` / `ev.velocityY` | Recency-weighted LSQ1 velocity in `px/ms` (signed) |
 | `ev.velocity` | `ev.speed` | Unsigned Euclidean speed `Math.hypot(velocityX, velocityY)` in `px/ms` |
 | `ev.overallVelocity*` | *(removed)* | Compute `ev.deltaX / ev.deltaTime` if average speed over the full gesture is needed |
-| `ev.direction` (`DIRECTION_*`) | `ev.direction` | `'none' \| 'left' \| 'right' \| 'up' \| 'down'` |
-| `ev.offsetDirection` | *(removed on event)* | Use `ev.direction` (still available on `GestureFrame` in custom recognizers) |
+| `ev.direction` (`DIRECTION_*`) | `ev.direction` | `'none' \| 'left' \| 'right' \| 'up' \| 'down'` (`panstart`/`swipe` use cumulative offset; `panmove`/`panend` use velocity and may be `'none'` after a `> 40ms` pause) |
+| `ev.offsetDirection` | Derive from `ev.deltaX` / `ev.deltaY` | Compare `Math.abs(ev.deltaX) >= Math.abs(ev.deltaY)` for cumulative end direction (still available on `GestureFrame` in custom recognizers) |
 | `ev.scale` | `ev.scale` (`PinchEvent` / `QuickScaleEvent`) | Present only on `pinch*` and `quickscale*` events (`> 1` zoom in, `< 1` zoom out) |
 | `ev.rotation` | `ev.rotation` (`RotateEvent` only) | Present only on `rotate*` events (continuously unwrapped degrees across `±180°`) |
 | `ev.tapCount` | `ev.tapCount` (`TapEvent` only) | Present only on `tap` / `doubletap` events |
@@ -230,20 +232,21 @@ const mc2 = new Hammer(el, {
 
 ---
 
-## 6. Custom Recognizers (`Hammer.inherit` → ES2022 `class extends`)
+## 6. Custom Recognizers & TypeScript Augmentation (`Hammer.inherit` → ES2022 `class extends`)
 
-Extend `SimpleRecognizer` for continuous gestures (`*start`, `*move`, `*end`, `*cancel`) or `Recognizer` for discrete/timed gestures. Subclass hooks (`test`, `process`, `emit`) are `protected`:
+Extend `SimpleRecognizer` for continuous gestures (`*start`, `*move`, `*end`, `*cancel`) or `Recognizer` for discrete/timed gestures. Subclass hooks (`test`, `process`, `emit`) are `protected`, and `isActive()` is available on `Recognizer`:
 
 ```ts
 import {
     Manager,
     SimpleRecognizer,
+    type GestureDomEvent,
     type GestureFrame,
     type RecognizerEvent,
     type SimpleRecognizerOptions,
 } from 'hammerjs';
 
-interface DragDistanceOptions extends SimpleRecognizerOptions {
+interface DragDistanceOptions extends SimpleRecognizerOptions<DragDistance> {
     threshold?: number;
 }
 
@@ -251,26 +254,49 @@ interface DragDistanceEvent extends RecognizerEvent {
     readonly ratio: number;
 }
 
-export class DragDistance extends SimpleRecognizer<DragDistanceOptions> {
-    static override readonly defaults: Readonly<DragDistanceOptions> = {
+export class DragDistance extends SimpleRecognizer<Required<DragDistanceOptions>> {
+    static override readonly defaults: Readonly<Required<Omit<DragDistanceOptions, 'enable'>>> = {
         event: 'dragdist',
         pointers: 1,
         threshold: 24,
     };
 
+    override getTouchAction(): readonly string[] {
+        return ['none'] as const;
+    }
+
     protected override test(frame: GestureFrame): boolean {
-        return super.test(frame) && frame.distance > (this.options.threshold ?? 0);
+        return super.test(frame) && (this.isActive() || frame.distance > this.options.threshold);
     }
 
     protected override emit(frame: GestureFrame): void {
-        const threshold = this.options.threshold || 1;
-        super.emit(frame, { ratio: frame.distance / threshold });
+        super.emit(frame, { ratio: frame.distance / (this.options.threshold || 1) });
     }
 }
 
 const el = document.getElementById('card')!;
-const mc = new Manager(el, { recognizers: [new DragDistance({ threshold: 32 })] });
+const mc = new Manager(el, { domEvents: true, recognizers: [new DragDistance({ threshold: 32 })] });
+const rec = mc.get<DragDistance>('dragdist');
 mc.on<DragDistanceEvent>('dragdistmove', (ev) => {
-    console.log(ev.ratio, ev.deltaX, ev.deltaY);
+    console.log(ev.phase, ev.ratio, ev.deltaX, ev.deltaY, rec?.options.threshold);
 });
+
+// With domEvents: true, type composed DOM listeners with GestureDomEvent:
+el.addEventListener('dragdistmove', (domEv) => {
+    const { gesture } = domEv as GestureDomEvent<DragDistanceEvent>;
+    console.log(gesture.ratio);
+});
+```
+
+You can also augment `RecognizerEventMap` and `RecognizerMap` via TypeScript declaration merging so custom event names and `mc.get('dragdist')` / `mc.on('dragdistmove', ...)` infer automatically without explicit type arguments:
+
+```ts
+declare module 'hammerjs' {
+    interface RecognizerEventMap {
+        dragdistmove: DragDistanceEvent;
+    }
+    interface RecognizerMap {
+        dragdist: DragDistance;
+    }
+}
 ```

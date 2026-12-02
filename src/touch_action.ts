@@ -1,6 +1,6 @@
 import { DIR_HORIZONTAL, DIR_VERTICAL } from './geometry.ts';
 import type { Recognizer } from './recognizer.ts';
-import { isEnabled } from './utils.ts';
+import { isEnabled, supportsCss } from './utils.ts';
 
 /** CSS `touch-action` option value (`'compute'` derives automatically from enabled recognizers). */
 export type TouchAction =
@@ -47,7 +47,7 @@ export function computeTouchAction(recognizers: readonly Recognizer[]): string {
     }
 
     // pinch-zoom restricts panning (strictly narrower than pan-x/pan-y)
-    if (hasPinchZoom && CSS.supports('touch-action', 'pinch-zoom')) {
+    if (hasPinchZoom && supportsCss('touch-action', 'pinch-zoom')) {
         return 'pinch-zoom';
     }
 
@@ -55,7 +55,7 @@ export function computeTouchAction(recognizers: readonly Recognizer[]): string {
     if (hasPanX || hasPanY) {
         const panAction = hasPanX ? 'pan-x' : 'pan-y';
         const withPinchZoom = `${panAction} pinch-zoom`;
-        return CSS.supports('touch-action', withPinchZoom) ? withPinchZoom : panAction;
+        return supportsCss('touch-action', withPinchZoom) ? withPinchZoom : panAction;
     }
 
     if (hasManipulation) {

@@ -408,4 +408,44 @@ describe('Press Gesture', () => {
         feedPoint(manager, 'end', 52, 50, { target: el, timeStamp: 30 });
         expect(events).toEqual(['press', 'pressup']);
     });
+
+    it('emits presscancel on drag-away, 2nd pointer, pointercancel, and blur, with accurate gesture phases', () => {
+        vi.useFakeTimers();
+
+        // 1. Jittered hold still emits press with phase 'start', then drag-away emits presscancel with phase 'cancel'
+        manager = new Manager(el, { recognizers: [new Press({ time: 30, threshold: 9 })] });
+        const log: string[] = [];
+        for (const evName of ['press', 'pressup', 'presscancel'] as const) {
+            manager.on(evName, (ev) => log.push(`${ev.type}:${ev.phase}`));
+        }
+        feedPoint(manager, 'start', 50, 50, { target: el, timeStamp: 10 });
+        feedPoint(manager, 'move', 52, 50, { target: el, timeStamp: 20 });
+        vi.advanceTimersByTime(35);
+        feedPoint(manager, 'move', 80, 50, { target: el, timeStamp: 60 });
+        feedPoint(manager, 'end', 80, 50, { target: el, timeStamp: 70 });
+        expect(log).toEqual(['press:start', 'presscancel:cancel']);
+
+        // 2. 2nd pointer down during active Press emits presscancel (not pressup)
+        log.length = 0;
+        const f1 = { pointerId: 1, clientX: 50, clientY: 50 };
+        const f2 = { pointerId: 2, clientX: 80, clientY: 50 };
+        feedInput(manager, 'start', [f1], [f1], { target: el, timeStamp: 100 });
+        vi.advanceTimersByTime(35);
+        feedInput(manager, 'start', [f1, f2], [f2], { target: el, timeStamp: 140 });
+        feedInput(manager, 'end', [f1, f2], [f1, f2], { target: el, timeStamp: 150 });
+        expect(log).toEqual(['press:start', 'presscancel:cancel']);
+
+        // 3. pointercancel and window blur emit presscancel
+        log.length = 0;
+        feedPoint(manager, 'start', 50, 50, { target: el, timeStamp: 200 });
+        vi.advanceTimersByTime(35);
+        feedPoint(manager, 'cancel', 50, 50, { target: el, timeStamp: 240 });
+        expect(log).toEqual(['press:start', 'presscancel:cancel']);
+
+        log.length = 0;
+        feedPoint(manager, 'start', 50, 50, { target: el, timeStamp: 300 });
+        vi.advanceTimersByTime(35);
+        window.dispatchEvent(new FocusEvent('blur'));
+        expect(log).toEqual(['press:start', 'presscancel:cancel']);
+    });
 });

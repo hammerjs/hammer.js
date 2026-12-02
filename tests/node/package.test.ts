@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +19,8 @@ const pkg = JSON.parse(readFileSync(path.join(rootDir, 'package.json'), 'utf8'))
     main: string;
     types: string;
     exports: Record<string, unknown>;
+    files: string[];
+    engines?: Record<string, string>;
     jsdelivr: string;
     unpkg: string;
     sideEffects: string[];
@@ -54,12 +57,14 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
         expect(pkg.types).toBe('./dist/index.d.ts');
         expect(pkg.exports['.']).toEqual({
             types: './dist/index.d.ts',
-            import: './dist/index.js',
+            default: './dist/index.js',
         });
         expect(pkg.exports['./global']).toEqual({
             types: './dist/hammer.global.d.ts',
-            import: './dist/hammer.global.js',
+            default: './dist/hammer.global.js',
         });
+        expect(pkg.files).toEqual(['CHANGELOG.md', 'MIGRATION.md', 'dist/']);
+        expect(pkg.engines).toBeUndefined();
         expect(pkg.jsdelivr).toBe('dist/hammer.global.min.js');
         expect(pkg.unpkg).toBe('dist/hammer.global.min.js');
         expect(pkg.sideEffects).toEqual([
@@ -99,13 +104,19 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
             expect(/ - \d{4}-\d{2}-\d{2}/.test(code.slice(0, 200))).toBe(false);
         }
         const dtsCode = readFileSync(path.join(distDir, 'index.d.ts'), 'utf8');
-        for (const internalName of ['session', 'stopped', 'evalOrder', 'handlePointer', 'emitFrame', 'isStopped', 'invalidateEvalOrder', 'detachLinks', 'requireFail', 'simultaneous', 'isPending']) {
+        for (const internalName of ['session', 'stopped', 'evalOrder', 'handlePointer', 'emitFrame', 'invalidateEvalOrder', 'detachLinks', 'requireFail', 'simultaneous', 'isPending', 'owner', 'currentState']) {
             expect(new RegExp(`\\b${internalName}\\s*[:(]`).test(dtsCode)).toBe(false);
         }
     });
 
-    it('loads dist/index.js cleanly in Node SSR without polluting globalThis.Hammer', async () => {
+    it('loads dist/index.js cleanly in Node SSR (ESM import and Node 22+ require) without polluting globalThis.Hammer', async () => {
         const esmMod = await import('../../dist/index.js');
+        const req = createRequire(import.meta.url);
+        const cjsMod = req('hammerjs') as typeof esmMod;
+        expect(typeof cjsMod.Hammer).toBe('function');
+        expect(cjsMod.default).toBe(cjsMod.Hammer);
+        expect(cjsMod.VERSION).toBe(pkg.version);
+        expect(new Set(Object.keys(cjsMod).filter((k) => k !== '__esModule'))).toEqual(new Set(Object.keys(esmMod)));
         const hammerRecord = esmMod.Hammer as unknown as Record<string, unknown>;
 
         expect('Hammer' in globalThis).toBe(false);
@@ -246,8 +257,8 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
             // Bundle-size budgets
             expect(globalMinBuf.length).toBeLessThanOrEqual(30_500);
             expect(globalMinBrotli).toBeLessThanOrEqual(8_500);
-            expect(dtsBuf.length).toBeLessThanOrEqual(26_000);
-            expect(dtsBrotli).toBeLessThanOrEqual(5_500);
+            expect(dtsBuf.length).toBeLessThanOrEqual(28_000);
+            expect(dtsBrotli).toBeLessThanOrEqual(6_000);
             expect(gzipSync(shakenBuf).length).toBeLessThan(gzipSync(globalMinBuf).length);
             expect(shakenBrotli).toBeLessThan(globalMinBrotli * 0.92);
         } finally {
@@ -279,7 +290,7 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
             writeFileSync(
                 path.join(tmpDir, 'esm.ts'),
                 [
-                    "import Hammer, { SimpleRecognizer, Manager, Pan, Pinch, Press, QuickScale, Rotate, Swipe, Tap, VERSION, type EnableOption, type ManagerOptions, type SimpleRecognizerOptions, type CardinalDirection, type DirectionOption, type GestureDirection, type GesturePhase, type PanOptions, type PinchEvent, type QuickScaleEvent, type QuickScaleOptions, type GestureFrame, type RecognizerEvent, type RecognizerEventListener, type RecognizerState, type RotateEvent, type TapEvent, type TouchAction } from 'hammerjs';",
+                    "import Hammer, { SimpleRecognizer, Manager, Pan, Pinch, Press, QuickScale, Rotate, Swipe, Tap, VERSION, type EnableOption, type ManagerOptions, type RecognizerMap, type SimpleRecognizerOptions, type CardinalDirection, type DirectionOption, type GestureDirection, type GesturePhase, type PanOptions, type PinchEvent, type QuickScaleEvent, type QuickScaleOptions, type GestureFrame, type RecognizerEvent, type RecognizerEventListener, type RecognizerState, type RotateEvent, type TapEvent, type TouchAction } from 'hammerjs';",
                     '',
                     'interface CustomOptions extends SimpleRecognizerOptions {',
                     '    threshold?: number;',
@@ -287,8 +298,11 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
                     '',
                     'class CustomRecognizer extends SimpleRecognizer<CustomOptions> {',
                     '    static override readonly defaults: Readonly<CustomOptions> = { event: "custom", pointers: 1, threshold: 5 };',
+                    '    override getTouchAction(): readonly string[] {',
+                    '        return ["none"] as const;',
+                    '    }',
                     '    protected override test(frame: GestureFrame): boolean {',
-                    '        return super.test(frame) && frame.distance > (this.options.threshold ?? 0);',
+                    '        return super.test(frame) && (this.isActive() || frame.distance > (this.options.threshold ?? 0));',
                     '    }',
                     '    protected override emit(frame: GestureFrame): void {',
                     '        super.emit(frame, { customMetric: frame.distance });',
@@ -301,6 +315,8 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
                     '    const qs: QuickScale | null = mc.get("quickscale");',
                     '    qs?.set({ enable: true, sensitivity: 200 });',
                     '    pan?.set({ direction: "horizontal", threshold: 5 });',
+                    '    const resolvedThreshold: number = pan ? pan.options.threshold : Pan.defaults.threshold;',
+                    '    const activeNow: boolean = pan ? pan.isActive() : false;',
                     '    const card: CardinalDirection = "left";',
                     '    const dirs: DirectionOption = [card, "right"];',
                     '    pan?.set({ direction: dirs });',
@@ -308,6 +324,8 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
                     '    pan?.set({ direction: "none" });',
                     '    const action: TouchAction = "pan-y";',
                     '    mc.set({ touchAction: action });',
+                    '    // @ts-expect-error Manager.element is read-only',
+                    '    mc.element = el;',
                     '    // @ts-expect-error Manager.touchAction is read-only',
                     '    mc.touchAction = "none";',
                     '    // @ts-expect-error Manager.recognizers is readonly',
@@ -316,10 +334,18 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
                     '    mc.options.domEvents = true;',
                     '    // @ts-expect-error Recognizer.options is read-only',
                     '    if (pan) pan.options.threshold = 5;',
+                    '    // @ts-expect-error Recognizer.state is read-only',
+                    '    if (pan) pan.state = "failed";',
+                    '    // @ts-expect-error Recognizer.manager is read-only',
+                    '    if (pan) pan.manager = null;',
+                    '    // @ts-expect-error Manager.stop() takes no arguments',
+                    '    mc.stop(true);',
+                    '    mc.stop();',
                     '    // @ts-expect-error static defaults are readonly',
                     '    Pan.defaults.threshold = 5;',
                     '    const state: RecognizerState | undefined = pan?.state;',
-                    '    void state;',
+                    '    const mapPan: RecognizerMap["pan"] | null = pan;',
+                    '    void [resolvedThreshold, activeNow, state, mapPan];',
                     '    mc.get("swipe")?.set({ direction: "all" });',
                     '    mc.get("tap")?.set({ taps: 2 });',
                     '    // @ts-expect-error taps is not a valid PanOptions property',
@@ -327,15 +353,20 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
                     '    // @ts-expect-error typo in PanOptions must be caught at compile time',
                     '    new Pan({ thresold: 5 });',
                     '    const enableCheck: EnableOption = (rec) => rec.options.event === "pan";',
-                    '    const panOpts: PanOptions = { direction: "all", threshold: 5, enable: enableCheck };',
+                    '    const panEnable: EnableOption<Pan> = (rec) => rec.options.direction === "all" && rec.options.threshold > 0;',
+                    '    const panInline = new Pan({ enable: (rec) => rec.options.direction === "all" });',
+                    '    const panOpts: PanOptions = { direction: "all", threshold: 5, enable: panEnable };',
+                    '    const panGenericEnable = new Pan({ enable: enableCheck });',
                     '    const qsOpts: QuickScaleOptions = { sensitivity: 150, threshold: 10 };',
                     '    const readonlyTypes = ["touch", "pen"] as const;',
-                    '    const readonlyRecs = [new Pan(panOpts), new Swipe({ direction: "vertical" }), new Pinch(), new QuickScale(qsOpts), new Rotate(), new Press(), new Tap(), new CustomRecognizer()] as const;',
+                    '    const readonlyRecs = [new Pan(panOpts), panInline, panGenericEnable, new Swipe({ direction: "vertical" }), new Pinch(), new QuickScale(qsOpts), new Rotate(), new Press(), new Tap(), new CustomRecognizer()] as const;',
                     '    const custom = new Manager(el, {',
                     '        pointerTypes: readonlyTypes,',
                     '        cssProps: { userSelect: "none" },',
                     '        recognizers: readonlyRecs,',
                     '    });',
+                    '    const lookedUpCustom: CustomRecognizer | null = custom.get<CustomRecognizer>("custom");',
+                    '    void lookedUpCustom;',
                     '    const chained: Manager = custom.add(new Pan()).add(new Tap());',
                     '    void chained;',
                     '    const onPan: RecognizerEventListener = (ev: RecognizerEvent) => {',
@@ -348,6 +379,8 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
                     '        // @ts-expect-error offsetDirection was removed from RecognizerEvent',
                     '        void ev.offsetDirection;',
                     '        custom.emit("pan", ev);',
+                    '        custom.emit("custom", ev);',
+                    '        custom.emit<PinchEvent>("custompinch", { ...ev, scale: 1.5 });',
                     '        // @ts-expect-error emitting tap requires TapEvent with tapCount',
                     '        custom.emit("tap", ev);',
                     '        // @ts-expect-error emitting pinch requires PinchEvent with scale',
@@ -358,6 +391,7 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
                     '        void [phase, dir, spd, pressure];',
                     '    };',
                     '    custom.on("pan", onPan, { once: true });',
+                    '    custom.on("presscancel", (ev) => void ev.phase);',
                     '    custom.on("doubletap", (ev) => {',
                     '        const t: TapEvent = ev;',
                     '        const count: number = t.tapCount;',
@@ -399,9 +433,9 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
                     '    void pan?.emit;',
                     '    // @ts-expect-error protected test is inaccessible outside subclasses',
                     '    void pan?.test;',
-                    '    // @ts-expect-error @internal members are stripped from published .d.ts',
+                    '    // @ts-expect-error private members are inaccessible outside Manager',
                     '    void mc.session;',
-                    '    // @ts-expect-error @internal members are stripped from published .d.ts',
+                    '    // @ts-expect-error private members are inaccessible outside Manager',
                     '    void mc.pointers;',
                     '    // @ts-expect-error @internal members are stripped from published .d.ts',
                     '    void pan?.requireFail;',
@@ -417,6 +451,47 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
                     '    custom.destroy();',
                     '    void VERSION;',
                     '    return mc;',
+                    '}',
+                    '',
+                ].join('\n'),
+            );
+            writeFileSync(
+                path.join(tmpDir, 'augment.ts'),
+                [
+                    "import { Manager, SimpleRecognizer, type GestureDomEvent, type GestureFrame, type RecognizerEvent, type SimpleRecognizerOptions } from 'hammerjs';",
+                    '',
+                    'interface DragDistanceOptions extends SimpleRecognizerOptions<DragDistance> {',
+                    '    threshold?: number;',
+                    '}',
+                    'interface DragDistanceEvent extends RecognizerEvent {',
+                    '    readonly ratio: number;',
+                    '}',
+                    'class DragDistance extends SimpleRecognizer<Required<DragDistanceOptions>> {',
+                    '    static override readonly defaults: Readonly<Required<Omit<DragDistanceOptions, "enable">>> = { event: "dragdist", pointers: 1, threshold: 24 };',
+                    '    protected override test(frame: GestureFrame): boolean {',
+                    '        return super.test(frame) && (this.isActive() || frame.distance > this.options.threshold);',
+                    '    }',
+                    '}',
+                    "declare module 'hammerjs' {",
+                    '    interface RecognizerEventMap {',
+                    '        dragdistmove: DragDistanceEvent;',
+                    '    }',
+                    '    interface RecognizerMap {',
+                    '        dragdist: DragDistance;',
+                    '    }',
+                    '}',
+                    'export function setupAugmented(el: HTMLElement): void {',
+                    '    const mc = new Manager(el, { domEvents: true, recognizers: [new DragDistance({ threshold: 32 })] });',
+                    '    const rec: DragDistance | null = mc.get("dragdist");',
+                    '    mc.on("dragdistmove", (ev) => {',
+                    '        const ratio: number = ev.ratio;',
+                    '        mc.emit("dragdistmove", ev);',
+                    '        void [ratio, rec?.options.threshold];',
+                    '    });',
+                    '    el.addEventListener("dragdistmove", (domEv) => {',
+                    '        const { gesture } = domEv as GestureDomEvent<DragDistanceEvent>;',
+                    '        void gesture.ratio;',
+                    '    });',
                     '}',
                     '',
                 ].join('\n'),
@@ -444,7 +519,7 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
                 ['NodeNext', 'NodeNext'],
                 ['ESNext', 'Bundler'],
             ] as const) {
-                for (const file of ['esm.ts', 'global-entry.ts']) {
+                for (const file of ['esm.ts', 'augment.ts', 'global-entry.ts']) {
                     const tsconfigPath = path.join(tmpDir, `tsconfig-${resolution}-${file}.json`);
                     writeFileSync(
                         tsconfigPath,
