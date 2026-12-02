@@ -18,9 +18,6 @@ inherit(TouchInput, Input, {
             return;
         }
         var type = TOUCH_INPUT_MAP[ev.type];
-        if (!type) {
-            return;
-        }
         var touches = getTouches.call(this, ev, type);
         if (!touches) {
             return;
@@ -55,9 +52,6 @@ function getTouches(ev, type) {
     if (rawTouches.length === 1) {
         var singleTouch = rawTouches[0];
         if (type === INPUT_START) {
-            if (!hasParent(singleTouch.target || ev.target, target)) {
-                return;
-            }
             targetIds = this.targetIds = {};
             targetIds[singleTouch.identifier] = true;
             var startArr = [singleTouch];
@@ -99,7 +93,7 @@ function getTouches(ev, type) {
     if (type === INPUT_START) {
         for (i = 0; i < rawChangedTouches.length; i++) {
             touch = rawChangedTouches[i];
-            if (hasParent(touch.target || ev.target, target)) {
+            if (hasParent(touch.target, target)) {
                 targetIds[touch.identifier] = true;
             }
         }
@@ -125,11 +119,9 @@ function getTouches(ev, type) {
                 seenIds[id] = true;
                 targetTouches.push(touch);
             }
-        }
-
-        // cleanup removed touches
-        if (type & (INPUT_END | INPUT_CANCEL)) {
-            delete targetIds[id];
+            if (type & (INPUT_END | INPUT_CANCEL)) {
+                delete targetIds[id];
+            }
         }
     }
 

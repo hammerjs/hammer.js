@@ -1,8 +1,7 @@
 var VENDOR_PREFIXES = ['', 'webkit', 'Moz', 'MS', 'ms', 'o'];
 var TYPE_FUNCTION = 'function';
 
-var TEST_ELEMENT = (document && typeof document.createElement === TYPE_FUNCTION) ?
-    (document.createElement('div') || {style: {}}) : {style: {}};
+var TEST_ELEMENT = typeof document.createElement === TYPE_FUNCTION ? document.createElement('div') : {};
 
 var abs = Math.abs;
 var now = Date.now;
@@ -95,7 +94,7 @@ function deprecate(method, name, message) {
     var deprecationMessage = 'DEPRECATED METHOD: ' + name + '\n' + message + ' AT \n';
     return function() {
         var e = new Error('get-stack-trace');
-        var stack = e && e.stack ? e.stack.replace(/^[^\(]+?[\n$]/gm, '')
+        var stack = e.stack ? e.stack.replace(/^[^\(]+?[\n$]/gm, '')
             .replace(/^\s+at\s+/gm, '')
             .replace(/^Object.<anonymous>\s*\(/gm, '{anonymous}()@') : 'Unknown Stack Trace';
 
@@ -115,7 +114,7 @@ function deprecate(method, name, message) {
  * @returns {Object} target
  */
 var assign;
-if (typeof Object.assign !== 'function') {
+if (typeof Object.assign !== TYPE_FUNCTION) {
     assign = function assign(target) {
         if (target === undefined || target === null) {
             throw new TypeError('Cannot convert undefined or null to object');
@@ -206,26 +205,13 @@ function bindFn(fn, context) {
 
 /**
  * let a boolean value also be a function that must return a boolean
- * this first item in args will be used as the context
+ * the first item in args will be used as the context
  * @param {Boolean|Function} val
- * @param {Array} [args]
+ * @param {Array} args
  * @returns {Boolean}
  */
 function boolOrFn(val, args) {
-    if (typeof val == TYPE_FUNCTION) {
-        return val.apply(args ? args[0] || undefined : undefined, args);
-    }
-    return val;
-}
-
-/**
- * use the val2 when val1 is undefined
- * @param {*} val1
- * @param {*} val2
- * @returns {*}
- */
-function ifUndefined(val1, val2) {
-    return (val1 === undefined) ? val2 : val1;
+    return typeof val === TYPE_FUNCTION ? val.apply(args[0], args) : val;
 }
 
 /**
@@ -236,9 +222,8 @@ function ifUndefined(val1, val2) {
  * @param {Boolean|Object} [options=false]
  */
 function addEventListeners(target, types, handler, options) {
-    var listenerOptions = options === undefined ? false : options;
     each(splitStr(types), function(type) {
-        target.addEventListener(type, handler, listenerOptions);
+        target.addEventListener(type, handler, options || false);
     });
 }
 
@@ -250,9 +235,8 @@ function addEventListeners(target, types, handler, options) {
  * @param {Boolean|Object} [options=false]
  */
 function removeEventListeners(target, types, handler, options) {
-    var listenerOptions = options === undefined ? false : options;
     each(splitStr(types), function(type) {
-        target.removeEventListener(type, handler, listenerOptions);
+        target.removeEventListener(type, handler, options || false);
     });
 }
 
@@ -265,7 +249,7 @@ function removeEventListeners(target, types, handler, options) {
  */
 function hasParent(node, parent) {
     while (node) {
-        if (node == parent) {
+        if (node === parent) {
             return true;
         }
         if (node.window === node) {
@@ -274,19 +258,9 @@ function hasParent(node, parent) {
         node = node.assignedSlot ||
             node.parentNode ||
             (node.nodeType === 11 /* Node.DOCUMENT_FRAGMENT_NODE */ && node.host) ||
-            (node.nodeType === 9 /* Node.DOCUMENT_NODE */ && (node.defaultView || node.parentWindow));
+            (node.nodeType === 9 /* Node.DOCUMENT_NODE */ && node.defaultView);
     }
     return false;
-}
-
-/**
- * small indexOf wrapper
- * @param {String} str
- * @param {String} find
- * @returns {Boolean} found
- */
-function inStr(str, find) {
-    return str.indexOf(find) > -1;
 }
 
 /**
@@ -300,82 +274,13 @@ function splitStr(str) {
 }
 
 /**
- * find if a array contains the object using indexOf or a simple polyFill
- * @param {Array} src
- * @param {*} find
- * @param {String} [findByKey]
- * @return {number} -1 when not found, or the index
- */
-function inArray(src, find, findByKey) {
-    if (src.indexOf && !findByKey) {
-        return src.indexOf(find);
-    }
-    var i = 0;
-    if (findByKey) {
-        while (i < src.length) {
-            if (src[i][findByKey] == find) {
-                return i;
-            }
-            i++;
-        }
-    } else {
-        while (i < src.length) {
-            if (src[i] === find) {
-                return i;
-            }
-            i++;
-        }
-    }
-    return -1;
-}
-
-/**
- * convert array-like objects to real arrays
- * @param {Object} obj
- * @returns {Array}
- */
-function toArray(obj) {
-    return Array.prototype.slice.call(obj, 0);
-}
-
-/**
- * unique array with objects based on a key (like 'id') or just by the array's value
- * @param {Array} src [{id:1},{id:2},{id:1}]
- * @param {String} [key]
- * @param {Boolean} [sort=False]
- * @returns {Array} [{id:1},{id:2}]
- */
-function uniqueArray(src, key, sort) {
-    var results = [];
-    var values = [];
-    var i = 0;
-
-    while (i < src.length) {
-        var val = key ? src[i][key] : src[i];
-        if (inArray(values, val) < 0) {
-            results.push(src[i]);
-            values.push(val);
-        }
-        i++;
-    }
-
-    if (sort) {
-        results = key ? results.sort(function(a, b) {
-            return a[key] > b[key] ? 1 : a[key] < b[key] ? -1 : 0;
-        }) : results.sort();
-    }
-
-    return results;
-}
-
-/**
  * get the prefixed property
  * @param {Object} obj
  * @param {String} property
  * @returns {String|Undefined} prefixed
  */
 function prefixed(obj, property) {
-    if (!obj || !property) {
+    if (!obj) {
         return undefined;
     }
     var prefix, prop;
@@ -413,5 +318,5 @@ function getWindowForElement(element) {
         return element;
     }
     var doc = element.ownerDocument || element;
-    return (doc.defaultView || doc.parentWindow || window);
+    return doc.defaultView || window;
 }

@@ -14,7 +14,6 @@ var DEDUP_DISTANCE = 25;
 function TouchMouseInput() {
     this.lastTouches = [];
     this._activeMouse = false;
-    this._touchActive = false;
     this._touchActiveAt = 0;
 
     Input.apply(this, arguments);
@@ -33,44 +32,42 @@ inherit(TouchMouseInput, Input, {
      * @param {Object} inputData
      */
     handler: function TMEhandler(manager, inputEvent, inputData) {
-        var isTouch = (inputData.pointerType == INPUT_TYPE_TOUCH);
-        var isMouse = (inputData.pointerType == INPUT_TYPE_MOUSE);
+        var t = now();
 
         // when we're in a touch event, record touches to de-dupe synthetic mouse events
-        if (isTouch) {
-            recordTouches.call(this, inputEvent, inputData);
+        if (inputData.pointerType === INPUT_TYPE_TOUCH) {
+            recordTouches.call(this, inputEvent, inputData, t);
             if (!isAllowedPointerType(manager, INPUT_TYPE_TOUCH)) {
                 return;
             }
             var isFinalTouch = !!(inputEvent & (INPUT_END | INPUT_CANCEL)) &&
                 (inputData.pointers.length - inputData.changedPointers.length <= 0);
-            this._touchActive = !isFinalTouch;
-            this._touchActiveAt = isFinalTouch ? 0 : now();
-            if (this._activeMouse || this.mouse.pressed) {
+            this._touchActiveAt = isFinalTouch ? 0 : t;
+            if (this._activeMouse) {
                 this.mouse.reset();
                 this._activeMouse = false;
             }
-        } else if (isMouse) {
+        } else {
             var isActiveMouseContinuation = this._activeMouse && !(inputEvent & INPUT_START);
+            var srcEvent = inputData.srcEvent;
             var isFromTouch = !isActiveMouseContinuation &&
-                ((inputData.srcEvent && inputData.srcEvent.sourceCapabilities &&
-                    inputData.srcEvent.sourceCapabilities.firesTouchEvents) ||
-                isSyntheticEvent.call(this, inputData));
+                ((srcEvent.sourceCapabilities && srcEvent.sourceCapabilities.firesTouchEvents) ||
+                isSyntheticEvent.call(this, inputData, t));
             if (isFromTouch) {
                 this.mouse.reset();
                 this._activeMouse = false;
                 return;
             }
             // Self-heal if an earlier touchend/touchcancel was dropped by the browser/OS
-            if (this._touchActive && (now() - this._touchActiveAt) > DEDUP_TIMEOUT) {
-                this._touchActive = false;
-                this._touchActiveAt = 0;
-                this.touch.reset();
-            }
-            if (this._touchActive) {
-                this.mouse.reset();
-                this._activeMouse = false;
-                return;
+            if (this._touchActiveAt) {
+                if ((t - this._touchActiveAt) > DEDUP_TIMEOUT) {
+                    this._touchActiveAt = 0;
+                    this.touch.reset();
+                } else {
+                    this.mouse.reset();
+                    this._activeMouse = false;
+                    return;
+                }
             }
             if (inputEvent & INPUT_START) {
                 this._activeMouse = true;
@@ -101,7 +98,6 @@ inherit(TouchMouseInput, Input, {
      */
     reset: function reset() {
         this._activeMouse = false;
-        this._touchActive = false;
         this._touchActiveAt = 0;
         this.touch.reset();
         this.mouse.reset();
@@ -112,7 +108,6 @@ inherit(TouchMouseInput, Input, {
      */
     destroy: function destroy() {
         this._activeMouse = false;
-        this._touchActive = false;
         this._touchActiveAt = 0;
         this.lastTouches.length = 0;
         this.touch.destroy();
@@ -120,11 +115,10 @@ inherit(TouchMouseInput, Input, {
     }
 });
 
-function recordTouches(eventType, eventData) {
+function recordTouches(eventType, eventData, t) {
     if (eventType & (INPUT_START | INPUT_END | INPUT_CANCEL)) {
         var changed = eventData.changedPointers;
         var lts = this.lastTouches;
-        var t = now();
         pruneLastTouches(lts, t);
         for (var i = 0; i < changed.length; i++) {
             var touch = changed[i];
@@ -134,7 +128,7 @@ function recordTouches(eventType, eventData) {
 }
 
 function pruneLastTouches(lts, currentTime) {
-    var cutoff = (currentTime !== undefined ? currentTime : now()) - DEDUP_TIMEOUT;
+    var cutoff = currentTime - DEDUP_TIMEOUT;
     var i = 0;
     while (i < lts.length && lts[i].t < cutoff) {
         i++;
@@ -144,12 +138,12 @@ function pruneLastTouches(lts, currentTime) {
     }
 }
 
-function isSyntheticEvent(eventData) {
-    pruneLastTouches(this.lastTouches);
+function isSyntheticEvent(eventData, t) {
+    pruneLastTouches(this.lastTouches, t);
     var x = eventData.srcEvent.clientX, y = eventData.srcEvent.clientY;
     for (var i = 0; i < this.lastTouches.length; i++) {
-        var t = this.lastTouches[i];
-        var dx = abs(x - t.x), dy = abs(y - t.y);
+        var lt = this.lastTouches[i];
+        var dx = abs(x - lt.x), dy = abs(y - lt.y);
         if (dx <= DEDUP_DISTANCE && dy <= DEDUP_DISTANCE) {
             return true;
         }

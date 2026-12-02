@@ -7,7 +7,7 @@
  */
 function Hammer(element, options) {
     options = assign({}, options);
-    options.recognizers = ifUndefined(options.recognizers, Hammer.defaults.preset);
+    options.recognizers = options.recognizers !== undefined ? options.recognizers : Hammer.defaults.preset;
     return new Manager(element, options);
 }
 

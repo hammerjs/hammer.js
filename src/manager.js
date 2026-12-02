@@ -9,9 +9,6 @@ var FORCED_STOP = 2;
  */
 function Manager(element, options) {
     this.options = assign({}, Hammer.defaults, options);
-    if (this.options.cssProps) {
-        this.options.cssProps = assign({}, this.options.cssProps);
-    }
 
     this.options.inputTarget = this.options.inputTarget || element;
 
@@ -32,10 +29,8 @@ function Manager(element, options) {
     }, this);
     each(this.options.recognizers, function(item, i) {
         var recognizer = addedRecognizers[i];
-        if (recognizer.manager === this) {
-            item[2] && recognizer.recognizeWith(item[2]);
-            item[3] && recognizer.requireFailure(item[3]);
-        }
+        item[2] && recognizer.recognizeWith(item[2]);
+        item[3] && recognizer.requireFailure(item[3]);
     }, this);
 
     this.touchAction = new TouchAction(this, this.options.touchAction);
@@ -51,23 +46,17 @@ Manager.prototype = {
      * @returns {Manager}
      */
     set: function(options) {
-        if (!this.element) {
-            return this;
-        }
-        if (options.cssProps !== undefined) {
-            toggleCssProps(this, false);
-        }
         assign(this.options, options);
 
         // Options that need a little more setup
-        if (options.cssProps !== undefined && this.options.cssProps) {
-            this.options.cssProps = assign({}, this.options.cssProps);
+        if (options.cssProps !== undefined) {
+            toggleCssProps(this, false);
             toggleCssProps(this, true);
         }
         if (options.touchAction !== undefined) {
             this.touchAction.update();
         }
-        if (options.inputTarget !== undefined && this.input) {
+        if (options.inputTarget !== undefined) {
             this.options.inputTarget = options.inputTarget || this.element;
             this.stop(true);
             // Clean up existing event listeners and reinitialize
@@ -78,7 +67,7 @@ Manager.prototype = {
         if ((options.enable !== undefined && !boolOrFn(this.options.enable, [this])) ||
             options.pointerTypes !== undefined) {
             this.stop(true);
-            this.input && this.input.reset();
+            this.input.reset();
         }
         return this;
     },
@@ -90,9 +79,7 @@ Manager.prototype = {
      * @param {Boolean} [force]
      */
     stop: function(force) {
-        if (force || this.session.stopped !== FORCED_STOP) {
-            this.session.stopped = force ? FORCED_STOP : STOP;
-        }
+        this.session.stopped = force ? FORCED_STOP : (this.session.stopped || STOP);
         if (force) {
             this.session.curRecognizer = null;
             each(this.recognizers, function(recognizer) {
@@ -148,9 +135,7 @@ Manager.prototype = {
                 curRecognizer = session.curRecognizer;
                 if (curRecognizer === recognizer && (recognizer.state & (STATE_CANCELLED | STATE_FAILED))) {
                     curRecognizer = session.curRecognizer = null;
-                } else if (!curRecognizer && recognizer.manager === this &&
-                    (recognizer.state & (STATE_BEGAN | STATE_CHANGED | STATE_ENDED)) &&
-                    !(recognizer.state & STATE_CANCELLED)) {
+                } else if (!curRecognizer && (recognizer.state & (STATE_BEGAN | STATE_CHANGED | STATE_ENDED))) {
                     curRecognizer = session.curRecognizer = recognizer;
                 }
             } else {
@@ -193,18 +178,10 @@ Manager.prototype = {
             return this;
         }
 
-        // re-adding an already attached recognizer is a no-op (preserves links)
+        // remove existing
         var existing = this.get(recognizer.options.event);
-        if (existing === recognizer) {
-            return recognizer;
-        }
         if (existing) {
             this.remove(existing);
-        }
-
-        // detach cleanly if moving from another manager
-        if (recognizer.manager && recognizer.manager !== this) {
-            recognizer.manager.remove(recognizer);
         }
 
         this.recognizers.push(recognizer);
@@ -231,7 +208,7 @@ Manager.prototype = {
         // let's make sure this recognizer exists
         if (recognizer) {
             var recognizers = this.recognizers;
-            var index = inArray(recognizers, recognizer);
+            var index = recognizers.indexOf(recognizer);
 
             if (index !== -1) {
                 recognizers.splice(index, 1);
@@ -242,9 +219,7 @@ Manager.prototype = {
                 recognizer.reset();
                 recognizer.state = STATE_POSSIBLE;
                 recognizer.manager = null;
-                if (this.touchAction) {
-                    this.touchAction.update();
-                }
+                this.touchAction.update();
             }
         }
 
@@ -258,14 +233,10 @@ Manager.prototype = {
      * @returns {Manager} this
      */
     on: function(events, handler) {
-        if (events === undefined || handler === undefined) {
-            return this;
-        }
-
         var handlers = this.handlers;
         each(splitStr(events), function(event) {
             handlers[event] = handlers[event] || [];
-            if (inArray(handlers[event], handler) < 0) {
+            if (handlers[event].indexOf(handler) < 0) {
                 handlers[event].push(handler);
             }
         });
@@ -279,16 +250,12 @@ Manager.prototype = {
      * @returns {Manager} this
      */
     off: function(events, handler) {
-        if (events === undefined) {
-            return this;
-        }
-
         var handlers = this.handlers;
         each(splitStr(events), function(event) {
             if (!handler) {
                 delete handlers[event];
             } else if (handlers[event]) {
-                var index = inArray(handlers[event], handler);
+                var index = handlers[event].indexOf(handler);
                 if (index > -1) {
                     handlers[event].splice(index, 1);
                     if (!handlers[event].length) {
@@ -306,12 +273,9 @@ Manager.prototype = {
      * @param {Object} data
      */
     emit: function(event, data) {
-        if (!this.element) {
-            return;
-        }
         var domEvents = this.options.domEvents;
         var handlers = this.handlers[event];
-        if (!domEvents && (!handlers || !handlers.length)) {
+        if (!domEvents && !handlers) {
             return;
         }
 
@@ -324,9 +288,9 @@ Manager.prototype = {
 
         // we also want to trigger dom events
         if (domEvents) {
-            triggerDomEvent(event, data, this.element);
+            triggerDomEvent(event, data);
             handlers = this.handlers[event];
-            if (!handlers || !handlers.length) {
+            if (!handlers) {
                 return;
             }
         }
@@ -348,7 +312,10 @@ Manager.prototype = {
      * it doesn't unbind dom events, that is the user own responsibility
      */
     destroy: function() {
-        this.touchAction && this.touchAction.destroy();
+        if (!this.element) {
+            return;
+        }
+        this.touchAction.destroy();
         toggleCssProps(this, false);
 
         this.stop(true);
@@ -359,7 +326,7 @@ Manager.prototype = {
         this.recognizers.length = 0;
         this.handlers = {};
         this.session = {};
-        this.input && this.input.destroy();
+        this.input.destroy();
         this.input = null;
         this.element = null;
         this.options.inputTarget = null;
@@ -371,15 +338,15 @@ Manager.prototype = {
  * @param {Recognizer} recognizer
  */
 function detachRecognizerLinks(recognizer) {
-    each(recognizer._requiredBy.slice(), function(dependent) {
-        dependent.dropRequireFailure(recognizer);
-    });
-    each(recognizer.requireFail.slice(), function(required) {
-        recognizer.dropRequireFailure(required);
-    });
+    while (recognizer._requiredBy.length) {
+        recognizer._requiredBy[0].dropRequireFailure(recognizer);
+    }
+    while (recognizer.requireFail.length) {
+        recognizer.dropRequireFailure(recognizer.requireFail[0]);
+    }
     var simKeys = Object.keys(recognizer.simultaneous);
     for (var i = 0; i < simKeys.length; i++) {
-        recognizer.simultaneous[simKeys[i]].dropRecognizeWith(recognizer);
+        delete recognizer.simultaneous[simKeys[i]].simultaneous[recognizer.id];
     }
     recognizer.simultaneous = {};
 }
@@ -391,7 +358,7 @@ function detachRecognizerLinks(recognizer) {
  */
 function toggleCssProps(manager, add) {
     var element = manager.element;
-    if (!element || !element.style) {
+    if (!element.style) {
         return;
     }
     var style = element.style;
@@ -406,10 +373,8 @@ function toggleCssProps(manager, add) {
         var keys = Object.keys(cssProps);
         for (i = 0; i < keys.length; i++) {
             prop = prefixed(style, keys[i]);
-            if (prop && typeof style[prop] !== TYPE_FUNCTION) {
-                if (!(prop in oldCssProps)) {
-                    oldCssProps[prop] = style[prop];
-                }
+            if (prop) {
+                oldCssProps[prop] = style[prop];
                 style[prop] = cssProps[keys[i]];
             }
         }
@@ -433,22 +398,15 @@ var DOM_EVENT_INIT = {
  * trigger dom event
  * @param {String} event
  * @param {Object} data
- * @param {EventTarget} [fallbackTarget]
  */
-function triggerDomEvent(event, data, fallbackTarget) {
-    var target = data.target || fallbackTarget;
-    if (!target || typeof target.dispatchEvent !== TYPE_FUNCTION) {
-        return;
-    }
+function triggerDomEvent(event, data) {
+    var target = data.target;
     var win = getWindowForElement(target);
-    var EventCtor = (win && typeof win.Event === TYPE_FUNCTION) ? win.Event :
-        (typeof Event === TYPE_FUNCTION ? Event : null);
     var gestureEvent;
-    if (EventCtor) {
-        gestureEvent = new EventCtor(event, DOM_EVENT_INIT);
+    if (typeof win.Event === TYPE_FUNCTION) {
+        gestureEvent = new win.Event(event, DOM_EVENT_INIT);
     } else {
-        var doc = (target.nodeType === 9) ? target : (target.ownerDocument || document);
-        gestureEvent = doc.createEvent('Event');
+        gestureEvent = win.document.createEvent('Event');
         gestureEvent.initEvent(event, true, true);
     }
     gestureEvent.gesture = data;

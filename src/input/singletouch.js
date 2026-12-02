@@ -21,40 +21,27 @@ inherit(SingleTouchInput, Input, {
             return;
         }
         var type = TOUCH_INPUT_MAP[ev.type];
-        if (!type) {
+
+        // Dedupe a touchstart that fired on evTarget and then bubbled to evWin
+        if (ev === this._lastEv) {
+            this._lastEv = null;
             return;
         }
 
-        // Dedupe a touchstart that fired on evTarget and then bubbled to evWin
-        if (type === INPUT_START) {
-            if (ev === this._lastEv) {
-                return;
-            }
-            this._lastEv = ev;
-        } else {
-            this._lastEv = null;
-        }
-
         var isTargetStart = type === INPUT_START && ev.currentTarget === this.target;
+        this._lastEv = isTargetStart ? ev : null;
         if (!this.started && !isTargetStart) {
             return;
         }
 
-        var isEndOrCancel = type & (INPUT_END | INPUT_CANCEL);
         var touches = normalizeSingleTouches(ev, type);
-        if (!touches[0].length || (isEndOrCancel && !touches[1].length)) {
-            if (isEndOrCancel && !touches[0].length) {
-                this.started = false;
-            }
-            return;
-        }
 
         if (isTargetStart) {
             this.started = true;
         }
 
         // when done, reset the started state
-        if (isEndOrCancel && touches[0].length - touches[1].length === 0) {
+        if ((type & (INPUT_END | INPUT_CANCEL)) && touches[0].length - touches[1].length === 0) {
             this.started = false;
         }
 
@@ -68,11 +55,7 @@ inherit(SingleTouchInput, Input, {
 
     reset: function() {
         this.started = false;
-    },
-
-    destroy: function() {
         this._lastEv = null;
-        this._super.destroy.call(this);
     }
 });
 
@@ -82,12 +65,22 @@ inherit(SingleTouchInput, Input, {
  * @returns {Array} [all, changed]
  */
 function normalizeSingleTouches(ev, type) {
-    var all = toArray(ev.touches);
-    var changed = toArray(ev.changedTouches);
+    var all = Array.prototype.slice.call(ev.touches);
+    var changed = Array.prototype.slice.call(ev.changedTouches);
 
     if (type & (INPUT_END | INPUT_CANCEL)) {
-        all = uniqueArray(all.concat(changed), 'identifier', true);
-    } else if (all.length > 1) {
+        var seen = {};
+        var i;
+        for (i = 0; i < all.length; i++) {
+            seen[all[i].identifier] = true;
+        }
+        for (i = 0; i < changed.length; i++) {
+            if (!seen[changed[i].identifier]) {
+                all.push(changed[i]);
+            }
+        }
+    }
+    if (all.length > 1) {
         all.sort(compareTouchIdentifier);
     }
 

@@ -9,7 +9,6 @@ function PressRecognizer() {
 
     this._timer = null;
     this._input = null;
-    this._recognized = false;
 }
 
 inherit(PressRecognizer, Recognizer, {
@@ -32,9 +31,10 @@ inherit(PressRecognizer, Recognizer, {
         var options = this.options;
         var validPointers = input.pointers.length === options.pointers;
         var validMovement = input.distance < options.threshold;
+        var isRecognized = this.state === STATE_BEGAN;
 
         if (!validMovement || !validPointers || (input.eventType & INPUT_CANCEL) ||
-            (input.eventType & INPUT_END && !this._recognized)) {
+            (input.eventType & INPUT_END && !isRecognized)) {
             this.reset();
         } else if (input.eventType & INPUT_START) {
             this.reset();
@@ -52,9 +52,8 @@ inherit(PressRecognizer, Recognizer, {
                 this.tryEmit();
             }, options.time, this);
         } else if (input.eventType & INPUT_END) {
-            this.reset();
             return STATE_RECOGNIZED;
-        } else if (this._recognized) {
+        } else if (isRecognized) {
             return STATE_BEGAN;
         } else if (this._timer) {
             this._input = input;
@@ -65,22 +64,19 @@ inherit(PressRecognizer, Recognizer, {
     reset: function() {
         clearTimeout(this._timer);
         this._timer = null;
-        this._recognized = false;
         this._input = null;
     },
 
     emit: function(input) {
-        if (this.state !== STATE_RECOGNIZED || !this.manager ||
-            this.manager.session.stopped === FORCED_STOP) {
+        if (this.state !== STATE_RECOGNIZED) {
             return;
         }
 
         if (input && (input.eventType & INPUT_END)) {
             this.manager.emit(this.options.event + 'up', input);
-        } else if (this._input) {
+        } else {
             var pressInput = this._input;
             this._input = null;
-            this._recognized = true;
             this.state = STATE_BEGAN;
             var cur = this.manager.session.curRecognizer;
             if (!cur || (cur.state & (STATE_RECOGNIZED | STATE_CANCELLED | STATE_FAILED))) {

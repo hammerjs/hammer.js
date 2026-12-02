@@ -29,7 +29,7 @@ inherit(MouseInput, Input, {
      */
     handler: function MEhandler(ev) {
         if (ev.type === 'blur') {
-            var lastEv = this.pressed && this.lastEv;
+            var lastEv = this.lastEv;
             this.pressed = false;
             this.lastEv = null;
             if (lastEv) {
@@ -44,7 +44,7 @@ inherit(MouseInput, Input, {
             return;
         }
         var eventType = MOUSE_INPUT_MAP[ev.type];
-        if (!eventType || (!this.pressed && !(eventType & INPUT_START))) {
+        if (!this.pressed && !(eventType & INPUT_START)) {
             return;
         }
         if (!isAllowedPointerType(this.manager, INPUT_TYPE_MOUSE)) {
@@ -58,7 +58,7 @@ inherit(MouseInput, Input, {
             }
             this.pressed = true;
         } else if (eventType & INPUT_END) {
-            if (ev.button !== undefined && ev.button !== 0) {
+            if (ev.button !== 0) {
                 return;
             }
         } else if (typeof ev.buttons === 'number' ? !(ev.buttons & 1) : ev.which !== 1) {

@@ -9,7 +9,16 @@ var TOUCH_ACTION_NONE = 'none';
 var TOUCH_ACTION_PAN_X = 'pan-x';
 var TOUCH_ACTION_PAN_Y = 'pan-y';
 var TOUCH_ACTION_PINCH_ZOOM = 'pinch-zoom';
-var TOUCH_ACTION_MAP = getTouchActionProps();
+
+// If CSS.supports is unavailable (IE 10/11) assume standard values are supported
+var TOUCH_ACTION_MAP = (NATIVE_TOUCH_ACTION && !(window.CSS && window.CSS.supports)) ? {
+    auto: true,
+    manipulation: true,
+    'pan-y': true,
+    'pan-x': true,
+    'pan-x pan-y': true,
+    none: true
+} : {};
 
 /**
  * Touch Action
@@ -22,10 +31,6 @@ function TouchAction(manager, value) {
     this.manager = manager;
     this.actions = '';
     this.appliedNative = false;
-    this._hasNone = false;
-    this._hasPanX = false;
-    this._hasPanY = false;
-    this._hasPinchZoom = false;
     this.set(value);
 }
 
@@ -54,18 +59,16 @@ TouchAction.prototype = {
             }
             this.appliedNative = true;
         } else {
-            if (this.appliedNative &&
-                this.oldTouchAction !== undefined && element && element.style) {
-                element.style[PREFIXED_TOUCH_ACTION] = this.oldTouchAction;
-                this.oldTouchAction = undefined;
+            if (this.appliedNative) {
+                this.destroy();
+                this.appliedNative = false;
             }
-            this.appliedNative = false;
+            this._hasNone = hasTouchActionToken(value, TOUCH_ACTION_NONE);
+            this._hasPanX = hasTouchActionToken(value, TOUCH_ACTION_PAN_X);
+            this._hasPanY = hasTouchActionToken(value, TOUCH_ACTION_PAN_Y);
+            this._hasPinchZoom = hasTouchActionToken(value, TOUCH_ACTION_PINCH_ZOOM);
         }
         this.actions = value;
-        this._hasNone = hasTouchActionToken(value, TOUCH_ACTION_NONE);
-        this._hasPanX = hasTouchActionToken(value, TOUCH_ACTION_PAN_X);
-        this._hasPanY = hasTouchActionToken(value, TOUCH_ACTION_PAN_Y);
-        this._hasPinchZoom = hasTouchActionToken(value, TOUCH_ACTION_PINCH_ZOOM);
         syncTouchListeners(this.manager);
     },
 
@@ -111,43 +114,32 @@ TouchAction.prototype = {
     preventDefaults: function(input) {
         var srcEvent = input.srcEvent;
 
-        // if the touch action did prevented once this session
         if (this.manager.session.prevented) {
-            if (srcEvent.cancelable !== false) {
-                srcEvent.preventDefault();
-            }
+            return this.preventSrc(srcEvent);
+        }
+        if (this.appliedNative) {
             return;
         }
 
-        if (this.appliedNative && supportsTouchAction(this.actions)) {
-            return;
-        }
-
-        var direction = input.offsetDirection;
         var hasNone = this._hasNone;
         var hasPanY = this._hasPanY;
         var hasPanX = this._hasPanX;
-        var hasPinchZoom = this._hasPinchZoom;
 
-        var blocksSinglePointerPan = hasNone || (hasPinchZoom && !hasPanX && !hasPanY && input.pointers.length === 1);
-        if (blocksSinglePointerPan) {
+        if (hasNone || (this._hasPinchZoom && !hasPanX && !hasPanY && input.pointers.length === 1)) {
             // do not prevent defaults if this is a tap gesture
-            var isTapPointer = input.pointers.length === 1;
-            var isTapMovement = input.distance < 2;
-            var isTapTouchTime = input.deltaTime < 250;
-
-            if (isTapPointer && isTapMovement && isTapTouchTime) {
+            if (input.pointers.length === 1 && input.distance < 2 && input.deltaTime < 250) {
                 return;
             }
+            return this.preventSrc(srcEvent);
         }
 
-        if (hasPanX && hasPanY && !hasNone) {
+        if (hasPanX && hasPanY) {
             // `pan-x pan-y` means browser handles all scrolling/panning, do not prevent
             return;
         }
 
-        if (blocksSinglePointerPan ||
-            (hasPanY && direction & DIRECTION_HORIZONTAL) ||
+        var direction = input.offsetDirection;
+        if ((hasPanY && direction & DIRECTION_HORIZONTAL) ||
             (hasPanX && direction & DIRECTION_VERTICAL)) {
             return this.preventSrc(srcEvent);
         }
@@ -172,7 +164,7 @@ TouchAction.prototype = {
  * @returns {Boolean}
  */
 function hasTouchActionToken(actions, token) {
-    return inStr(' ' + actions + ' ', ' ' + token + ' ');
+    return (' ' + actions + ' ').indexOf(' ' + token + ' ') > -1;
 }
 
 /**
@@ -223,11 +215,10 @@ function supportsTouchAction(value) {
     if (!NATIVE_TOUCH_ACTION || !value) {
         return false;
     }
-    if (TOUCH_ACTION_MAP[value] !== undefined) {
-        return TOUCH_ACTION_MAP[value];
+    if (TOUCH_ACTION_MAP[value] === undefined) {
+        TOUCH_ACTION_MAP[value] = !!(window.CSS && window.CSS.supports &&
+            window.CSS.supports('touch-action', value));
     }
-    TOUCH_ACTION_MAP[value] = !!(window.CSS && typeof window.CSS.supports === TYPE_FUNCTION &&
-        window.CSS.supports('touch-action', value));
     return TOUCH_ACTION_MAP[value];
 }
 
@@ -238,19 +229,4 @@ function supportsTouchAction(value) {
  */
 function normalizeTouchAction(value) {
     return value.toLowerCase().trim().replace(/\s+/g, ' ');
-}
-
-function getTouchActionProps() {
-    var touchMap = {};
-    if (!NATIVE_TOUCH_ACTION) {
-        return touchMap;
-    }
-    var cssSupports = window.CSS && typeof window.CSS.supports === TYPE_FUNCTION;
-    ['auto', 'manipulation', 'pan-y', 'pan-x', 'pan-x pan-y', 'none'].forEach(function(val) {
-
-        // If css.supports is not supported but there is native touch-action assume it supports
-        // all values. This is the case for IE 10 and 11.
-        touchMap[val] = cssSupports ? window.CSS.supports('touch-action', val) : true;
-    });
-    return touchMap;
 }

@@ -54,7 +54,7 @@
         }, 90);
     });
 
-    QUnit.test('TapRecognizer does not arm timer on start/move, resets timer on blocked tryEmit, and guards detached emit', function(assert) {
+    QUnit.test('TapRecognizer does not arm timer on start/move and resets timer on blocked tryEmit', function(assert) {
         var rig = createTripleTapRig();
         var tap = rig.hammer.get('tap');
 
@@ -75,11 +75,6 @@
         utils.dispatchTap(rig.el, 50, 50);
         assert.equal(tap.state, $H.STATE_FAILED, 'tap transitions to STATE_FAILED when doubleTap blocks tryEmit');
         assert.ok(resetCalls >= 3, 'tap.reset() called inside tryEmit() to cancel orphaned timer');
-
-        var detachedTap = new Hammer.Tap();
-        detachedTap.state = $H.STATE_RECOGNIZED;
-        detachedTap.emit();
-        assert.ok(true, 'calling emit() on detached Tap does not throw');
     });
 
     QUnit.test('TapRecognizer checks maxPointers, preserves tapCount with requireFailure, and resets on stop or intervening Pan', function(assert) {

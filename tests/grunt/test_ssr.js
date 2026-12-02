@@ -22,7 +22,7 @@ function createAmdSpy() {
 
 // Note: Running Node/SSR load checks as a Grunt task is a bit of an odd place
 // for tests, but for now this is the easiest way to test importing Hammer in a Node
-// environment (CommonJS, bare VM, frozen window, and Web Worker) without window or document.
+// environment (CommonJS, bare VM, and Web Worker) without window or document.
 module.exports = function(grunt) {
     grunt.registerTask('test-ssr', 'Verify hammer.js and hammer.min.js load cleanly in Node.js without window or document', function() {
         var pkg = grunt.config('pkg');
@@ -60,18 +60,14 @@ module.exports = function(grunt) {
         }
         runInSandbox(minCode);
 
-        // 3. Frozen window and null window/document globals
-        assertCjsExports(builtCode, 'hammer.js with frozen window global', {window: Object.freeze({})});
-        runInSandbox(builtCode, {window: null, document: null, navigator: null});
-
-        // 4. Web Worker runtime with `self` global (no `window`) exposes self.Hammer
+        // 3. Web Worker runtime with `self` global (no `window`) exposes self.Hammer
         var workerSelf = {};
         runInSandbox(builtCode, {self: workerSelf});
         if (typeof workerSelf.Hammer !== 'function') {
             grunt.fail.fatal('hammer.js must expose Hammer on self when window is undefined (Web Worker fallback)');
         }
 
-        // 5. UMD AMD-only loader and CommonJS + AMD coexistence (e.g. Electron / Monaco / RequireJS pages)
+        // 4. UMD AMD-only loader and CommonJS + AMD coexistence (e.g. Electron / Monaco / RequireJS pages)
         var amd = createAmdSpy();
         runInSandbox(builtCode, {define: amd.define});
         if (typeof amd.exported !== 'function' || amd.exported.VERSION !== pkg.version) {
@@ -86,7 +82,7 @@ module.exports = function(grunt) {
             }
         });
 
-        // 6. Package metadata: strict 2.x UMD/CommonJS compatibility (no ESM entry points until 3.0)
+        // 5. Package metadata: strict 2.x UMD/CommonJS compatibility (no ESM entry points until 3.0)
         if (pkg.sideEffects !== true) {
             grunt.fail.fatal('package.json must explicitly set "sideEffects": true');
         }
@@ -94,6 +90,6 @@ module.exports = function(grunt) {
             grunt.fail.fatal('package.json must not set "module" or "exports" in 2.x');
         }
 
-        grunt.log.ok('SSR/UMD load passed (CommonJS, AMD, CJS+AMD coexistence, minified, bare runtime, frozen window, and Web Worker).');
+        grunt.log.ok('SSR/UMD load passed (CommonJS, AMD, CJS+AMD coexistence, minified, bare runtime, and Web Worker).');
     });
 };

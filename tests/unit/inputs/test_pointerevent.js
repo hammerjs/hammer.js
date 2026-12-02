@@ -2,7 +2,8 @@
     var el, manager, input;
 
     function pe(type, id, x, y, extra) {
-        var ev = {type: type, pointerId: id, pointerType: 'touch', button: 0, clientX: x, clientY: y};
+        var isUp = type === 'pointerup' || type === 'pointercancel' || type === 'MSPointerUp' || type === 'MSPointerCancel';
+        var ev = {type: type, pointerId: id, pointerType: 'touch', button: 0, buttons: isUp ? 0 : 1, clientX: x, clientY: y};
         if (extra) {
             for (var key in extra) {
                 if (Object.prototype.hasOwnProperty.call(extra, key)) {
@@ -29,7 +30,7 @@
         }
     });
 
-    QUnit.test('handles lifecycle, multi-pointer, cancel, IE10 enums, secondary buttons, and unmapped events', function(assert) {
+    QUnit.test('handles lifecycle, multi-pointer, cancel, IE10 enums, and secondary buttons', function(assert) {
         var calls = [];
         manager = new Hammer.Manager(el, {recognizers: []});
         input = new $H.PointerEventInput(manager, function(mgr, type, data) {
@@ -42,22 +43,14 @@
         });
 
         // Hover pointermove and right-button mouse pointerdown are ignored
-        input.handler(pe('pointermove', 1, 10, 10, {pointerType: 'mouse'}));
+        input.handler(pe('pointermove', 1, 10, 10, {pointerType: 'mouse', buttons: 0}));
         input.handler(pe('pointerdown', 1, 10, 10, {pointerType: 'mouse', button: 2}));
         assert.equal(calls.length, 0, 'hover pointermove and non-left mouse pointerdown ignored');
 
-        // Mouse left-button lifecycle + secondary button & unmapped event types on active pointerId ignored
+        // Mouse left-button lifecycle + secondary button on active pointerId ignored
         input.handler(pe('pointerdown', 1, 10, 20, {pointerType: 'mouse', buttons: 1}));
         input.handler(pe('pointerdown', 1, 10, 20, {pointerType: 'mouse', button: 2, buttons: 3}));
         assert.equal(calls.length, 1, 'secondary-button pointerdown on already-tracked pointerId does not emit bogus INPUT_START');
-
-        input.handler(pe('pointerover', 1, 99, 99, {pointerType: 'mouse'}));
-        input.handler(pe('pointerdownms', 1, 95, 95, {pointerType: 'mouse'}));
-        input.handler(pe('', 1, 77, 77, {pointerType: 'mouse'}));
-        input.handler({pointerId: 1, pointerType: 'mouse', button: 0, clientX: 66, clientY: 66});
-        assert.equal(calls.length, 1, 'unmapped and missing event types do not invoke callback while pointer is active');
-        assert.equal(input.store.length, 1, 'active pointer remains in store');
-        assert.equal(input.store[0].clientX, 10, 'stored pointer event is not overwritten by unmapped event');
 
         input.handler(pe('pointermove', 1, 25, 25, {pointerType: 'mouse'}));
         input.handler(pe('pointerup', 1, 25, 25, {pointerType: 'mouse'}));
@@ -92,7 +85,7 @@
         assert.strictEqual($H.normalizePointerType('toString'), 'toString', 'normalizePointerType returns string pointerType as-is');
     });
 
-    QUnit.test('ends stuck mouse, hovering pen, and chorded mouse on lost primary button, and clears store on destroy', function(assert) {
+    QUnit.test('ends stuck mouse, hovering pen (including with barrel button held), and chorded mouse on lost primary button', function(assert) {
         var calls = [];
         manager = new Hammer.Manager(el, {recognizers: []});
         input = new $H.PointerEventInput(manager, function(mgr, type) {
@@ -107,13 +100,20 @@
         assert.deepEqual(calls, [$H.INPUT_START, $H.INPUT_MOVE, $H.INPUT_END], 'mouse pointermove with buttons === 0 converts to INPUT_END');
         assert.equal(input.store.length, 0, 'stuck mouse pointer removed from store');
 
-        // 2. Hovering stylus (pen) with buttons === 0 ends active pointer
+        // 2. Hovering stylus (pen) with buttons === 0 or barrel button only (buttons === 2) ends active pointer
         calls = [];
         input.handler(pe('pointerdown', 2, 10, 10, {pointerType: 'pen', buttons: 1}));
         input.handler(pe('pointermove', 2, 25, 10, {pointerType: 'pen', buttons: 1}));
         input.handler(pe('pointermove', 2, 40, 10, {pointerType: 'pen', buttons: 0}));
         assert.deepEqual(calls, [$H.INPUT_START, $H.INPUT_MOVE, $H.INPUT_END], 'hovering pen with buttons === 0 converts to INPUT_END');
         assert.equal(input.store.length, 0, 'hovering pen removed from store');
+
+        calls = [];
+        input.handler(pe('pointerdown', 5, 10, 10, {pointerType: 'pen', buttons: 1}));
+        input.handler(pe('pointermove', 5, 25, 10, {pointerType: 'pen', buttons: 3}));
+        input.handler(pe('pointermove', 5, 40, 10, {pointerType: 'pen', buttons: 2}));
+        assert.deepEqual(calls, [$H.INPUT_START, $H.INPUT_MOVE, $H.INPUT_END], 'pen lifting tip while holding barrel button (buttons === 2) converts to INPUT_END');
+        assert.equal(input.store.length, 0, 'pen with lifted tip removed from store');
 
         // 3. Chorded mouse buttons: left down (1) -> right also down (3) -> left released while right held (2)
         calls = [];

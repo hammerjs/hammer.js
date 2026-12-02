@@ -129,7 +129,7 @@
         assert.equal(midStream.deltaY, 0, 'missing offsetDelta deltaY initializes cleanly');
     });
 
-    QUnit.test('session.firstMultiple clears on lift-and-retouch, rebases on 3->2 liftoff and lower-ID insertion, and guards empty pointers/normalizeAngle(-0)', function(assert) {
+    QUnit.test('session.firstMultiple clears on lift-and-retouch, rebases on 3->2 liftoff and lower-ID insertion, and keeps distance continuous', function(assert) {
         manager = new Hammer.Manager(el, {recognizers: []});
 
         // 1. Lift-and-retouch without 1-finger move clears stale firstMultiple
@@ -173,12 +173,12 @@
         assert.ok(Math.abs(inserted.scale - 2) < 1e-6, 'inserting lower-ID pointer preserves current scale (2) without jumping');
         assert.ok(Math.abs(inserted.rotation) < 1e-6, 'inserting lower-ID pointer preserves current rotation (0) without jumping');
 
-        // 4. Empty pointers array does not throw when firstMultiple was active
-        var emptyOut = feed(manager, $H.INPUT_CANCEL, [], [], 40);
-        assert.strictEqual(emptyOut.scale, 1, 'empty pointers clears firstMultiple cleanly without throwing');
-
-        // 5. normalizeAngle(-0) returns +0
-        assert.strictEqual(1 / $H.normalizeAngle(-0), Infinity, 'normalizeAngle(-0) returns +0 instead of -0');
+        // 4. 3->2 liftoff of 3rd pointer keeps distance continuous with rebased deltaX/deltaY
+        manager.session = {};
+        feed(manager, $H.INPUT_START, [p1, p2, p3], [p1, p2, p3], 10);
+        feed(manager, $H.INPUT_END, [p1, p2, p3], [p3], 20);
+        var afterLift3 = feed(manager, $H.INPUT_MOVE, [p1, p2], [p1], 30);
+        assert.strictEqual(afterLift3.distance, 0, '3->2 liftoff of 3rd finger with 0px movement keeps distance === 0');
     });
 
     QUnit.test('session.prevInput is cleared on final INPUT_END and INPUT_CANCEL', function(assert) {

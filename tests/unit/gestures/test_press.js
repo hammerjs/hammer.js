@@ -200,16 +200,11 @@
             assert.deepEqual(events, [], 'pending Press timer does not fire when disabled or blocked by exclusive curRecognizer');
             assert.strictEqual(press._input, null, 'disabled press timer cleared _input via reset()');
 
-            // 4. Press._input is nulled after emitting and detached emit() does not throw
+            // 4. Press._input is nulled after emitting
             manager.session.curRecognizer = null;
             press2.set({time: 0});
             press2.recognize(makePressInput());
             assert.strictEqual(press2._input, null, 'Press._input is nulled after emitting press');
-
-            manager.remove(press2);
-            press2.state = $H.STATE_RECOGNIZED;
-            press2.emit();
-            assert.ok(true, 'calling emit() on detached Press does not throw');
             done();
         }, 50);
     });

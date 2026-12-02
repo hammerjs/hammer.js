@@ -35,11 +35,8 @@ inherit(PanRecognizer, AttrRecognizer, {
     directionTest: function(input) {
         var options = this.options;
         var optDirection = options.direction;
-        if (!(optDirection & DIRECTION_ALL)) {
-            return false;
-        }
         var distance = input.distance;
-        var direction = input.direction;
+        var direction;
         var x = input.deltaX;
         var y = input.deltaY;
         var isHorizontal = !!(optDirection & DIRECTION_HORIZONTAL);
@@ -52,7 +49,7 @@ inherit(PanRecognizer, AttrRecognizer, {
         } else if (isVertical && !isHorizontal) {
             distance = abs(y);
             direction = getAxisDirection(y, DIRECTION_UP, DIRECTION_DOWN);
-        } else if (optDirection !== DIRECTION_ALL || !(direction & optDirection)) {
+        } else {
             direction = getDirection(x, y);
         }
 

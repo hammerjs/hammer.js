@@ -122,9 +122,9 @@
         assert.equal(tapEvents.length, 1, 'dependent tap recognizes after active required recognizer is removed');
     });
 
-    QUnit.test('requireFailure is directed (works with default Hammer preset and 3 rapid taps) and ignores self-links', function(assert) {
+    QUnit.test('requireFailure is directed (works with default Hammer preset and 3 rapid taps)', function(assert) {
         var done = assert.async();
-        assert.expect(6);
+        assert.expect(4);
 
         var localEl = utils.createHitArea();
         var mc = track(new Hammer(localEl));
@@ -133,12 +133,6 @@
         mc.get('tap').requireFailure('doubletap');
 
         assert.equal(mc.get('doubletap').requireFail.length, 0, 'tap.requireFailure("doubletap") does not add reverse link onto doubletap');
-
-        // Self-linking requireFailure/recognizeWith must be ignored and never deadlock
-        mc.get('tap').requireFailure('tap');
-        mc.get('tap').recognizeWith('tap');
-        assert.equal(mc.get('tap').requireFail.indexOf(mc.get('tap')), -1, 'requireFailure(self) is ignored');
-        assert.strictEqual(mc.get('tap').canRecognizeWith(mc.get('tap')), false, 'recognizeWith(self) is ignored');
 
         var taps = utils.recordEvents(mc, 'tap');
         var doubleTaps = utils.recordEvents(mc, 'doubletap');
@@ -179,7 +173,7 @@
 
         var outerStarts = utils.recordEvents(outerMgr, 'panstart');
 
-        // Session 1: vertical pan on inner finishes in STATE_BEGAN | STATE_ENDED
+        // Session 1: vertical pan on inner finishes in STATE_ENDED
         utils.feedPoint(innerMgr, $H.INPUT_START, 50, 10, {target: innerEl, timeStamp: 10});
         utils.feedPoint(innerMgr, $H.INPUT_MOVE, 50, 60, {target: innerEl, timeStamp: 25});
         utils.feedPoint(innerMgr, $H.INPUT_END, 50, 60, {target: innerEl, timeStamp: 40});

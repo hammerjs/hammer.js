@@ -5,7 +5,8 @@
             timeStamp: timeStamp,
             deltaX: deltaX,
             deltaY: deltaY,
-            pointers: [{}]
+            pointers: [{}],
+            srcEvent: {}
         }, extra);
         $H.computeIntervalInputData(session, inp);
         session.prevInput = inp;
@@ -130,7 +131,7 @@
         ]);
         assert.ok(Math.abs(vsyncMove.velocityX - 2.0) < 1e-6, 'stale VSync timestamp at same position as last coalesced event does not halve velocity');
 
-        // Multi-pointer coalesced move scales delta by 1 / pointers.length (centroid velocity)
+        // Multi-pointer move skips single-pointer coalesced ingestion and uses centroid delta directly
         var multiSession = {};
         feedFrame(multiSession, Hammer.INPUT_START, 2000, 0, 0, 0, 0, 6000, null, [{clientX: 0, clientY: 0}, {clientX: 100, clientY: 0}]);
         var mMove = feedFrame(
@@ -138,7 +139,7 @@
             [{timeStamp: 6005, clientX: 10, clientY: 0}, {timeStamp: 6010, clientX: 20, clientY: 0}],
             [{clientX: 20, clientY: 0}, {clientX: 100, clientY: 0}]
         );
-        assert.ok(Math.abs(mMove.velocityX - 1.0) < 1e-6, '2-pointer coalesced centroid velocity is 1.0 px/ms');
+        assert.ok(Math.abs(mMove.velocityX - 1.0) < 1e-6, '2-pointer centroid velocity is 1.0 px/ms');
     });
 
     QUnit.test('multi-pointer coalesced events, staggered/sub-ms hardware timestamps, and stationary-move flicks', function(assert) {

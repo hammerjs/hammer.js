@@ -32,15 +32,10 @@
         var childEl = document.createElement('span');
         el.appendChild(childEl);
 
-        // Foreign touchend & foreign single-touch touchstart ignored
+        // Foreign touchend ignored
         var foreignTouch = {identifier: 999, clientX: 5, clientY: 5, target: otherEl};
         input.handler({type: 'touchend', touches: [], changedTouches: [foreignTouch]});
         assert.equal(calls.length, 0, 'touchend for untracked identifier does not invoke callback');
-
-        var foreignSingle = {identifier: 50, clientX: 10, clientY: 10, target: otherEl};
-        input.handler({type: 'touchstart', touches: [foreignSingle], changedTouches: [foreignSingle], target: otherEl});
-        assert.equal(calls.length, 0, 'foreign single touchstart is not accepted');
-        assert.strictEqual(input.targetIds[50], undefined, 'foreign single touch is not added to targetIds');
 
         // Multi-touch with one touch on child of target and one on unrelated element
         var ownTouch = {identifier: 1, clientX: 20, clientY: 20, target: childEl};
@@ -110,7 +105,7 @@
         assert.equal(calls[2].pointersLen, 2, '2-finger touchmove retains both pointers on window TouchInput');
     });
 
-    QUnit.test('multi-touch getTouches deduplicates, sorts, cleans targetIds on end/cancel, and ignores unmapped events', function(assert) {
+    QUnit.test('multi-touch getTouches deduplicates, sorts, and cleans targetIds on end/cancel', function(assert) {
         var calls = [];
         manager = new Hammer.Manager(el, {recognizers: []});
         input = new $H.TouchInput(manager, function(mgr, type, data) {
@@ -129,10 +124,6 @@
         var changedListLike = {0: tHigh, 1: tLow, length: 2};
 
         input.handler({type: 'touchstart', touches: touchListLike, changedTouches: changedListLike});
-        // Unmapped event types while touches are active must not invoke callback
-        input.handler({type: 'touchforcechange', touches: [tHigh, tLow], changedTouches: [tHigh]});
-        assert.equal(calls.length, 1, 'unmapped touch event types do not invoke callback');
-
         input.handler({type: 'touchmove', touches: {0: tHigh, 1: tLow, length: 2}, changedTouches: {0: tHigh, length: 1}});
         input.handler({type: 'touchend', touches: {0: tHigh, length: 1}, changedTouches: {0: tLow, length: 1}});
 

@@ -2,7 +2,7 @@ var MOBILE_REGEX = /mobile|tablet|ip(ad|hone|od)|android/i;
 
 var SUPPORT_TOUCH = ('ontouchstart' in window);
 var SUPPORT_POINTER_EVENTS = prefixed(window, 'PointerEvent') !== undefined;
-var SUPPORT_ONLY_TOUCH = SUPPORT_TOUCH && typeof navigator !== 'undefined' && navigator && MOBILE_REGEX.test(navigator.userAgent);
+var SUPPORT_ONLY_TOUCH = SUPPORT_TOUCH && MOBILE_REGEX.test(navigator.userAgent);
 
 var INPUT_TYPE_TOUCH = 'touch';
 var INPUT_TYPE_PEN = 'pen';
@@ -71,7 +71,7 @@ function Input(manager, callback) {
         } else if (!manager._wasDisabled) {
             manager._wasDisabled = true;
             manager.stop(true);
-            (manager.input || self).reset();
+            manager.input.reset();
         }
     };
 
@@ -98,12 +98,13 @@ Input.prototype = {
      * bind the events
      */
     init: function() {
-        this._evTargetOptions = (this.evTarget && inStr(this.evTarget, 'touch')) ? getTouchListenerOptions(this.manager) : false;
-        this._evWinOptions = (this.evWin && inStr(this.evWin, 'touch')) ? getTouchListenerOptions(this.manager) : false;
+        var touchOpts = ((this.evTarget && this.evTarget.indexOf('touch') > -1) ||
+            (this.evWin && this.evWin.indexOf('touch') > -1)) ? getTouchListenerOptions(this.manager) : false;
+        this._touchOpts = touchOpts;
         this._evWinTarget = this.evWin ? getWindowForElement(this.target || this.element) : null;
         this.evEl && addEventListeners(this.element, this.evEl, this.domHandler);
-        this.evTarget && updateInputListeners(this.target, this.evTarget, this.domHandler, this._evTargetOptions, 'addEventListener');
-        this._evWinTarget && updateInputListeners(this._evWinTarget, this.evWin, this.domHandler, this._evWinOptions, 'addEventListener');
+        this.evTarget && addInputListeners(this.target, this.evTarget, this.domHandler, touchOpts);
+        this._evWinTarget && addInputListeners(this._evWinTarget, this.evWin, this.domHandler, touchOpts);
     },
 
     /**
@@ -112,27 +113,23 @@ Input.prototype = {
     destroy: function() {
         this.reset();
         this.evEl && removeEventListeners(this.element, this.evEl, this.domHandler);
-        this.evTarget && updateInputListeners(this.target, this.evTarget, this.domHandler, this._evTargetOptions, 'removeEventListener');
-        if (this.evWin) {
-            var winTarget = this._evWinTarget || ((this.target || this.element) ? getWindowForElement(this.target || this.element) : null);
-            winTarget && updateInputListeners(winTarget, this.evWin, this.domHandler, this._evWinOptions, 'removeEventListener');
-        }
+        this.evTarget && removeEventListeners(this.target, this.evTarget, this.domHandler);
+        this._evWinTarget && removeEventListeners(this._evWinTarget, this.evWin, this.domHandler);
         this._evWinTarget = null;
     }
 };
 
 /**
- * bind or unbind input DOM listeners, applying passive touch options only to scroll-blocking touchstart/touchmove
+ * bind input DOM listeners, applying passive touch options only to scroll-blocking touchstart/touchmove
  * @param {EventTarget} target
  * @param {String} types
  * @param {Function} handler
  * @param {Boolean|Object} touchOptions
- * @param {String} method 'addEventListener' or 'removeEventListener'
  */
-function updateInputListeners(target, types, handler, touchOptions, method) {
+function addInputListeners(target, types, handler, touchOptions) {
     each(splitStr(types), function(type) {
         var opts = (touchOptions && (type === 'touchstart' || type === 'touchmove')) ? touchOptions : false;
-        target[method](type, handler, opts);
+        target.addEventListener(type, handler, opts);
     });
 }
 
@@ -146,13 +143,10 @@ function syncTouchListeners(manager) {
         return;
     }
     var touchInput = input.touch || input;
-    var hasTouchTarget = touchInput.evTarget && inStr(touchInput.evTarget, 'touch');
-    var hasTouchWin = touchInput.evWin && inStr(touchInput.evWin, 'touch');
-    if (!hasTouchTarget && !hasTouchWin) {
+    if (!touchInput._touchOpts) {
         return;
     }
-    var curOpts = hasTouchTarget ? touchInput._evTargetOptions : touchInput._evWinOptions;
-    if (Boolean(curOpts && curOpts.passive) !== Boolean(getTouchListenerOptions(manager).passive)) {
+    if (touchInput._touchOpts !== getTouchListenerOptions(manager)) {
         manager.stop(true);
         if (input !== touchInput) {
             input.reset();
@@ -168,15 +162,9 @@ function syncTouchListeners(manager) {
  * @returns {Boolean|Object}
  */
 function getTouchListenerOptions(manager) {
-    if (!SUPPORT_PASSIVE_EVENTS) {
-        return false;
-    }
     var touchAction = manager.touchAction;
-    if (!touchAction) {
-        return NON_PASSIVE_LISTENER_OPTIONS;
-    }
     var actions = touchAction.actions;
-    if (touchAction.appliedNative || !actions ||
+    if (touchAction.appliedNative ||
         actions === TOUCH_ACTION_AUTO || actions === TOUCH_ACTION_MANIPULATION) {
         return PASSIVE_LISTENER_OPTIONS;
     }
@@ -215,7 +203,7 @@ function createInputInstance(manager) {
  */
 function isAllowedPointerType(manager, pointerType) {
     var allowed = manager.options.pointerTypes;
-    return !allowed || inArray(allowed, pointerType) > -1;
+    return !allowed || allowed.indexOf(pointerType) > -1;
 }
 
 /**
@@ -277,14 +265,6 @@ function getPointerId(pointer) {
     return pointer.pointerId !== undefined ? pointer.pointerId : pointer.identifier;
 }
 
-function hasSamePrimaryPointerPair(startPointers, pointers) {
-    if (startPointers.length < 2 || pointers.length < 2) {
-        return false;
-    }
-    return startPointers[0].pointerId === getPointerId(pointers[0]) &&
-        startPointers[1].pointerId === getPointerId(pointers[1]);
-}
-
 /**
  * extend the data with some usable properties like scale, rotate, velocity etc
  * @param {Manager} manager
@@ -296,43 +276,43 @@ function computeInputData(manager, input) {
     var pointersLength = pointers.length;
     var timeStamp = now();
 
-    // store the first input to calculate the distance and direction
-    if (!session.firstInput) {
-        session.firstInput = simpleCloneInputData(input, timeStamp);
+    if (session.startTime === undefined) {
+        session.startTime = timeStamp;
     }
 
     // to compute scale and rotation we need to store the multiple touches
     var isNewMultiple = false;
     if (pointersLength > 1) {
-        if (!session.firstMultiple || !hasSamePrimaryPointerPair(session.firstMultiple.pointers, pointers)) {
-            var prevForRebase = session.firstMultiple && session.prevInput;
-            var fm = session.firstMultiple = simpleCloneInputData(input, timeStamp);
-            fm.baseScale = prevForRebase ? prevForRebase.scale : 1;
-            fm.baseRotation = prevForRebase ? prevForRebase.rotation : 0;
-            fm.startDist = getDistance(fm.pointers[0], fm.pointers[1], PROPS_CLIENT_XY);
-            fm.startAngle = fm.startDist ? getAngle(fm.pointers[1], fm.pointers[0], PROPS_CLIENT_XY) : 0;
+        var fm = session.firstMultiple;
+        var p0 = getPointerId(pointers[0]);
+        var p1 = getPointerId(pointers[1]);
+        if (!fm || fm.p0 !== p0 || fm.p1 !== p1) {
+            var prevForRebase = fm && session.prevInput;
+            var startDist = getDistance(pointers[0], pointers[1], PROPS_CLIENT_XY);
+            session.firstMultiple = {
+                p0: p0,
+                p1: p1,
+                baseScale: prevForRebase ? prevForRebase.scale : 1,
+                baseRotation: prevForRebase ? prevForRebase.rotation : 0,
+                startDist: startDist,
+                startAngle: startDist ? getAngle(pointers[1], pointers[0]) : 0
+            };
             isNewMultiple = true;
         }
     } else {
         session.firstMultiple = false;
     }
 
-    var firstInput = session.firstInput;
     var firstMultiple = session.firstMultiple;
 
     input.center = getCenter(pointers);
     input.timeStamp = timeStamp;
-    input.deltaTime = input.timeStamp - firstInput.timeStamp;
+    input.deltaTime = timeStamp - session.startTime;
 
     computeDeltaXY(session, input);
     input.offsetDirection = getDirection(input.deltaX, input.deltaY);
-    if (firstMultiple) {
-        input.angle = getAngle(firstMultiple.center, input.center);
-        input.distance = getDistance(firstMultiple.center, input.center);
-    } else {
-        input.angle = Math.atan2(input.deltaY, input.deltaX) * 180 / Math.PI;
-        input.distance = Math.sqrt((input.deltaX * input.deltaX) + (input.deltaY * input.deltaY));
-    }
+    input.angle = Math.atan2(input.deltaY, input.deltaX) * 180 / Math.PI;
+    input.distance = Math.sqrt((input.deltaX * input.deltaX) + (input.deltaY * input.deltaY));
 
     var overallVelocityX = input.deltaTime ? (input.deltaX / input.deltaTime) : 0;
     var overallVelocityY = input.deltaTime ? (input.deltaY / input.deltaTime) : 0;
@@ -347,18 +327,14 @@ function computeInputData(manager, input) {
         input.scale = firstMultiple.baseScale;
         input.rotation = firstMultiple.baseRotation;
     } else {
-        var hasPrevMultiple = session.prevInput && session.prevInput.pointers.length > 1;
         var endDist = getDistance(pointers[0], pointers[1], PROPS_CLIENT_XY);
+        var prevRot = session.prevInput.rotation;
         input.scale = firstMultiple.baseScale * (firstMultiple.startDist ? (endDist / firstMultiple.startDist) : 1);
-        if (!endDist) {
-            input.rotation = hasPrevMultiple ? session.prevInput.rotation : firstMultiple.baseRotation;
+        if (!endDist || !firstMultiple.startDist) {
+            input.rotation = prevRot;
         } else {
-            var rawRot = firstMultiple.startDist ?
-                normalizeAngle(getAngle(pointers[1], pointers[0], PROPS_CLIENT_XY) - firstMultiple.startAngle) : 0;
-            input.rotation = firstMultiple.baseRotation + rawRot;
-            if (hasPrevMultiple) {
-                input.rotation = session.prevInput.rotation + normalizeAngle(input.rotation - session.prevInput.rotation);
-            }
+            var targetRot = firstMultiple.baseRotation + getAngle(pointers[1], pointers[0]) - firstMultiple.startAngle;
+            input.rotation = prevRot + normalizeAngle(targetRot - prevRot);
         }
     }
     if ((input.eventType & (INPUT_END | INPUT_CANCEL)) &&
@@ -374,7 +350,7 @@ function computeInputData(manager, input) {
     var target = manager.element;
     var srcEvent = input.srcEvent;
     var srcEventTarget = srcEvent.target;
-    if ((!srcEventTarget || srcEventTarget.shadowRoot) && srcEvent.composedPath) {
+    if (srcEventTarget && srcEventTarget.shadowRoot && srcEvent.composedPath) {
         srcEventTarget = srcEvent.composedPath()[0] || srcEventTarget;
     }
     if (srcEventTarget !== target && hasParent(srcEventTarget, target)) {
@@ -436,7 +412,8 @@ function computeIntervalInputData(session, input) {
         return;
     }
 
-    var timeStamp = (srcEvent && srcEvent.timeStamp > 0) ? srcEvent.timeStamp : input.timeStamp;
+    var hasHwTime = srcEvent.timeStamp > 0;
+    var timeStamp = hasHwTime ? srcEvent.timeStamp : input.timeStamp;
 
     if (eventType === INPUT_END) {
         if (samples.length > 0) {
@@ -451,7 +428,7 @@ function computeIntervalInputData(session, input) {
             }
         }
     } else {
-        var capturedByCoalesced = eventType === INPUT_MOVE &&
+        var capturedByCoalesced = eventType === INPUT_MOVE && hasHwTime &&
             !(session.prevInput && (session.prevInput.eventType & (INPUT_END | INPUT_CANCEL))) &&
             ingestCoalescedSamples(samples, input, srcEvent, timeStamp, x, y);
         if (!capturedByCoalesced) {
@@ -479,8 +456,7 @@ function computeIntervalInputData(session, input) {
  * @returns {Boolean} true if the final coalesced sample already captured (x, y) within the active window
  */
 function ingestCoalescedSamples(samples, input, srcEvent, timeStamp, x, y) {
-    if (input.pointers.length !== 1 || !srcEvent || !(srcEvent.timeStamp > 0) ||
-        typeof srcEvent.getCoalescedEvents !== TYPE_FUNCTION) {
+    if (input.pointers.length !== 1 || typeof srcEvent.getCoalescedEvents !== TYPE_FUNCTION) {
         return false;
     }
 
@@ -612,47 +588,12 @@ function computeWeightedVelocity(samples, input) {
 }
 
 /**
- * create a simple clone from the input used for storage of firstInput and firstMultiple
- * @param {Object} input
- * @param {Number} [timeStamp]
- * @returns {Object} clonedInputData
- */
-function simpleCloneInputData(input, timeStamp) {
-    // make a simple copy of the pointers because we will get a reference if we don't
-    // we only need clientXY and pointer identity for the calculations
-    var pointers = [];
-    var i = 0;
-    while (i < input.pointers.length) {
-        var pointer = input.pointers[i];
-        pointers[i] = {
-            clientX: pointer.clientX,
-            clientY: pointer.clientY,
-            pointerId: getPointerId(pointer)
-        };
-        i++;
-    }
-
-    return {
-        timeStamp: timeStamp !== undefined ? timeStamp : now(),
-        pointers: pointers,
-        center: getCenter(pointers)
-    };
-}
-
-/**
  * get the center of all the pointers
  * @param {Array} pointers
  * @return {Object} center contains `x` and `y` properties
  */
 function getCenter(pointers) {
     var pointersLength = pointers.length;
-
-    if (!pointersLength) {
-        return {
-            x: 0,
-            y: 0
-        };
-    }
 
     // no need to loop when only one touch
     if (pointersLength === 1) {
@@ -710,19 +651,13 @@ function getDistance(p1, p2, props) {
 }
 
 /**
- * calculate the angle between two coordinates
+ * calculate the angle between two pointer coordinates
  * @param {Object} p1
  * @param {Object} p2
- * @param {Array} [props] containing x and y keys
  * @return {Number} angle
  */
-function getAngle(p1, p2, props) {
-    if (!props) {
-        props = PROPS_XY;
-    }
-    var x = p2[props[0]] - p1[props[0]],
-        y = p2[props[1]] - p1[props[1]];
-    return Math.atan2(y, x) * 180 / Math.PI;
+function getAngle(p1, p2) {
+    return Math.atan2(p2.clientY - p1.clientY, p2.clientX - p1.clientX) * 180 / Math.PI;
 }
 
 /**
@@ -737,5 +672,5 @@ function normalizeAngle(angle) {
     } else if (angle < -180) {
         angle += 360;
     }
-    return angle || 0;
+    return angle;
 }

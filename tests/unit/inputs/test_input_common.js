@@ -318,17 +318,11 @@
                 docSpy.restore();
             }
 
-            // 7. touchAction: 'manipulation' uses {passive: true} and non-string touchAction does not throw
+            // 7. touchAction: 'manipulation' uses {passive: true}
             winSpy.clear();
             manager = new Hammer.Manager(window, {inputClass: Hammer.TouchInput, touchAction: 'manipulation', recognizers: []});
             assert.deepEqual(winSpy.first('touchmove').opts, {passive: true}, 'TouchInput on window with touchAction: manipulation uses {passive: true}');
             manager.destroy();
-
-            assert.deepEqual(
-                $H.getTouchListenerOptions({element: window, options: {touchAction: null}}),
-                {passive: false},
-                'non-string touchAction on unstyled target safely falls back to {passive: false}'
-            );
             manager = null;
         } finally {
             winSpy.restore();

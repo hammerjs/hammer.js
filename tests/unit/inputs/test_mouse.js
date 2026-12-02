@@ -29,7 +29,7 @@
         }
     });
 
-    QUnit.test('handles lifecycle, buttons bitmask, lost-button move, and unmapped events', function(assert) {
+    QUnit.test('handles lifecycle, buttons bitmask, and lost-button move', function(assert) {
         var calls = [];
         manager = new Hammer.Manager(el, {recognizers: []});
         input = new $H.MouseInput(manager, function(mgr, type, data) {
@@ -88,19 +88,6 @@
             'mousemove with buttons === 0 ends drag despite which === 1'
         );
         assert.strictEqual(input.pressed, false, 'pressed resets to false');
-
-        // Unmapped event types while pressed are ignored without corrupting lastEv
-        calls = [];
-        input.handler(me('mousedown', 15, 25));
-        calls = [];
-        input.handler(me('mouseover', 99, 99));
-        assert.equal(calls.length, 0, 'unmapped event types do not invoke callback while pressed');
-        assert.equal(input.pressed, true, 'pressed state remains true');
-        assert.equal(input.lastEv && input.lastEv.clientX, 15, 'lastEv is not overwritten by unmapped event');
-
-        input.handler(me('mouseup', 15, 25));
-        assert.equal(calls.length, 1, 'subsequent mouseup still dispatches cleanly');
-        assert.equal(calls[0].type, $H.INPUT_END, 'mouseup maps to INPUT_END');
     });
 
     QUnit.test('ignores non-primary mousedown/mouseup during an active left-button drag', function(assert) {

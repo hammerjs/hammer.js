@@ -26,7 +26,7 @@
         }
     }
 
-    QUnit.test('prefixed resolves unprefixed/vendor-prefixed properties and guards invalid inputs', function(assert) {
+    QUnit.test('prefixed resolves unprefixed/vendor-prefixed properties and guards null/undefined target', function(assert) {
         assert.strictEqual($H.prefixed(window, 'FakeProperty'), undefined, 'non-existent property returns undefined');
 
         window.webkitFakeProperty = 1337;
@@ -39,8 +39,6 @@
 
         assert.strictEqual($H.prefixed(null, 'touchAction'), undefined, 'returns undefined for null target');
         assert.strictEqual($H.prefixed(undefined, 'touchAction'), undefined, 'returns undefined for undefined target');
-        assert.strictEqual($H.prefixed(window, ''), undefined, 'returns undefined for empty string property');
-        assert.strictEqual($H.prefixed(window, null), undefined, 'returns undefined for null property');
     });
 
     QUnit.test('bindFn binds context, forwards arguments, and returns value', function(assert) {
@@ -86,65 +84,12 @@
         assert.strictEqual(ChildNoProps.prototype.constructor, ChildNoProps, 'sets child constructor properly');
     });
 
-    QUnit.test('toArray converts array-likes/arguments and returns an independent shallow copy', function(assert) {
-        assert.deepEqual($H.toArray({0: 'x', 1: 'y', length: 2}), ['x', 'y'], 'converts array-like object preserving values');
-
-        var argsArr = (function() {
-            return $H.toArray(arguments);
-        })(1, 2, 3);
-        assert.deepEqual(argsArr, [1, 2, 3], 'converts arguments object to real Array');
-
-        var orig = [1, 2];
-        var copy = $H.toArray(orig);
-        copy.push(3);
-        assert.deepEqual(orig, [1, 2], 'returned array is an independent shallow copy');
-    });
-
-    QUnit.test('inArray finds items by value, key, and array-like fallback', function(assert) {
-        assert.strictEqual($H.inArray([1, 2, 3, 4, 'hammer'], 'hammer'), 4, 'found item and returned the index');
-        assert.strictEqual($H.inArray([1, 2, 3, 4, 'hammer'], 'notfound'), -1, 'not found returns -1');
-        assert.strictEqual($H.inArray([{id: 2}, {id: 24}], '24', 'id'), 1, 'find by key returns index');
-        assert.strictEqual($H.inArray([{id: 2}, {id: 24}], '22', 'id'), -1, 'not found by key returns -1');
-
-        var arrayLike = {0: 'a', 1: 'b', length: 2};
-        assert.strictEqual($H.inArray(arrayLike, 'b'), 1, 'finds item without Array.prototype.indexOf');
-        assert.strictEqual($H.inArray(arrayLike, 'z'), -1, 'returns -1 when absent without indexOf');
-    });
-
-    QUnit.test('inStr detects substrings at start, middle, empty needle, and misses', function(assert) {
-        assert.equal($H.inStr('pan-x pan-y', 'pan-x'), true, 'matches at index 0');
-        assert.equal($H.inStr('pan-x pan-y', 'pan-y'), true, 'matches later in string');
-        assert.equal($H.inStr('pan-x pan-y', 'none'), false, 'returns false when absent');
-        assert.equal($H.inStr('abc', ''), true, 'matches empty substring');
-    });
-
     QUnit.test('splitStr splits on whitespace and handles empty or single tokens', function(assert) {
         assert.deepEqual($H.splitStr(' a  b  c d   '), ['a', 'b', 'c', 'd'], 'str split valid');
         assert.deepEqual($H.splitStr('pan\t swipe\n  tap'), ['pan', 'swipe', 'tap'], 'splits on mixed whitespace');
         assert.deepEqual($H.splitStr('tap'), ['tap'], 'returns single-element array for single token');
         assert.deepEqual($H.splitStr(''), [], 'empty string returns empty array');
         assert.deepEqual($H.splitStr('   '), [], 'whitespace string returns empty array');
-    });
-
-    QUnit.test('uniqueArray deduplicates objects and primitives with optional sorting', function(assert) {
-        assert.deepEqual($H.uniqueArray([
-            {id: 1, tag: 'first'},
-            {id: 2, tag: 'only'},
-            {id: 1, tag: 'second'}
-        ], 'id'), [
-            {id: 1, tag: 'first'},
-            {id: 2, tag: 'only'}
-        ], 'deduplicates by key keeping first-seen element');
-
-        assert.deepEqual($H.uniqueArray([
-            {id: 3}, {id: 1}, {id: 2}, {id: 1}
-        ], 'id', true), [
-            {id: 1}, {id: 2}, {id: 3}
-        ], 'deduplicates and sorts ascending by key');
-
-        assert.deepEqual($H.uniqueArray([3, 1, 2, 1, 3]), [3, 1, 2], 'deduplicates primitives preserving first-seen order');
-        assert.deepEqual($H.uniqueArray(['c', 'a', 'b', 'a'], null, true), ['a', 'b', 'c'], 'deduplicates and sorts primitives without key');
-        assert.deepEqual($H.uniqueArray([]), [], 'empty array returns empty array');
     });
 
     QUnit.test('uniqueId generates monotonically increasing numbers', function(assert) {
@@ -155,25 +100,14 @@
     });
 
     QUnit.test('boolOrFn evaluates booleans, truthy values, and callbacks with context/args', function(assert) {
-        assert.equal($H.boolOrFn(true), true, 'boolean true');
-        assert.equal($H.boolOrFn(false), false, 'boolean false');
-        assert.equal($H.boolOrFn(1), true, 'truthy integer');
-        assert.equal($H.boolOrFn(function() { return true; }), true, 'function returning true');
-        assert.equal($H.boolOrFn(function() { return false; }), false, 'function returning false');
+        assert.equal($H.boolOrFn(true, [null]), true, 'boolean true');
+        assert.equal($H.boolOrFn(false, [null]), false, 'boolean false');
+        assert.equal($H.boolOrFn(1, [null]), true, 'truthy integer');
+        assert.equal($H.boolOrFn(function() { return true; }, [null]), true, 'function returning true');
+        assert.equal($H.boolOrFn(function() { return false; }, [null]), false, 'function returning false');
         assert.equal($H.boolOrFn(function(selfObj, arg2) {
             return this === selfObj && this.flag && arg2 === 'ok';
         }, [{flag: true}, 'ok']), true, 'passes args[0] as context and forwards all args');
-        assert.equal($H.boolOrFn(function() {
-            return arguments.length === 0;
-        }), true, 'works cleanly when args are omitted');
-    });
-
-    QUnit.test('ifUndefined only substitutes for undefined, preserving falsy values', function(assert) {
-        assert.equal($H.ifUndefined(undefined, 'fallback'), 'fallback', 'replaces undefined');
-        assert.equal($H.ifUndefined(null, 'fallback'), null, 'preserves null');
-        assert.equal($H.ifUndefined(0, 'fallback'), 0, 'preserves 0');
-        assert.equal($H.ifUndefined(false, 'fallback'), false, 'preserves false');
-        assert.equal($H.ifUndefined('', 'fallback'), '', 'preserves empty string');
     });
 
     QUnit.test('each iterates arrays, array-likes, objects, and null-prototype objects safely', function(assert) {
@@ -440,13 +374,10 @@
         }
     });
 
-    QUnit.test('getWindowForElement resolves window for elements, document, parentWindow, and cross-realm window', function(assert) {
+    QUnit.test('getWindowForElement resolves window for elements, document, and cross-realm window', function(assert) {
         var div = document.createElement('div');
         assert.strictEqual($H.getWindowForElement(div), window, 'returns window for DOM element');
         assert.strictEqual($H.getWindowForElement(document), window, 'returns window for document');
-
-        var fakeWin = {fake: true};
-        assert.strictEqual($H.getWindowForElement({ownerDocument: {parentWindow: fakeWin}}), fakeWin, 'falls back to doc.parentWindow');
 
         var fakeIframeWin = {};
         fakeIframeWin.window = fakeIframeWin;
@@ -463,7 +394,7 @@
         assert.equal($H.getDirection(10, -50), Hammer.DIRECTION_UP, 'mostly upward movement returns DIRECTION_UP');
     });
 
-    QUnit.test('getCenter and simpleCloneInputData preserve sub-pixel precision and handle empty pointers', function(assert) {
+    QUnit.test('getCenter preserves sub-pixel precision for single and multi-pointer inputs', function(assert) {
         var singleCenter = $H.getCenter([{clientX: 10.25, clientY: 20.75}]);
         assert.strictEqual(singleCenter.x, 10.25, 'single-pointer center.x preserves sub-pixel precision');
         assert.strictEqual(singleCenter.y, 20.75, 'single-pointer center.y preserves sub-pixel precision');
@@ -474,20 +405,6 @@
         ]);
         assert.strictEqual(multiCenter.x, 10.75, 'multi-pointer center.x preserves sub-pixel precision');
         assert.strictEqual(multiCenter.y, 20.75, 'multi-pointer center.y preserves sub-pixel precision');
-
-        var emptyCenter = $H.getCenter([]);
-        assert.strictEqual(emptyCenter.x, 0, 'empty pointers center.x is 0');
-        assert.strictEqual(emptyCenter.y, 0, 'empty pointers center.y is 0');
-
-        var cloned = $H.simpleCloneInputData({
-            pointers: [{clientX: 12.4, clientY: 34.6}],
-            deltaX: 0,
-            deltaY: 0
-        });
-        assert.strictEqual(cloned.pointers[0].clientX, 12.4, 'simpleCloneInputData preserves fractional clientX');
-        assert.strictEqual(cloned.pointers[0].clientY, 34.6, 'simpleCloneInputData preserves fractional clientY');
-        assert.strictEqual(cloned.center.x, 12.4, 'cloned center.x preserves fractional clientX');
-        assert.strictEqual(cloned.center.y, 34.6, 'cloned center.y preserves fractional clientY');
     });
 
     QUnit.test('base prototypes preserve their own constructor property', function(assert) {

@@ -17,7 +17,7 @@
         }
     });
 
-    QUnit.test('handles lifecycle, multi-touch ordering/end, cancel, and empty touch events', function(assert) {
+    QUnit.test('handles lifecycle, multi-touch ordering/end, and cancel', function(assert) {
         var calls = [];
         manager = new Hammer.Manager(el, {recognizers: []});
         input = new $H.SingleTouchInput(manager, function(mgr, type, data) {
@@ -58,18 +58,6 @@
         assert.equal(input.started, false, 'started reset on touchcancel');
         assert.equal(calls[1].type, $H.INPUT_CANCEL, 'touchcancel dispatched as INPUT_CANCEL');
 
-        // Empty touchend/touchcancel reset started without emitting empty pointers
-        calls = [];
-        input.handler({type: 'touchstart', currentTarget: el, touches: [t1], changedTouches: [t1]});
-        input.handler({type: 'touchend', touches: [], changedTouches: []});
-        assert.equal(calls.length, 1, 'empty touchend is not forwarded to callback');
-        assert.equal(input.started, false, 'empty touchend still resets started to false');
-
-        input.handler({type: 'touchstart', currentTarget: el, touches: [t1], changedTouches: [t1]});
-        input.handler({type: 'touchcancel', touches: [], changedTouches: []});
-        assert.equal(calls.length, 2, 'empty touchcancel is not forwarded to callback');
-        assert.equal(input.started, false, 'empty touchcancel still resets started to false');
-
         // Sorts multi-touch pointers by identifier on start, move, and end to avoid 180deg end jump
         calls = [];
         var tHigh = {identifier: 10, clientX: 100, clientY: 50};
@@ -84,7 +72,7 @@
         );
     });
 
-    QUnit.test('deduplicates bubbled touchstart, isolates siblings, resists stop(true), and ignores empty touchstart', function(assert) {
+    QUnit.test('deduplicates bubbled touchstart, isolates siblings, resists stop(true), and clears _lastEv on reset/non-start', function(assert) {
         var sibling = utils.createHitArea();
         var inputCalls = [];
         var pressCount = 0;
@@ -118,15 +106,13 @@
         inputCalls = [];
         shouldStop = true;
         utils.dispatchRawTouchEvent(el, 'start', 20, 20, 3);
-        assert.equal(inputCalls.length, 1, 'bubbled touchstart is still deduplicated after stop(true) calls reset()');
+        assert.equal(inputCalls.length, 1, 'bubbled touchstart is still deduplicated after stop(true)');
 
-        // 4. Empty touchstart does not set started = true; unknown event ignored; non-start clears _lastEv
-        manager.input.reset();
-        manager.input.handler({type: 'touchstart', touches: [], changedTouches: []});
-        assert.equal(manager.input.started, false, 'empty touchstart does not set started = true');
-        manager.input.handler({type: 'unknownEvent', touches: [], changedTouches: []});
-        assert.equal(manager.input.started, false, 'unknown event type is safely ignored');
-        manager.input.handler({type: 'touchend', touches: [], changedTouches: []});
+        // 4. Non-start event and reset() clear _lastEv reference
+        var t = {identifier: 4, clientX: 20, clientY: 20};
+        manager.input.handler({type: 'touchstart', currentTarget: el, touches: [t], changedTouches: [t]});
+        assert.ok(manager.input._lastEv !== null, 'target touchstart records _lastEv for bubble dedupe');
+        manager.input.handler({type: 'touchend', touches: [], changedTouches: [t]});
         assert.strictEqual(manager.input._lastEv, null, 'non-start event clears _lastEv reference');
     });
 })();

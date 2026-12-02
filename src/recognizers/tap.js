@@ -51,10 +51,7 @@ inherit(TapRecognizer, Recognizer, {
         // Trailing finger move/liftoff after a multi-pointer tap already matched
         if (options.pointers > 1 && (input.eventType & (INPUT_MOVE | INPUT_END)) &&
             input.pointers.length < options.pointers && input.maxPointers === options.pointers) {
-            var dx = input.deltaX;
-            var dy = input.deltaY;
-            var validTrailingMove = validTouchTime && Math.sqrt((dx * dx) + (dy * dy)) < options.threshold;
-            if (validTrailingMove) {
+            if (validTouchTime && validMovement) {
                 return this.state === STATE_BEGAN ? STATE_BEGAN : STATE_FAILED;
             }
             this.reset();
@@ -89,7 +86,7 @@ inherit(TapRecognizer, Recognizer, {
                     if (!isRecognizerActive(this)) {
                         this.reset();
                         this.state = STATE_FAILED;
-                        if (this.manager && this.manager.session.curRecognizer === this) {
+                        if (this.manager.session.curRecognizer === this) {
                             this.manager.session.curRecognizer = null;
                         }
                         return;
@@ -99,8 +96,7 @@ inherit(TapRecognizer, Recognizer, {
                 }, options.interval, this);
                 return STATE_BEGAN;
             }
-        } else if (!validMovement || input.pointers.length > options.pointers ||
-            input.maxPointers > options.pointers ||
+        } else if (!validMovement || input.maxPointers > options.pointers ||
             (input.eventType & (INPUT_END | INPUT_CANCEL))) {
             this.reset();
         }
@@ -119,8 +115,7 @@ inherit(TapRecognizer, Recognizer, {
     },
 
     emit: function() {
-        if (this.state == STATE_RECOGNIZED && this.manager &&
-            this.manager.session.stopped !== FORCED_STOP && this._input) {
+        if (this.state == STATE_RECOGNIZED) {
             var input = this._input;
             this._input = null;
             input.tapCount = this.count;

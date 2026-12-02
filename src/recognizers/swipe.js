@@ -27,9 +27,6 @@ inherit(SwipeRecognizer, AttrRecognizer, {
     },
 
     attrTest: function(input) {
-        if (!(input.eventType & INPUT_END)) {
-            return false;
-        }
         var direction = this.options.direction;
         var offsetDirection = input.offsetDirection;
         var maxVelocity = this.options.maxVelocity;
@@ -56,7 +53,7 @@ inherit(SwipeRecognizer, AttrRecognizer, {
     },
 
     recognize: function(inputData) {
-        if (typeof this.options.enable !== TYPE_FUNCTION && !(inputData.eventType & INPUT_END)) {
+        if (!(inputData.eventType & INPUT_END)) {
             this.state = STATE_FAILED;
             return;
         }
@@ -69,15 +66,12 @@ inherit(SwipeRecognizer, AttrRecognizer, {
 
     emit: function(input) {
         var manager = this.manager;
-        if (!manager || manager.session.stopped === FORCED_STOP) {
-            return;
-        }
         var direction = directionStr(input.offsetDirection);
         if (direction) {
             manager.emit(this.options.event + direction, input);
         }
 
-        if (canContinueEmit(this, manager)) {
+        if (!(this.state & (STATE_FAILED | STATE_POSSIBLE))) {
             manager.emit(this.options.event, input);
         }
     }

@@ -30,22 +30,22 @@ var utils = {
         obj.dispatchEvent(event);
     },
 
-    createTouchEvent: function(name, x, y, identifier) {
+    createTouchEvent: function(name, x, y, identifier, target) {
         var event = document.createEvent('Event');
         event.initEvent('touch' + name, true, true);
 
-        event.touches = event.targetTouches = [{
+        var touch = {
             clientX: x,
             clientY: y,
             identifier: identifier || 0
-        }];
+        };
+        if (target) {
+            touch.target = target;
+        }
+        event.touches = event.targetTouches = [touch];
 
         //https://developer.mozilla.org/en-US/docs/Web/API/TouchEvent.changedTouches
-        event.changedTouches = [{
-            clientX: x,
-            clientY: y,
-            identifier: identifier || 0
-        }];
+        event.changedTouches = [touch];
 
         return event;
     },
@@ -86,7 +86,7 @@ var utils = {
     },
 
     dispatchRawTouchEvent: function(el, name, x, y, identifier) {
-        var event = utils.createTouchEvent(name, x, y, identifier);
+        var event = utils.createTouchEvent(name, x, y, identifier, el);
         el.dispatchEvent(event);
     },
 
@@ -101,7 +101,7 @@ var utils = {
     dispatchTouchEvent: function(el, name, x, y, identifier) {
         var event = utils.inputMode === 'pointer' ?
             utils.createPointerEvent(name, x, y, identifier) :
-            utils.createTouchEvent(name, x, y, identifier);
+            utils.createTouchEvent(name, x, y, identifier, el);
         el.dispatchEvent(event);
     },
 

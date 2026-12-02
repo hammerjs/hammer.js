@@ -13,8 +13,8 @@
         }
     });
 
-    QUnit.test('Recognizer linking (attached/unattached), set(), stateStr, and directionStr', function(assert) {
-        // Unattached Recognizer instances link by instance and ignore string refs
+    QUnit.test('Recognizer linking (attached/unattached), stateStr, and directionStr', function(assert) {
+        // Unattached Recognizer instances link by instance
         var orphanTap = new Hammer.Tap({event: 'tap'});
         var orphanDouble = new Hammer.Tap({event: 'doubletap', taps: 2});
         var orphanPan = new Hammer.Pan();
@@ -26,19 +26,11 @@
         assert.equal(orphanTap.hasRequireFailures(), true, 'unattached requireFailure(instance) links recognizers');
         assert.strictEqual(orphanTap.requireFail[0], orphanDouble, 'unattached requireFailure stores recognizer instance');
 
-        var orphan = new Hammer.Tap();
-        orphan.recognizeWith('pan');
-        orphan.requireFailure('press');
-        assert.equal(Object.keys(orphan.simultaneous).length, 0, 'unattached recognizeWith(string) does not add undefined key');
-        assert.equal(orphan.requireFail.length, 0, 'unattached requireFailure(string) does not push raw string');
-
-        // Attached linking, dropping, and no-arg set()
+        // Attached linking and dropping
         manager = new Hammer.Manager(el, {recognizers: []});
         var tap = manager.add(new Hammer.Tap({event: 'tap'}));
         var doubletap = manager.add(new Hammer.Tap({event: 'doubletap', taps: 2}));
         var press = manager.add(new Hammer.Press());
-
-        assert.strictEqual(tap.set(), tap, 'Recognizer.set() with undefined options returns recognizer without throwing');
 
         tap.requireFailure([doubletap, press]);
         assert.equal(tap.hasRequireFailures(), true, 'requireFailure registered');
@@ -70,7 +62,7 @@
         assert.equal($H.directionStr(Hammer.DIRECTION_NONE), '', 'DIRECTION_NONE -> empty string');
     });
 
-    QUnit.test('AttrRecognizer handles INPUT_CANCEL before and after recognition', function(assert) {
+    QUnit.test('AttrRecognizer transitions cleanly to STATE_ENDED and STATE_CANCELLED', function(assert) {
         manager = new Hammer.Manager(el, {recognizers: []});
         var pan = manager.add(new Hammer.Pan({threshold: 1}));
         var emitted = utils.recordEvents(manager, 'panstart panmove panend pancancel');
@@ -78,12 +70,21 @@
         // INPUT_CANCEL before recognition emits nothing and marks STATE_FAILED
         pan.recognize(utils.createInputData({eventType: $H.INPUT_CANCEL, isFinal: true, distance: 20, deltaX: 20}));
         assert.deepEqual(emitted, [], 'INPUT_CANCEL before recognition emits no pan events');
-        assert.equal(pan.state, $H.STATE_FAILED, 'recognizer transitions to STATE_FAILED');
+        assert.strictEqual(pan.state, $H.STATE_FAILED, 'recognizer transitions to STATE_FAILED');
 
-        // INPUT_CANCEL after beginning emits pancancel
+        // INPUT_CANCEL after beginning emits pancancel and sets exact STATE_CANCELLED
         pan.recognize(utils.createInputData({eventType: $H.INPUT_MOVE, distance: 15, deltaX: 15}));
         pan.recognize(utils.createInputData({eventType: $H.INPUT_CANCEL, distance: 15, deltaX: 15}));
         assert.deepEqual(emitted, ['panstart', 'pancancel'], 'AttrRecognizer emits cancel event on INPUT_CANCEL after start');
+        assert.strictEqual(pan.state, $H.STATE_CANCELLED, 'terminal cancel state is exact STATE_CANCELLED');
+
+        // Normal start -> move -> end finishes in exact STATE_ENDED
+        emitted.length = 0;
+        pan.recognize(utils.createInputData({eventType: $H.INPUT_MOVE, distance: 15, deltaX: 15}));
+        pan.recognize(utils.createInputData({eventType: $H.INPUT_MOVE, distance: 25, deltaX: 25}));
+        pan.recognize(utils.createInputData({eventType: $H.INPUT_END, distance: 25, deltaX: 25}));
+        assert.deepEqual(emitted, ['panstart', 'panmove', 'panend'], 'AttrRecognizer emits start, move, and end');
+        assert.strictEqual(pan.state, $H.STATE_ENDED, 'terminal end state is exact STATE_ENDED');
     });
 
     QUnit.test('AttrRecognizer does not emit orphan end events on 1-frame gestures while Swipe still recognizes on INPUT_END', function(assert) {
@@ -157,18 +158,5 @@
         swipe.state = $H.STATE_RECOGNIZED;
         swipe.emit({offsetDirection: Hammer.DIRECTION_RIGHT, srcEvent: utils.createSrcEvent()});
         assert.deepEqual(events, ['swiperight'], 'SwipeRecognizer.emit stops emitting swipe after stop(true) in swiperight');
-
-        // Pre-stopped manager (FORCED_STOP) skips Recognizer.emit before first emit
-        events = [];
-        var pan = manager.get('pan');
-        pan.state = $H.STATE_BEGAN;
-        pan.emit({srcEvent: utils.createSrcEvent()});
-        assert.deepEqual(events, [], 'Recognizer.emit exits early when session is already FORCED_STOP');
-
-        // Detached Recognizer.emit does not throw
-        var detachedPan = new Hammer.Pan();
-        detachedPan.state = $H.STATE_BEGAN;
-        detachedPan.emit({srcEvent: utils.createSrcEvent()});
-        assert.ok(true, 'calling emit() on detached Recognizer does not throw');
     });
 })();

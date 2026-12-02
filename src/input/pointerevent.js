@@ -30,6 +30,15 @@ function normalizePointerType(pointerType) {
     return typeof pointerType === 'number' ? (IE10_POINTER_TYPE_ENUM[pointerType] || pointerType) : pointerType;
 }
 
+function findPointerIndex(store, id) {
+    for (var i = 0; i < store.length; i++) {
+        if (store[i].pointerId === id) {
+            return i;
+        }
+    }
+    return -1;
+}
+
 /**
  * Pointer events input
  * @constructor
@@ -67,7 +76,7 @@ inherit(PointerEventInput, Input, {
         }
 
         var eventType = POINTER_INPUT_MAP[ev.type];
-        if (!eventType || (!(eventType & INPUT_START) && !store.length)) {
+        if (!(eventType & INPUT_START) && !store.length) {
             return;
         }
         var pointerType = normalizePointerType(ev.pointerType);
@@ -91,22 +100,18 @@ inherit(PointerEventInput, Input, {
                     }
                 }
             }
-            storeIndex = inArray(store, ev.pointerId, 'pointerId');
+            storeIndex = findPointerIndex(store, ev.pointerId);
             if (storeIndex < 0) {
-                store.push(ev);
-                storeIndex = store.length - 1;
+                storeIndex = store.length;
             }
         } else {
-            storeIndex = inArray(store, ev.pointerId, 'pointerId');
+            storeIndex = findPointerIndex(store, ev.pointerId);
             if (storeIndex < 0) {
                 return;
             }
             if (eventType & (INPUT_END | INPUT_CANCEL)) {
                 removePointer = true;
-            } else if (eventType & INPUT_MOVE && typeof ev.buttons === 'number' && (
-                (pointerType === INPUT_TYPE_MOUSE && !(ev.buttons & 1)) ||
-                (pointerType === INPUT_TYPE_PEN && ev.buttons === 0)
-            )) {
+            } else if (pointerType !== INPUT_TYPE_TOUCH && !(ev.buttons & 1)) {
                 eventType = INPUT_END;
                 removePointer = true;
             }

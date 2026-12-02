@@ -168,7 +168,7 @@
         assert.strictEqual(manager.session.stopped, $H.FORCED_STOP, 'manager.stop(true) called when re-disabled via touch');
     });
 
-    QUnit.test('deduplicates multi-touch liftoffs, blocks mouse while touching, and resets _touchActive on passive rebind', function(assert) {
+    QUnit.test('deduplicates multi-touch liftoffs, blocks mouse while touching, and resets _touchActiveAt on passive rebind', function(assert) {
         var calls = [];
         manager = new Hammer.Manager(el, {recognizers: []});
         input = new $H.TouchMouseInput(manager, function(mgr, type, data) {
@@ -214,7 +214,7 @@
         input = null;
         manager.destroy();
 
-        // 3. syncTouchListeners rebinding child TouchInput mid-touch resets _touchActive so mouse isn't stuck blocked
+        // 3. syncTouchListeners rebinding child TouchInput mid-touch resets _touchActiveAt so mouse isn't stuck blocked
         var events = [];
         manager = new Hammer.Manager(document, {
             inputClass: Hammer.TouchMouseInput,
@@ -227,10 +227,10 @@
 
         var t = {identifier: 9, clientX: 50, clientY: 50, target: el};
         manager.input.touch.handler({type: 'touchstart', touches: [t], changedTouches: [t], target: el});
-        assert.strictEqual(manager.input._touchActive, true, '_touchActive is true during active touch');
+        assert.ok(manager.input._touchActiveAt > 0, '_touchActiveAt is set during active touch');
 
         manager.set({touchAction: 'none'});
-        assert.strictEqual(manager.input._touchActive, false, 'syncTouchListeners resets parent TouchMouseInput._touchActive');
+        assert.strictEqual(manager.input._touchActiveAt, 0, 'syncTouchListeners resets parent TouchMouseInput._touchActiveAt');
 
         manager.input.touch.handler({type: 'touchend', touches: [], changedTouches: [t], target: el});
         manager.input.mouse.handler({type: 'mousedown', button: 0, buttons: 1, which: 1, clientX: 300, clientY: 300, target: el});
@@ -243,20 +243,20 @@
         manager.input.touch.handler({type: 'touchstart', touches: [heldTouch], changedTouches: [heldTouch], target: el});
         manager.input._touchActiveAt = Date.now() - 3000;
         manager.input.mouse.handler({type: 'mousedown', button: 0, buttons: 1, which: 1, clientX: 60, clientY: 60, target: el, sourceCapabilities: {firesTouchEvents: true}});
-        assert.strictEqual(manager.input._touchActive, true, 'synthetic firesTouchEvents mouse keeps _touchActive true');
+        assert.ok(manager.input._touchActiveAt > 0, 'synthetic firesTouchEvents mouse keeps _touchActiveAt active');
         assert.strictEqual(manager.input.touch.targetIds[10], true, 'synthetic firesTouchEvents mouse does not wipe active touch targetIds');
         manager.input.touch.handler({type: 'touchend', touches: [], changedTouches: [heldTouch], target: el});
 
-        // 5. Dropped touchend/touchcancel expires stale _touchActive after DEDUP_TIMEOUT so genuine mouse recovers
+        // 5. Dropped touchend/touchcancel expires stale _touchActiveAt after DEDUP_TIMEOUT so genuine mouse recovers
         events.length = 0;
         var leakedTouch = {identifier: 11, clientX: 60, clientY: 60, target: el};
         manager.input.touch.handler({type: 'touchstart', touches: [leakedTouch], changedTouches: [leakedTouch], target: el});
-        assert.strictEqual(manager.input._touchActive, true, '_touchActive set on touchstart');
+        assert.ok(manager.input._touchActiveAt > 0, '_touchActiveAt set on touchstart');
         manager.input._touchActiveAt = Date.now() - 3000;
         manager.input.lastTouches.forEach(function(entry) { entry.t = Date.now() - 3000; });
         manager.input.mouse.handler({type: 'mousedown', button: 0, buttons: 1, which: 1, clientX: 250, clientY: 250, target: el});
         manager.input.mouse.handler({type: 'mouseup', button: 0, buttons: 0, which: 1, clientX: 250, clientY: 250, target: el});
-        assert.strictEqual(manager.input._touchActive, false, 'stale _touchActive expires after DEDUP_TIMEOUT');
+        assert.strictEqual(manager.input._touchActiveAt, 0, 'stale _touchActiveAt expires after DEDUP_TIMEOUT');
         assert.deepEqual(events, ['mouse'], 'genuine mouse tap succeeds after dropped touchend expires');
     });
 })();

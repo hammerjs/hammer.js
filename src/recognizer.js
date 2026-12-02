@@ -47,7 +47,7 @@ function Recognizer(options) {
     this.manager = null;
 
     // default is enable true
-    this.options.enable = ifUndefined(this.options.enable, true);
+    this.options.enable = this.options.enable !== undefined ? this.options.enable : true;
 
     this.state = STATE_POSSIBLE;
 
@@ -67,13 +67,13 @@ Recognizer.prototype = {
 
     /**
      * set options
-     * @param {Object} [options]
+     * @param {Object} options
      * @return {Recognizer}
      */
     set: function(options) {
         assign(this.options, options);
 
-        if (options && options.enable !== undefined && !boolOrFn(this.options.enable, [this, this._input])) {
+        if (options.enable !== undefined && !boolOrFn(this.options.enable, [this, this._input])) {
             this.reset();
             this.state = STATE_FAILED;
             if (this.manager && this.manager.session.curRecognizer === this) {
@@ -98,7 +98,7 @@ Recognizer.prototype = {
 
         var simultaneous = this.simultaneous;
         otherRecognizer = getRecognizerByNameIfManager(otherRecognizer, this);
-        if (otherRecognizer && otherRecognizer !== this && !simultaneous[otherRecognizer.id]) {
+        if (otherRecognizer && !simultaneous[otherRecognizer.id]) {
             simultaneous[otherRecognizer.id] = otherRecognizer;
             otherRecognizer.recognizeWith(this);
         }
@@ -134,11 +134,9 @@ Recognizer.prototype = {
 
         var requireFail = this.requireFail;
         otherRecognizer = getRecognizerByNameIfManager(otherRecognizer, this);
-        if (otherRecognizer && otherRecognizer !== this && inArray(requireFail, otherRecognizer) === -1) {
+        if (otherRecognizer && requireFail.indexOf(otherRecognizer) === -1) {
             requireFail.push(otherRecognizer);
-            if (inArray(otherRecognizer._requiredBy, this) === -1) {
-                otherRecognizer._requiredBy.push(this);
-            }
+            otherRecognizer._requiredBy.push(this);
         }
         return this;
     },
@@ -155,11 +153,11 @@ Recognizer.prototype = {
 
         otherRecognizer = getRecognizerByNameIfManager(otherRecognizer, this);
         if (otherRecognizer) {
-            var index = inArray(this.requireFail, otherRecognizer);
+            var index = this.requireFail.indexOf(otherRecognizer);
             if (index > -1) {
                 this.requireFail.splice(index, 1);
             }
-            var depIndex = inArray(otherRecognizer._requiredBy, this);
+            var depIndex = otherRecognizer._requiredBy.indexOf(this);
             if (depIndex > -1) {
                 otherRecognizer._requiredBy.splice(depIndex, 1);
             }
@@ -191,28 +189,25 @@ Recognizer.prototype = {
      */
     emit: function(input) {
         var manager = this.manager;
-        if (!manager || manager.session.stopped === FORCED_STOP) {
-            return;
-        }
         var event = this.options.event;
         var state = this.state;
 
         // 'panstart' and 'panmove'
         if (state < STATE_ENDED) {
             manager.emit(event + stateStr(state), input);
+            if (this.state & (STATE_FAILED | STATE_POSSIBLE)) {
+                return;
+            }
         }
 
-        if (!canContinueEmit(this, manager)) {
-            return;
-        }
         manager.emit(event, input); // simple 'eventName' events
 
-        if (input.additionalEvent && canContinueEmit(this, manager)) { // additional event(panleft, panright, pinchin, pinchout...)
+        if (input.additionalEvent && !(this.state & (STATE_FAILED | STATE_POSSIBLE))) { // additional event(panleft, panright, pinchin, pinchout...)
             manager.emit(input.additionalEvent, input);
         }
 
         // panend and pancancel
-        if (state >= STATE_ENDED && canContinueEmit(this, manager)) {
+        if (state >= STATE_ENDED && !(this.state & (STATE_FAILED | STATE_POSSIBLE))) {
             manager.emit(event + stateStr(state), input);
         }
     },
@@ -356,17 +351,17 @@ function getRecognizerByNameIfManager(otherRecognizer, recognizer) {
     if (manager) {
         return manager.get(otherRecognizer);
     }
-    return (otherRecognizer instanceof Recognizer) ? otherRecognizer : null;
+    return otherRecognizer;
 }
 
 /**
- * check whether a recognizer and its manager are still mounted, active, and enabled (used by async timers)
+ * check whether a recognizer and its manager are still active and enabled (used by async timers)
  * @param {Recognizer} recognizer
  * @returns {Boolean}
  */
 function isRecognizerActive(recognizer) {
     var manager = recognizer.manager;
-    if (!manager || !manager.element || manager.session.stopped ||
+    if (manager.session.stopped ||
         !boolOrFn(manager.options.enable, [manager]) ||
         !boolOrFn(recognizer.options.enable, [recognizer, recognizer._input])) {
         return false;
@@ -375,15 +370,4 @@ function isRecognizerActive(recognizer) {
     return !cur || cur === recognizer ||
         !!(cur.state & (STATE_RECOGNIZED | STATE_CANCELLED | STATE_FAILED)) ||
         recognizer.canRecognizeWith(cur);
-}
-
-/**
- * check whether a recognizer may continue emitting secondary events in the current cycle
- * @param {Recognizer} recognizer
- * @param {Manager} manager
- * @returns {Boolean}
- */
-function canContinueEmit(recognizer, manager) {
-    return !!(recognizer.manager === manager && !(recognizer.state & (STATE_FAILED | STATE_POSSIBLE)) &&
-        manager.session.stopped !== FORCED_STOP);
 }

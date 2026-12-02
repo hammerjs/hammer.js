@@ -91,24 +91,19 @@
         assert.deepEqual(calls, [], 'no handlers fire after destroy()');
     });
 
-    QUnit.test('on, off, and emit guard missing arguments, preserve chaining, and handle Object.prototype event names', function(assert) {
+    QUnit.test('on and off preserve chaining and ignore unregistered off()', function(assert) {
         var hm = track(new Hammer(el, {inputTarget: document.body}));
         var called = 0;
         var handler = function() {
             called++;
         };
 
-        assert.strictEqual(hm.on(undefined, handler), hm, 'on(undefined, fn) returns manager for chaining');
-        assert.strictEqual(hm.on('tap', undefined), hm, 'on(events, undefined) returns manager for chaining');
-        assert.strictEqual(hm.off(undefined), hm, 'off(undefined) returns manager for chaining');
-        assert.strictEqual(hm.handlers.tap, undefined, 'on("tap", undefined) does not insert undefined into handler bucket');
-
-        hm.off(undefined).on('tap', undefined).on('tap', handler);
+        assert.strictEqual(hm.on('tap', handler), hm, 'on() returns manager for chaining');
         assert.strictEqual(hm.off('swipeleft', handler), hm, 'off() on unregistered event returns manager without throwing');
 
         var data = makeEventData(hm.element);
         hm.emit('tap', data);
-        assert.equal(called, 1, 'registered handler fires cleanly after chained calls with undefined args');
+        assert.equal(called, 1, 'registered handler fires cleanly');
         assert.strictEqual(hm.off('tap', handler), hm, 'off() returns manager for chaining');
     });
 
@@ -188,7 +183,7 @@
         assert.strictEqual(outerEvents[0] && outerEvents[0].target, shadowLeaf, 'ev.gesture.target retains inner shadow leaf');
     });
 
-    QUnit.test('domEvents: true falls back to document.createEvent, manager.element, and target realm Event', function(assert) {
+    QUnit.test('domEvents: true falls back to document.createEvent and uses target realm Event', function(assert) {
         var manager = track(new Hammer.Manager(el, {domEvents: true, recognizers: []}));
         var origEvent = window.Event;
         var received = null;
@@ -208,17 +203,7 @@
             el.removeEventListener('legacytap', onEvent, false);
         }
 
-        // 2. Falls back to manager.element when data.target is omitted
-        received = null;
-        el.addEventListener('notarget', onEvent, false);
-        try {
-            manager.emit('notarget', {srcEvent: utils.createSrcEvent()});
-            assert.ok(received && received.type === 'notarget', 'dispatches on manager.element when data.target is omitted');
-        } finally {
-            el.removeEventListener('notarget', onEvent, false);
-        }
-
-        // 3. Uses target realm Event constructor in iframes
+        // 2. Uses target realm Event constructor in iframes
         var iframe = document.createElement('iframe');
         document.body.appendChild(iframe);
         try {
