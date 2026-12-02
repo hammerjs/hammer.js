@@ -76,6 +76,15 @@ describe('Velocity Tracker', () => {
         expect(Math.abs(out.speed - Math.hypot(0.8, -0.4))).toBeLessThan(1e-6);
         expect(out.direction).toBe('right');
 
+        // 1b. Backward-timestamp sample must be ignored without overwriting the latest sample
+        const bt = new VelocityTracker();
+        bt.addSample(100, 0, 0);
+        bt.addSample(110, 10, 0);
+        bt.addSample(120, 20, 0);
+        bt.addSample(115, 9999, -9999);
+        expect(Math.abs(bt.compute().velocityX - 1)).toBeLessThan(1e-6);
+        expect(Math.abs(bt.compute().velocityY)).toBeLessThan(1e-6);
+
         // 2. Liftoff peel-off shift on INPUT_END is ignored when >= 2 move samples exist
         out = feedInterval(s1, 'end', 108, 72, -35);
         expect(Math.abs(out.velocityX - 0.8)).toBeLessThan(1e-6);

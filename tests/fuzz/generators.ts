@@ -449,12 +449,17 @@ export function arbPanIntent(opts?: {
             steps: fc.integer({ min: 4, max: 9 }),
             stepMs: fc.integer({ min: minStepMs, max: maxStepMs }),
             easing: fc.constantFrom<'linear' | 'easeIn' | 'easeOut'>('linear', 'easeIn', 'easeOut'),
-            crossWiggle: fc.integer({ min: -12, max: 12 }),
+            shortDist: fc.integer({ min: 2, max: threshold }),
+            crossWiggle: fc.oneof(
+                fc.constant(0),
+                fc.integer({ min: 28, max: 45 }),
+                fc.integer({ min: -45, max: -28 }),
+            ),
             pointerType: fc.constantFrom(...pointerTypes),
         }).map((cfg) => {
             const positive = cfg.mode === 'positive';
             const direction = cfg.mode === 'wrong_axis' ? cfg.invalidDir : cfg.validDir;
-            const dist = cfg.mode === 'short' ? Math.max(2, threshold - 3) : cfg.distance;
+            const dist = cfg.mode === 'short' ? cfg.shortDist : cfg.distance;
 
             const dx = direction === 'right' ? dist : (direction === 'left' ? -dist : 0);
             const dy = direction === 'down' ? dist : (direction === 'up' ? -dist : 0);
@@ -468,14 +473,11 @@ export function arbPanIntent(opts?: {
             ];
             let finalX = x0;
             let finalY = y0;
+            let wiggled = false;
             for (let i = 1; i <= cfg.steps; i++) {
                 const p = ease(i / cfg.steps);
-                // Add optional cross-axis wiggle on middle move after Pan activates to exercise direction clamping
-                const wiggle = positive && i === Math.ceil(cfg.steps / 2) + 1 ? cfg.crossWiggle : 0;
-                const wx = dy !== 0 ? wiggle : 0;
-                const wy = dx !== 0 ? wiggle : 0;
-                finalX = Math.round(x0 + dx * p + (i === cfg.steps ? 0 : wx));
-                finalY = Math.round(y0 + dy * p + (i === cfg.steps ? 0 : wy));
+                finalX = Math.round(x0 + dx * p);
+                finalY = Math.round(y0 + dy * p);
                 actions.push({ kind: 'wait', ms: cfg.stepMs });
                 actions.push({
                     kind: 'move',
@@ -484,6 +486,21 @@ export function arbPanIntent(opts?: {
                     y: finalY,
                     pointerType: cfg.pointerType,
                 });
+                // Insert a purely perpendicular move after Pan activates so single-axis clamping is genuinely exercised
+                const primaryDist = Math.max(Math.abs(finalX - x0), Math.abs(finalY - y0));
+                if (positive && !wiggled && i < cfg.steps && cfg.crossWiggle !== 0 && primaryDist > threshold + 2) {
+                    wiggled = true;
+                    const wx = dy !== 0 ? cfg.crossWiggle : 0;
+                    const wy = dx !== 0 ? cfg.crossWiggle : 0;
+                    actions.push({ kind: 'wait', ms: cfg.stepMs });
+                    actions.push({
+                        kind: 'move',
+                        id: 1,
+                        x: finalX + wx,
+                        y: finalY + wy,
+                        pointerType: cfg.pointerType,
+                    });
+                }
             }
             if (pauseBeforeUpMs > 0) {
                 actions.push({ kind: 'wait', ms: pauseBeforeUpMs });
@@ -564,13 +581,18 @@ export function arbSwipeIntent(opts?: {
             ];
 
             if (cfg.reason === 'reverse_flick') {
-                // Drag far in allowed direction, then flick back so velocity opposes offsetDirection
+                // Drag out to +135px, reset velocity window with a 45ms pause, then flick fast backwards (-2.5 px/ms)
+                // while staying +60px (> threshold) in the forward offsetDirection so speed >> 0.3 but projected velocity < 0
                 const cos = Math.cos(rad);
                 const sin = Math.sin(rad);
                 actions.push({ kind: 'wait', ms: 20 });
-                actions.push({ kind: 'move', id: 1, x: Math.round(x0 + 115 * cos), y: Math.round(y0 + 115 * sin), pointerType: cfg.pointerType });
+                actions.push({ kind: 'move', id: 1, x: Math.round(x0 + 135 * cos), y: Math.round(y0 + 135 * sin), pointerType: cfg.pointerType });
+                actions.push({ kind: 'wait', ms: 45 });
+                actions.push({ kind: 'move', id: 1, x: Math.round(x0 + 135 * cos), y: Math.round(y0 + 135 * sin), pointerType: cfg.pointerType });
                 actions.push({ kind: 'wait', ms: 10 });
-                actions.push({ kind: 'move', id: 1, x: Math.round(x0 + 90 * cos), y: Math.round(y0 + 90 * sin), pointerType: cfg.pointerType });
+                actions.push({ kind: 'move', id: 1, x: Math.round(x0 + 110 * cos), y: Math.round(y0 + 110 * sin), pointerType: cfg.pointerType });
+                actions.push({ kind: 'wait', ms: 10 });
+                actions.push({ kind: 'move', id: 1, x: Math.round(x0 + 85 * cos), y: Math.round(y0 + 85 * sin), pointerType: cfg.pointerType });
                 actions.push({ kind: 'wait', ms: 10 });
                 actions.push({ kind: 'move', id: 1, x: Math.round(x0 + 60 * cos), y: Math.round(y0 + 60 * sin), pointerType: cfg.pointerType });
                 actions.push({ kind: 'up', id: 1, pointerType: cfg.pointerType });

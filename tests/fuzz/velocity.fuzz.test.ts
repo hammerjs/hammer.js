@@ -101,16 +101,21 @@ describe('Fuzz: VelocityTracker, GestureSession & TouchAction invariants', () =>
                 fc.double({ min: -1000, max: 1000, noNaN: true, noDefaultInfinity: true }),
                 fc.double({ min: -1000, max: 1000, noNaN: true, noDefaultInfinity: true }),
                 fc.double({ min: 10, max: 100_000, noNaN: true, noDefaultInfinity: true }),
-                (vx, vy, steps, dt, ox, oy, tShift) => {
+                fc.integer({ min: 1, max: 25 }),
+                (vx, vy, steps, dt, ox, oy, tShift, backMs) => {
                     const a = new VelocityTracker();
                     const b = new VelocityTracker();
+                    let lastT = 100;
                     for (let i = 0; i < steps; i++) {
                         const t = 100 + i * dt;
+                        lastT = t;
                         const x = 50 + vx * (i * dt);
                         const y = 80 + vy * (i * dt);
                         a.addSample(t, x, y);
                         b.addSample(t + tShift, x + ox, y + oy);
                     }
+                    // Out-of-order backward timestamp sample must be ignored without corrupting the latest sample
+                    a.addSample(lastT - backMs, 99_999, -99_999);
                     const ea = a.compute();
                     const eb = b.compute();
                     expect(Math.abs(ea.velocityX - vx)).toBeLessThan(1e-4);

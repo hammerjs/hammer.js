@@ -46,15 +46,19 @@ describe('Pan Gesture', () => {
         cleanupHitAreas();
     });
 
-    it('recognizes panstart, panmove, and panend in order with resolved direction', () => {
-        hammer.add(new Pan({ threshold: 1 }));
+    it('recognizes panstart, panmove, and panend in order with resolved direction and strict > threshold boundary', () => {
+        hammer.add(new Pan({ threshold: 10 }));
         const events: string[] = [];
         onEvents(hammer, 'panstart panmove panend', (ev) => {
             events.push(`${ev.type}:${ev.direction}`);
         });
 
         feedPoint(hammer, 'start', 100, 50, { target: el, timeStamp: 1000 });
-        feedPoint(hammer, 'move', 80, 50, { target: el, timeStamp: 1016 });
+        // Exactly equal to threshold (10px): must NOT activate yet
+        feedPoint(hammer, 'move', 90, 50, { target: el, timeStamp: 1008 });
+        expect(events).toEqual([]);
+        // Crossing threshold (11px > 10px): activates panstart
+        feedPoint(hammer, 'move', 89, 50, { target: el, timeStamp: 1016 });
         feedPoint(hammer, 'move', 50, 50, { target: el, timeStamp: 1032 });
         feedPoint(hammer, 'end', 50, 50, { target: el, timeStamp: 1048 });
 
