@@ -1,6 +1,7 @@
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import fc from 'fast-check';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { TraceAction } from '../fuzz/trace.ts';
@@ -30,6 +31,8 @@ import {
 } from './w3c_actions.ts';
 import { waitForWebDriverReady, WebDriverClient } from './webdriver_client.ts';
 
+const execFileAsync = promisify(execFile);
+
 const WEBDRIVER_URL = process.env.IOS_WEBDRIVER_URL || 'http://127.0.0.1:4723';
 const SIMULATOR_UDID = process.env.IOS_UDID || '';
 const ARTIFACT_DIR = process.env.IOS_ARTIFACT_DIR || '';
@@ -46,12 +49,14 @@ function sleep(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function openUrlInSafari(wd: WebDriverClient, url: string): Promise<void> {
-    if (SIMULATOR_UDID && !process.env.IOS_USE_DEEPLINK) {
-        execFileSync('xcrun', ['simctl', 'openurl', SIMULATOR_UDID, url], { stdio: 'inherit' });
-        return Promise.resolve();
+async function openUrlInSafari(wd: WebDriverClient, url: string, preferDeepLink = false): Promise<void> {
+    if (SIMULATOR_UDID && !process.env.IOS_USE_DEEPLINK && !preferDeepLink) {
+        // Must be async: HarnessServer runs on this same Node event loop, so execFileSync
+        // deadlocks HTTP responses while `simctl openurl` waits for Mobile Safari to load the URL.
+        await execFileAsync('xcrun', ['simctl', 'openurl', SIMULATOR_UDID, url], { timeout: 30_000 });
+        return;
     }
-    return wd.executeScript('mobile: deepLink', [{ url, bundleId: 'com.apple.mobilesafari' }]).then(() => {});
+    await wd.executeScript('mobile: deepLink', [{ url, bundleId: 'com.apple.mobilesafari' }]);
 }
 
 describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITest)', () => {
@@ -154,11 +159,27 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
         await wd.updateSettings({ animationCoolOffTimeout: 0, waitForIdleTimeout: 0 }).catch(() => {});
         console.info(`[ios-safari] XCUITest session ${wd.sessionId} ready in ${((Date.now() - sessionStart) / 1000).toFixed(1)}s`);
 
-        // Open our local HTTP harness page directly inside Mobile Safari
+        // Open our local HTTP harness page directly inside Mobile Safari.
+        // Run waitForClient concurrently with async openUrlInSafari and retry on cold-boot load stalls.
         const navStart = Date.now();
-        console.info(`[ios-safari] Opening harness ${harness.url} in Mobile Safari...`);
-        await openUrlInSafari(wd, harness.url);
-        await harness.waitForClient(120_000);
+        for (let attempt = 1; attempt <= 3; attempt++) {
+            const targetUrl = attempt === 1 ? harness.url : `${harness.url}?attempt=${attempt}`;
+            console.info(`[ios-safari] Opening harness ${targetUrl} in Mobile Safari (attempt ${attempt}/3)...`);
+            const navPromise = openUrlInSafari(wd, targetUrl, attempt === 3).catch((err: unknown) => {
+                console.warn(`[ios-safari] Navigation command warning (attempt ${attempt}/3): ${String(err)}`);
+            });
+            try {
+                await harness.waitForClient(40_000);
+                await navPromise;
+                break;
+            } catch (err) {
+                await navPromise;
+                if (attempt === 3) {
+                    throw err;
+                }
+                console.warn(`[ios-safari] Safari did not connect on attempt ${attempt}/3; retrying...`);
+            }
+        }
         console.info(`[ios-safari] Safari connected in ${((Date.now() - navStart) / 1000).toFixed(1)}s`);
 
         // Auto-calibrate native iOS screen points <-> CSS viewport coordinates with 2 real taps

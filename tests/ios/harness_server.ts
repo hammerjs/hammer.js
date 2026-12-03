@@ -115,11 +115,13 @@ export class HarnessServer {
             clearTimeout(this.activePollTimer);
             this.activePollTimer = null;
         }
+        const payload = JSON.stringify(env);
         res.writeHead(200, {
             'content-type': 'application/json; charset=utf-8',
+            'content-length': Buffer.byteLength(payload),
             'cache-control': 'no-store',
         });
-        res.end(JSON.stringify(env));
+        res.end(payload);
     }
 
     private async handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -127,10 +129,11 @@ export class HarnessServer {
 
         if (req.method === 'GET' && pathname === '/') {
             if (this.verbose) {
-                console.info(`[ios-safari] HTTP GET / (UA=${req.headers['user-agent'] ?? 'unknown'})`);
+                console.info(`[ios-safari] HTTP GET ${req.url ?? '/'} (UA=${req.headers['user-agent'] ?? 'unknown'})`);
             }
             res.writeHead(200, {
                 'content-type': 'text/html; charset=utf-8',
+                'content-length': Buffer.byteLength(HARNESS_HTML),
                 'cache-control': 'no-store',
             });
             res.end(HARNESS_HTML);
@@ -138,11 +141,13 @@ export class HarnessServer {
         }
 
         if (req.method === 'GET' && pathname === '/bundle.js') {
+            const byteLength = Buffer.byteLength(this.bundleJs);
             if (this.verbose) {
-                console.info(`[ios-safari] HTTP GET /bundle.js (${this.bundleJs.length} bytes)`);
+                console.info(`[ios-safari] HTTP GET /bundle.js (${byteLength} bytes)`);
             }
             res.writeHead(200, {
                 'content-type': 'application/javascript; charset=utf-8',
+                'content-length': byteLength,
                 'cache-control': 'no-store',
             });
             res.end(this.bundleJs);
