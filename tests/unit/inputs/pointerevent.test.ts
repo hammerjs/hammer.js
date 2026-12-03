@@ -488,4 +488,130 @@ describe('PointerTracker: lifecycle & edge cases', () => {
             srcType: 'pointercancel',
         });
     });
+
+    it('supports opt-in pointerCapture (default false), releases on stop/cancel/reset/toggle, avoids nested stealing, and guards non-Element/errors', () => {
+        const captured = new Set<number>();
+        const setCalls: number[] = [];
+        const releaseCalls: number[] = [];
+        let throwOnSet = false;
+        let throwOnRelease = false;
+
+        const mockCapture = (target: HTMLElement) => {
+            vi.spyOn(target, 'setPointerCapture').mockImplementation((id: number) => {
+                setCalls.push(id);
+                if (throwOnSet) {
+                    throw new DOMException('Invalid pointerId', 'NotFoundError');
+                }
+                captured.add(id);
+            });
+            vi.spyOn(target, 'hasPointerCapture').mockImplementation((id: number) => captured.has(id));
+            vi.spyOn(target, 'releasePointerCapture').mockImplementation((id: number) => {
+                releaseCalls.push(id);
+                if (throwOnRelease) {
+                    throw new DOMException('Already released', 'NotFoundError');
+                }
+                captured.delete(id);
+            });
+        };
+
+        mockCapture(el);
+
+        // 1. Default pointerCapture is false — never touches setPointerCapture / releasePointerCapture
+        manager = new Manager(el, { recognizers: [new Pan({ threshold: 5 })] });
+        expect(manager.options.pointerCapture).toBe(false);
+        dispatchPtr(el, 'pointerdown', 1, 10, 10, { isPrimary: true, pointerType: 'mouse', buttons: 1 });
+        dispatchPtr(window, 'pointerup', 1, 10, 10, { isPrimary: true, pointerType: 'mouse', buttons: 0 });
+        expect(setCalls).toEqual([]);
+        expect(releaseCalls).toEqual([]);
+
+        // 2. Enable via set({ pointerCapture: true }) -> captures on pointerdown; normal pointerup/pointercancel rely on implicit browser release
+        manager.set({ pointerCapture: true });
+        expect(manager.options.pointerCapture).toBe(true);
+        dispatchPtr(el, 'pointerdown', 2, 10, 10, { isPrimary: true, pointerType: 'mouse', buttons: 1 });
+        expect(setCalls).toEqual([2]);
+        expect(captured.has(2)).toBe(true);
+        dispatchPtr(window, 'pointerup', 2, 30, 10, { isPrimary: true, pointerType: 'mouse', buttons: 0 });
+        expect(releaseCalls).toEqual([]);
+        captured.clear();
+
+        // 3. Explicit stop() releases active capture immediately
+        dispatchPtr(el, 'pointerdown', 3, 10, 10, { isPrimary: true, pointerType: 'mouse', buttons: 1 });
+        dispatchPtr(window, 'pointermove', 3, 25, 10, { isPrimary: true, pointerType: 'mouse', buttons: 1 });
+        manager.stop();
+        expect(releaseCalls).toEqual([3]);
+        expect(captured.size).toBe(0);
+        dispatchPtr(window, 'pointerup', 3, 25, 10, { isPrimary: true, pointerType: 'mouse', buttons: 0 });
+
+        // 4. Toggling pointerCapture -> false mid-gesture releases capture while letting window finish the gesture
+        const events: string[] = [];
+        manager.on('panend', () => events.push('panend'));
+        dispatchPtr(el, 'pointerdown', 4, 10, 10, { isPrimary: true, pointerType: 'mouse', buttons: 1 });
+        dispatchPtr(window, 'pointermove', 4, 30, 10, { isPrimary: true, pointerType: 'mouse', buttons: 1 });
+        manager.set({ pointerCapture: false });
+        expect(releaseCalls).toEqual([3, 4]);
+        dispatchPtr(window, 'pointerup', 4, 45, 10, { isPrimary: true, pointerType: 'mouse', buttons: 0 });
+        expect(events).toEqual(['panend']);
+
+        // 5. blur, stale primary purge, lost primary button, and destroy() release captured pointers (and swallow release errors)
+        manager.set({ pointerCapture: true });
+        dispatchPtr(el, 'pointerdown', 5, 10, 10, { isPrimary: true, pointerType: 'touch', buttons: 1 });
+        dispatchPtr(el, 'pointerdown', 6, 30, 10, { isPrimary: false, pointerType: 'touch', buttons: 1 });
+        window.dispatchEvent(new FocusEvent('blur'));
+        expect(releaseCalls).toEqual([3, 4, 5, 6]);
+
+        // Stale primary pointer purge releases purged pointers
+        dispatchPtr(el, 'pointerdown', 7, 10, 10, { isPrimary: true, pointerType: 'touch', buttons: 1 });
+        dispatchPtr(el, 'pointerdown', 8, 20, 10, { isPrimary: true, pointerType: 'touch', buttons: 1 });
+        expect(releaseCalls).toEqual([3, 4, 5, 6, 7]);
+        dispatchPtr(window, 'pointercancel', 8, 20, 10, { isPrimary: true, pointerType: 'touch', buttons: 0 });
+        captured.clear();
+
+        // Synthetic end on mouse buttons === 0 releases capture even if releasePointerCapture throws
+        throwOnRelease = true;
+        dispatchPtr(el, 'pointerdown', 9, 10, 10, { isPrimary: true, pointerType: 'mouse', buttons: 1 });
+        dispatchPtr(window, 'pointermove', 9, 30, 10, { isPrimary: true, pointerType: 'mouse', buttons: 0 });
+        expect(releaseCalls).toEqual([3, 4, 5, 6, 7, 9]);
+        throwOnRelease = false;
+        captured.clear();
+
+        // Already-released capture (hasPointerCapture === false) skips releasePointerCapture
+        dispatchPtr(el, 'pointerdown', 10, 10, 10, { isPrimary: true, pointerType: 'mouse', buttons: 1 });
+        captured.delete(10);
+        manager.destroy();
+        expect(releaseCalls).toEqual([3, 4, 5, 6, 7, 9]);
+        manager = null;
+
+        // 6. Throwing setPointerCapture is swallowed cleanly and does not break recognition
+        throwOnSet = true;
+        manager = new Manager(el, { pointerCapture: true, recognizers: [new Tap()] });
+        let taps = 0;
+        manager.on('tap', () => taps++);
+        dispatchPtr(el, 'pointerdown', 11, 10, 10, { isPrimary: true, pointerType: 'mouse', buttons: 1 });
+        dispatchPtr(window, 'pointerup', 11, 10, 10, { isPrimary: true, pointerType: 'mouse', buttons: 0 });
+        expect(taps).toBe(1);
+        throwOnSet = false;
+
+        // 7. Nested managers both with pointerCapture: true -> outer does not steal capture from inner on bubble
+        const child = document.createElement('div');
+        el.appendChild(child);
+        const childSetCalls: number[] = [];
+        vi.spyOn(child, 'setPointerCapture').mockImplementation((id: number) => childSetCalls.push(id));
+        vi.spyOn(child, 'hasPointerCapture').mockReturnValue(false);
+        const childMgr = new Manager(child, { pointerCapture: true, recognizers: [new Tap()] });
+        setCalls.length = 0;
+        dispatchPtr(child, 'pointerdown', 12, 10, 10, { isPrimary: true, pointerType: 'mouse', buttons: 1 });
+        dispatchPtr(window, 'pointerup', 12, 10, 10, { isPrimary: true, pointerType: 'mouse', buttons: 0 });
+        expect(childSetCalls).toEqual([12]);
+        expect(setCalls).toEqual([]);
+        childMgr.destroy();
+
+        // 8. Non-Element EventTarget (e.g. window) safely skips capture/release
+        const winMgr = new Manager(window, { pointerCapture: true, recognizers: [new Tap()] });
+        let winTaps = 0;
+        winMgr.on('tap', () => winTaps++);
+        dispatchPtr(window, 'pointerdown', 13, 10, 10, { isPrimary: true, pointerType: 'mouse', buttons: 1 });
+        dispatchPtr(window, 'pointerup', 13, 10, 10, { isPrimary: true, pointerType: 'mouse', buttons: 0 });
+        expect(winTaps).toBe(1);
+        winMgr.destroy();
+    });
 });

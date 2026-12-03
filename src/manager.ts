@@ -87,6 +87,14 @@ export interface ManagerOptions {
     enable?: boolean | ((manager: Manager) => boolean);
     /** Restrict recognition to specific pointer types (e.g. `['touch', 'pen']`), or `null` for all. @default null */
     pointerTypes?: readonly PointerType[] | null;
+    /**
+     * Automatically call `Element.setPointerCapture()` on `pointerdown` for `Element` targets
+     * so drags continue across `<iframe>` boundaries and outside the window viewport.
+     * Leave `false` on containers with clickable children (`<button>`, `<a>`, `<input>`) because
+     * pointer capture retargets `pointerup`/`click`, redirects `ev.target`, and suppresses sibling hover events.
+     * @default false
+     */
+    pointerCapture?: boolean;
     /** Alternate `EventTarget` to listen for `pointerdown` events on (defaults to `element`). @default null */
     inputTarget?: EventTarget | null;
     /** Initial recognizer instances to attach to this manager. */
@@ -142,6 +150,7 @@ export class Manager {
             touchAction: 'compute',
             enable: true,
             pointerTypes: null,
+            pointerCapture: false,
             inputTarget: null,
             cssProps: DEFAULT_CSS_PROPS,
         };
@@ -164,6 +173,7 @@ export class Manager {
             opts.inputTarget || element,
             (phase, snapshot) => this.handlePointer(phase, snapshot),
             this.options.pointerTypes,
+            this.options.pointerCapture,
         );
     }
 
@@ -236,6 +246,9 @@ export class Manager {
         } else if (enabled === false && options.pointerTypes === undefined) {
             this.pointers!.reset();
         }
+        if (options.pointerCapture !== undefined) {
+            this.pointers!.setPointerCapture(this.options.pointerCapture);
+        }
         if (cssPropsChanged || options.touchAction !== undefined || options.enable !== undefined) {
             this.updateTouchAction(enabled);
         }
@@ -251,6 +264,7 @@ export class Manager {
             this.stopped = true;
             this.session.end();
         }
+        this.pointers?.releaseCapturedPointers();
         for (const recognizer of this.recognizerList) {
             recognizer.reset();
             recognizer.currentState = 'possible';

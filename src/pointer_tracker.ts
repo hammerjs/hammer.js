@@ -36,6 +36,12 @@ const POINTER_WINDOW_EVENTS = [
     'blur',
 ] as const;
 
+const CAPTURED_EVENTS = new WeakSet<Event>();
+
+function isCaptureTarget(target: EventTarget): target is Element {
+    return typeof (target as Element).setPointerCapture === 'function';
+}
+
 /**
  * Pure DOM Pointer Events tracker that normalizes active pointers and forwards updates via callback.
  */
@@ -43,6 +49,7 @@ export class PointerTracker {
     private target: EventTarget;
     private readonly callback: PointerTrackerHandler;
     private pointerTypes: readonly PointerType[] | null;
+    private pointerCapture: boolean;
     private store: PointerEvent[] = [];
     private evWinTarget: Window | null = null;
     private destroyed = false;
@@ -52,10 +59,12 @@ export class PointerTracker {
         target: EventTarget,
         callback: PointerTrackerHandler,
         pointerTypes: readonly PointerType[] | null = null,
+        pointerCapture = false,
     ) {
         this.target = target;
         this.callback = callback;
         this.pointerTypes = pointerTypes;
+        this.pointerCapture = pointerCapture;
         this.onDomEvent = (ev: Event) => this.handler(ev);
         this.target.addEventListener('pointerdown', this.onDomEvent);
     }
@@ -66,6 +75,35 @@ export class PointerTracker {
     setPointerTypes(pointerTypes: readonly PointerType[] | null): void {
         this.pointerTypes = pointerTypes;
         this.reset();
+    }
+
+    /**
+     * Enable or disable automatic `Element.setPointerCapture()` on `pointerdown`,
+     * releasing any currently held captures when disabled.
+     */
+    setPointerCapture(pointerCapture: boolean): void {
+        if (!pointerCapture) {
+            this.releaseCapturedPointers();
+        }
+        this.pointerCapture = pointerCapture;
+    }
+
+    /**
+     * Release any active pointer captures held by the current target element.
+     */
+    releaseCapturedPointers(pointers: readonly PointerEvent[] = this.store): void {
+        if (!this.pointerCapture || !pointers.length || !isCaptureTarget(this.target)) {
+            return;
+        }
+        for (const p of pointers) {
+            try {
+                if (this.target.hasPointerCapture(p.pointerId)) {
+                    this.target.releasePointerCapture(p.pointerId);
+                }
+            } catch {
+                // Ignore NotFoundError on detached targets or already-released pointers.
+            }
+        }
     }
 
     /**
@@ -85,6 +123,18 @@ export class PointerTracker {
         this.destroyed = true;
         this.reset();
         this.target.removeEventListener('pointerdown', this.onDomEvent);
+    }
+
+    private capturePointer(pe: PointerEvent): void {
+        if (!this.pointerCapture || CAPTURED_EVENTS.has(pe) || !isCaptureTarget(this.target)) {
+            return;
+        }
+        try {
+            this.target.setPointerCapture(pe.pointerId);
+            CAPTURED_EVENTS.add(pe);
+        } catch {
+            // Ignore NotFoundError / InvalidStateError on synthetic events or detached targets.
+        }
     }
 
     private bindWindowEvents(): void {
@@ -125,6 +175,7 @@ export class PointerTracker {
             return true;
         }
         const target = this.target;
+        this.releaseCapturedPointers(purged);
         if (!store.length) {
             this.unbindWindowEvents();
         }
@@ -153,6 +204,7 @@ export class PointerTracker {
                 return;
             }
             const cancelled = store.slice();
+            this.releaseCapturedPointers(cancelled);
             store.length = 0;
             this.unbindWindowEvents();
             this.callback('cancel', {
@@ -210,6 +262,7 @@ export class PointerTracker {
             } else if (pointerType !== 'touch' && !(pe.buttons & 1)) {
                 phase = 'end';
                 removePointer = true;
+                this.releaseCapturedPointers([pe]);
             }
         }
 
@@ -232,6 +285,10 @@ export class PointerTracker {
             this.unbindWindowEvents();
         }
 
+        if (phase === 'start') {
+            this.capturePointer(pe);
+        }
+
         this.callback(phase, {
             pointers,
             changedPointers: changed,
@@ -244,6 +301,7 @@ export class PointerTracker {
      * Clear any tracked active pointer state and detach active window listeners.
      */
     reset(): void {
+        this.releaseCapturedPointers();
         this.store.length = 0;
         this.unbindWindowEvents();
     }

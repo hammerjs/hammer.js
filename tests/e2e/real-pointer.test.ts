@@ -616,6 +616,107 @@ describe('Real browser-trusted Pointer Events E2E', () => {
         expect(outerLog).toContain('tap');
     });
 
+    it('supports opt-in pointerCapture across iframe boundaries, prevents nested capture stealing, and preserves child clicks by default', async () => {
+        // 1. Default pointerCapture: false keeps native <button> clicks working inside a Hammer container
+        const btnContainer = document.createElement('div');
+        btnContainer.style.cssText = 'width:220px;height:90px;padding:16px;background:#f1f5f9;margin:16px;';
+        const childBtn = document.createElement('button');
+        childBtn.type = 'button';
+        childBtn.textContent = 'Click me';
+        childBtn.style.cssText = 'width:120px;height:48px;';
+        btnContainer.appendChild(childBtn);
+        root.appendChild(btnContainer);
+
+        let nativeClicks = 0;
+        let hammerTaps = 0;
+        childBtn.addEventListener('click', () => nativeClicks++);
+        const defaultMgr = track(new Hammer(btnContainer));
+        expect(defaultMgr.options.pointerCapture).toBe(false);
+        defaultMgr.on('tap', () => hammerTaps++);
+        await realMouseClick(childBtn, 60, 24);
+        expect(nativeClicks).toBe(1);
+        expect(hammerTaps).toBe(1);
+
+        // 2. Opt-in pointerCapture: true keeps Pan tracking across an adjacent <iframe> and finishes with panend
+        const wrap = document.createElement('div');
+        wrap.style.cssText = 'display:flex;gap:8px;margin:16px;';
+        const captureBox = document.createElement('div');
+        captureBox.style.cssText = 'width:130px;height:110px;background:#dbeafe;';
+        const iframe = document.createElement('iframe');
+        iframe.style.cssText = 'width:160px;height:110px;border:1px solid #64748b;';
+        wrap.append(captureBox, iframe);
+        root.appendChild(wrap);
+
+        const iframeDoc = iframe.contentDocument!;
+        iframeDoc.body.style.margin = '0';
+        const frameBox = iframeDoc.createElement('div');
+        frameBox.style.cssText = 'width:160px;height:110px;background:#e0e7ff;';
+        iframeDoc.body.appendChild(frameBox);
+
+        let gotCapture = false;
+        captureBox.addEventListener('gotpointercapture', () => {
+            gotCapture = true;
+        });
+        const captureMgr = track(new Manager(captureBox, {
+            pointerCapture: true,
+            recognizers: [new Pan({ direction: 'horizontal', threshold: 8 })],
+        }));
+        const frameMgr = track(new Manager(frameBox, {
+            recognizers: [new Pan({ direction: 'horizontal', threshold: 8 }), new Tap()],
+        }));
+
+        const panLog: string[] = [];
+        let maxPanX = 0;
+        bindEvents(captureMgr, 'panstart panmove panend pancancel', (ev) => {
+            panLog.push(ev.type);
+            maxPanX = Math.max(maxPanX, ev.center.x);
+        });
+        const frameLog: string[] = [];
+        bindEvents(frameMgr, 'panstart panend tap', (ev) => frameLog.push(ev.type));
+
+        const cRect = captureBox.getBoundingClientRect();
+        const fRect = iframe.getBoundingClientRect();
+        await commands.realMouse([
+            { type: 'move', x: cRect.left + 20, y: cRect.top + 55 },
+            { type: 'down', button: 'left' },
+            { type: 'move', x: cRect.left + 100, y: cRect.top + 55, steps: 4 },
+            { type: 'move', x: fRect.left + 100, y: fRect.top + 55, steps: 6 },
+            { type: 'up', button: 'left' },
+            { type: 'wait', ms: 20 },
+        ]);
+
+        expect(gotCapture).toBe(true);
+        expect(panLog[0]).toBe('panstart');
+        expect(panLog[panLog.length - 1]).toBe('panend');
+        expect(maxPanX).toBeGreaterThanOrEqual(fRect.left + 60);
+        expect(frameLog).toEqual([]);
+
+        // 3. Nested managers both with pointerCapture: true -> outer does not steal capture from inner
+        const outerWrap = document.createElement('div');
+        outerWrap.style.cssText = 'width:220px;height:110px;padding:16px;background:#fef3c7;margin:16px;';
+        const innerBox = document.createElement('div');
+        innerBox.style.cssText = 'width:160px;height:78px;background:#fde68a;';
+        outerWrap.appendChild(innerBox);
+        root.appendChild(outerWrap);
+
+        let innerCaptured = false;
+        let outerCaptured = false;
+        innerBox.addEventListener('gotpointercapture', () => {
+            innerCaptured = true;
+        });
+        outerWrap.addEventListener('gotpointercapture', (ev) => {
+            if (ev.target === outerWrap) {
+                outerCaptured = true;
+            }
+        });
+        track(new Manager(innerBox, { pointerCapture: true, recognizers: [new Pan({ direction: 'horizontal', threshold: 8 })] }));
+        track(new Manager(outerWrap, { pointerCapture: true, recognizers: [new Pan({ direction: 'horizontal', threshold: 8 })] }));
+
+        await realMouseDrag(innerBox, { from: [20, 40], to: [130, 40], steps: 5, settleMs: 20 });
+        expect(innerCaptured).toBe(true);
+        expect(outerCaptured).toBe(false);
+    });
+
     describe.runIf(isChromium())('Chromium CDP real multi-touch, native touch-action scroll, and stylus/pen', () => {
         it('recognizes real touch tap, doubletap, press/pressup, pan, swipe, pinch, rotate, quickscale, and 3-finger tap', async () => {
             const box = document.createElement('div');
