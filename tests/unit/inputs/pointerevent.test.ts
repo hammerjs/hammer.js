@@ -302,4 +302,113 @@ describe('PointerTracker: lifecycle & edge cases', () => {
         expect(seenEvents).toEqual(['pancancel']);
         manager = null;
     });
+
+    it('cancels active gestures on document visibilitychange to hidden (ignoring visible) and recovers cleanly', () => {
+        vi.useFakeTimers();
+        const log: Array<{ type: string; srcType: string }> = [];
+        manager = new Manager(el, {
+            recognizers: [new Pan({ threshold: 5 }), new Press({ time: 50 }), new Tap()],
+        });
+        for (const name of ['panstart', 'pancancel', 'press', 'presscancel', 'tap'] as const) {
+            manager.on(name, (ev) => log.push({ type: ev.type, srcType: ev.srcEvent.type }));
+        }
+
+        let visState: DocumentVisibilityState = 'visible';
+        const origDesc = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+        Object.defineProperty(document, 'visibilityState', {
+            configurable: true,
+            get: () => visState,
+        });
+
+        try {
+            // visibilitychange while still 'visible' must NOT cancel active Pan
+            dispatchPtr(el, 'pointerdown', 1, 10, 10, { isPrimary: true });
+            dispatchPtr(el, 'pointermove', 1, 35, 10, { isPrimary: true });
+            document.dispatchEvent(new Event('visibilitychange'));
+            expect(log).toEqual([{ type: 'panstart', srcType: 'pointermove' }]);
+
+            // Transitioning to 'hidden' cancels active Pan without requiring window blur
+            visState = 'hidden';
+            document.dispatchEvent(new Event('visibilitychange'));
+            expect(log).toEqual([
+                { type: 'panstart', srcType: 'pointermove' },
+                { type: 'pancancel', srcType: 'visibilitychange' },
+            ]);
+
+            // Stray pointerup after visibility cancel is ignored
+            dispatchPtr(window, 'pointerup', 1, 35, 10, { isPrimary: true });
+            expect(log).toHaveLength(2);
+
+            // Pending Press timer is also cleared on hidden transition
+            visState = 'visible';
+            dispatchPtr(el, 'pointerdown', 2, 20, 20, { isPrimary: true });
+            visState = 'hidden';
+            document.dispatchEvent(new Event('visibilitychange'));
+            vi.advanceTimersByTime(100);
+            expect(log.some((e) => e.type === 'press')).toBe(false);
+
+            // Subsequent tap works cleanly once visible again
+            visState = 'visible';
+            dispatchPtr(el, 'pointerdown', 3, 20, 20, { isPrimary: true });
+            dispatchPtr(el, 'pointerup', 3, 20, 20, { isPrimary: true });
+            expect(log[log.length - 1]).toEqual({ type: 'tap', srcType: 'pointerup' });
+        } finally {
+            if (origDesc) {
+                Object.defineProperty(document, 'visibilityState', origDesc);
+            } else {
+                delete (document as unknown as Record<string, unknown>).visibilityState;
+            }
+        }
+    });
+
+    it('cancels an active pointer only on document-targeted lostpointercapture with buttons === 0', () => {
+        const log: Array<{ type: string; srcType: string }> = [];
+        manager = new Manager(el, { recognizers: [new Pan({ threshold: 5 }), new Tap()] });
+        for (const name of ['panstart', 'panend', 'pancancel', 'tap'] as const) {
+            manager.on(name, (ev) => log.push({ type: ev.type, srcType: ev.srcEvent.type }));
+        }
+
+        dispatchPtr(el, 'pointerdown', 7, 10, 10, { isPrimary: true, pointerType: 'touch', buttons: 1 });
+        dispatchPtr(el, 'pointermove', 7, 40, 10, { isPrimary: true, pointerType: 'touch', buttons: 1 });
+        expect(log).toEqual([{ type: 'panstart', srcType: 'pointermove' }]);
+
+        // Normal capture release on an element is ignored
+        el.dispatchEvent(new PointerEvent('lostpointercapture', {
+            bubbles: true,
+            pointerId: 7,
+            pointerType: 'touch',
+            buttons: 0,
+        }));
+        // Detach while the pointer is still pressed (buttons !== 0) is ignored so dragging continues
+        document.dispatchEvent(new PointerEvent('lostpointercapture', {
+            bubbles: true,
+            pointerId: 7,
+            pointerType: 'touch',
+            buttons: 1,
+        }));
+        expect(log).toHaveLength(1);
+
+        // Detach followed by swallowed pointerup (target === document && buttons === 0) cancels cleanly
+        document.dispatchEvent(new PointerEvent('lostpointercapture', {
+            bubbles: true,
+            pointerId: 7,
+            pointerType: 'touch',
+            buttons: 0,
+            clientX: 40,
+            clientY: 10,
+        }));
+        expect(log).toEqual([
+            { type: 'panstart', srcType: 'pointermove' },
+            { type: 'pancancel', srcType: 'lostpointercapture' },
+        ]);
+
+        // Any trailing pointerup for the cancelled pointerId is ignored
+        dispatchPtr(window, 'pointerup', 7, 40, 10, { isPrimary: true, pointerType: 'touch', buttons: 0 });
+        expect(log).toHaveLength(2);
+
+        // Fresh gesture recovers cleanly
+        dispatchPtr(el, 'pointerdown', 8, 20, 20, { isPrimary: true, pointerType: 'touch', buttons: 1 });
+        dispatchPtr(el, 'pointerup', 8, 20, 20, { isPrimary: true, pointerType: 'touch', buttons: 0 });
+        expect(log[log.length - 1]).toEqual({ type: 'tap', srcType: 'pointerup' });
+    });
 });

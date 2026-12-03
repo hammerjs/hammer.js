@@ -10,7 +10,7 @@ export interface PointerSnapshot {
     pointers: PointerEvent[];
     changedPointers: PointerEvent[];
     timeStamp: number;
-    srcEvent: PointerEvent | FocusEvent;
+    srcEvent: Event;
 }
 
 type PointerTrackerHandler = (phase: GesturePhase, snapshot: PointerSnapshot) => void;
@@ -24,9 +24,10 @@ const POINTER_PHASES: Record<string, GesturePhase> = {
     pointermove: 'move',
     pointerup: 'end',
     pointercancel: 'cancel',
+    lostpointercapture: 'cancel',
 };
 
-const POINTER_WINDOW_EVENTS = ['pointermove', 'pointerup', 'pointercancel', 'blur'] as const;
+const POINTER_WINDOW_EVENTS = ['pointermove', 'pointerup', 'pointercancel', 'lostpointercapture', 'blur'] as const;
 
 /**
  * Pure DOM Pointer Events tracker that normalizes active pointers and forwards updates via callback.
@@ -48,7 +49,7 @@ export class PointerTracker {
         this.target = target;
         this.callback = callback;
         this.pointerTypes = pointerTypes;
-        this.onDomEvent = (ev: Event) => this.handler(ev as PointerEvent | FocusEvent);
+        this.onDomEvent = (ev: Event) => this.handler(ev);
         this.target.addEventListener('pointerdown', this.onDomEvent);
     }
 
@@ -88,6 +89,7 @@ export class PointerTracker {
         for (const type of POINTER_WINDOW_EVENTS) {
             win.addEventListener(type, this.onDomEvent);
         }
+        win.document?.addEventListener('visibilitychange', this.onDomEvent);
     }
 
     private unbindWindowEvents(): void {
@@ -98,6 +100,7 @@ export class PointerTracker {
         for (const type of POINTER_WINDOW_EVENTS) {
             win.removeEventListener(type, this.onDomEvent);
         }
+        win.document?.removeEventListener('visibilitychange', this.onDomEvent);
         this.evWinTarget = null;
     }
 
@@ -131,11 +134,14 @@ export class PointerTracker {
         );
     }
 
-    private handler(ev: PointerEvent | FocusEvent): void {
+    private handler(ev: Event): void {
         const { store } = this;
         let removePointer = false;
 
-        if (ev.type === 'blur') {
+        if (ev.type === 'blur' || ev.type === 'visibilitychange') {
+            if (ev.type === 'visibilitychange' && this.evWinTarget!.document.visibilityState !== 'hidden') {
+                return;
+            }
             const cancelled = store.slice();
             store.length = 0;
             this.unbindWindowEvents();
@@ -149,6 +155,12 @@ export class PointerTracker {
         }
 
         const pe = ev as PointerEvent;
+        // Per W3C Pointer Events, `lostpointercapture` targets `document` only when a captured node is removed
+        // mid-gesture; in Chromium iframes implicit touch capture swallows `pointerup` on the detached node and
+        // delivers `lostpointercapture` with `buttons === 0` after liftoff.
+        if (pe.type === 'lostpointercapture' && (pe.target !== this.evWinTarget!.document || pe.buttons !== 0)) {
+            return;
+        }
         let phase: GesturePhase = POINTER_PHASES[pe.type];
         const { pointerType } = pe;
 

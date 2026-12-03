@@ -206,7 +206,7 @@ const mc2 = new Hammer(el, {
 |---|---|---|
 | `ev.type` | `ev.type` | Fresh immutable snapshot per emit (never clobbered by subsequent emits in the same frame) |
 | `ev.target` | `ev.target` | Shadow DOM aware via `composedPath()` |
-| `ev.srcEvent` | `ev.srcEvent` | `PointerEvent \| FocusEvent` |
+| `ev.srcEvent` | `ev.srcEvent` | `Event` (`PointerEvent`, `FocusEvent` on `blur`, or `Event` on `visibilitychange`) |
 | `ev.eventType` (`INPUT_*`) | `ev.phase` | Gesture lifecycle phase: `'start' \| 'move' \| 'end' \| 'cancel'` |
 | `ev.isFirst` | `ev.phase === 'start'` | `'start'` on `*start` and `press` |
 | `ev.isFinal` | `ev.phase === 'end' \|\| ev.phase === 'cancel'` | `'end'` on `*end`/`pressup`/`tap`/`swipe`; `'cancel'` on `*cancel`/`presscancel` |

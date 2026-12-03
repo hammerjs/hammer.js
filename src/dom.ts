@@ -15,7 +15,7 @@ export function getWindowForElement(element: EventTarget | null): Window {
 /**
  * Resolve the deepest DOM target within `managerElement`, supporting Shadow DOM retargeting and slots.
  */
-export function resolveEventTarget(srcEvent: PointerEvent | FocusEvent, managerElement: EventTarget): EventTarget {
+export function resolveEventTarget(srcEvent: Event, managerElement: EventTarget): EventTarget {
     let target = srcEvent.target;
     if (!target || isWindow(target)) {
         return managerElement;

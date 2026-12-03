@@ -30,8 +30,8 @@ export interface RecognizerEvent {
     readonly type: string;
     /** Deepest DOM target inside the manager element (Shadow DOM aware via `composedPath()`). */
     readonly target: EventTarget;
-    /** Underlying native DOM event (`PointerEvent` or `FocusEvent` on window blur). */
-    readonly srcEvent: PointerEvent | FocusEvent;
+    /** Underlying native DOM event (`PointerEvent`, `FocusEvent` on blur, or `Event` on `visibilitychange`). */
+    readonly srcEvent: Event;
     /** Gesture lifecycle phase (`'start' | 'move' | 'end' | 'cancel'`). */
     readonly phase: GesturePhase;
     /** Monotonic timestamp in milliseconds (`DOMHighResTimeStamp`). */

@@ -76,7 +76,7 @@ export class VelocityTracker {
      * unless it is a VSync-delayed duplicate of the last recorded coalesced point.
      */
     addMoveSample(
-        srcEvent: PointerEvent | FocusEvent,
+        srcEvent: Event,
         singlePointer: boolean,
         timeStamp: number,
         x: number,

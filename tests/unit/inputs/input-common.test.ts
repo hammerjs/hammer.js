@@ -191,28 +191,100 @@ describe('Input: Common (pointerTypes, lifecycle & inputTarget)', () => {
 
             // Pointer down attaches window listeners lazily; pointer up detaches them
             frameA.target.dispatchEvent(createPointerEvent('start', 10, 10, 1, { isPrimary: true }));
-            expect(frameA.added).toHaveLength(4);
+            expect(frameA.added).toHaveLength(5);
             expect(frameA.removed).toHaveLength(0);
 
             frameA.target.dispatchEvent(createPointerEvent('end', 10, 10, 1, { isPrimary: true }));
-            expect(frameA.removed).toHaveLength(4);
+            expect(frameA.removed).toHaveLength(5);
 
             // Active pointer during set({ inputTarget }) detaches frameA listeners and binds frameB on next pointerdown
             frameA.target.dispatchEvent(createPointerEvent('start', 10, 10, 2, { isPrimary: true }));
-            expect(frameA.added).toHaveLength(8);
+            expect(frameA.added).toHaveLength(10);
             manager.set({ inputTarget: frameB.target });
-            expect(frameA.removed).toHaveLength(8);
+            expect(frameA.removed).toHaveLength(10);
             expect(frameB.added).toHaveLength(0);
 
             frameB.target.dispatchEvent(createPointerEvent('start', 10, 10, 3, { isPrimary: true }));
-            expect(frameB.added).toHaveLength(4);
+            expect(frameB.added).toHaveLength(5);
 
             manager.destroy();
             manager = null;
-            expect(frameB.removed).toHaveLength(4);
+            expect(frameB.removed).toHaveLength(5);
         } finally {
             frameA.iframe.remove();
             frameB.iframe.remove();
+        }
+    });
+
+    it('soak test: 1,000 Hammer create/gesture/destroy cycles leak zero DOM listeners and restore inline styles', () => {
+        const frame = makeIframeTarget();
+        const doc = frame.iframe.contentDocument!;
+        let docAdded = 0;
+        let docRemoved = 0;
+        const origDocAdd = doc.addEventListener.bind(doc);
+        const origDocRemove = doc.removeEventListener.bind(doc);
+        doc.addEventListener = ((type: string, fn: EventListenerOrEventListenerObject, opts?: boolean | AddEventListenerOptions) => {
+            docAdded++;
+            origDocAdd(type, fn, opts);
+        }) as typeof doc.addEventListener;
+        doc.removeEventListener = ((type: string, fn: EventListenerOrEventListenerObject, opts?: boolean | AddEventListenerOptions) => {
+            docRemoved++;
+            origDocRemove(type, fn, opts);
+        }) as typeof doc.removeEventListener;
+
+        let elAdded = 0;
+        let elRemoved = 0;
+        const origElAdd = frame.target.addEventListener.bind(frame.target);
+        const origElRemove = frame.target.removeEventListener.bind(frame.target);
+        frame.target.addEventListener = ((type: string, fn: EventListenerOrEventListenerObject, opts?: boolean | AddEventListenerOptions) => {
+            elAdded++;
+            origElAdd(type, fn, opts);
+        }) as typeof frame.target.addEventListener;
+        frame.target.removeEventListener = ((type: string, fn: EventListenerOrEventListenerObject, opts?: boolean | AddEventListenerOptions) => {
+            elRemoved++;
+            origElRemove(type, fn, opts);
+        }) as typeof frame.target.removeEventListener;
+
+        try {
+            frame.target.style.touchAction = 'auto';
+            frame.target.style.userSelect = 'text';
+            let panEnds = 0;
+            let taps = 0;
+
+            for (let i = 0; i < 1000; i++) {
+                const mc = new Hammer(frame.target);
+                mc.on('panend', () => panEnds++);
+                mc.on('tap', () => taps++);
+
+                const pid = i + 1;
+                if (i % 3 === 0) {
+                    // Complete tap
+                    frame.target.dispatchEvent(createPointerEvent('start', 40, 40, pid, { isPrimary: true }));
+                    frame.target.dispatchEvent(createPointerEvent('end', 40, 40, pid, { isPrimary: true }));
+                } else if (i % 3 === 1) {
+                    // Horizontal pan
+                    frame.target.dispatchEvent(createPointerEvent('start', 20, 40, pid, { isPrimary: true }));
+                    frame.target.dispatchEvent(createPointerEvent('move', 60, 40, pid, { isPrimary: true }));
+                    frame.target.dispatchEvent(createPointerEvent('end', 100, 40, pid, { isPrimary: true }));
+                } else {
+                    // Destroy mid-gesture while window/document listeners are actively bound
+                    frame.target.dispatchEvent(createPointerEvent('start', 30, 40, pid, { isPrimary: true }));
+                }
+                mc.destroy();
+            }
+
+            expect(taps).toBe(334);
+            expect(panEnds).toBe(333);
+            expect(elAdded).toBe(1000);
+            expect(elRemoved).toBe(elAdded);
+            expect(frame.added.length).toBe(5000);
+            expect(frame.removed.length).toBe(frame.added.length);
+            expect(docAdded).toBe(1000);
+            expect(docRemoved).toBe(docAdded);
+            expect(frame.target.style.touchAction).toBe('auto');
+            expect(frame.target.style.userSelect).toBe('text');
+        } finally {
+            frame.iframe.remove();
         }
     });
 });

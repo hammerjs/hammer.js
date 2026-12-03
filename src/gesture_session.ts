@@ -19,8 +19,8 @@ export interface GestureFrame {
     readonly pointers: readonly PointerEvent[];
     /** Pointers that changed in this native DOM event. */
     readonly changedPointers: readonly PointerEvent[];
-    /** Underlying native DOM event (`PointerEvent` or `FocusEvent` on window blur). */
-    readonly srcEvent: PointerEvent | FocusEvent;
+    /** Underlying native DOM event (`PointerEvent`, `FocusEvent` on blur, or `Event` on `visibilitychange`). */
+    readonly srcEvent: Event;
     /** Lifecycle phase of this frame (`'start' | 'move' | 'end' | 'cancel'`). */
     readonly phase: GesturePhase;
     /** Centroid of active pointers in viewport coordinates (`px`). */
