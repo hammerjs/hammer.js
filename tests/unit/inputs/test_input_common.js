@@ -334,9 +334,17 @@
         }
     });
 
-    QUnit.test('Input binds evWin to inputTarget window, rebinds on set({inputTarget}), and unbinds on destroy', function(assert) {
+    QUnit.test('Input lazily binds evWin and visibilitychange while active, supports iframe adoption, and unbinds on idle/destroy', function(assert) {
         function makeFakeWindow() {
+            var doc = {
+                visibilityState: 'visible',
+                added: [],
+                removed: [],
+                addEventListener: function(type, fn) { this.added.push({type: type, fn: fn}); },
+                removeEventListener: function(type, fn) { this.removed.push({type: type, fn: fn}); }
+            };
             var win = {
+                document: doc,
                 added: [],
                 removed: [],
                 addEventListener: function(type, fn) { this.added.push({type: type, fn: fn}); },
@@ -351,23 +359,45 @@
 
         var winA = makeFakeWindow();
         var winB = makeFakeWindow();
+        var targetA = makeFakeTarget(winA);
         manager = new Hammer.Manager(el, {
             inputClass: Hammer.PointerEventInput,
-            inputTarget: makeFakeTarget(winA),
+            inputTarget: targetA,
             recognizers: []
         });
-        assert.strictEqual(manager.input._evWinTarget, winA, 'evWin resolves window from initial inputTarget');
-        assert.ok(winA.added.length > 0, 'evWin listeners bound on inputTarget window');
+        assert.strictEqual(manager.input._evWinTarget, null, 'evWin is not eagerly bound while idle');
+        assert.equal(winA.added.length, 0, 'zero window listeners attached while idle');
+        assert.equal(winA.document.added.length, 0, 'zero visibilitychange listeners attached while idle');
 
-        manager.set({inputTarget: makeFakeTarget(winB)});
-        assert.equal(winA.removed.length, winA.added.length, 'old inputTarget window listeners removed on set({inputTarget})');
-        assert.strictEqual(manager.input._evWinTarget, winB, 'evWin rebound to new inputTarget window');
-        assert.ok(winB.added.length > 0, 'evWin listeners bound on new inputTarget window');
+        // Pointer down binds lazily on targetA window and document; pointer up unbinds
+        manager.input.handler({type: 'pointerdown', pointerId: 1, pointerType: 'touch', isPrimary: true, button: 0, buttons: 1, clientX: 10, clientY: 10, target: el});
+        assert.strictEqual(manager.input._evWinTarget, winA, 'evWin resolves window from active inputTarget');
+        assert.ok(winA.added.length > 0, 'evWin listeners bound while pointer is active');
+        assert.equal(winA.document.added.length, 1, 'visibilitychange listener bound on document while active');
 
+        manager.input.handler({type: 'pointerup', pointerId: 1, pointerType: 'touch', isPrimary: true, button: 0, buttons: 0, clientX: 10, clientY: 10, target: el});
+        assert.strictEqual(manager.input._evWinTarget, null, 'evWin cleared when last pointer ends');
+        assert.equal(winA.removed.length, winA.added.length, 'window listeners detached when idle');
+        assert.equal(winA.document.removed.length, 1, 'visibilitychange listener detached when idle');
+
+        // Adopting element into another iframe window resolves the new window on next pointerdown
+        targetA.ownerDocument = {defaultView: winB};
+        manager.input.handler({type: 'pointerdown', pointerId: 2, pointerType: 'touch', isPrimary: true, button: 0, buttons: 1, clientX: 10, clientY: 10, target: el});
+        assert.strictEqual(manager.input._evWinTarget, winB, 'lazy resolution follows element adoption into a new window');
+        assert.ok(winB.added.length > 0, 'evWin listeners bound on adopted window');
+
+        // set({inputTarget}) unbinds active listeners from previous window
+        manager.set({inputTarget: makeFakeTarget(winA)});
+        assert.equal(winB.removed.length, winB.added.length, 'old window listeners removed on set({inputTarget})');
+        assert.strictEqual(manager.input._evWinTarget, null, 'set({inputTarget}) leaves evWin unbound until next gesture');
+
+        // destroy() while active unbinds listeners and clears _evWinTarget
+        manager.input.handler({type: 'pointerdown', pointerId: 3, pointerType: 'touch', isPrimary: true, button: 0, buttons: 1, clientX: 10, clientY: 10, target: el});
         var inputRef = manager.input;
         manager.destroy();
         manager = null;
-        assert.equal(winB.removed.length, winB.added.length, 'new inputTarget window listeners removed on destroy()');
+        assert.equal(winA.removed.length, winA.added.length, 'active window listeners removed on destroy()');
+        assert.equal(winA.document.removed.length, winA.document.added.length, 'visibilitychange listener removed on destroy()');
         assert.strictEqual(inputRef._evWinTarget, null, 'destroy() clears _evWinTarget reference');
     });
 })();

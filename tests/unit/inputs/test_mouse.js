@@ -131,5 +131,23 @@
         assert.equal(input.lastEv, null, 'MouseInput.lastEv cleared on blur');
         assert.equal(calls[2].type, $H.INPUT_CANCEL, 'MouseInput emits INPUT_CANCEL on blur');
         assert.equal(calls[2].x, 40, 'MouseInput cancel preserves last pointer coordinates');
+
+        // Unprevented dragstart cancels; prevented dragstart ignored
+        calls = [];
+        input.handler(me('mousedown', 15, 25));
+        input.handler({type: 'dragstart', defaultPrevented: true});
+        assert.equal(input.pressed, true, 'prevented dragstart keeps MouseInput active');
+        input.handler({type: 'dragstart', defaultPrevented: false});
+        assert.equal(input.pressed, false, 'unprevented dragstart resets MouseInput');
+        assert.equal(calls[1].type, $H.INPUT_CANCEL, 'unprevented dragstart emits INPUT_CANCEL');
+
+        // Hidden visibilitychange cancels; visible ignored
+        calls = [];
+        input.handler(me('mousedown', 15, 25));
+        input.handler({type: 'visibilitychange', target: {visibilityState: 'visible'}});
+        assert.equal(input.pressed, true, 'visible visibilitychange keeps MouseInput active');
+        input.handler({type: 'visibilitychange', target: {visibilityState: 'hidden'}});
+        assert.equal(input.pressed, false, 'hidden visibilitychange resets MouseInput');
+        assert.equal(calls[1].type, $H.INPUT_CANCEL, 'hidden visibilitychange emits INPUT_CANCEL');
     });
 })();

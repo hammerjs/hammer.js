@@ -232,4 +232,127 @@
         assert.ok(Math.abs(backMove.distance - 100) < 1e-6, 'dragging 100px back toward firstInput.center reports distance 100');
         assert.equal(Math.round(backMove.angle), 180, 'angle matches leftward rebased displacement (180deg)');
     });
+
+    QUnit.test('multi-touch end/cancel preserves center/delta/scale/rotation, re-anchors zero startDist, and preserves non-zero rebase scale', function(assert) {
+        manager = new Hammer.Manager(el, {recognizers: []});
+
+        // 1. Multi-touch INPUT_END with lifting finger peel-off preserves center, delta, scale, and rotation
+        var a0 = {pointerId: 1, clientX: 100, clientY: 100};
+        var b0 = {pointerId: 2, clientX: 200, clientY: 100};
+        feed(manager, $H.INPUT_START, [a0, b0], [a0, b0], 10);
+        var a1 = {pointerId: 1, clientX: 110, clientY: 100};
+        var b1 = {pointerId: 2, clientX: 310, clientY: 100};
+        var moved = feed(manager, $H.INPUT_MOVE, [a1, b1], [a1, b1], 20);
+        assert.ok(Math.abs(moved.scale - 2) < 1e-6, 'pinch reaches scale 2 before lift');
+        // Finger 2 peels off +30px vertically on liftoff
+        var bPeel = {pointerId: 2, clientX: 280, clientY: 130};
+        var ended = feed(manager, $H.INPUT_END, [a1, bPeel], [bPeel], 30);
+        assert.equal(ended.center.x, moved.center.x, 'multi-touch end preserves previous center.x');
+        assert.equal(ended.center.y, moved.center.y, 'multi-touch end preserves previous center.y');
+        assert.equal(ended.deltaX, moved.deltaX, 'multi-touch end preserves previous deltaX');
+        assert.equal(ended.deltaY, moved.deltaY, 'multi-touch end preserves previous deltaY');
+        assert.ok(Math.abs(ended.scale - 2) < 1e-6, 'multi-touch end preserves scale without peel-off snap');
+        assert.ok(Math.abs(ended.rotation) < 1e-6, 'multi-touch end preserves rotation without peel-off snap');
+
+        // 2. Overlapping initial pointers (startDist === 0) re-anchor once separated
+        manager.session = {};
+        var o0 = {pointerId: 1, clientX: 100, clientY: 100};
+        var o1 = {pointerId: 2, clientX: 100, clientY: 100};
+        feed(manager, $H.INPUT_START, [o0, o1], [o0, o1], 10);
+        var sep1 = feed(manager, $H.INPUT_MOVE, [o0, {pointerId: 2, clientX: 150, clientY: 100}], null, 20);
+        assert.equal(sep1.scale, 1, 'first separation re-anchors scale at 1');
+        var sep2 = feed(manager, $H.INPUT_MOVE, [o0, {pointerId: 2, clientX: 200, clientY: 100}], null, 30);
+        assert.ok(Math.abs(sep2.scale - 2) < 1e-6, 'subsequent pinch scales properly after zero-dist re-anchor');
+        var rot90 = feed(manager, $H.INPUT_MOVE, [o0, {pointerId: 2, clientX: 100, clientY: 200}], null, 40);
+        assert.equal(Math.round(rot90.rotation), 90, 'subsequent rotation tracks properly after zero-dist re-anchor');
+
+        // 3. 3->2 rebase after zero-distance collapse preserves non-zero baseScale
+        manager.session = {};
+        var t1 = {pointerId: 1, clientX: 100, clientY: 100};
+        var t2 = {pointerId: 2, clientX: 200, clientY: 100};
+        var t3 = {pointerId: 3, clientX: 200, clientY: 200};
+        feed(manager, $H.INPUT_START, [t1, t2, t3], [t1, t2, t3], 10);
+        var collapsed = feed(manager, $H.INPUT_MOVE, [t1, {pointerId: 2, clientX: 100, clientY: 100}, t3], null, 20);
+        assert.equal(collapsed.scale, 0, 'collapsed pair reaches scale 0');
+        feed(manager, $H.INPUT_END, [t1, {pointerId: 2, clientX: 100, clientY: 100}, t3], [t1], 30);
+        var rebased = feed(manager, $H.INPUT_MOVE, [{pointerId: 2, clientX: 100, clientY: 100}, t3], null, 40);
+        assert.equal(rebased.scale, 1, '3->2 rebase after zero-distance collapse preserves non-zero baseScale');
+
+        // 4. Re-entrant cancel inside hammer.input does not clobber session.prevInput
+        var triggeredCancel = false;
+        manager.on('hammer.input', function(ev) {
+            if (!triggeredCancel && ev.eventType === $H.INPUT_MOVE) {
+                triggeredCancel = true;
+                utils.feedPoint(manager, $H.INPUT_CANCEL, 10, 10, {target: el, timeStamp: 25});
+            }
+        });
+        utils.feedPoint(manager, $H.INPUT_START, 10, 10, {target: el, timeStamp: 10});
+        utils.feedPoint(manager, $H.INPUT_MOVE, 30, 10, {target: el, timeStamp: 20});
+        assert.strictEqual(manager.session.prevInput, null, 're-entrant final cancel is not overwritten by outer inputHandler');
+
+        // 5. Backward wall-clock jump clamps deltaTime >= 0
+        manager.session = {startTime: Date.now() + 5000};
+        var backClock = feed(manager, $H.INPUT_MOVE, [{pointerId: 1, clientX: 50, clientY: 0}], null, 20);
+        assert.strictEqual(backClock.deltaTime, 0, 'backward clock step clamps deltaTime to 0');
+    });
+
+    QUnit.test('resolves slotted light-DOM targets inside closed ShadowRoot without Light DOM overhead', function(assert) {
+        if (!el.attachShadow) {
+            assert.ok(true, 'Shadow DOM not supported');
+            return;
+        }
+        var host = document.createElement('div');
+        el.appendChild(host);
+        var shadow = host.attachShadow({mode: 'closed'});
+        var wrapper = document.createElement('div');
+        var slot = document.createElement('slot');
+        wrapper.appendChild(slot);
+        shadow.appendChild(wrapper);
+        var slottedChild = document.createElement('span');
+        host.appendChild(slottedChild);
+
+        manager = new Hammer.Manager(wrapper, {recognizers: []});
+        var seenTarget = null;
+        manager.on('hammer.input', function(ev) {
+            seenTarget = ev.target;
+        });
+
+        var srcEv = {
+            target: slottedChild,
+            timeStamp: 10,
+            composedPath: function() {
+                return [slottedChild, slot, wrapper, shadow, host, el, document.body, document, window];
+            },
+            preventDefault: function() {}
+        };
+        $H.inputHandler(manager, $H.INPUT_START, {
+            pointers: [{pointerId: 1, clientX: 10, clientY: 10}],
+            changedPointers: [{pointerId: 1, clientX: 10, clientY: 10}],
+            pointerType: 'touch',
+            srcEvent: srcEv
+        });
+        assert.strictEqual(seenTarget, slottedChild, 'closed ShadowRoot slot target resolved via composedPath');
+
+        // Multi-touch TouchInput also enrolls slotted child touches inside closed ShadowRoot
+        var touchMgr = new Hammer.Manager(wrapper, {inputClass: Hammer.TouchInput, recognizers: []});
+        try {
+            var t1 = {identifier: 1, clientX: 10, clientY: 10, target: slottedChild};
+            var t2 = {identifier: 2, clientX: 40, clientY: 10, target: slottedChild};
+            var multiCalls = [];
+            touchMgr.on('hammer.input', function(ev) {
+                multiCalls.push(ev.pointers.length);
+            });
+            touchMgr.input.handler({
+                type: 'touchstart',
+                touches: [t1, t2],
+                changedTouches: [t1, t2],
+                target: slottedChild,
+                composedPath: srcEv.composedPath,
+                preventDefault: function() {}
+            });
+            assert.deepEqual(multiCalls, [2], 'TouchInput enrolls multi-touch on slotted child inside closed ShadowRoot');
+        } finally {
+            touchMgr.destroy();
+        }
+    });
 })();

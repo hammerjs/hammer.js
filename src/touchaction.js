@@ -31,7 +31,22 @@ function TouchAction(manager, value) {
     this.manager = manager;
     this.actions = '';
     this.appliedNative = false;
+    this._raf = null;
     this.set(value);
+}
+
+/**
+ * Flush iOS WebKit's event region on dynamic touch-action changes when no visual paint is scheduled.
+ * @param {TouchAction} touchAction
+ */
+function scheduleTouchActionCommit(touchAction) {
+    if (touchAction._raf === null &&
+        window.CSS && window.CSS.supports && window.CSS.supports('-webkit-touch-callout', 'none') &&
+        typeof window.requestAnimationFrame === TYPE_FUNCTION) {
+        touchAction._raf = window.requestAnimationFrame(function() {
+            touchAction._raf = null;
+        });
+    }
 }
 
 TouchAction.prototype = {
@@ -40,8 +55,29 @@ TouchAction.prototype = {
     /**
      * set the touchAction value on the element or enable the polyfill
      * @param {String} value
+     * @param {Boolean} [enabled]
      */
-    set: function(value) {
+    set: function(value, enabled) {
+        var isEnabled = enabled !== undefined ? enabled : boolOrFn(this.manager.options.enable, [this.manager]);
+        var styleChanged = false;
+        if (!isEnabled) {
+            if (this.appliedNative) {
+                this._restoreStyle();
+                this.appliedNative = false;
+                styleChanged = true;
+            }
+            this.actions = '';
+            this._hasNone = false;
+            this._hasPanX = false;
+            this._hasPanY = false;
+            this._hasPinchZoom = false;
+            if (styleChanged && this.manager.input) {
+                scheduleTouchActionCommit(this);
+            }
+            syncTouchListeners(this.manager);
+            return;
+        }
+
         value = normalizeTouchAction(value);
 
         // find out the touch-action by the event handlers
@@ -53,15 +89,19 @@ TouchAction.prototype = {
         if (element && element.style && supportsTouchAction(value)) {
             if (!this.appliedNative || this.actions !== value) {
                 if (this.oldTouchAction === undefined) {
-                    this.oldTouchAction = element.style[PREFIXED_TOUCH_ACTION];
+                    var saved = getCssProp(element.style, PREFIXED_TOUCH_ACTION);
+                    this.oldTouchAction = saved[0];
+                    this.oldTouchActionPriority = saved[1];
                 }
-                element.style[PREFIXED_TOUCH_ACTION] = value;
+                setCssProp(element.style, PREFIXED_TOUCH_ACTION, value);
+                styleChanged = true;
             }
             this.appliedNative = true;
         } else {
             if (this.appliedNative) {
-                this.destroy();
+                this._restoreStyle();
                 this.appliedNative = false;
+                styleChanged = true;
             }
             this._hasNone = hasTouchActionToken(value, TOUCH_ACTION_NONE);
             this._hasPanX = hasTouchActionToken(value, TOUCH_ACTION_PAN_X);
@@ -69,25 +109,42 @@ TouchAction.prototype = {
             this._hasPinchZoom = hasTouchActionToken(value, TOUCH_ACTION_PINCH_ZOOM);
         }
         this.actions = value;
+        if (styleChanged && this.manager.input) {
+            scheduleTouchActionCommit(this);
+        }
         syncTouchListeners(this.manager);
     },
 
     /**
      * just re-set the touchAction value
+     * @param {Boolean} [enabled]
      */
-    update: function() {
-        this.set(this.manager.options.touchAction);
+    update: function(enabled) {
+        this.set(this.manager.options.touchAction, enabled);
     },
 
     /**
      * restore the original inline touch-action style on the element
      */
-    destroy: function() {
+    _restoreStyle: function() {
         var element = this.manager.element;
         if (this.oldTouchAction !== undefined && element && element.style) {
-            element.style[PREFIXED_TOUCH_ACTION] = this.oldTouchAction;
+            setCssProp(element.style, PREFIXED_TOUCH_ACTION, this.oldTouchAction, this.oldTouchActionPriority);
             this.oldTouchAction = undefined;
+            this.oldTouchActionPriority = '';
         }
+    },
+
+    /**
+     * cancel any pending commit and restore the original inline touch-action style
+     */
+    destroy: function() {
+        if (this._raf !== null && typeof window.cancelAnimationFrame === TYPE_FUNCTION) {
+            window.cancelAnimationFrame(this._raf);
+            this._raf = null;
+        }
+        this._restoreStyle();
+        this.appliedNative = false;
     },
 
     /**
@@ -183,6 +240,7 @@ function cleanTouchActions(actions) {
 
     var hasPanX = hasTouchActionToken(normalized, TOUCH_ACTION_PAN_X);
     var hasPanY = hasTouchActionToken(normalized, TOUCH_ACTION_PAN_Y);
+    var hasPinchZoom = hasTouchActionToken(normalized, TOUCH_ACTION_PINCH_ZOOM);
 
     // if both pan-x and pan-y are set (different recognizers
     // for different directions, e.g. horizontal pan but vertical swipe?)
@@ -192,6 +250,11 @@ function cleanTouchActions(actions) {
         return TOUCH_ACTION_NONE;
     }
 
+    // pinch-zoom restricts all panning (strictly narrower than pan-x / pan-y)
+    if (hasPinchZoom && supportsTouchAction(TOUCH_ACTION_PINCH_ZOOM)) {
+        return TOUCH_ACTION_PINCH_ZOOM;
+    }
+
     // pan-x OR pan-y (preserve native pinch-zoom when supported and no multi-touch recognizer blocked it)
     if (hasPanX || hasPanY) {
         var panAction = hasPanX ? TOUCH_ACTION_PAN_X : TOUCH_ACTION_PAN_Y;
@@ -199,8 +262,8 @@ function cleanTouchActions(actions) {
         return supportsTouchAction(withPinchZoom) ? withPinchZoom : panAction;
     }
 
-    // pinch-zoom (more restrictive than manipulation: blocks panning while allowing pinch-zoom)
-    if (hasTouchActionToken(normalized, TOUCH_ACTION_PINCH_ZOOM)) {
+    // pinch-zoom fallback when native pinch-zoom is unsupported (used by JS polyfill)
+    if (hasPinchZoom) {
         return TOUCH_ACTION_PINCH_ZOOM;
     }
 

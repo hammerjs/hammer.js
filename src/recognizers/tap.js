@@ -13,7 +13,7 @@ function TapRecognizer() {
 
     // previous time and center,
     // used for tap counting
-    this.pTime = false;
+    this.pTime = null;
     this.pCenter = false;
 
     this._timer = null;
@@ -37,20 +37,22 @@ inherit(TapRecognizer, Recognizer, {
     },
 
     getTouchAction: function() {
-        return [TOUCH_ACTION_MANIPULATION];
+        return [this.options.pointers > 1 ? TOUCH_ACTION_NONE : TOUCH_ACTION_MANIPULATION];
     },
 
     process: function(input) {
         var options = this.options;
+        var reqPointers = options.pointers;
 
-        var validPointers = input.pointers.length === options.pointers &&
-            input.maxPointers === options.pointers;
+        var validPointers = reqPointers === 0
+            ? (input.changedPointers ? input.pointers.length === input.changedPointers.length : input.isFinal !== false)
+            : (input.pointers.length === reqPointers && input.maxPointers === reqPointers);
         var validMovement = input.distance < options.threshold;
         var validTouchTime = input.deltaTime < options.time;
 
         // Trailing finger move/liftoff after a multi-pointer tap already matched
-        if (options.pointers > 1 && (input.eventType & (INPUT_MOVE | INPUT_END)) &&
-            input.pointers.length < options.pointers && input.maxPointers === options.pointers) {
+        if (reqPointers > 1 && (input.eventType & (INPUT_MOVE | INPUT_END)) &&
+            input.pointers.length < reqPointers && input.maxPointers === reqPointers) {
             if (validTouchTime && validMovement) {
                 return this.state === STATE_BEGAN ? STATE_BEGAN : STATE_FAILED;
             }
@@ -63,7 +65,8 @@ inherit(TapRecognizer, Recognizer, {
         // we only allow little movement
         // and we've reached an end event, so a tap is possible
         if (input.eventType === INPUT_END && validMovement && validTouchTime && validPointers) {
-            var validInterval = this.pTime ? (input.timeStamp - this.pTime < options.interval) : true;
+            var elapsed = this.pTime !== null ? (input.timeStamp - this.pTime) : 0;
+            var validInterval = this.pTime === null || (elapsed >= 0 && elapsed < options.interval);
             var validMultiTap = !this.pCenter || getDistance(this.pCenter, input.center) < options.posThreshold;
 
             this.pTime = input.timeStamp;
@@ -81,23 +84,33 @@ inherit(TapRecognizer, Recognizer, {
                 if (!this.hasRequireFailures()) {
                     return STATE_RECOGNIZED;
                 }
+                if (!this.canEmit()) {
+                    this.reset();
+                    return STATE_FAILED;
+                }
                 this._timer = setTimeoutContext(function() {
                     this._timer = null;
                     if (!isRecognizerActive(this)) {
                         this.reset();
                         this.state = STATE_FAILED;
-                        if (this.manager.session.curRecognizer === this) {
-                            this.manager.session.curRecognizer = null;
-                        }
+                        releaseRecognizer(this.manager, this);
                         return;
                     }
                     this.state = STATE_RECOGNIZED;
                     this.tryEmit();
+                    if (this.manager && !this.manager.session.stopped && this.state === STATE_RECOGNIZED) {
+                        var cur = this.manager.session.curRecognizer;
+                        if (!cur || (cur.state & (STATE_RECOGNIZED | STATE_CANCELLED | STATE_FAILED))) {
+                            this.manager.session.curRecognizer = this;
+                        }
+                    }
                 }, options.interval, this);
                 return STATE_BEGAN;
             }
-        } else if (!validMovement || input.maxPointers > options.pointers ||
-            (input.eventType & (INPUT_END | INPUT_CANCEL))) {
+        } else if (!validMovement ||
+            (reqPointers > 0 && input.maxPointers > reqPointers) ||
+            ((input.eventType & INPUT_END) && (reqPointers > 0 || validPointers || !validTouchTime)) ||
+            (input.eventType & INPUT_CANCEL)) {
             this.reset();
         }
         return STATE_FAILED;
@@ -109,7 +122,7 @@ inherit(TapRecognizer, Recognizer, {
         this._input = null;
         if (!keepCount) {
             this.count = 0;
-            this.pTime = false;
+            this.pTime = null;
             this.pCenter = false;
         }
     },

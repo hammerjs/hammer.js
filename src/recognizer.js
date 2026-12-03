@@ -76,9 +76,7 @@ Recognizer.prototype = {
         if (options.enable !== undefined && !boolOrFn(this.options.enable, [this, this._input])) {
             this.reset();
             this.state = STATE_FAILED;
-            if (this.manager && this.manager.session.curRecognizer === this) {
-                this.manager.session.curRecognizer = null;
-            }
+            releaseRecognizer(this.manager, this);
         }
 
         // also update the touchAction, in case something changed about the directions/enabled state
@@ -106,7 +104,7 @@ Recognizer.prototype = {
     },
 
     /**
-     * drop the simultaneous link. it doesnt remove the link on the other recognizer.
+     * drop the simultaneous link on both recognizers.
      * @param {Recognizer|String|Array.<Recognizer|String>} otherRecognizer
      * @returns {Recognizer} this
      */
@@ -118,6 +116,7 @@ Recognizer.prototype = {
         otherRecognizer = getRecognizerByNameIfManager(otherRecognizer, this);
         if (otherRecognizer) {
             delete this.simultaneous[otherRecognizer.id];
+            delete otherRecognizer.simultaneous[this.id];
         }
         return this;
     },
@@ -137,6 +136,9 @@ Recognizer.prototype = {
         if (otherRecognizer && requireFail.indexOf(otherRecognizer) === -1) {
             requireFail.push(otherRecognizer);
             otherRecognizer._requiredBy.push(this);
+            if (this.manager) {
+                this.manager._evalOrder = null;
+            }
         }
         return this;
     },
@@ -156,6 +158,9 @@ Recognizer.prototype = {
             var index = this.requireFail.indexOf(otherRecognizer);
             if (index > -1) {
                 this.requireFail.splice(index, 1);
+                if (this.manager) {
+                    this.manager._evalOrder = null;
+                }
             }
             var depIndex = otherRecognizer._requiredBy.indexOf(this);
             if (depIndex > -1) {
@@ -221,15 +226,13 @@ Recognizer.prototype = {
     tryEmit: function(input) {
         if (this.canEmit()) {
             var state = this.state;
-            if (!this._timer && this._requiredBy.length) {
+            if (!this._timer && !(state & STATE_CANCELLED) && this._requiredBy.length) {
                 for (var i = 0; i < this._requiredBy.length; i++) {
                     var dep = this._requiredBy[i];
                     if (dep._timer || (dep.state & (STATE_BEGAN | STATE_CHANGED))) {
                         dep.reset();
                         dep.state = STATE_FAILED;
-                        if (dep.manager.session.curRecognizer === dep) {
-                            dep.manager.session.curRecognizer = null;
-                        }
+                        releaseRecognizer(dep.manager, dep);
                     }
                 }
             }
@@ -284,15 +287,17 @@ Recognizer.prototype = {
         }
 
         // reset when we've reached the end
-        if (this.state & (STATE_RECOGNIZED | STATE_CANCELLED | STATE_FAILED)) {
+        var prevState = this.state;
+        if (prevState & (STATE_RECOGNIZED | STATE_CANCELLED | STATE_FAILED)) {
             this.state = STATE_POSSIBLE;
         }
 
         this.state = this.process(inputDataClone);
 
         // the recognizer has recognized a gesture
-        // so trigger an event
-        if (this.state & (STATE_BEGAN | STATE_CHANGED | STATE_ENDED | STATE_CANCELLED)) {
+        // so trigger an event (skip redundant emit when staying in STATE_BEGAN, e.g. active Press moves)
+        if ((this.state & (STATE_BEGAN | STATE_CHANGED | STATE_ENDED | STATE_CANCELLED)) &&
+            !(prevState === STATE_BEGAN && this.state === STATE_BEGAN)) {
             this.tryEmit(inputDataClone);
         }
     },
@@ -378,13 +383,10 @@ function getRecognizerByNameIfManager(otherRecognizer, recognizer) {
  */
 function isRecognizerActive(recognizer) {
     var manager = recognizer.manager;
-    if (manager.session.stopped ||
+    if (!manager || manager.session.stopped ||
         !boolOrFn(manager.options.enable, [manager]) ||
         !boolOrFn(recognizer.options.enable, [recognizer, recognizer._input])) {
         return false;
     }
-    var cur = manager.session.curRecognizer;
-    return !cur || cur === recognizer ||
-        !!(cur.state & (STATE_RECOGNIZED | STATE_CANCELLED | STATE_FAILED)) ||
-        recognizer.canRecognizeWith(cur);
+    return !isBlocked(manager, recognizer, manager.recognizers, manager.recognizers.length);
 }

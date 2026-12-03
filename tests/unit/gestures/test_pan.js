@@ -194,5 +194,16 @@
         anyPtrPan.recognize(makePanInput({pointers: [{}, {}], deltaX: 20, distance: 20}));
         anyPtrPan.recognize(makePanInput({eventType: $H.INPUT_END, pointers: [{}, {}], deltaX: 20, distance: 20}));
         assert.equal(starts.length, 2, 'pointers: 0 recognizes 2-pointer pan');
+
+        // 4. pointers: 0 stays continuous on 2->1 partial liftoff and only emits panend when final finger lifts
+        var panLifecycle = utils.recordEvents(hammer, 'panstart panmove panend');
+        var f1 = {pointerId: 1, clientX: 10, clientY: 10};
+        var f2 = {pointerId: 2, clientX: 30, clientY: 10};
+        utils.feedInput(hammer, $H.INPUT_START, [f1, f2], [f1, f2], {target: el, timeStamp: 10});
+        utils.feedInput(hammer, $H.INPUT_MOVE, [{pointerId: 1, clientX: 30, clientY: 10}, {pointerId: 2, clientX: 50, clientY: 10}], null, {target: el, timeStamp: 20});
+        utils.feedInput(hammer, $H.INPUT_END, [{pointerId: 1, clientX: 30, clientY: 10}, {pointerId: 2, clientX: 50, clientY: 10}], [{pointerId: 2, clientX: 50, clientY: 10}], {target: el, timeStamp: 30});
+        utils.feedInput(hammer, $H.INPUT_MOVE, [{pointerId: 1, clientX: 50, clientY: 10}], null, {target: el, timeStamp: 40});
+        utils.feedInput(hammer, $H.INPUT_END, [{pointerId: 1, clientX: 50, clientY: 10}], null, {target: el, timeStamp: 50});
+        assert.deepEqual(panLifecycle, ['panstart', 'panmove', 'panmove', 'panend'], 'pointers: 0 continues across 2->1 partial liftoff without spurious panend');
     });
 })();

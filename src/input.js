@@ -12,6 +12,7 @@ var INPUT_TYPE_KINECT = 'kinect';
 var VELOCITY_HISTORY_CAPACITY = 32;
 var VELOCITY_HORIZON_MS = 100;
 var VELOCITY_ASSUME_STOPPED_MS = 40;
+var VSYNC_DUPLICATE_WINDOW_MS = 20;
 var VELOCITY_MIN_COALESCED_INTERVAL_MS = 4;
 var VELOCITY_MIN_SAMPLE_INTERVAL_MS = 1;
 
@@ -65,10 +66,10 @@ function Input(manager, callback) {
         if (typeof enable === TYPE_FUNCTION ? enable.call(manager, manager) : enable) {
             manager._wasDisabled = false;
             self.handler(ev);
-        } else if (!manager._wasDisabled) {
+        } else if (!manager._wasDisabled && manager.element) {
             manager._wasDisabled = true;
             manager.stop(true);
-            manager.input.reset();
+            manager.input && manager.input.reset();
         }
     };
 
@@ -98,10 +99,42 @@ Input.prototype = {
         var touchOpts = ((this.evTarget && this.evTarget.indexOf('touch') > -1) ||
             (this.evWin && this.evWin.indexOf('touch') > -1)) ? getTouchListenerOptions(this.manager) : false;
         this._touchOpts = touchOpts;
-        this._evWinTarget = this.evWin ? getWindowForElement(this.target || this.element) : null;
+        this._evWinTarget = null;
         this.evEl && addEventListeners(this.element, this.evEl, this.domHandler);
         this.evTarget && addInputListeners(this.target, this.evTarget, this.domHandler, touchOpts);
-        this._evWinTarget && addInputListeners(this._evWinTarget, this.evWin, this.domHandler, touchOpts);
+        if (this.evWin && !this._lazyWin) {
+            this._bindWindowEvents();
+        }
+    },
+
+    /**
+     * lazily attach window (and optional document visibilitychange) listeners for active gestures
+     */
+    _bindWindowEvents: function() {
+        if (this._evWinTarget || !this.evWin) {
+            return;
+        }
+        var win = getWindowForElement(this.target || this.element);
+        this._evWinTarget = win;
+        addInputListeners(win, this.evWin, this.domHandler, this._touchOpts);
+        if (this._visChange && win.document) {
+            win.document.addEventListener('visibilitychange', this.domHandler, false);
+        }
+    },
+
+    /**
+     * detach active window (and optional document visibilitychange) listeners
+     */
+    _unbindWindowEvents: function() {
+        var win = this._evWinTarget;
+        if (!win) {
+            return;
+        }
+        removeEventListeners(win, this.evWin, this.domHandler);
+        if (this._visChange && win.document) {
+            win.document.removeEventListener('visibilitychange', this.domHandler, false);
+        }
+        this._evWinTarget = null;
     },
 
     /**
@@ -111,8 +144,7 @@ Input.prototype = {
         this.reset();
         this.evEl && removeEventListeners(this.element, this.evEl, this.domHandler);
         this.evTarget && removeEventListeners(this.target, this.evTarget, this.domHandler);
-        this._evWinTarget && removeEventListeners(this._evWinTarget, this.evWin, this.domHandler);
-        this._evWinTarget = null;
+        this._unbindWindowEvents();
     }
 };
 
@@ -161,7 +193,7 @@ function syncTouchListeners(manager) {
 function getTouchListenerOptions(manager) {
     var touchAction = manager.touchAction;
     var actions = touchAction.actions;
-    if (touchAction.appliedNative ||
+    if (touchAction.appliedNative || !actions ||
         actions === TOUCH_ACTION_AUTO || actions === TOUCH_ACTION_MANIPULATION) {
         return PASSIVE_LISTENER_OPTIONS;
     }
@@ -231,7 +263,11 @@ function inputHandler(manager, eventType, input) {
             each(recognizer.requireFail, function(req) {
                 if (req.manager && req.manager !== manager &&
                     !req.manager.session.prevInput &&
-                    (req.state & (STATE_RECOGNIZED | STATE_CANCELLED))) {
+                    req.state !== STATE_FAILED &&
+                    ((req.state & (STATE_RECOGNIZED | STATE_CANCELLED)) || req.manager.session.stopped)) {
+                    if (req.manager.session.stopped) {
+                        req.reset();
+                    }
                     req.state = STATE_POSSIBLE;
                 }
             });
@@ -245,16 +281,11 @@ function inputHandler(manager, eventType, input) {
 
     // compute scale, rotation etc
     computeInputData(manager, input);
+    manager.session.prevInput = input.isFinal ? null : input;
 
-    try {
-        // emit secret event
-        manager.emit('hammer.input', input);
-        manager.recognize(input);
-    } finally {
-        if (manager.element) {
-            manager.session.prevInput = input.isFinal ? null : input;
-        }
-    }
+    // emit secret event
+    manager.emit('hammer.input', input);
+    manager.recognize(input);
 }
 
 function getPointerId(pointer) {
@@ -268,6 +299,7 @@ function getPointerId(pointer) {
  */
 function computeInputData(manager, input) {
     var session = manager.session;
+    var prevInput = session.prevInput;
     var pointers = input.pointers;
     var pointersLength = pointers.length;
     var timeStamp = now();
@@ -283,12 +315,12 @@ function computeInputData(manager, input) {
         var p0 = getPointerId(pointers[0]);
         var p1 = getPointerId(pointers[1]);
         if (!fm || fm.p0 !== p0 || fm.p1 !== p1) {
-            var prevForRebase = fm && session.prevInput;
+            var prevForRebase = fm && prevInput;
             var startDist = getDistance(pointers[0], pointers[1], PROPS_CLIENT_XY);
             session.firstMultiple = {
                 p0: p0,
                 p1: p1,
-                baseScale: prevForRebase ? prevForRebase.scale : 1,
+                baseScale: prevForRebase ? (prevForRebase.scale || fm.baseScale) : 1,
                 baseRotation: prevForRebase ? prevForRebase.rotation : 0,
                 startDist: startDist,
                 startAngle: startDist ? getAngle(pointers[1], pointers[0]) : 0
@@ -300,12 +332,18 @@ function computeInputData(manager, input) {
     }
 
     var firstMultiple = session.firstMultiple;
+    var isMultiEnd = !!(prevInput && pointersLength > 1 && (input.eventType & (INPUT_END | INPUT_CANCEL)));
 
-    input.center = getCenter(pointers);
+    input.center = isMultiEnd ? {x: prevInput.center.x, y: prevInput.center.y} : getCenter(pointers);
     input.timeStamp = timeStamp;
-    input.deltaTime = timeStamp - session.startTime;
+    input.deltaTime = Math.max(0, timeStamp - session.startTime);
 
-    computeDeltaXY(session, input);
+    if (isMultiEnd) {
+        input.deltaX = prevInput.deltaX;
+        input.deltaY = prevInput.deltaY;
+    } else {
+        computeDeltaXY(session, input);
+    }
     input.offsetDirection = getDirection(input.deltaX, input.deltaY);
     input.angle = Math.atan2(input.deltaY, input.deltaX) * 180 / Math.PI;
     input.distance = Math.sqrt((input.deltaX * input.deltaX) + (input.deltaY * input.deltaY));
@@ -322,13 +360,22 @@ function computeInputData(manager, input) {
     } else if (isNewMultiple) {
         input.scale = firstMultiple.baseScale;
         input.rotation = firstMultiple.baseRotation;
+    } else if (prevInput && (input.eventType & (INPUT_END | INPUT_CANCEL))) {
+        input.scale = prevInput.scale;
+        input.rotation = prevInput.rotation;
     } else {
         var endDist = getDistance(pointers[0], pointers[1], PROPS_CLIENT_XY);
-        var prevRot = session.prevInput.rotation;
-        input.scale = firstMultiple.baseScale * (firstMultiple.startDist ? (endDist / firstMultiple.startDist) : 1);
-        if (!endDist || !firstMultiple.startDist) {
+        var prevRot = prevInput.rotation;
+        if (!endDist) {
+            input.scale = firstMultiple.baseScale * (firstMultiple.startDist ? 0 : 1);
             input.rotation = prevRot;
+        } else if (!firstMultiple.startDist) {
+            firstMultiple.startDist = endDist;
+            firstMultiple.startAngle = getAngle(pointers[1], pointers[0]);
+            input.scale = firstMultiple.baseScale;
+            input.rotation = firstMultiple.baseRotation;
         } else {
+            input.scale = firstMultiple.baseScale * (endDist / firstMultiple.startDist);
             var targetRot = firstMultiple.baseRotation + getAngle(pointers[1], pointers[0]) - firstMultiple.startAngle;
             input.rotation = prevRot + normalizeAngle(targetRot - prevRot);
         }
@@ -338,19 +385,28 @@ function computeInputData(manager, input) {
         session.firstMultiple = false;
     }
 
-    input.maxPointers = session.prevInput ? Math.max(pointersLength, session.prevInput.maxPointers) : pointersLength;
+    input.maxPointers = prevInput ? Math.max(pointersLength, prevInput.maxPointers) : pointersLength;
 
     computeIntervalInputData(session, input);
 
-    // find the correct target (use composedPath when target is retargeted to a ShadowRoot host)
+    // find the correct target (use composedPath when retargeted to a ShadowRoot host or closed-shadow slot)
     var target = manager.element;
     var srcEvent = input.srcEvent;
     var srcEventTarget = srcEvent.target;
+    var path;
     if (srcEventTarget && srcEventTarget.shadowRoot && srcEvent.composedPath) {
-        srcEventTarget = srcEvent.composedPath()[0] || srcEventTarget;
+        path = srcEvent.composedPath();
+        srcEventTarget = path[0] || srcEventTarget;
     }
-    if (srcEventTarget !== target && hasParent(srcEventTarget, target)) {
-        target = srcEventTarget;
+    if (srcEventTarget && srcEventTarget !== target) {
+        if (hasParent(srcEventTarget, target)) {
+            target = srcEventTarget;
+        } else if (target.getRootNode && target.getRootNode().nodeType === 11 && srcEvent.composedPath) {
+            path = path || srcEvent.composedPath();
+            if (path.indexOf(target) > -1) {
+                target = srcEventTarget;
+            }
+        }
     }
     input.target = target;
 }
@@ -482,7 +538,7 @@ function ingestCoalescedSamples(samples, input, srcEvent, timeStamp, x, y) {
     }
 
     return lastRecordedT !== -1 && lastRecordedX === x && lastRecordedY === y &&
-        (timeStamp - lastRecordedT) <= VELOCITY_ASSUME_STOPPED_MS;
+        (timeStamp - lastRecordedT) <= VSYNC_DUPLICATE_WINDOW_MS;
 }
 
 /**
@@ -501,8 +557,10 @@ function recordVelocitySample(samples, timeStamp, x, y) {
         } else if (dt < 0) {
             return;
         } else if (dt < VELOCITY_MIN_SAMPLE_INTERVAL_MS) {
-            lastSample.x = x;
-            lastSample.y = y;
+            if (dt === 0 || samples.length > 1) {
+                lastSample.x = x;
+                lastSample.y = y;
+            }
             return;
         }
     }

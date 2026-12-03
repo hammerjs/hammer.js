@@ -3,6 +3,7 @@ var POINTER_INPUT_MAP = {
     pointermove: INPUT_MOVE,
     pointerup: INPUT_END,
     pointercancel: INPUT_CANCEL,
+    lostpointercapture: INPUT_CANCEL,
     MSPointerDown: INPUT_START,
     MSPointerMove: INPUT_MOVE,
     MSPointerUp: INPUT_END,
@@ -18,12 +19,12 @@ var IE10_POINTER_TYPE_ENUM = {
 };
 
 var POINTER_ELEMENT_EVENTS = 'pointerdown';
-var POINTER_WINDOW_EVENTS = 'pointermove pointerup pointercancel blur';
+var POINTER_WINDOW_EVENTS = 'pointermove pointerup pointercancel lostpointercapture dragstart blur';
 
 // IE10 has prefixed support, and case-sensitive
 if (window.MSPointerEvent && !window.PointerEvent) {
     POINTER_ELEMENT_EVENTS = 'MSPointerDown';
-    POINTER_WINDOW_EVENTS = 'MSPointerMove MSPointerUp MSPointerCancel blur';
+    POINTER_WINDOW_EVENTS = 'MSPointerMove MSPointerUp MSPointerCancel dragstart blur';
 }
 
 function normalizePointerType(pointerType) {
@@ -47,6 +48,8 @@ function findPointerIndex(store, id) {
 function PointerEventInput() {
     this.evTarget = POINTER_ELEMENT_EVENTS;
     this.evWin = POINTER_WINDOW_EVENTS;
+    this._lazyWin = true;
+    this._visChange = true;
     this.store = [];
 
     Input.apply(this, arguments);
@@ -61,10 +64,17 @@ inherit(PointerEventInput, Input, {
         var store = this.store;
         var removePointer = false;
 
-        if (ev.type === 'blur') {
+        if (ev.type === 'blur' || ev.type === 'visibilitychange' || ev.type === 'dragstart') {
+            var doc = this._evWinTarget && this._evWinTarget.document;
+            var visTarget = (ev.target && ev.target.visibilityState !== undefined) ? ev.target : doc;
+            if ((ev.type === 'visibilitychange' && (!visTarget || visTarget.visibilityState !== 'hidden')) ||
+                (ev.type === 'dragstart' && ev.defaultPrevented)) {
+                return;
+            }
             if (store.length) {
                 var cancelled = store.slice();
                 store.length = 0;
+                this._unbindWindowEvents();
                 this.callback(this.manager, INPUT_CANCEL, {
                     pointers: cancelled,
                     changedPointers: cancelled,
@@ -72,6 +82,12 @@ inherit(PointerEventInput, Input, {
                     srcEvent: ev
                 });
             }
+            return;
+        }
+
+        // Per W3C Pointer Events, lostpointercapture targets document only when a captured node is removed mid-gesture
+        if (ev.type === 'lostpointercapture' &&
+            (ev.target !== (this._evWinTarget && this._evWinTarget.document) || ev.buttons !== 0)) {
             return;
         }
 
@@ -92,11 +108,31 @@ inherit(PointerEventInput, Input, {
                 return;
             }
             // Per W3C Pointer Events, a primary pointerdown only occurs when no other
-            // pointer of that type is active; purge any leaked pointers of the same type.
+            // pointer of that type is active; cancel and purge any leaked pointers of the same type.
             if (ev.isPrimary && store.length) {
+                var purged = [];
+                var prevPointers = store.slice();
                 for (var i = store.length - 1; i >= 0; i--) {
                     if (normalizePointerType(store[i].pointerType) === pointerType) {
+                        purged.push(store[i]);
                         store.splice(i, 1);
+                    }
+                }
+                if (purged.length) {
+                    var target = this.target;
+                    if (!store.length) {
+                        this._unbindWindowEvents();
+                    }
+                    this.callback(this.manager, INPUT_CANCEL, {
+                        pointers: prevPointers,
+                        changedPointers: purged,
+                        pointerType: pointerType,
+                        srcEvent: ev
+                    });
+                    if (!this.manager.element || this.target !== target ||
+                        !isAllowedPointerType(this.manager, pointerType) ||
+                        !boolOrFn(this.manager.options.enable, [this.manager])) {
+                        return;
                     }
                 }
             }
@@ -117,14 +153,22 @@ inherit(PointerEventInput, Input, {
             }
         }
 
-        // update the event in the store
-        store[storeIndex] = ev;
-        var changed = [ev];
+        // iOS Mobile Safari zeros clientX/clientY to (0, 0) on native pointercancel;
+        // preserve the pointer's last tracked coordinates so cancel frames never jump to the origin.
+        var snapshotEv = (eventType === INPUT_CANCEL && ev.clientX === 0 && ev.clientY === 0) ? store[storeIndex] : ev;
+        store[storeIndex] = snapshotEv;
+        var changed = [snapshotEv];
         var pointers = store.length === 1 ? changed : store.slice();
 
         if (removePointer) {
             // remove from the store
             store.splice(storeIndex, 1);
+        }
+
+        if (store.length) {
+            this._bindWindowEvents();
+        } else {
+            this._unbindWindowEvents();
         }
 
         this.callback(this.manager, eventType, {
@@ -137,5 +181,6 @@ inherit(PointerEventInput, Input, {
 
     reset: function() {
         this.store.length = 0;
+        this._unbindWindowEvents();
     }
 });

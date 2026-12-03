@@ -398,4 +398,91 @@
             }
         });
     });
+
+    QUnit.test('pinch-zoom precedes pan-x/pan-y, multi-pointer Tap uses none, disable restores touch-action, and WebKit rAF flushes dynamic changes', function(assert) {
+        // 1. pinch-zoom takes precedence over pan-y when native pinch-zoom is supported
+        withTouchActionMap({'pinch-zoom': true, 'pan-y pinch-zoom': true}, function() {
+            assert.equal($H.cleanTouchActions('pan-y pinch-zoom'), 'pinch-zoom', 'pinch-zoom takes precedence over pan-y when supported');
+        });
+
+        // 2. Multi-pointer Tap computes touch-action: none while 1-pointer Tap computes manipulation
+        manager = new Hammer.Manager(el, {recognizers: [[Hammer.Tap, {pointers: 1}]]});
+        assert.equal(manager.touchAction.actions, 'manipulation', '1-pointer Tap computes manipulation');
+        manager.get('tap').set({pointers: 2});
+        assert.equal(manager.touchAction.actions, 'none', '2-pointer Tap computes none to prevent native pinch-zoom');
+
+        // 3. Disabling Manager restores inline touch-action and keeps touch listeners passive
+        var taProp = $H.PREFIXED_TOUCH_ACTION;
+        manager.destroy();
+        if (taProp) {
+            el.style.setProperty('touch-action', 'pan-x', 'important');
+        }
+        manager = new Hammer.Manager(el, {
+            inputClass: Hammer.TouchInput,
+            recognizers: [[Hammer.Pan, {direction: Hammer.DIRECTION_ALL}]]
+        });
+        if (taProp) {
+            assert.equal(el.style.getPropertyValue('touch-action'), 'none', 'enabled Manager applies touch-action: none');
+        }
+        manager.set({enable: false});
+        assert.equal(manager.touchAction.actions, '', 'disabled Manager clears resolved touchAction');
+        assert.strictEqual(manager.touchAction.appliedNative, false, 'disabled Manager clears appliedNative');
+        assert.deepEqual(manager.input._touchOpts, {passive: true}, 'disabled Manager keeps touch listeners passive');
+        if (taProp) {
+            assert.equal(el.style.getPropertyValue('touch-action'), 'pan-x', 'disabled Manager restores original touch-action value');
+            assert.equal(el.style.getPropertyPriority('touch-action'), 'important', 'disabled Manager preserves original !important priority');
+        }
+        manager.set({enable: true});
+        if (taProp) {
+            assert.equal(el.style.getPropertyValue('touch-action'), 'none', 're-enabling Manager re-applies touch-action: none');
+        }
+        manager.destroy();
+        manager = null;
+        if (taProp) {
+            el.style.removeProperty('touch-action');
+        }
+
+        // 4. iOS WebKit rAF event-region flush scheduled on dynamic post-init change and cancelled on destroy()
+        var origCssSupports = window.CSS && window.CSS.supports;
+        var origRaf = window.requestAnimationFrame;
+        var origCancelRaf = window.cancelAnimationFrame;
+        var rafCalls = [];
+        var cancelledIds = [];
+        if (window.CSS && origCssSupports) {
+            window.CSS.supports = function(prop, val) {
+                if (prop === '-webkit-touch-callout') {
+                    return true;
+                }
+                return origCssSupports.call(window.CSS, prop, val);
+            };
+        }
+        window.requestAnimationFrame = function(cb) {
+            rafCalls.push(cb);
+            return rafCalls.length;
+        };
+        window.cancelAnimationFrame = function(id) {
+            cancelledIds.push(id);
+        };
+        try {
+            manager = new Hammer.Manager(el, {recognizers: [[Hammer.Tap]]});
+            assert.equal(rafCalls.length, 0, 'constructor touch-action write does not schedule extra rAF');
+            manager.set({touchAction: 'none'});
+            if (window.CSS && origCssSupports && taProp) {
+                assert.equal(rafCalls.length, 1, 'dynamic post-init touch-action change schedules coalesced WebKit rAF');
+                manager.set({touchAction: 'auto'});
+                assert.equal(rafCalls.length, 1, 'second change in same frame coalesces into pending rAF');
+                manager.destroy();
+                manager = null;
+                assert.deepEqual(cancelledIds, [1], 'destroy() cancels pending WebKit touch-action rAF');
+            } else {
+                assert.ok(true, 'CSS.supports unavailable');
+            }
+        } finally {
+            if (window.CSS && origCssSupports) {
+                window.CSS.supports = origCssSupports;
+            }
+            window.requestAnimationFrame = origRaf;
+            window.cancelAnimationFrame = origCancelRaf;
+        }
+    });
 })();

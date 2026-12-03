@@ -77,4 +77,24 @@
         assert.deepEqual(events, ['panstart', 'pancancel', 'pinchstart', 'pinchout', 'pinchout', 'pinchend'], 'Pinch recognizes cleanly after 1-finger Pan cancels');
         assert.equal(hammer.session.curRecognizer.options.event, 'pinch', 'curRecognizer transitions to pinch');
     });
+
+    QUnit.test('Pinch with pointers: 0 enforces minimum 2 pointers and continues across 3->2 partial liftoff', function(assert) {
+        hammer.add(new Hammer.Pinch({enable: true, pointers: 0, threshold: 0.1}));
+        var events = utils.recordEvents(hammer, 'pinchstart pinchmove pinchend pinchcancel');
+
+        var p1 = {pointerId: 1, clientX: 0, clientY: 0};
+        var p2 = {pointerId: 2, clientX: 100, clientY: 0};
+        var p3 = {pointerId: 3, clientX: 100, clientY: 100};
+        // 1-pointer move must not start Pinch even with pointers: 0
+        utils.feedInput(hammer, $H.INPUT_START, [p1], null, {target: el, timeStamp: 5});
+        utils.feedInput(hammer, $H.INPUT_MOVE, [{pointerId: 1, clientX: 40, clientY: 0}], null, {target: el, timeStamp: 10});
+        assert.deepEqual(events, [], '1-pointer input does not trigger Pinch({pointers: 0})');
+
+        // 3-finger pinch -> lift 3rd finger (stays pinching) -> lift 2nd finger (ends pinch)
+        utils.feedInput(hammer, $H.INPUT_START, [p1, p2, p3], [p1, p2, p3], {target: el, timeStamp: 20});
+        utils.feedInput(hammer, $H.INPUT_MOVE, [p1, {pointerId: 2, clientX: 150, clientY: 0}, p3], null, {target: el, timeStamp: 30});
+        utils.feedInput(hammer, $H.INPUT_END, [p1, {pointerId: 2, clientX: 150, clientY: 0}, p3], [p3], {target: el, timeStamp: 40});
+        utils.feedInput(hammer, $H.INPUT_END, [p1, {pointerId: 2, clientX: 150, clientY: 0}], [{pointerId: 2, clientX: 150, clientY: 0}], {target: el, timeStamp: 50});
+        assert.deepEqual(events, ['pinchstart', 'pinchmove', 'pinchend'], '3->2 liftoff continues pinching and 2->1 liftoff ends cleanly');
+    });
 })();

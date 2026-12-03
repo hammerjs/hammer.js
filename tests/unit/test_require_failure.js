@@ -214,4 +214,77 @@
         assert.equal(outerMgr.get('pan').requireFail.length, 0, 'destroying inner manager drops dangling cross-manager requireFail from outer manager');
         assert.equal(innerPan.requireFail.length, 0, 'destroying manager clears recognizer requireFail');
     });
+
+    QUnit.test('requireFailure is order-independent, recovers after cross-manager soft stop(), and ignores STATE_CANCELLED', function(assert) {
+        var done = assert.async();
+        var localEl = utils.createHitArea();
+
+        // 1. Order-independent: tap added BEFORE doubletap WITHOUT recognizeWith
+        var mgr = track(new Hammer.Manager(localEl, {recognizers: []}));
+        var tap = mgr.add(new Hammer.Tap({event: 'tap', interval: 40}));
+        var doubletap = mgr.add(new Hammer.Tap({event: 'doubletap', taps: 2, interval: 40}));
+        tap.requireFailure(doubletap);
+        var events = utils.recordEvents(mgr, 'tap doubletap');
+        utils.dispatchTap(localEl, 40, 40, 2);
+        assert.deepEqual(events, ['doubletap'], 'doubletap recognizes even when tap was added first without recognizeWith');
+
+        // 2. Order-independent: pan added BEFORE pinch with pan.requireFailure(pinch)
+        var mgr2 = track(new Hammer.Manager(localEl, {recognizers: []}));
+        var pan2 = mgr2.add(new Hammer.Pan({pointers: 0, threshold: 5}));
+        var pinch2 = mgr2.add(new Hammer.Pinch({enable: true, threshold: 0.1}));
+        pan2.requireFailure(pinch2);
+        var events2 = utils.recordEvents(mgr2, 'panstart pinchstart');
+        var f1 = {pointerId: 1, clientX: 50, clientY: 50};
+        var f2 = {pointerId: 2, clientX: 150, clientY: 50};
+        utils.feedInput(mgr2, $H.INPUT_START, [f1, f2], [f1, f2], {target: localEl, timeStamp: 10});
+        utils.feedInput(mgr2, $H.INPUT_MOVE, [{pointerId: 1, clientX: 70, clientY: 50}, {pointerId: 2, clientX: 220, clientY: 50}], null, {target: localEl, timeStamp: 25});
+        assert.deepEqual(events2, ['pinchstart'], 'pinch evaluates before dependent pan regardless of registration order');
+
+        // 3. Cross-manager soft stop() does not permanently deadlock outer requireFailure
+        var outerEl = utils.createHitArea();
+        var innerEl = document.createElement('div');
+        outerEl.appendChild(innerEl);
+        var outerMgr = track(new Hammer.Manager(outerEl, {
+            recognizers: [[Hammer.Pan, {direction: Hammer.DIRECTION_HORIZONTAL, threshold: 5}]]
+        }));
+        var innerMgr = track(new Hammer.Manager(innerEl, {
+            recognizers: [[Hammer.Pan, {direction: Hammer.DIRECTION_HORIZONTAL, threshold: 5}]]
+        }));
+        outerMgr.get('pan').requireFailure(innerMgr.get('pan'));
+        innerMgr.on('panstart', function() {
+            innerMgr.stop();
+        });
+        utils.feedPoint(innerMgr, $H.INPUT_START, 10, 10, {target: innerEl, timeStamp: 10});
+        utils.feedPoint(innerMgr, $H.INPUT_MOVE, 30, 10, {target: innerEl, timeStamp: 20});
+        utils.feedPoint(innerMgr, $H.INPUT_END, 30, 10, {target: innerEl, timeStamp: 30});
+
+        var outerStarts = utils.recordEvents(outerMgr, 'panstart');
+        utils.feedPoint(outerMgr, $H.INPUT_START, 10, 50, {target: outerEl, timeStamp: 100});
+        utils.feedPoint(outerMgr, $H.INPUT_MOVE, 30, 50, {target: outerEl, timeStamp: 115});
+        utils.feedPoint(outerMgr, $H.INPUT_END, 30, 50, {target: outerEl, timeStamp: 130});
+        assert.equal(outerStarts.length, 1, 'outer pan recovers cleanly after inner manager soft stop()');
+
+        // 4. Cancelling a required recognizer via tryEmit does NOT prematurely abort an armed _requiredBy dependent timer
+        var mgr3 = track(new Hammer.Manager(localEl, {recognizers: []}));
+        var reqPan = mgr3.add(new Hammer.Pan({pointers: 1, threshold: 5}));
+        var depPress = mgr3.add(new Hammer.Press({pointers: 1, time: 25, threshold: 30}));
+        depPress.recognizeWith(reqPan);
+        depPress.requireFailure(reqPan);
+        utils.feedInput(mgr3, $H.INPUT_START, [{pointerId: 1, clientX: 50, clientY: 50}], null, {target: localEl, timeStamp: 10});
+        utils.feedInput(mgr3, $H.INPUT_MOVE, [{pointerId: 1, clientX: 60, clientY: 50}], null, {target: localEl, timeStamp: 20});
+        // Re-arm a cross-manager dependent timer and emit STATE_CANCELLED on reqPan
+        var otherEl = utils.createHitArea();
+        var otherMgr = track(new Hammer.Manager(otherEl, {recognizers: []}));
+        var crossDep = otherMgr.add(new Hammer.Press({pointers: 1, time: 40, threshold: 30}));
+        crossDep.requireFailure(reqPan);
+        utils.feedPoint(otherMgr, $H.INPUT_START, 50, 50, {target: otherEl, timeStamp: 22});
+        assert.ok(crossDep._timer !== null, 'cross-manager dependent press timer is armed');
+        utils.feedInput(mgr3, $H.INPUT_CANCEL, [{pointerId: 1, clientX: 60, clientY: 50}], null, {target: localEl, timeStamp: 25});
+        assert.ok(crossDep._timer !== null, 'STATE_CANCELLED on required recognizer does not kill armed _requiredBy timer');
+
+        setTimeout(function() {
+            assert.equal(events.length, 1, 'tap remained suppressed after interval');
+            done();
+        }, 60);
+    });
 })();

@@ -29,14 +29,24 @@ inherit(PressRecognizer, Recognizer, {
 
     process: function(input) {
         var options = this.options;
-        var validPointers = input.pointers.length === options.pointers;
+        var validPointers = options.pointers === 0 || input.pointers.length === options.pointers;
         var validMovement = input.distance < options.threshold;
         var isRecognized = this.state === STATE_BEGAN;
+        var isPartialEnd = !!(input.eventType & INPUT_END) && options.pointers === 0 &&
+            input.changedPointers && (input.pointers.length - input.changedPointers.length) > 0;
 
         if (!validMovement || !validPointers || (input.eventType & INPUT_CANCEL) ||
-            (input.eventType & INPUT_END && !isRecognized)) {
+            (input.eventType & INPUT_END && !isPartialEnd && !isRecognized)) {
             this.reset();
-        } else if (input.eventType & INPUT_START) {
+            return isRecognized ? STATE_CANCELLED : STATE_FAILED;
+        }
+        if (input.eventType & INPUT_END && !isPartialEnd) {
+            return STATE_RECOGNIZED;
+        }
+        if (isRecognized) {
+            return STATE_BEGAN;
+        }
+        if ((input.eventType & INPUT_START) && (!this._timer || input.isFirst !== false)) {
             this.reset();
             this._input = input;
             if (options.time <= 0) {
@@ -46,17 +56,19 @@ inherit(PressRecognizer, Recognizer, {
                 this._timer = null;
                 if (!isRecognizerActive(this)) {
                     this.reset();
+                    this.state = STATE_FAILED;
                     return;
                 }
                 this.state = STATE_RECOGNIZED;
                 this.tryEmit();
             }, options.time, this);
-        } else if (input.eventType & INPUT_END) {
-            return STATE_RECOGNIZED;
-        } else if (isRecognized) {
-            return STATE_BEGAN;
-        } else if (this._timer) {
-            this._input = input;
+            return STATE_POSSIBLE;
+        }
+        if (this._timer) {
+            if (!isPartialEnd) {
+                this._input = input;
+            }
+            return STATE_POSSIBLE;
         }
         return STATE_FAILED;
     },
@@ -72,9 +84,7 @@ inherit(PressRecognizer, Recognizer, {
             return;
         }
 
-        if (input && (input.eventType & INPUT_END)) {
-            this.manager.emit(this.options.event + 'up', input);
-        } else {
+        if (this._input) {
             var pressInput = this._input;
             this._input = null;
             this.state = STATE_BEGAN;
@@ -82,10 +92,12 @@ inherit(PressRecognizer, Recognizer, {
             if (!cur || (cur.state & (STATE_RECOGNIZED | STATE_CANCELLED | STATE_FAILED))) {
                 this.manager.session.curRecognizer = this;
             }
-            var prevTimeStamp = pressInput.timeStamp;
-            pressInput.timeStamp = now();
-            pressInput.deltaTime += pressInput.timeStamp - prevTimeStamp;
+            var elapsed = Math.max(0, now() - pressInput.timeStamp);
+            pressInput.timeStamp += elapsed;
+            pressInput.deltaTime += elapsed;
             this.manager.emit(this.options.event, pressInput);
+        } else if (input && (input.eventType & INPUT_END)) {
+            this.manager.emit(this.options.event + 'up', input);
         }
     }
 });

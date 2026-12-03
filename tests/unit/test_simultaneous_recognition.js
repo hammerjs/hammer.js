@@ -106,4 +106,30 @@
         assert.equal(ctx.counts.doubletap, 1);
         assert.equal(ctx.counts.tap, 2, 'tap & doubleTap recognize simultaneously when configured');
     });
+
+    QUnit.test('enforces pairwise recognizeWith for 3+ recognizers and drops simultaneous links symmetrically', function(assert) {
+        hammer = new Hammer.Manager(el, {touchAction: 'none'});
+        var panA = hammer.add(new Hammer.Pan({event: 'panA', threshold: 5}));
+        var panB = hammer.add(new Hammer.Pan({event: 'panB', threshold: 5}));
+        var panC = hammer.add(new Hammer.Pan({event: 'panC', threshold: 5}));
+
+        // A <-> B and A <-> C, but NOT B <-> C
+        panA.recognizeWith(panB);
+        panA.recognizeWith(panC);
+        var starts = utils.recordEvents(hammer, 'panAstart panBstart panCstart');
+
+        utils.feedPoint(hammer, $H.INPUT_START, 0, 0, {target: el, timeStamp: 10});
+        utils.feedPoint(hammer, $H.INPUT_MOVE, 20, 0, {target: el, timeStamp: 20});
+        assert.deepEqual(starts, ['panAstart', 'panBstart'], 'panC is blocked because panB is active and not simultaneous with panC');
+        utils.feedPoint(hammer, $H.INPUT_END, 20, 0, {target: el, timeStamp: 30});
+
+        // Symmetric dropRecognizeWith removes both directions and permits clean re-linking
+        panA.dropRecognizeWith(panB);
+        assert.equal(panA.canRecognizeWith(panB), false, 'link removed from panA');
+        assert.equal(panB.canRecognizeWith(panA), false, 'link symmetrically removed from panB');
+
+        panB.recognizeWith(panA);
+        assert.equal(panA.canRecognizeWith(panB), true, 're-linking from partner restores panA link');
+        assert.equal(panB.canRecognizeWith(panA), true, 're-linking from partner restores panB link');
+    });
 })();

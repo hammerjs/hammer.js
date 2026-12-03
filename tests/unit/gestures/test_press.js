@@ -256,4 +256,41 @@
             done();
         }, 40);
     });
+
+    QUnit.test('PressRecognizer supports pointers: 0, reports STATE_POSSIBLE while holding, and returns STATE_CANCELLED on post-recognition invalidation', function(assert) {
+        var done = assert.async();
+
+        // 1. Pending hold reports STATE_POSSIBLE; post-recognition drag invalidation returns STATE_CANCELLED
+        manager = new Hammer.Manager(el, {recognizers: []});
+        var press = manager.add(new Hammer.Press({time: 20, threshold: 9}));
+        press.recognize(makePressInput());
+        assert.strictEqual(press.state, $H.STATE_POSSIBLE, 'pending press hold reports STATE_POSSIBLE');
+        press.recognize(makePressInput({eventType: $H.INPUT_MOVE, distance: 2, deltaTime: 5}));
+        assert.strictEqual(press.state, $H.STATE_POSSIBLE, 'sub-threshold move during pending hold keeps STATE_POSSIBLE');
+
+        press.set({time: 0});
+        press.recognize(makePressInput());
+        assert.strictEqual(press.state, $H.STATE_BEGAN, 'recognized press transitions to STATE_BEGAN');
+        press.recognize(makePressInput({eventType: $H.INPUT_MOVE, distance: 20, deltaTime: 10}));
+        assert.strictEqual(press.state, $H.STATE_CANCELLED, 'post-recognition invalidation returns STATE_CANCELLED');
+        manager.destroy();
+
+        // 2. Press with pointers: 0 ignores 2nd-finger start and partial liftoff until final finger lifts
+        manager = new Hammer.Manager(el, {recognizers: [[Hammer.Press, {pointers: 0, time: 25, threshold: 20}]]});
+        var events = utils.recordEvents(manager, 'press pressup');
+        var f1 = {pointerId: 1, clientX: 50, clientY: 50};
+        var f2 = {pointerId: 2, clientX: 55, clientY: 50};
+        utils.feedInput(manager, $H.INPUT_START, [f1], [f1], {target: el, timeStamp: 10});
+        utils.feedInput(manager, $H.INPUT_START, [f1, f2], [f2], {target: el, timeStamp: 15});
+        setTimeout(function() {
+            assert.deepEqual(events, ['press'], 'Press({pointers: 0}) emits press once despite 2nd-finger start');
+            // Lifting 1 of 2 fingers must NOT emit pressup yet
+            utils.feedInput(manager, $H.INPUT_END, [f1, f2], [f2], {target: el, timeStamp: 50});
+            assert.deepEqual(events, ['press'], 'partial liftoff does not emit premature pressup');
+            // Final finger lifts -> pressup
+            utils.feedInput(manager, $H.INPUT_END, [f1], [f1], {target: el, timeStamp: 60});
+            assert.deepEqual(events, ['press', 'pressup'], 'final liftoff emits pressup');
+            done();
+        }, 45);
+    });
 })();

@@ -302,4 +302,49 @@
             done();
         }, 60);
     });
+
+    QUnit.test('TapRecognizer supports pointers: 0, guards backward intervals, and enforces delayed mutual exclusivity', function(assert) {
+        var done = assert.async();
+        var localEl = utils.createHitArea();
+
+        // 1. pointers: 0 recognizes both 1-finger and 2-finger staggered taps once
+        var mgr0 = track(new Hammer.Manager(localEl, {recognizers: [[Hammer.Tap, {pointers: 0}]]}));
+        var taps0 = utils.recordEvents(mgr0, 'tap');
+        utils.feedPoint(mgr0, $H.INPUT_START, 50, 50, {target: localEl, timeStamp: 10});
+        utils.feedPoint(mgr0, $H.INPUT_END, 50, 50, {target: localEl, timeStamp: 20});
+        assert.equal(taps0.length, 1, 'Tap({pointers: 0}) recognizes 1-finger tap');
+
+        var f1 = {pointerId: 1, clientX: 50, clientY: 50};
+        var f2 = {pointerId: 2, clientX: 60, clientY: 50};
+        utils.feedInput(mgr0, $H.INPUT_START, [f1, f2], [f1, f2], {target: localEl, timeStamp: 50});
+        utils.feedInput(mgr0, $H.INPUT_END, [f1, f2], [f2], {target: localEl, timeStamp: 60});
+        utils.feedInput(mgr0, $H.INPUT_END, [f1], [f1], {target: localEl, timeStamp: 70});
+        assert.equal(taps0.length, 2, 'Tap({pointers: 0}) emits once on final liftoff of a 2-finger tap');
+
+        // 2. Backward clock jump (elapsed < 0) does not falsely pair into doubletap
+        var mgrBack = track(new Hammer.Manager(localEl, {recognizers: [[Hammer.Tap, {event: 'doubletap', taps: 2, interval: 300}]]}));
+        var dtBack = utils.recordEvents(mgrBack, 'doubletap');
+        utils.feedPoint(mgrBack, $H.INPUT_START, 50, 50, {target: localEl, timeStamp: 10});
+        utils.feedPoint(mgrBack, $H.INPUT_END, 50, 50, {target: localEl, timeStamp: 20});
+        mgrBack.get('doubletap').pTime = Date.now() + 5000;
+        utils.feedPoint(mgrBack, $H.INPUT_START, 50, 50, {target: localEl, timeStamp: 30});
+        utils.feedPoint(mgrBack, $H.INPUT_END, 50, 50, {target: localEl, timeStamp: 40});
+        assert.equal(dtBack.length, 0, 'negative elapsed interval does not falsely trigger doubletap');
+
+        // 3. Two mutually exclusive delayed Tap timers in the same session only allow the first to emit
+        var mgrEx = track(new Hammer.Manager(localEl, {recognizers: []}));
+        var dummy = mgrEx.add(new Hammer.Pan({event: 'dummy', enable: false}));
+        var fastTap = mgrEx.add(new Hammer.Tap({event: 'fasttap', interval: 20}));
+        var slowTap = mgrEx.add(new Hammer.Tap({event: 'slowtap', interval: 50}));
+        fastTap.requireFailure(dummy);
+        slowTap.requireFailure(dummy);
+        var exEvents = utils.recordEvents(mgrEx, 'fasttap slowtap');
+        utils.feedPoint(mgrEx, $H.INPUT_START, 50, 50, {target: localEl, timeStamp: 10});
+        utils.feedPoint(mgrEx, $H.INPUT_END, 50, 50, {target: localEl, timeStamp: 20});
+
+        setTimeout(function() {
+            assert.deepEqual(exEvents, ['fasttap'], 'second mutually exclusive delayed Tap timer is blocked once first recognized');
+            done();
+        }, 80);
+    });
 })();

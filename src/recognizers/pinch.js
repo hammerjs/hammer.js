@@ -19,6 +19,8 @@ inherit(PinchRecognizer, AttrRecognizer, {
         pointers: 2
     },
 
+    _minPointers: 2,
+
     getTouchAction: function() {
         return [TOUCH_ACTION_NONE];
     },

@@ -66,6 +66,7 @@ inherit(SwipeRecognizer, AttrRecognizer, {
 
     emit: function(input) {
         var manager = this.manager;
+        input.direction = input.offsetDirection;
         var direction = directionStr(input.offsetDirection);
         if (direction) {
             manager.emit(this.options.event + direction, input);

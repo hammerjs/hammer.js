@@ -294,5 +294,24 @@
         var zeroPause = feedInterval(stationarySession, Hammer.INPUT_MOVE, 70, 20, 0);
         assert.equal(zeroPause.velocity, 0, 'paused move zeroes velocity');
         assert.equal(zeroPause.direction, Hammer.DIRECTION_RIGHT, 'stationary move preserves previous direction');
+
+        // 7. Sub-ms positive dt on sole origin sample does not overwrite start anchor
+        var subMsSession = {};
+        feedInterval(subMsSession, Hammer.INPUT_START, 1000.0, 0, 0);
+        feedInterval(subMsSession, Hammer.INPUT_MOVE, 1000.8, 1.6, 0);
+        var subMsNext = feedInterval(subMsSession, Hammer.INPUT_MOVE, 1004.0, 8.0, 0);
+        assert.ok(Math.abs(subMsNext.velocityX - 2.0) < 1e-6, 'sub-ms move after start preserves origin anchor (true 2.0 px/ms)');
+
+        // 8. Coalesced outer frame arriving > 20ms after last coalesced sample is NOT dropped as VSync duplicate
+        var vsyncSession = {};
+        feedFrame(vsyncSession, Hammer.INPUT_START, 1000, 0, 0, 0, 0, 5000);
+        var stopMove = feedFrame(
+            vsyncSession, Hammer.INPUT_MOVE, 1038, 16, 0, 16, 0, 5038,
+            [
+                {timeStamp: 5004, clientX: 8, clientY: 0},
+                {timeStamp: 5008, clientX: 16, clientY: 0}
+            ]
+        );
+        assert.ok(stopMove.velocityX < 0.5, 'outer frame 30ms after last coalesced point is recorded instead of reporting stale 2.0 px/ms');
     });
 })();

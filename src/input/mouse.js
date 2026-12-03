@@ -5,7 +5,7 @@ var MOUSE_INPUT_MAP = {
 };
 
 var MOUSE_ELEMENT_EVENTS = 'mousedown';
-var MOUSE_WINDOW_EVENTS = 'mousemove mouseup blur';
+var MOUSE_WINDOW_EVENTS = 'mousemove mouseup dragstart blur';
 
 /**
  * Mouse events input
@@ -15,6 +15,8 @@ var MOUSE_WINDOW_EVENTS = 'mousemove mouseup blur';
 function MouseInput() {
     this.evTarget = MOUSE_ELEMENT_EVENTS;
     this.evWin = MOUSE_WINDOW_EVENTS;
+    this._lazyWin = true;
+    this._visChange = true;
 
     this.pressed = false; // mousedown state
     this.lastEv = null;
@@ -28,10 +30,17 @@ inherit(MouseInput, Input, {
      * @param {Object} ev
      */
     handler: function MEhandler(ev) {
-        if (ev.type === 'blur') {
+        if (ev.type === 'blur' || ev.type === 'visibilitychange' || ev.type === 'dragstart') {
+            var doc = this._evWinTarget && this._evWinTarget.document;
+            var visTarget = (ev.target && ev.target.visibilityState !== undefined) ? ev.target : doc;
+            if ((ev.type === 'visibilitychange' && (!visTarget || visTarget.visibilityState !== 'hidden')) ||
+                (ev.type === 'dragstart' && ev.defaultPrevented)) {
+                return;
+            }
             var lastEv = this.lastEv;
             this.pressed = false;
             this.lastEv = null;
+            this._unbindWindowEvents();
             if (lastEv) {
                 var blurArr = [lastEv];
                 this.callback(this.manager, INPUT_CANCEL, {
@@ -68,8 +77,10 @@ inherit(MouseInput, Input, {
         if (eventType & INPUT_END) {
             this.pressed = false;
             this.lastEv = null;
+            this._unbindWindowEvents();
         } else {
             this.lastEv = ev;
+            this._bindWindowEvents();
         }
 
         var pointers = [ev];
@@ -84,5 +95,6 @@ inherit(MouseInput, Input, {
     reset: function() {
         this.pressed = false;
         this.lastEv = null;
+        this._unbindWindowEvents();
     }
 });

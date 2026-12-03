@@ -91,10 +91,19 @@ function getTouches(ev, type) {
 
     // enroll newly started touches on this target only from changedTouches
     if (type === INPUT_START) {
+        var targetInShadow = !!(target.getRootNode && target.getRootNode().nodeType === 11);
+        var path;
         for (i = 0; i < rawChangedTouches.length; i++) {
             touch = rawChangedTouches[i];
             if (hasParent(touch.target, target)) {
                 targetIds[touch.identifier] = true;
+            } else if (targetInShadow && ev.composedPath) {
+                if (!path) {
+                    path = ev.composedPath();
+                }
+                if (path.indexOf(target) > -1) {
+                    targetIds[touch.identifier] = true;
+                }
             }
         }
     }

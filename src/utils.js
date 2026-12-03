@@ -320,3 +320,51 @@ function getWindowForElement(element) {
     var doc = element.ownerDocument || element;
     return doc.defaultView || window;
 }
+
+/**
+ * convert a camelCase CSS property name to kebab-case, preserving custom `--*` properties
+ * @param {String} prop
+ * @returns {String}
+ */
+function toKebabCase(prop) {
+    if (prop.indexOf('--') === 0) {
+        return prop;
+    }
+    return prop.replace(/^MS/, '-ms').replace(/[A-Z]/g, function(ch) {
+        return '-' + ch.toLowerCase();
+    }).replace(/^(webkit|moz|ms|o)-/, '-$1-');
+}
+
+/**
+ * read an inline CSS property value and !important priority
+ * @param {Object} style
+ * @param {String} prop
+ * @returns {Array} [value, priority]
+ */
+function getCssProp(style, prop) {
+    if (typeof style.getPropertyValue === TYPE_FUNCTION) {
+        var kebab = toKebabCase(prop);
+        return [style.getPropertyValue(kebab), style.getPropertyPriority(kebab)];
+    }
+    return [style[prop], ''];
+}
+
+/**
+ * write or remove an inline CSS property with optional !important priority
+ * @param {Object} style
+ * @param {String} prop
+ * @param {String} value
+ * @param {String} [priority]
+ */
+function setCssProp(style, prop, value, priority) {
+    if (typeof style.setProperty === TYPE_FUNCTION) {
+        var kebab = toKebabCase(prop);
+        if (value) {
+            style.setProperty(kebab, value, priority || '');
+        } else {
+            style.removeProperty(kebab);
+        }
+    } else {
+        style[prop] = value || '';
+    }
+}

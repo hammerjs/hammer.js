@@ -495,22 +495,121 @@
         assert.equal(panStarts.length, 1, 'cancelled Pinch is not promoted to curRecognizer and does not block 1-finger Pan');
         hammer.destroy();
 
-        // 4. Blocked recognizer resets state to STATE_POSSIBLE so requireFailure dependents are not wedged
+        // 4. Disabling one simultaneous recognizer promotes the still-active sibling instead of letting an exclusive recognizer hijack it
         hammer = new Hammer.Manager(el, {
             recognizers: [
                 [Hammer.Pan, {event: 'panA', threshold: 20}],
                 [Hammer.Pan, {event: 'panB', threshold: 5}],
-                [Hammer.Pan, {event: 'panC', threshold: 5}, ['panB']],
-                [Hammer.Pan, {event: 'dep', threshold: 20}, ['panA'], ['panC']]
+                [Hammer.Pan, {event: 'panC', threshold: 5}, ['panB']]
             ]
         });
         utils.feedPoint(hammer, $H.INPUT_START, 0, 0, {target: el, timeStamp: 10});
         utils.feedPoint(hammer, $H.INPUT_MOVE, 10, 0, {target: el, timeStamp: 20});
         hammer.get('panB').set({enable: false});
+        assert.strictEqual(hammer.session.curRecognizer, hammer.get('panC'), 'disabling panB promotes simultaneous active panC');
+        utils.feedPoint(hammer, $H.INPUT_MOVE, 30, 0, {target: el, timeStamp: 30});
+        assert.equal(hammer.get('panA').state, $H.STATE_POSSIBLE, 'exclusive panA stays blocked while promoted panC is active');
+        assert.ok(hammer.get('panC').state & $H.STATE_CHANGED, 'promoted panC continues panning cleanly');
+        hammer.stop(true);
+        assert.strictEqual(hammer.session.curRecognizer, null, 'stop(true) clears session.curRecognizer');
+        hammer.destroy();
+
+        // 5. Blocked recognizer resets state to STATE_POSSIBLE so requireFailure dependents are not wedged
+        hammer = new Hammer.Manager(el, {
+            recognizers: [
+                [Hammer.Pan, {event: 'panA', threshold: 5}],
+                [Hammer.Pan, {event: 'panC', threshold: 5}],
+                [Hammer.Pan, {event: 'dep', threshold: 5}, ['panA'], ['panC']]
+            ]
+        });
+        hammer.get('panC').state = $H.STATE_ENDED;
+        hammer.session.curRecognizer = hammer.get('panA');
+        hammer.get('panA').state = $H.STATE_BEGAN;
         utils.feedPoint(hammer, $H.INPUT_MOVE, 30, 0, {target: el, timeStamp: 30});
         assert.equal(hammer.get('panC').state, $H.STATE_POSSIBLE, 'blocked recognizer resets state to STATE_POSSIBLE');
         assert.equal(hammer.get('dep').state, $H.STATE_BEGAN, 'requireFailure dependent unblocks after blocked recognizer resets');
-        hammer.stop(true);
-        assert.strictEqual(hammer.session.curRecognizer, null, 'stop(true) clears session.curRecognizer');
+    });
+
+    QUnit.test('preserves !important cssProps, LIFO set({cssProps}), add idempotency/move, mid-emit off(), and multi-remove in recognize()', function(assert) {
+        // 1. !important priority and LIFO touchAction restore across set({cssProps}) and destroy()
+        var userSelectProp = Hammer.prefixed(el.style, 'userSelect');
+        if (userSelectProp) {
+            el.style.setProperty($H.toKebabCase(userSelectProp), 'text', 'important');
+        }
+        hammer = new Hammer.Manager(el, {
+            recognizers: [[Hammer.Pan, {direction: Hammer.DIRECTION_ALL}]],
+            cssProps: {userSelect: 'none', touchAction: 'auto'}
+        });
+        if ($H.PREFIXED_TOUCH_ACTION) {
+            assert.equal(el.style.getPropertyValue('touch-action'), 'none', 'TouchAction overrides cssProps.touchAction on init');
+        }
+        hammer.set({cssProps: false});
+        if (userSelectProp) {
+            assert.equal(el.style.getPropertyValue($H.toKebabCase(userSelectProp)), 'text', 'set({cssProps: false}) restores original value');
+            assert.equal(el.style.getPropertyPriority($H.toKebabCase(userSelectProp)), 'important', 'set({cssProps: false}) preserves !important priority');
+        }
+        if ($H.PREFIXED_TOUCH_ACTION) {
+            assert.equal(el.style.getPropertyValue('touch-action'), 'none', 'set({cssProps: false}) keeps TouchAction applied via LIFO re-apply');
+        }
+        hammer.destroy();
+        hammer = null;
+        if (userSelectProp) {
+            el.style.removeProperty($H.toKebabCase(userSelectProp));
+        }
+
+        // 2. Manager.add is idempotent for same instance (preserves links) and detaches when moving between managers
+        var mgrA = new Hammer.Manager(el, {recognizers: []});
+        var mgrB = new Hammer.Manager(el2, {recognizers: []});
+        try {
+            var p1 = mgrA.add(new Hammer.Pan({event: 'pan1', threshold: 5}));
+            var p2 = mgrA.add(new Hammer.Pan({event: 'pan2', threshold: 5}));
+            p1.recognizeWith(p2);
+            mgrA.add(p1);
+            assert.equal(p1.canRecognizeWith(p2), true, 're-adding attached recognizer is a no-op that preserves links');
+            assert.equal(mgrA.recognizers.length, 2, 're-adding attached recognizer does not duplicate it');
+
+            mgrB.add(p1);
+            assert.equal(mgrA.recognizers.length, 1, 'moving recognizer to another manager detaches it from old manager');
+            assert.strictEqual(p1.manager, mgrB, 'moved recognizer points to new manager');
+        } finally {
+            mgrA.destroy();
+            mgrB.destroy();
+        }
+
+        // 3. Manager.emit skips listeners removed via off() by an earlier listener
+        hammer = new Hammer.Manager(el, {recognizers: []});
+        var called = [];
+        function secondHandler() {
+            called.push('second');
+        }
+        hammer.on('tap', function() {
+            called.push('first');
+            hammer.off('tap', secondHandler);
+        });
+        hammer.on('tap', secondHandler);
+        hammer.emit('tap', {target: el, srcEvent: utils.createSrcEvent({target: el})});
+        assert.deepEqual(called, ['first'], 'listener unsubscribed via off() during emit() is not invoked');
+        hammer.destroy();
+
+        // 4. Removing multiple earlier recognizers mid-recognize does not skip trailing recognizers
+        hammer = new Hammer.Manager(el, {
+            recognizers: [
+                [Hammer.Pan, {event: 'r0', threshold: 1}],
+                [Hammer.Pan, {event: 'r1', threshold: 1}, ['r0']],
+                [Hammer.Pan, {event: 'r2', threshold: 1}, ['r0', 'r1']],
+                [Hammer.Pan, {event: 'r3', threshold: 1}, ['r0', 'r1', 'r2']]
+            ]
+        });
+        var seen = [];
+        hammer.on('r2start', function() {
+            seen.push('r2');
+            hammer.remove(['r0', 'r1']);
+        });
+        hammer.on('r3start', function() {
+            seen.push('r3');
+        });
+        utils.feedPoint(hammer, $H.INPUT_START, 0, 0, {target: el, timeStamp: 10});
+        utils.feedPoint(hammer, $H.INPUT_MOVE, 20, 0, {target: el, timeStamp: 20});
+        assert.deepEqual(seen, ['r2', 'r3'], 'trailing recognizer r3 still runs after removing r0 and r1 mid-cycle');
     });
 })();

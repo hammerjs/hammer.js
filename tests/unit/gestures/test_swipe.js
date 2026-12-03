@@ -89,9 +89,14 @@
 
         // Curved horizontal swipe arcing downward near liftoff
         events.length = 0;
+        var curvedDir = null;
+        hammer.on('swipe', function(ev) {
+            curvedDir = ev.direction;
+        });
         var curved = {distance: 98, deltaX: 92, deltaY: 34, offsetDirection: Hammer.DIRECTION_RIGHT, direction: Hammer.DIRECTION_DOWN, velocity: 0.85, velocityX: 0.80, velocityY: 0.85};
         recognizeSwipe(curved);
         assert.deepEqual(events, ['swiperight'], 'curved horizontal swipe arcing downward still emits swiperight');
+        assert.strictEqual(curvedDir, Hammer.DIRECTION_RIGHT, 'curved swipe aligns ev.direction with offsetDirection');
 
         // Diagonal swipe under DIRECTION_ALL accepted when velocityX > threshold, rejected when only cross-axis velocityY is high
         events.length = 0;

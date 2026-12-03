@@ -247,7 +247,7 @@
         events = [];
         manager.input.handler(pe('pointerdown', 11, 10, 10, {isPrimary: true, target: el}));
         manager.input.handler(pe('pointerup', 11, 10, 10, {isPrimary: true, target: el}));
-        assert.deepEqual(events.map(function(e) { return e.type; }), ['tap'], 'subsequent tap succeeds without bogus panmove');
+        assert.deepEqual(events.map(function(e) { return e.type; }), ['pancancel', 'tap'], 'leaked Pan emits pancancel before subsequent tap succeeds');
 
         // 2. Blur cancels active Pan without NaN coordinates
         events = [];
@@ -270,5 +270,58 @@
             assert.equal(pressCount, 0, 'blur cancelled pending press timer');
             done();
         }, 60);
+    });
+
+    QUnit.test('preserves coords on zeroed iOS pointercancel and cancels on visibilitychange, dragstart, and detached lostpointercapture', function(assert) {
+        var events = [];
+        manager = new Hammer.Manager(el, {
+            inputClass: Hammer.PointerEventInput,
+            recognizers: [[Hammer.Pan, {threshold: 5}]]
+        });
+        manager.on('panstart pancancel panend', function(ev) {
+            events.push({type: ev.type, x: ev.center.x, y: ev.center.y, srcType: ev.srcEvent.type});
+        });
+
+        // 1. iOS Mobile Safari zeroed (0, 0) pointercancel preserves last tracked coordinates
+        manager.input.handler(pe('pointerdown', 1, 100, 200, {isPrimary: true, target: el}));
+        manager.input.handler(pe('pointermove', 1, 140, 210, {isPrimary: true, target: el}));
+        manager.input.handler(pe('pointercancel', 1, 0, 0, {isPrimary: true, target: el}));
+        assert.deepEqual(events, [
+            {type: 'panstart', x: 140, y: 210, srcType: 'pointermove'},
+            {type: 'pancancel', x: 140, y: 210, srcType: 'pointercancel'}
+        ], 'zeroed pointercancel keeps last tracked coordinates and original srcEvent');
+
+        // 2. visibilitychange: visible ignored, hidden cancels active gesture
+        events = [];
+        manager.input.handler(pe('pointerdown', 2, 50, 50, {isPrimary: true, target: el}));
+        manager.input.handler(pe('pointermove', 2, 80, 50, {isPrimary: true, target: el}));
+        manager.input.handler({type: 'visibilitychange', target: {visibilityState: 'visible'}});
+        assert.equal(events.length, 1, 'visible visibilitychange does not cancel active pan');
+        manager.input.handler({type: 'visibilitychange', target: {visibilityState: 'hidden'}});
+        assert.equal(events.length, 2, 'hidden visibilitychange cancels active pan');
+        assert.equal(events[1].type, 'pancancel', 'emits pancancel on hidden visibilitychange');
+        assert.equal(manager.input.store.length, 0, 'store cleared on hidden visibilitychange');
+
+        // 3. dragstart: defaultPrevented ignored, unprevented cancels active gesture
+        events = [];
+        manager.input.handler(pe('pointerdown', 3, 50, 50, {isPrimary: true, pointerType: 'mouse', target: el}));
+        manager.input.handler(pe('pointermove', 3, 80, 50, {isPrimary: true, pointerType: 'mouse', target: el}));
+        manager.input.handler({type: 'dragstart', defaultPrevented: true, target: el});
+        assert.equal(events.length, 1, 'prevented dragstart does not cancel active pan');
+        manager.input.handler({type: 'dragstart', defaultPrevented: false, target: el});
+        assert.equal(events.length, 2, 'unprevented dragstart cancels active pan');
+        assert.equal(events[1].type, 'pancancel', 'emits pancancel on unprevented dragstart');
+
+        // 4. detached-node lostpointercapture (target === document && buttons === 0) cancels touch pointer
+        events = [];
+        manager.input.handler(pe('pointerdown', 4, 50, 50, {isPrimary: true, target: el}));
+        manager.input.handler(pe('pointermove', 4, 80, 50, {isPrimary: true, target: el}));
+        manager.input.handler(pe('lostpointercapture', 4, 0, 0, {buttons: 0, target: el}));
+        manager.input.handler(pe('lostpointercapture', 4, 0, 0, {buttons: 1, target: document}));
+        assert.equal(events.length, 1, 'non-document or non-zero-buttons lostpointercapture ignored');
+        manager.input.handler(pe('lostpointercapture', 4, 0, 0, {buttons: 0, target: document}));
+        assert.equal(events.length, 2, 'detached-node document lostpointercapture with buttons === 0 cancels active pan');
+        assert.equal(events[1].x, 80, 'zeroed lostpointercapture preserves last tracked coordinates');
+        assert.equal(manager.input.store.length, 0, 'store cleared after lostpointercapture cancel');
     });
 })();
