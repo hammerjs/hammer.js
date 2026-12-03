@@ -512,8 +512,8 @@ describe('Fuzz (Tier 1): Synthetic PointerEvent & Fake-Timer Property Suite', ()
                         }
                     };
 
-                    const baseline = runWith({});
-                    const shifted = runWith({ offsetX: ox, offsetY: oy, timeOffsetMs: tShift });
+                    const baseline = runWith({ timeOffsetMs: 100 });
+                    const shifted = runWith({ offsetX: ox, offsetY: oy, timeOffsetMs: 100 + tShift });
                     expect(shifted).toHaveLength(baseline.length);
                     for (let i = 0; i < baseline.length; i++) {
                         const b = baseline[i];

@@ -254,12 +254,21 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
             const dtsBuf = readFileSync(path.join(distDir, 'index.d.ts'));
             const dtsBrotli = brotliCompressSync(dtsBuf).length;
 
+            const esmBuf = readFileSync(distIndexPath);
+            const esmGzip = gzipSync(esmBuf).length;
+            const esmBrotli = brotliCompressSync(esmBuf).length;
+            const globalMinGzip = gzipSync(globalMinBuf).length;
+
             // Bundle-size budgets
+            expect(esmBuf.length).toBeLessThanOrEqual(62_000);
+            expect(esmGzip).toBeLessThanOrEqual(16_500);
+            expect(esmBrotli).toBeLessThanOrEqual(14_500);
             expect(globalMinBuf.length).toBeLessThanOrEqual(30_500);
+            expect(globalMinGzip).toBeLessThanOrEqual(9_200);
             expect(globalMinBrotli).toBeLessThanOrEqual(8_500);
             expect(dtsBuf.length).toBeLessThanOrEqual(28_000);
             expect(dtsBrotli).toBeLessThanOrEqual(6_000);
-            expect(gzipSync(shakenBuf).length).toBeLessThan(gzipSync(globalMinBuf).length);
+            expect(gzipSync(shakenBuf).length).toBeLessThan(globalMinGzip);
             expect(shakenBrotli).toBeLessThan(globalMinBrotli * 0.92);
         } finally {
             await bundle.close();

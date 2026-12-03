@@ -24,7 +24,9 @@ export interface CalibrationHit {
     isTrusted: boolean;
 }
 
-export type StageKind = 'box' | 'scroll-y' | 'scroll-x' | 'scroll-both';
+export type StageKind = 'box' | 'scroll-y' | 'scroll-x' | 'scroll-both' | 'page-scroll';
+
+export type DomVariant = 'default' | 'shadow-open' | 'shadow-closed' | 'svg' | 'nested' | 'transformed';
 
 export type RecognizerSpec =
     | { kind: 'tap'; event?: string; taps?: number; pointers?: number; time?: number; interval?: number; threshold?: number; posThreshold?: number }
@@ -38,6 +40,14 @@ export type RecognizerSpec =
 export interface StageConfig {
     label: string;
     stageKind: StageKind;
+    /** For scrollable containers (`scroll-*`), attach `Manager` to the scrolled content (`inner`, default) or the outer scroll container (`scroller`). */
+    attachTo?: 'inner' | 'scroller';
+    /** Suppress status-bar DOM mutations during gesture capture so no incidental paint masks WebKit EventRegion staleness. */
+    silentStatus?: boolean;
+    /** Omit `maximum-scale=1` from `<meta name="viewport">` while the stage is active (restored on teardown). */
+    allowPinchZoom?: boolean;
+    /** DOM composition variant for `'box'` stages (Shadow DOM, SVG, nested child manager, CSS transform). */
+    domVariant?: DomVariant;
     /** Use `new Hammer(el)` preset instead of bare `new Manager(el)`. */
     useHammerPreset?: boolean;
     /** Recognizers to attach when `useHammerPreset` is false, or overrides to apply to the preset. */
@@ -91,6 +101,7 @@ export interface RawPointerTraceEntry {
 
 export interface CollectResult {
     events: CapturedIosEvent[];
+    childEvents?: string[];
     violations: string[];
     states: Record<string, RecognizerState>;
     touchAction: string;

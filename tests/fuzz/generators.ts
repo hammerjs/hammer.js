@@ -486,13 +486,14 @@ export function arbPanIntent(opts?: {
                     y: finalY,
                     pointerType: cfg.pointerType,
                 });
-                // Insert a purely perpendicular move after Pan activates so single-axis clamping is genuinely exercised
+                // Insert a purely perpendicular move after Pan activates so single-axis clamping is genuinely exercised.
+                // Wait >= 36ms (~2 VSync frames) so real browser touch coalescing delivers the primary activation move first.
                 const primaryDist = Math.max(Math.abs(finalX - x0), Math.abs(finalY - y0));
                 if (positive && !wiggled && i < cfg.steps && cfg.crossWiggle !== 0 && primaryDist > threshold + 2) {
                     wiggled = true;
                     const wx = dy !== 0 ? cfg.crossWiggle : 0;
                     const wy = dx !== 0 ? cfg.crossWiggle : 0;
-                    actions.push({ kind: 'wait', ms: cfg.stepMs });
+                    actions.push({ kind: 'wait', ms: Math.max(cfg.stepMs, 36) });
                     actions.push({
                         kind: 'move',
                         id: 1,

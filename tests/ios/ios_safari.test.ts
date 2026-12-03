@@ -636,6 +636,293 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
         expect(afterScroll.scrollTop).toBeGreaterThan(scrollBefore + 15);
     });
 
+    it('isolates blocked scroll axes in 2D scroll containers (including slight diagonal drift) and recovers from native pointercancel', async () => {
+        // 1. 2D scroll-both with horizontal Pan (`pan-y*`): vertical scrolls Y, horizontal pans without scrolling X
+        const hSetup = await harness.call('setupStage', {
+            label: 'scroll-both-pan-y',
+            stageKind: 'scroll-both',
+            recognizers: [{ kind: 'pan', direction: 'horizontal', threshold: 8 }],
+        });
+        expect(hSetup.touchAction).toContain('pan-y');
+        await harness.call('resetScroll', { scrollTop: 300, scrollLeft: 300 });
+
+        await dispatchTrace(hSetup.rect, buildDragTrace({
+            from: [150, 220],
+            to: [150, 60],
+            steps: 8,
+            stepMs: 28,
+            holdBeforeEndMs: 250,
+        }));
+        const afterVert = await harness.call('waitScrollIdle', { timeoutMs: 3000 });
+        await sleep(250);
+        let res = await collectEvents(300);
+        expect(res.violations).toEqual([]);
+        expect(afterVert.scrollTop).toBeGreaterThan(315);
+        expect(res.events.filter((e) => e.type === 'panstart')).toHaveLength(0);
+        // iOS UIScrollView takeover emits pointercancel; verify raw pointer stream observed cancellation
+        expect(res.rawTrace.some((e) => e.type === 'pointercancel')).toBe(true);
+
+        // Clean recovery + blocked X scroll axis during pure horizontal drag
+        const leftBeforePure = afterVert.scrollLeft;
+        await harness.call('clearEvents', {});
+        await dispatchTrace(hSetup.rect, buildDragTrace({
+            from: [60, 140],
+            to: [240, 140],
+            steps: 8,
+            stepMs: 20,
+        }), { settleMs: 60 });
+        res = await collectEvents(300);
+        expect(res.violations).toEqual([]);
+        expect(res.events.some((e) => e.type === 'panstart' && e.direction === 'right')).toBe(true);
+        expect(res.events.some((e) => e.type === 'panend')).toBe(true);
+        expect(Math.abs(res.scrollLeft - leftBeforePure)).toBeLessThanOrEqual(2);
+
+        // Slight diagonal horizontal drag (~7deg vertical drift) should still recognize horizontal Pan without scrolling X
+        const leftBeforeDiag = res.scrollLeft;
+        await harness.call('clearEvents', {});
+        await dispatchTrace(hSetup.rect, buildDragTrace({
+            from: [60, 130],
+            to: [240, 152],
+            steps: 8,
+            stepMs: 20,
+        }), { settleMs: 60 });
+        res = await collectEvents(300);
+        expect(res.violations).toEqual([]);
+        expect(res.events.some((e) => e.type === 'panstart' && e.direction === 'right')).toBe(true);
+        expect(res.events.some((e) => e.type === 'panend')).toBe(true);
+        expect(Math.abs(res.scrollLeft - leftBeforeDiag)).toBeLessThanOrEqual(2);
+
+        // 2. 2D scroll-both with vertical Pan (`pan-x*`): horizontal scrolls X, vertical pans without scrolling Y
+        const vSetup = await harness.call('setupStage', {
+            label: 'scroll-both-pan-x',
+            stageKind: 'scroll-both',
+            recognizers: [{ kind: 'pan', direction: 'vertical', threshold: 8 }],
+        });
+        expect(vSetup.touchAction).toContain('pan-x');
+        await harness.call('resetScroll', { scrollTop: 300, scrollLeft: 300 });
+
+        await dispatchTrace(vSetup.rect, buildDragTrace({
+            from: [240, 140],
+            to: [60, 140],
+            steps: 8,
+            stepMs: 28,
+            holdBeforeEndMs: 250,
+        }));
+        const afterHoriz = await harness.call('waitScrollIdle', { timeoutMs: 3000 });
+        await sleep(250);
+        res = await collectEvents(300);
+        expect(res.violations).toEqual([]);
+        expect(afterHoriz.scrollLeft).toBeGreaterThan(315);
+        expect(res.events.filter((e) => e.type === 'panstart')).toHaveLength(0);
+
+        const topBeforeVert = afterHoriz.scrollTop;
+        await harness.call('clearEvents', {});
+        await dispatchTrace(vSetup.rect, buildDragTrace({
+            from: [150, 50],
+            to: [150, 225],
+            steps: 8,
+            stepMs: 20,
+        }), { settleMs: 60 });
+        res = await collectEvents(300);
+        expect(res.violations).toEqual([]);
+        expect(res.events.some((e) => e.type === 'panstart' && e.direction === 'down')).toBe(true);
+        expect(res.events.some((e) => e.type === 'panend')).toBe(true);
+        expect(Math.abs(res.scrollTop - topBeforeVert)).toBeLessThanOrEqual(2);
+    });
+
+    it('handles attaching Manager directly to the outer scroll container for Pan and QuickScale', async () => {
+        // 1. Horizontal Pan attached directly on the overflow-y: auto scroller
+        const panSetup = await harness.call('setupStage', {
+            label: 'outer-scroller-pan',
+            stageKind: 'scroll-y',
+            attachTo: 'scroller',
+            recognizers: [{ kind: 'pan', direction: 'horizontal' }],
+        });
+        expect(panSetup.touchAction).toContain('pan-y');
+        await harness.call('resetScroll', { scrollTop: 300 });
+
+        await dispatchTrace(panSetup.rect, buildDragTrace({
+            from: [150, 210],
+            to: [150, 60],
+            steps: 8,
+            stepMs: 28,
+            holdBeforeEndMs: 250,
+        }));
+        const afterScroll = await harness.call('waitScrollIdle', { timeoutMs: 3000 });
+        await sleep(250);
+        let res = await collectEvents(300);
+        expect(res.violations).toEqual([]);
+        expect(afterScroll.scrollTop).toBeGreaterThan(315);
+        expect(res.events.filter((e) => e.type === 'panstart')).toHaveLength(0);
+
+        await harness.call('clearEvents', {});
+        await dispatchTrace(panSetup.rect, buildDragTrace({
+            from: [60, 140],
+            to: [240, 140],
+            steps: 8,
+            stepMs: 20,
+        }), { settleMs: 50 });
+        res = await collectEvents(300);
+        expect(res.violations).toEqual([]);
+        expect(res.events.some((e) => e.type === 'panstart' && e.direction === 'right')).toBe(true);
+        expect(res.events.some((e) => e.type === 'panend')).toBe(true);
+
+        // 2. QuickScale attached directly on the overflow-y: auto scroller
+        const qsSetup = await harness.call('setupStage', {
+            label: 'outer-scroller-quickscale',
+            stageKind: 'scroll-y',
+            attachTo: 'scroller',
+            recognizers: [{ kind: 'quickscale', interval: IOS_INTER_SEGMENT_INTERVAL }],
+        });
+        expect(qsSetup.touchAction).toBe('manipulation');
+        await harness.call('resetScroll', { scrollTop: 300 });
+
+        await dispatchTrace(qsSetup.rect, buildQuickScaleTrace({
+            at: [150, 55],
+            deltaY: 170,
+            gapMs: 85,
+            steps: 8,
+            stepMs: 20,
+        }), { settleMs: 60 });
+        res = await collectEvents(600);
+        expect(res.violations).toEqual([]);
+        expect(res.events.some((e) => e.type === 'quickscalestart')).toBe(true);
+        expect(res.events.find((e) => e.type === 'quickscaleend')?.scale).toBeGreaterThan(1.4);
+        expect(Math.abs(res.scrollTop - 300)).toBeLessThanOrEqual(2);
+        expect(res.touchAction).toBe('manipulation');
+
+        await dispatchTrace(qsSetup.rect, buildDragTrace({
+            from: [150, 220],
+            to: [150, 60],
+            steps: 8,
+            stepMs: 28,
+            holdBeforeEndMs: 250,
+        }));
+        const afterQsScroll = await harness.call('waitScrollIdle', { timeoutMs: 3000 });
+        expect(afterQsScroll.scrollTop).toBeGreaterThan(315);
+    });
+
+    it('flushes iOS WebKit EventRegion silently when QuickScale priming tap times out with zero DOM mutations', async () => {
+        const setup = await harness.call('setupStage', {
+            label: 'quickscale-silent-timeout',
+            stageKind: 'scroll-y',
+            silentStatus: true,
+            recognizers: [{ kind: 'quickscale', interval: IOS_INTER_SEGMENT_INTERVAL }],
+        });
+        expect(setup.touchAction).toBe('manipulation');
+        await harness.call('resetScroll', { scrollTop: 300 });
+
+        // Prime QuickScale (manipulation -> none), then let the interval expire with ZERO DOM writes
+        await dispatchTrace(setup.rect, buildTapTrace(150, 140, 30));
+        await sleep(IOS_INTER_SEGMENT_INTERVAL + 350);
+
+        // Immediately drag vertically without calling clearEvents/setStatus first
+        await dispatchTrace(setup.rect, buildDragTrace({
+            from: [150, 220],
+            to: [150, 60],
+            steps: 8,
+            stepMs: 28,
+            holdBeforeEndMs: 250,
+        }));
+        const afterTimeoutScroll = await harness.call('waitScrollIdle', { timeoutMs: 3000 });
+        const res = await collectEvents(400);
+        expect(res.violations).toEqual([]);
+        expect(res.touchAction).toBe('manipulation');
+        expect(res.events.some((e) => e.type === 'quickscalestart')).toBe(false);
+        expect(afterTimeoutScroll.scrollTop).toBeGreaterThan(315);
+    });
+
+    it('recognizes fast native doubletap at default 300ms interval without triggering iOS double-tap zoom', async () => {
+        const setup = await harness.call('setupStage', {
+            label: 'fast-default-doubletap',
+            stageKind: 'box',
+            allowPinchZoom: true,
+            useHammerPreset: true,
+            tapRequireDoubleTapFailure: true,
+        });
+        const { rect } = setup;
+        const clientX = rect.left + rect.width / 2;
+        const clientY = rect.top + rect.height / 2;
+        const screenX = Math.round(viewportTransform.originX + clientX * viewportTransform.scaleX);
+        const screenY = Math.round(viewportTransform.originY + clientY * viewportTransform.scaleY);
+
+        await harness.call('clearEvents', {});
+        await wd.executeScript('mobile: doubleTap', [{ x: screenX, y: screenY }]);
+        await sleep(80);
+        const res = await collectEvents(500);
+        expect(res.violations).toEqual([]);
+        expect(res.events.filter((e) => e.type === 'doubletap')).toHaveLength(1);
+        expect(res.events.find((e) => e.type === 'doubletap')?.tapCount).toBe(2);
+        expect(res.events.find((e) => e.type === 'doubletap')?.isTrusted).toBe(true);
+        expect(res.events.filter((e) => e.type === 'tap')).toHaveLength(0);
+        expect(res.viewportScale).toBe(1);
+    });
+
+    it('recognizes real iOS touch gestures across open/closed Shadow DOM, SVG, nested managers, and CSS-transformed targets', async () => {
+        for (const variant of ['shadow-open', 'shadow-closed', 'svg', 'transformed'] as const) {
+            const setup = await harness.call('setupStage', {
+                label: `dom-${variant}`,
+                stageKind: 'box',
+                domVariant: variant,
+                recognizers: [
+                    { kind: 'pan', direction: 'horizontal', threshold: 8 },
+                    { kind: 'tap' },
+                ],
+            });
+            const { rect } = setup;
+            const cx = Math.round(rect.width / 2);
+            const cy = Math.round(rect.height / 2);
+
+            await dispatchTrace(rect, buildTapTrace(cx, cy, 30), { settleMs: 40 });
+            let res = await collectEvents(300);
+            expect(res.violations).toEqual([]);
+            expect(res.events.filter((e) => e.type === 'tap')).toHaveLength(1);
+
+            await harness.call('clearEvents', {});
+            const span = Math.round(rect.width * 0.3);
+            await dispatchTrace(rect, buildDragTrace({
+                from: [cx - span, cy],
+                to: [cx + span, cy],
+                steps: 6,
+                stepMs: 20,
+            }), { settleMs: 50 });
+            res = await collectEvents(300);
+            expect(res.violations).toEqual([]);
+            expect(res.events.some((e) => e.type === 'panstart' && e.direction === 'right')).toBe(true);
+            expect(res.events.find((e) => e.type === 'panend')?.deltaX).toBeGreaterThan(50);
+        }
+
+        // Nested parent (Pan horizontal) + child (Tap)
+        const nestedSetup = await harness.call('setupStage', {
+            label: 'dom-nested',
+            stageKind: 'box',
+            domVariant: 'nested',
+            recognizers: [{ kind: 'pan', direction: 'horizontal', threshold: 8 }],
+        });
+        const { rect } = nestedSetup;
+        const cx = Math.round(rect.width / 2);
+        const cy = Math.round(rect.height / 2);
+
+        await dispatchTrace(rect, buildTapTrace(cx, cy, 30), { settleMs: 40 });
+        let res = await collectEvents(300);
+        expect(res.violations).toEqual([]);
+        expect(res.childEvents).toEqual(['tap']);
+        expect(res.events).toHaveLength(0);
+
+        await harness.call('clearEvents', {});
+        await dispatchTrace(rect, buildDragTrace({
+            from: [cx - 60, cy],
+            to: [cx + 60, cy],
+            steps: 6,
+            stepMs: 20,
+        }), { settleMs: 50 });
+        res = await collectEvents(300);
+        expect(res.violations).toEqual([]);
+        expect(res.childEvents).toEqual([]);
+        expect(res.events.some((e) => e.type === 'panstart' && e.direction === 'right')).toBe(true);
+        expect(res.events.some((e) => e.type === 'panend')).toBe(true);
+    });
+
     it('fuzzes randomized real iOS Safari touch gestures across all 7 recognizers and chaotic multi-touch traces', async () => {
         const arbScenario = fc.oneof(
             arbTapIntent({ pointerTypes: ['touch'], maxPointers: 3, maxTaps: 2, time: 240, interval: IOS_INTER_SEGMENT_INTERVAL })
@@ -852,6 +1139,104 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
         expect(sentinel.events.some((e) => e.type === 'tap')).toBe(true);
         expect(sentinel.events.some((e) => e.type === 'panstart')).toBe(true);
         expect(sentinel.events.some((e) => e.type === 'panend')).toBe(true);
+        expect(harness.browserErrors).toEqual([]);
+    });
+
+    it('preserves root-document page scroll (window.scrollY) for horizontal Pan and dynamically toggled QuickScale', async () => {
+        // 1. Horizontal Pan on a root-document scrolling page
+        const panSetup = await harness.call('setupStage', {
+            label: 'page-scroll-pan',
+            stageKind: 'page-scroll',
+            recognizers: [{ kind: 'pan', direction: 'horizontal', threshold: 8 }],
+        });
+        expect(panSetup.touchAction).toContain('pan-y');
+        const panReset = await harness.call('resetScroll', { scrollTop: 400 });
+
+        await dispatchTrace(panReset.rect, buildDragTrace({
+            from: [150, 220],
+            to: [150, 60],
+            steps: 8,
+            stepMs: 28,
+            holdBeforeEndMs: 250,
+        }));
+        const afterPageScroll = await harness.call('waitScrollIdle', { timeoutMs: 3000 });
+        await sleep(250);
+        let res = await collectEvents(300);
+        expect(res.violations).toEqual([]);
+        expect(afterPageScroll.scrollTop).toBeGreaterThan(panReset.scrollTop + 15);
+        expect(res.events.filter((e) => e.type === 'panstart')).toHaveLength(0);
+
+        await harness.call('clearEvents', {});
+        await dispatchTrace(panReset.rect, buildDragTrace({
+            from: [60, 140],
+            to: [240, 140],
+            steps: 8,
+            stepMs: 20,
+        }), { settleMs: 60 });
+        res = await collectEvents(300);
+        expect(res.violations).toEqual([]);
+        expect(res.events.some((e) => e.type === 'panstart' && e.direction === 'right')).toBe(true);
+        expect(res.events.some((e) => e.type === 'panend')).toBe(true);
+
+        // 2. QuickScale on a root-document scrolling page
+        const qsSetup = await harness.call('setupStage', {
+            label: 'page-scroll-quickscale',
+            stageKind: 'page-scroll',
+            recognizers: [{ kind: 'quickscale', interval: IOS_INTER_SEGMENT_INTERVAL }],
+        });
+        expect(qsSetup.touchAction).toBe('manipulation');
+        const qsReset = await harness.call('resetScroll', { scrollTop: 400 });
+
+        await dispatchTrace(qsReset.rect, buildQuickScaleTrace({
+            at: [150, 55],
+            deltaY: 170,
+            gapMs: 85,
+            steps: 8,
+            stepMs: 20,
+        }), { settleMs: 60 });
+        res = await collectEvents(600);
+        expect(res.violations).toEqual([]);
+        expect(res.events.some((e) => e.type === 'quickscalestart')).toBe(true);
+        expect(res.events.find((e) => e.type === 'quickscaleend')?.scale).toBeGreaterThan(1.4);
+        expect(Math.abs(res.scrollTop - qsReset.scrollTop)).toBeLessThanOrEqual(2);
+        expect(res.touchAction).toBe('manipulation');
+
+        await dispatchTrace(qsReset.rect, buildDragTrace({
+            from: [150, 220],
+            to: [150, 60],
+            steps: 8,
+            stepMs: 28,
+            holdBeforeEndMs: 250,
+        }));
+        const afterQsPageScroll = await harness.call('waitScrollIdle', { timeoutMs: 3000 });
+        expect(afterQsPageScroll.scrollTop).toBeGreaterThan(qsReset.scrollTop + 15);
+    });
+
+    it('allows native 2-finger iOS Safari pinch-zoom on manipulation and pan-y pinch-zoom surfaces', async () => {
+        const env = await harness.call('ping', {});
+        const setup = await harness.call('setupStage', {
+            label: 'native-pinch-zoom',
+            stageKind: 'box',
+            allowPinchZoom: true,
+            recognizers: env.supportsPanYPinchZoom
+                ? [{ kind: 'pan', direction: 'horizontal' }]
+                : [{ kind: 'tap' }],
+        });
+        const expected = env.supportsPanYPinchZoom ? 'pan-y pinch-zoom' : 'manipulation';
+        expect(setup.touchAction).toBe(expected);
+
+        const cx = Math.round(setup.rect.width / 2);
+        const cy = Math.round(setup.rect.height / 2);
+        await dispatchTrace(setup.rect, buildPinchTrace({
+            center: [cx, cy],
+            fromRadius: 30,
+            toRadius: 125,
+            steps: 10,
+            stepMs: 22,
+        }), { settleMs: 250 });
+        const res = await collectEvents(400);
+        expect(res.violations).toEqual([]);
+        expect(res.viewportScale).toBeGreaterThan(1.05);
         expect(harness.browserErrors).toEqual([]);
     });
 });

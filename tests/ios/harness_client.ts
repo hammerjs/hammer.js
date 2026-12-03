@@ -35,12 +35,20 @@ type AnyGestureEvent = RecognizerEvent & {
 
 const CONTINUOUS_BASES = ['pan', 'pinch', 'rotate', 'quickscale'] as const;
 
+const DEFAULT_VIEWPORT_META = 'width=device-width, initial-scale=1, maximum-scale=1';
+
+let shellEl: HTMLDivElement;
 let rootEl: HTMLDivElement;
 let statusEl: HTMLDivElement;
-let activeTarget: HTMLDivElement | null = null;
+let activeTarget: (HTMLElement | SVGElement) | null = null;
 let activeScroller: HTMLDivElement | null = null;
+let activeIsPageScroll = false;
+let activeSilentStatus = false;
+let activeUseTargetRect = false;
 let activeManager: Manager | null = null;
+let activeChildManager: Manager | null = null;
 let capturedEvents: CapturedIosEvent[] = [];
+let capturedChildEvents: string[] = [];
 let violations: string[] = [];
 let activeLifecycles = new Set<string>();
 let rawPointerCount = 0;
@@ -53,7 +61,65 @@ let pendingCalibrationHit: CalibrationHit | null = null;
 let calibrationOverlay: HTMLDivElement | null = null;
 
 function setStatus(text: string): void {
-    statusEl.textContent = text;
+    if (!activeSilentStatus) {
+        statusEl.textContent = text;
+    }
+}
+
+function setViewportMeta(allowPinchZoom: boolean): void {
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+    if (!meta) {
+        return;
+    }
+    const desired = allowPinchZoom ? 'width=device-width, initial-scale=1' : DEFAULT_VIEWPORT_META;
+    if (meta.content !== desired) {
+        meta.content = desired;
+    }
+}
+
+function applyPageScrollMode(enabled: boolean): void {
+    if (enabled) {
+        document.documentElement.style.cssText = 'margin:0;padding:0;overflow-y:auto;overflow-x:hidden;min-height:100%;';
+        document.body.style.cssText = 'margin:0;padding:0;overflow-y:auto;overflow-x:hidden;min-height:100%;font-family:-apple-system,sans-serif;background:#ffffff;';
+        shellEl.style.cssText = 'position:static;min-height:100%;overflow:visible;display:block;';
+        rootEl.style.cssText = 'position:relative;overflow:visible;';
+        statusEl.style.display = 'none';
+    } else {
+        window.scrollTo(0, 0);
+        document.documentElement.style.cssText = 'margin:0;padding:0;overflow:hidden;height:100%;';
+        document.body.style.cssText = 'margin:0;padding:0;overflow:hidden;height:100%;font-family:-apple-system,sans-serif;background:#ffffff;';
+        shellEl.style.cssText = 'position:fixed;inset:0;overflow:hidden;display:flex;flex-direction:column;';
+        rootEl.style.cssText = 'flex:1;position:relative;overflow:hidden;';
+        statusEl.style.display = '';
+    }
+}
+
+function readScrollPosition(): { scrollTop: number; scrollLeft: number } {
+    if (activeIsPageScroll) {
+        return { scrollTop: window.scrollY, scrollLeft: window.scrollX };
+    }
+    return {
+        scrollTop: activeScroller?.scrollTop ?? 0,
+        scrollLeft: activeScroller?.scrollLeft ?? 0,
+    };
+}
+
+function measureStageRect(): { left: number; top: number; width: number; height: number } {
+    if (!activeScroller) {
+        throw new Error('measureStageRect called without an active stage');
+    }
+    if (activeIsPageScroll) {
+        const rect = activeScroller.getBoundingClientRect();
+        return {
+            left: rect.left,
+            top: Math.max(16, rect.top),
+            width: rect.width,
+            height: Math.min(280, Math.max(200, window.innerHeight - 100)),
+        };
+    }
+    const el = activeUseTargetRect && activeTarget ? activeTarget : activeScroller;
+    const rect = el.getBoundingClientRect();
+    return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
 }
 
 function nextFrames(count = 2): Promise<void> {
@@ -253,7 +319,7 @@ function summarizeEvent(ev: AnyGestureEvent): CapturedIosEvent {
     };
 }
 
-function readInlineStyles(el: HTMLElement, props: readonly string[]): Record<string, string> {
+function readInlineStyles(el: HTMLElement | SVGElement, props: readonly string[]): Record<string, string> {
     const out: Record<string, string> = {};
     for (const prop of props) {
         out[prop] = el.style.getPropertyValue(prop);
@@ -287,6 +353,10 @@ function tearDownStage(): void {
         detachRawTrace();
         detachRawTrace = null;
     }
+    if (activeChildManager) {
+        activeChildManager.destroy();
+        activeChildManager = null;
+    }
     if (activeManager) {
         activeManager.destroy();
         activeManager = null;
@@ -297,8 +367,16 @@ function tearDownStage(): void {
     }
     activeTarget = null;
     activeScroller = null;
+    activeSilentStatus = false;
+    activeUseTargetRect = false;
+    if (activeIsPageScroll) {
+        activeIsPageScroll = false;
+        applyPageScrollMode(false);
+    }
+    setViewportMeta(false);
     rootEl.replaceChildren();
     capturedEvents = [];
+    capturedChildEvents = [];
     violations = [];
     activeLifecycles = new Set();
     rawPointerCount = 0;
@@ -381,17 +459,63 @@ const handlers: { [K in RpcOp]: (params: RpcRequestMap[K]) => Promise<RpcRespons
 
     async setupStage(cfg: StageConfig): Promise<StageSetupResult> {
         tearDownStage();
+        setViewportMeta(Boolean(cfg.allowPinchZoom));
         setStatus(`Stage: ${cfg.label}`);
+        activeSilentStatus = Boolean(cfg.silentStatus);
 
         const container = document.createElement('div');
         // Keep stage comfortably inside iPhone safe area and >= 30px away from left/right system edge-swipe zones
         const stageW = Math.min(320, Math.max(260, window.innerWidth - 64));
         const stageH = Math.min(320, Math.max(260, window.innerHeight - 120));
 
-        let target: HTMLDivElement;
-        if (cfg.stageKind === 'box') {
-            container.style.cssText = `width:${stageW}px;height:${stageH}px;background:#e2e8f0;border:2px solid #64748b;margin:16px auto 0;position:relative;`;
+        let target: HTMLElement | SVGElement;
+        let nestedChild: HTMLDivElement | null = null;
+        if (cfg.stageKind === 'page-scroll') {
+            activeIsPageScroll = true;
+            applyPageScrollMode(true);
+            container.style.cssText = `width:${stageW}px;height:2200px;margin:0 auto;border:2px solid #475569;background:repeating-linear-gradient(135deg,#f8fafc 0 24px,#e2e8f0 24px 48px);`;
             target = container;
+        } else if (cfg.stageKind === 'box') {
+            container.style.cssText = `width:${stageW}px;height:${stageH}px;background:#e2e8f0;border:2px solid #64748b;margin:16px auto 0;position:relative;`;
+            const variant = cfg.domVariant ?? 'default';
+            if (variant === 'shadow-open' || variant === 'shadow-closed') {
+                const shadow = container.attachShadow({ mode: variant === 'shadow-open' ? 'open' : 'closed' });
+                const shadowBox = document.createElement('div');
+                shadowBox.style.cssText = 'width:100%;height:100%;background:#dbeafe;';
+                shadow.appendChild(shadowBox);
+                target = shadowBox;
+            } else if (variant === 'svg') {
+                const svgNs = 'http://www.w3.org/2000/svg';
+                const svg = document.createElementNS(svgNs, 'svg');
+                svg.setAttribute('width', '100%');
+                svg.setAttribute('height', '100%');
+                svg.style.display = 'block';
+                const g = document.createElementNS(svgNs, 'g');
+                const rectEl = document.createElementNS(svgNs, 'rect');
+                rectEl.setAttribute('width', '100%');
+                rectEl.setAttribute('height', '100%');
+                rectEl.setAttribute('fill', '#e0e7ff');
+                g.appendChild(rectEl);
+                svg.appendChild(g);
+                container.appendChild(svg);
+                target = svg;
+            } else if (variant === 'nested') {
+                container.style.display = 'flex';
+                container.style.alignItems = 'center';
+                container.style.justifyContent = 'center';
+                nestedChild = document.createElement('div');
+                nestedChild.style.cssText = 'width:180px;height:140px;background:#cbd5e1;border:2px solid #475569;';
+                container.appendChild(nestedChild);
+                target = container;
+            } else if (variant === 'transformed') {
+                const transformed = document.createElement('div');
+                transformed.style.cssText = 'width:220px;height:180px;margin:40px auto 0;background:#fde68a;border:2px solid #92400e;transform:scale(0.95) rotate(8deg);';
+                container.appendChild(transformed);
+                target = transformed;
+                activeUseTargetRect = true;
+            } else {
+                target = container;
+            }
         } else {
             const overflowCss = cfg.stageKind === 'scroll-y'
                 ? 'overflow-y:auto;overflow-x:hidden;'
@@ -402,9 +526,7 @@ const handlers: { [K in RpcOp]: (params: RpcRequestMap[K]) => Promise<RpcRespons
             const innerH = cfg.stageKind === 'scroll-x' ? `${Math.min(280, stageH)}px` : '1800px';
             inner.style.cssText = `width:${innerW};height:${innerH};background:repeating-linear-gradient(135deg,#f8fafc 0 24px,#e2e8f0 24px 48px);`;
             container.appendChild(inner);
-            // Attach Hammer to the scrolled content element inside the scroll container so touch-action
-            // restricts its scroll container ancestor across both WebKit/iOS Safari and Blink.
-            target = inner;
+            target = cfg.attachTo === 'scroller' ? container : inner;
         }
 
         if (cfg.initialInlineStyles) {
@@ -445,6 +567,15 @@ const handlers: { [K in RpcOp]: (params: RpcRequestMap[K]) => Promise<RpcRespons
         }
         activeManager = mc;
 
+        if (nestedChild) {
+            const childMgr = new Manager(nestedChild, { recognizers: [new Tap()] });
+            childMgr.on('tap', (ev) => {
+                checkEventInvariants(ev as AnyGestureEvent);
+                capturedChildEvents.push(ev.type);
+            });
+            activeChildManager = childMgr;
+        }
+
         const allEvents = [
             'tap', 'doubletap',
             'press', 'pressup', 'presscancel',
@@ -464,19 +595,20 @@ const handlers: { [K in RpcOp]: (params: RpcRequestMap[K]) => Promise<RpcRespons
         }
 
         await nextFrames(3);
-        const rect = container.getBoundingClientRect();
+        const scroll = readScrollPosition();
         return {
-            rect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+            rect: measureStageRect(),
             touchAction: target.style.touchAction,
             computedTouchAction: mc.touchAction,
             inlineStyles: readInlineStyles(target, DEFAULT_INSPECT_PROPS),
-            scrollTop: container.scrollTop,
-            scrollLeft: container.scrollLeft,
+            scrollTop: scroll.scrollTop,
+            scrollLeft: scroll.scrollLeft,
         };
     },
 
     clearEvents() {
         capturedEvents = [];
+        capturedChildEvents = [];
         violations = [];
         activeLifecycles = new Set();
         rawPointerCount = 0;
@@ -489,18 +621,22 @@ const handlers: { [K in RpcOp]: (params: RpcRequestMap[K]) => Promise<RpcRespons
         if (!activeTarget || !activeScroller) {
             throw new Error('resetScroll called without an active stage');
         }
-        if (params.scrollTop !== undefined) {
-            activeScroller.scrollTop = params.scrollTop;
-        }
-        if (params.scrollLeft !== undefined) {
-            activeScroller.scrollLeft = params.scrollLeft;
+        if (activeIsPageScroll) {
+            window.scrollTo(params.scrollLeft ?? window.scrollX, params.scrollTop ?? window.scrollY);
+        } else {
+            if (params.scrollTop !== undefined) {
+                activeScroller.scrollTop = params.scrollTop;
+            }
+            if (params.scrollLeft !== undefined) {
+                activeScroller.scrollLeft = params.scrollLeft;
+            }
         }
         await nextFrames(3);
-        const rect = activeScroller.getBoundingClientRect();
+        const scroll = readScrollPosition();
         return {
-            scrollTop: activeScroller.scrollTop,
-            scrollLeft: activeScroller.scrollLeft,
-            rect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+            scrollTop: scroll.scrollTop,
+            scrollLeft: scroll.scrollLeft,
+            rect: measureStageRect(),
             touchAction: activeTarget.style.touchAction,
         };
     },
@@ -512,23 +648,19 @@ const handlers: { [K in RpcOp]: (params: RpcRequestMap[K]) => Promise<RpcRespons
         const timeoutMs = params.timeoutMs ?? 3000;
         const deadline = performance.now() + timeoutMs;
         let stableFrames = 0;
-        let lastTop = activeScroller.scrollTop;
-        let lastLeft = activeScroller.scrollLeft;
+        let last = readScrollPosition();
         // Require 18 consecutive identical rAF frames (~300ms) so iOS UIScrollView's sub-pixel deceleration tail finishes
         while (stableFrames < 18 && performance.now() < deadline) {
             await nextFrames(1);
-            if (activeScroller.scrollTop === lastTop && activeScroller.scrollLeft === lastLeft) {
+            const cur = readScrollPosition();
+            if (cur.scrollTop === last.scrollTop && cur.scrollLeft === last.scrollLeft) {
                 stableFrames++;
             } else {
                 stableFrames = 0;
-                lastTop = activeScroller.scrollTop;
-                lastLeft = activeScroller.scrollLeft;
+                last = cur;
             }
         }
-        return {
-            scrollTop: activeScroller.scrollTop,
-            scrollLeft: activeScroller.scrollLeft,
-        };
+        return readScrollPosition();
     },
 
     async collect(params): Promise<CollectResult> {
@@ -556,13 +688,15 @@ const handlers: { [K in RpcOp]: (params: RpcRequestMap[K]) => Promise<RpcRespons
             }
         }
 
+        const scroll = readScrollPosition();
         return {
             events: capturedEvents.slice(),
+            ...(activeChildManager ? { childEvents: capturedChildEvents.slice() } : {}),
             violations: violations.slice(),
             states,
             touchAction: activeTarget.style.touchAction,
-            scrollTop: activeScroller.scrollTop,
-            scrollLeft: activeScroller.scrollLeft,
+            scrollTop: scroll.scrollTop,
+            scrollLeft: scroll.scrollLeft,
             viewportScale: Math.round((window.visualViewport?.scale ?? 1) * 1000) / 1000,
             innerWidth: window.innerWidth,
             rawPointerCount,
@@ -632,21 +766,16 @@ async function pollLoop(): Promise<void> {
 }
 
 function boot(): void {
-    document.documentElement.style.cssText = 'margin:0;padding:0;overflow:hidden;height:100%;';
-    document.body.style.cssText = 'margin:0;padding:0;overflow:hidden;height:100%;font-family:-apple-system,sans-serif;background:#ffffff;';
-
-    const shell = document.createElement('div');
-    shell.style.cssText = 'position:fixed;inset:0;overflow:hidden;display:flex;flex-direction:column;';
-
+    shellEl = document.createElement('div');
     rootEl = document.createElement('div');
-    rootEl.style.cssText = 'flex:1;position:relative;overflow:hidden;';
 
     statusEl = document.createElement('div');
     statusEl.style.cssText = 'padding:6px 10px;font-size:12px;background:#0f172a;color:#e2e8f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
     statusEl.textContent = 'Hammer.js iOS Safari Harness Ready';
 
-    shell.append(rootEl, statusEl);
-    document.body.appendChild(shell);
+    applyPageScrollMode(false);
+    shellEl.append(rootEl, statusEl);
+    document.body.appendChild(shellEl);
 
     window.addEventListener('error', (ev) => reportError(`window.error: ${ev.message}`));
     window.addEventListener('unhandledrejection', (ev) => reportError(`unhandledrejection: ${String(ev.reason)}`));

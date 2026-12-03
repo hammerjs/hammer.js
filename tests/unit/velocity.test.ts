@@ -12,6 +12,11 @@ interface CoalescedSample {
     clientY?: number;
 }
 
+function makeLegacyEv(ts: number, x: number, y: number): PointerEvent {
+    const ev = { timeStamp: ts, clientX: x, clientY: y, target: document.body, composedPath: () => [] };
+    return ev as unknown as PointerEvent;
+}
+
 function feedInterval(
     session: GestureSession,
     phase: GesturePhase,
@@ -385,5 +390,59 @@ describe('Velocity Tracker', () => {
         tracker.addSample(110, 50, 0);
         tracker.addSample(140, 50, 0);
         expect(tracker.compute()).toEqual({ velocityX: 0, velocityY: 0, speed: 0 });
+        // Flick on release after staying stationary for > 100ms records the final jump (breaks at cutoff)
+        tracker.endSample(155, 80, 0);
+        expect(tracker.compute().velocityX).toBeGreaterThan(0);
+    });
+
+    it('replays realistic noisy human touch traces (120Hz jitter, peel-off reversal, frame drop, and Safari < 18.2 without getCoalescedEvents)', () => {
+        // 1. Realistic 120Hz flick right with thumb micro-jitter and a backward peel-off tick on pointerup
+        const flickSession = new GestureSession();
+        feedFrame(flickSession, 'start', 1000, 0, 0, 100, 200, 1000);
+        const noisy120Hz: Array<{ t: number; dx: number; dy: number; sub: CoalescedSample[] }> = [
+            { t: 1016, dx: 18, dy: 1.4, sub: [{ timeStamp: 1004, clientX: 103.5, clientY: 200.6 }, { timeStamp: 1008, clientX: 108.1, clientY: 199.7 }, { timeStamp: 1012, clientX: 113.0, clientY: 201.1 }, { timeStamp: 1016, clientX: 118.0, clientY: 201.4 }] },
+            { t: 1033, dx: 42, dy: -0.8, sub: [{ timeStamp: 1020, clientX: 123.6, clientY: 200.9 }, { timeStamp: 1025, clientX: 130.2, clientY: 199.8 }, { timeStamp: 1029, clientX: 136.4, clientY: 199.1 }, { timeStamp: 1033, clientX: 142.0, clientY: 199.2 }] },
+            { t: 1049, dx: 71, dy: 0.9, sub: [{ timeStamp: 1037, clientX: 149.1, clientY: 199.6 }, { timeStamp: 1041, clientX: 156.5, clientY: 200.3 }, { timeStamp: 1045, clientX: 164.0, clientY: 200.8 }, { timeStamp: 1049, clientX: 171.0, clientY: 200.9 }] },
+            // Simulated 25ms frame stutter (still < 40ms stop threshold)
+            { t: 1074, dx: 116, dy: -1.1, sub: [{ timeStamp: 1058, clientX: 187.2, clientY: 200.2 }, { timeStamp: 1066, clientX: 201.8, clientY: 199.5 }, { timeStamp: 1074, clientX: 216.0, clientY: 198.9 }] },
+        ];
+        for (const step of noisy120Hz) {
+            feedFrame(flickSession, 'move', step.t, step.dx, step.dy, 100 + step.dx, 200 + step.dy, step.t, step.sub);
+        }
+        // Capacitive finger peel-off shifts backward -9px right at liftoff; tracker must preserve rightward flick velocity
+        const flickEnd = feedFrame(flickSession, 'end', 1082, 107, 4, 207, 204, 1082);
+        expect(flickEnd.velocityX).toBeGreaterThan(1.2);
+        expect(Math.abs(flickEnd.velocityY)).toBeLessThan(0.25);
+        expect(flickEnd.direction).toBe('right');
+
+        // 2. Legacy Safari (< 18.2) environment where getCoalescedEvents is undefined
+        const legacySession = new GestureSession();
+        legacySession.createFrame('start', {
+            pointers: [{ clientX: 50, clientY: 100, pointerId: 1, pointerType: 'touch' } as PointerEvent],
+            changedPointers: [{ clientX: 50, clientY: 100, pointerId: 1, pointerType: 'touch' } as PointerEvent],
+            timeStamp: 2000,
+            srcEvent: makeLegacyEv(2000, 50, 100),
+        }, document.body);
+        for (let i = 1; i <= 5; i++) {
+            const ts = 2000 + i * 16.6;
+            const y = 100 - i * 18;
+            const pt = { clientX: 50 + (i % 2 === 0 ? 1 : -1), clientY: y, pointerId: 1, pointerType: 'touch' } as PointerEvent;
+            legacySession.createFrame('move', {
+                pointers: [pt],
+                changedPointers: [pt],
+                timeStamp: ts,
+                srcEvent: makeLegacyEv(ts, pt.clientX, pt.clientY),
+            }, document.body);
+        }
+        const legacyEndPt = { clientX: 50, clientY: 10, pointerId: 1, pointerType: 'touch' } as PointerEvent;
+        const legacyEnd = legacySession.createFrame('end', {
+            pointers: [legacyEndPt],
+            changedPointers: [legacyEndPt],
+            timeStamp: 2090,
+            srcEvent: makeLegacyEv(2090, 50, 10),
+        }, document.body);
+        expect(legacyEnd.velocityY).toBeLessThan(-0.9);
+        expect(legacyEnd.direction).toBe('up');
+        expect(Number.isFinite(legacyEnd.speed)).toBe(true);
     });
 });

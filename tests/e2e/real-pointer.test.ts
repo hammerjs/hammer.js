@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { page } from 'vitest/browser';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { commands, page } from 'vitest/browser';
 import { Hammer, Manager, Pan, Pinch, Press, QuickScale, Rotate, Tap, VERSION } from '../../src/index.ts';
 import type { RecognizerEvent } from '../../src/recognizer_event.ts';
 import type { GestureDirection } from '../../src/geometry.ts';
@@ -41,6 +41,22 @@ interface CapturedEvent {
 }
 
 type AnyGestureEvent = RecognizerEvent & { tapCount?: number; scale?: number; rotation?: number };
+
+async function waitScrollSettled(el: HTMLElement): Promise<void> {
+    let stable = 0;
+    let lastTop = el.scrollTop;
+    let lastLeft = el.scrollLeft;
+    for (let f = 0; f < 60 && stable < 4; f++) {
+        await new Promise<void>((r) => requestAnimationFrame(() => r()));
+        if (el.scrollTop === lastTop && el.scrollLeft === lastLeft) {
+            stable++;
+        } else {
+            stable = 0;
+            lastTop = el.scrollTop;
+            lastLeft = el.scrollLeft;
+        }
+    }
+}
 
 function summarize(ev: AnyGestureEvent): CapturedEvent {
     return {
@@ -317,6 +333,249 @@ describe('Real browser-trusted Pointer Events E2E', () => {
             script.remove();
             delete (window as unknown as { Hammer?: unknown }).Hammer;
         }
+    });
+
+    it('handles closed Shadow DOM (host and inner), SVG targets, and legacy Safari (< 18.2) capability fallback across all engines', async () => {
+        // 1. Closed Shadow DOM: Manager attached inside a closed ShadowRoot and on its host
+        const host = document.createElement('div');
+        host.style.cssText = 'width:260px;height:140px;margin:16px;';
+        const closed = host.attachShadow({ mode: 'closed' });
+        const inner = document.createElement('div');
+        inner.style.cssText = 'width:100%;height:100%;padding:20px;box-sizing:border-box;background:#dbeafe;';
+        const innerBtn = document.createElement('div');
+        innerBtn.style.cssText = 'width:120px;height:80px;background:#93c5fd;';
+        inner.appendChild(innerBtn);
+        closed.appendChild(inner);
+        root.appendChild(host);
+
+        const innerTapTargets: EventTarget[] = [];
+        const innerPressTargets: EventTarget[] = [];
+        const hostTargets: EventTarget[] = [];
+        const innerPress = new Press({ time: 0 });
+        const innerTap = new Tap();
+        innerPress.recognizeWith(innerTap);
+        const innerMgr = track(new Manager(inner, {
+            recognizers: [innerPress, innerTap, new Pan({ direction: 'horizontal', threshold: 8 })],
+        }));
+        const hostMgr = track(new Manager(host, { recognizers: [new Tap()] }));
+        innerMgr.on('press', (ev) => innerPressTargets.push(ev.target));
+        innerMgr.on('tap', (ev) => innerTapTargets.push(ev.target));
+        const innerPans: string[] = [];
+        bindEvents(innerMgr, 'panstart panend', (ev) => innerPans.push(ev.type));
+        hostMgr.on('tap', (ev) => hostTargets.push(ev.target));
+
+        await realMouseClick(host, 60, 60);
+        // pointerdown runs inside the closed shadow root and resolves the inner element
+        expect(innerPressTargets).toEqual([innerBtn]);
+        // pointerup is observed on window where closed shadow roots retarget to host; Hammer safely falls back to manager element
+        expect(innerTapTargets).toEqual([inner]);
+        // Host manager outside closed shadow root cannot pierce closed internals -> stays at host
+        expect(hostTargets).toEqual([host]);
+
+        await realMouseDrag(host, { from: [30, 70], to: [190, 70], steps: 6, settleMs: 20 });
+        expect(innerPans).toEqual(['panstart', 'panend']);
+
+        // 2. SVG container + nested <rect> target
+        const svgNs = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(svgNs, 'svg');
+        svg.setAttribute('width', '260');
+        svg.setAttribute('height', '140');
+        svg.style.cssText = 'display:block;margin:16px;background:#f1f5f9;';
+        const group = document.createElementNS(svgNs, 'g');
+        const rectEl = document.createElementNS(svgNs, 'rect');
+        rectEl.setAttribute('x', '20');
+        rectEl.setAttribute('y', '20');
+        rectEl.setAttribute('width', '200');
+        rectEl.setAttribute('height', '100');
+        rectEl.setAttribute('fill', '#60a5fa');
+        group.appendChild(rectEl);
+        svg.appendChild(group);
+        root.appendChild(svg);
+
+        const svgMgr = track(new Hammer(svg));
+        const svgEvents: Array<{ type: string; target: EventTarget }> = [];
+        bindEvents(svgMgr, 'tap panstart panend', (ev) => svgEvents.push({ type: ev.type, target: ev.target }));
+        await realMouseClick(svg, 100, 70);
+        await realMouseDrag(svg, { from: [40, 70], to: [190, 70], steps: 6, settleMs: 20 });
+        expect(svgEvents.some((e) => e.type === 'tap' && e.target === rectEl)).toBe(true);
+        expect(svgEvents.some((e) => e.type === 'panstart')).toBe(true);
+        expect(svgEvents.some((e) => e.type === 'panend')).toBe(true);
+
+        // 3. Legacy Safari (< 18.2) fallback: no compound `pan-* pinch-zoom` and no `getCoalescedEvents`
+        const legacyBox = document.createElement('div');
+        legacyBox.style.cssText = 'width:260px;height:140px;background:#fef3c7;margin:16px;';
+        root.appendChild(legacyBox);
+        const origSupports = window.CSS.supports.bind(window.CSS);
+        const supportsSpy = vi.spyOn(window.CSS, 'supports').mockImplementation((prop: string, val?: string) => {
+            if (prop === 'touch-action' && (val === 'pan-y pinch-zoom' || val === 'pan-x pinch-zoom' || val === 'pinch-zoom')) {
+                return false;
+            }
+            return val !== undefined ? origSupports(prop, val) : origSupports(prop);
+        });
+        const origCoalesced = Object.getOwnPropertyDescriptor(PointerEvent.prototype, 'getCoalescedEvents');
+        Object.defineProperty(PointerEvent.prototype, 'getCoalescedEvents', {
+            configurable: true,
+            value: undefined,
+        });
+        try {
+            const legacyMgr = track(new Hammer(legacyBox));
+            expect(legacyMgr.touchAction).toBe('pan-y');
+            expect(legacyBox.style.touchAction).toBe('pan-y');
+            const legacyLog: string[] = [];
+            bindEvents(legacyMgr, 'tap panstart panend', (ev) => legacyLog.push(ev.type));
+            await realMouseDrag(legacyBox, { from: [30, 70], to: [200, 70], steps: 6, settleMs: 20 });
+            await realMouseClick(legacyBox, 120, 70);
+            expect(legacyLog).toEqual(['panstart', 'panend', 'tap']);
+        } finally {
+            supportsSpy.mockRestore();
+            if (origCoalesced) {
+                Object.defineProperty(PointerEvent.prototype, 'getCoalescedEvents', origCoalesced);
+            }
+        }
+    });
+
+    it('recovers cleanly across detached targets, native draggable/img/link dragstart, right-click chords, and iframe boundaries across all engines', async () => {
+        // 1. Target element removed from DOM mid-drag -> window mouse release still closes pan lifecycle cleanly
+        const detachBox = document.createElement('div');
+        detachBox.style.cssText = 'width:260px;height:120px;background:#dcfce7;margin:16px;';
+        root.appendChild(detachBox);
+        const detachMgr = track(new Manager(detachBox, { recognizers: [new Pan({ direction: 'horizontal', threshold: 8 }), new Tap()] }));
+        const detachLog: string[] = [];
+        bindEvents(detachMgr, 'panstart panend pancancel tap', (ev) => {
+            detachLog.push(ev.type);
+            if (ev.type === 'panstart') {
+                detachBox.remove();
+            }
+        });
+        const dRect = detachBox.getBoundingClientRect();
+        await commands.realMouse([
+            { type: 'move', x: dRect.left + 30, y: dRect.top + 60 },
+            { type: 'down', button: 'left' },
+            { type: 'move', x: dRect.left + 120, y: dRect.top + 60, steps: 5 },
+            { type: 'move', x: dRect.left + 180, y: dRect.top + 60, steps: 3 },
+            { type: 'up', button: 'left' },
+            { type: 'wait', ms: 20 },
+        ]);
+        expect(detachLog[0]).toBe('panstart');
+        expect(detachLog[detachLog.length - 1]).toMatch(/^(panend|pancancel)$/);
+        // Re-attaching the element immediately handles fresh gestures cleanly
+        root.appendChild(detachBox);
+        detachLog.length = 0;
+        await realMouseClick(detachBox, 80, 60);
+        expect(detachLog).toEqual(['tap']);
+
+        // 2. Native draggable element, <img>, and <a href> dragstart + right-click chord never leave PointerTracker stuck
+        const dragHost = document.createElement('div');
+        dragHost.style.cssText = 'width:280px;height:120px;background:#fee2e2;margin:16px;display:flex;gap:8px;align-items:center;padding:8px;';
+        const draggableDiv = document.createElement('div');
+        draggableDiv.draggable = true;
+        draggableDiv.style.cssText = 'width:76px;height:80px;background:#fca5a5;';
+        const link = document.createElement('a');
+        link.href = '#noop';
+        link.textContent = 'link';
+        link.style.cssText = 'display:inline-block;width:76px;height:80px;background:#fdba74;';
+        link.addEventListener('click', (e) => e.preventDefault());
+        const img = document.createElement('img');
+        img.src = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="76" height="80"><rect width="76" height="80" fill="%2394a3b8"/></svg>';
+        img.style.cssText = 'width:76px;height:80px;display:block;';
+        dragHost.append(draggableDiv, link, img);
+        root.appendChild(dragHost);
+        // Suppress native contextmenu popup during chord test
+        dragHost.addEventListener('contextmenu', (e) => e.preventDefault());
+
+        const dragMgr = track(new Hammer(dragHost));
+        const activeLifecycles = new Set<string>();
+        const dragEvents: string[] = [];
+        bindEvents(dragMgr, 'panstart panend pancancel tap', (ev) => {
+            dragEvents.push(ev.type);
+            if (ev.type === 'panstart') {
+                activeLifecycles.add('pan');
+            } else if (ev.type === 'panend' || ev.type === 'pancancel') {
+                activeLifecycles.delete('pan');
+            }
+        });
+        for (const child of [draggableDiv, link, img]) {
+            const r = child.getBoundingClientRect();
+            await commands.realMouse([
+                { type: 'move', x: r.left + 12, y: r.top + 40 },
+                { type: 'down', button: 'left' },
+                { type: 'move', x: r.left + 70, y: r.top + 40, steps: 5 },
+                { type: 'up', button: 'left' },
+                { type: 'wait', ms: 25 },
+            ]);
+            // Recovery tap must fire after every native drag interaction
+            dragEvents.length = 0;
+            await realMouseClick(dragHost, 250, 100);
+            expect(dragEvents).toContain('tap');
+            expect(activeLifecycles.size).toBe(0);
+        }
+
+        // Right-click button chord during active left-button pan
+        const hRect = dragHost.getBoundingClientRect();
+        dragEvents.length = 0;
+        await commands.realMouse([
+            { type: 'move', x: hRect.left + 20, y: hRect.top + 108 },
+            { type: 'down', button: 'left' },
+            { type: 'move', x: hRect.left + 90, y: hRect.top + 108, steps: 4 },
+            { type: 'down', button: 'right' },
+            { type: 'move', x: hRect.left + 140, y: hRect.top + 108, steps: 3 },
+            { type: 'up', button: 'left' },
+            { type: 'up', button: 'right' },
+            { type: 'wait', ms: 20 },
+        ]);
+        expect(dragEvents).toContain('panstart');
+        expect(activeLifecycles.size).toBe(0);
+
+        // 3. Same-origin iframe: gestures inside iframe AND parent drag crossing into iframe recover cleanly
+        const wrap = document.createElement('div');
+        wrap.style.cssText = 'display:flex;gap:8px;margin:16px;';
+        const outerBox = document.createElement('div');
+        outerBox.style.cssText = 'width:130px;height:110px;background:#e9d5ff;';
+        const iframe = document.createElement('iframe');
+        iframe.style.cssText = 'width:160px;height:110px;border:1px solid #64748b;';
+        wrap.append(outerBox, iframe);
+        root.appendChild(wrap);
+
+        const iframeDoc = iframe.contentDocument!;
+        iframeDoc.body.style.margin = '0';
+        const innerTarget = iframeDoc.createElement('div');
+        innerTarget.style.cssText = 'width:160px;height:110px;background:#c7d2fe;';
+        iframeDoc.body.appendChild(innerTarget);
+
+        const outerMgr = track(new Manager(outerBox, { recognizers: [new Pan({ direction: 'horizontal', threshold: 8 }), new Tap()] }));
+        const iframeMgr = track(new Manager(innerTarget, { recognizers: [new Pan({ direction: 'horizontal', threshold: 8 }), new Tap()] }));
+        const outerLog: string[] = [];
+        const iframeLog: string[] = [];
+        bindEvents(outerMgr, 'panstart panend pancancel tap', (ev) => outerLog.push(ev.type));
+        bindEvents(iframeMgr, 'panstart panend tap', (ev) => iframeLog.push(ev.type));
+
+        // Gesture directly inside the same-origin iframe
+        const ifRect = iframe.getBoundingClientRect();
+        await commands.realMouse([
+            { type: 'click', x: ifRect.left + 40, y: ifRect.top + 55 },
+            { type: 'move', x: ifRect.left + 20, y: ifRect.top + 55 },
+            { type: 'down', button: 'left' },
+            { type: 'move', x: ifRect.left + 130, y: ifRect.top + 55, steps: 6 },
+            { type: 'up', button: 'left' },
+            { type: 'wait', ms: 20 },
+        ]);
+        expect(iframeLog).toEqual(['tap', 'panstart', 'panend']);
+
+        // Drag starting on outerBox and releasing inside iframe (where parent window may miss pointerup)
+        const oRect = outerBox.getBoundingClientRect();
+        await commands.realMouse([
+            { type: 'move', x: oRect.left + 20, y: oRect.top + 55 },
+            { type: 'down', button: 'left' },
+            { type: 'move', x: oRect.left + 100, y: oRect.top + 55, steps: 4 },
+            { type: 'move', x: ifRect.left + 80, y: ifRect.top + 55, steps: 4 },
+            { type: 'up', button: 'left' },
+            { type: 'wait', ms: 20 },
+        ]);
+        expect(outerLog).toContain('panstart');
+        // Next primary tap on outerBox must either complete cleanly (or purge stale pointer then emit tap)
+        outerLog.length = 0;
+        await realMouseClick(outerBox, 60, 55);
+        expect(outerLog).toContain('tap');
     });
 
     describe.runIf(isChromium())('Chromium CDP real multi-touch, native touch-action scroll, and stylus/pen', () => {
@@ -796,6 +1055,186 @@ describe('Real browser-trusted Pointer Events E2E', () => {
             } finally {
                 window.scrollTo(0, 0);
             }
+        });
+
+        it('isolates blocked scroll axes in 2D and RTL scroll containers, survives detached touch targets, handles CSS zoom, and cancels on visibilitychange', async () => {
+            // 1. 2D scroll container (overflow: auto, 1600x1600) — pan-y* (horizontal Pan)
+            const scroller2d = document.createElement('div');
+            scroller2d.style.cssText = 'width:320px;height:220px;overflow:auto;margin:16px;border:1px solid #999;';
+            const content2d = document.createElement('div');
+            content2d.style.cssText = 'width:1600px;height:1600px;background:#fafafa;';
+            scroller2d.appendChild(content2d);
+            root.appendChild(scroller2d);
+
+            scroller2d.scrollTop = 300;
+            scroller2d.scrollLeft = 300;
+            const hMgr = track(new Manager(content2d, { recognizers: [new Pan({ direction: 'horizontal', threshold: 8 })] }));
+            const hLog: string[] = [];
+            bindEvents(hMgr, 'panstart panend pancancel', (ev) => hLog.push(`${ev.type}:${ev.direction}`));
+            expect(content2d.style.touchAction).toContain('pan-y');
+
+            await realTouchDrag(scroller2d, { from: [160, 180], to: [160, 50], steps: 6, stepMs: 16, settleMs: 100 });
+            await waitScrollSettled(scroller2d);
+            expect(scroller2d.scrollTop).toBeGreaterThan(315);
+            expect(hLog).toEqual([]);
+
+            const leftBeforeHorizPan = scroller2d.scrollLeft;
+            await realTouchDrag(scroller2d, { from: [60, 110], to: [240, 110], steps: 6, stepMs: 16, settleMs: 60 });
+            expect(hLog).toContain('panstart:right');
+            expect(hLog.some((e) => e.startsWith('panend:'))).toBe(true);
+            expect(Math.abs(scroller2d.scrollLeft - leftBeforeHorizPan)).toBeLessThanOrEqual(2);
+            hMgr.destroy();
+
+            // 1b. Same 2D scroll container — pan-x* (vertical Pan)
+            scroller2d.scrollTop = 300;
+            scroller2d.scrollLeft = 300;
+            const vMgr = track(new Manager(content2d, { recognizers: [new Pan({ direction: 'vertical', threshold: 8 })] }));
+            const vLog: string[] = [];
+            bindEvents(vMgr, 'panstart panend pancancel', (ev) => vLog.push(`${ev.type}:${ev.direction}`));
+            expect(content2d.style.touchAction).toContain('pan-x');
+
+            await realTouchDrag(scroller2d, { from: [240, 110], to: [60, 110], steps: 6, stepMs: 16, settleMs: 100 });
+            await waitScrollSettled(scroller2d);
+            expect(scroller2d.scrollLeft).toBeGreaterThan(315);
+            expect(vLog).toEqual([]);
+
+            const topBeforeVertPan = scroller2d.scrollTop;
+            await realTouchDrag(scroller2d, { from: [160, 40], to: [160, 185], steps: 6, stepMs: 16, settleMs: 60 });
+            expect(vLog).toContain('panstart:down');
+            expect(vLog.some((e) => e.startsWith('panend:'))).toBe(true);
+            expect(Math.abs(scroller2d.scrollTop - topBeforeVertPan)).toBeLessThanOrEqual(2);
+            vMgr.destroy();
+
+            // 2. RTL horizontal scroll container preserves native RTL scroll while recognizing vertical Pan
+            const rtlScroller = document.createElement('div');
+            rtlScroller.dir = 'rtl';
+            rtlScroller.style.cssText = 'width:320px;height:180px;overflow-x:auto;overflow-y:hidden;margin:16px;border:1px solid #999;';
+            const rtlContent = document.createElement('div');
+            rtlContent.style.cssText = 'width:1400px;height:180px;background:#f5f5f5;';
+            rtlScroller.appendChild(rtlContent);
+            root.replaceChildren(rtlScroller);
+            rtlScroller.scrollLeft = -300;
+            const rtlInitialLeft = rtlScroller.scrollLeft;
+
+            const rtlMgr = track(new Manager(rtlContent, { recognizers: [new Pan({ direction: 'vertical', threshold: 8 })] }));
+            const rtlLog: string[] = [];
+            bindEvents(rtlMgr, 'panstart panend', (ev) => rtlLog.push(`${ev.type}:${ev.direction}`));
+            expect(rtlContent.style.touchAction).toContain('pan-x');
+
+            await realTouchDrag(rtlScroller, { from: [80, 90], to: [250, 90], steps: 6, stepMs: 16, settleMs: 100 });
+            await waitScrollSettled(rtlScroller);
+            expect(Math.abs(rtlScroller.scrollLeft - rtlInitialLeft)).toBeGreaterThan(15);
+            expect(rtlLog).toEqual([]);
+
+            const rtlBeforePan = rtlScroller.scrollLeft;
+            await realTouchDrag(rtlScroller, { from: [160, 35], to: [160, 150], steps: 6, stepMs: 16, settleMs: 60 });
+            expect(rtlLog).toContain('panstart:down');
+            expect(rtlLog.some((e) => e.startsWith('panend:'))).toBe(true);
+            expect(Math.abs(rtlScroller.scrollLeft - rtlBeforePan)).toBeLessThanOrEqual(2);
+            rtlMgr.destroy();
+
+            // 3. Detached touch target mid-gesture terminates cleanly and recovers after re-attach
+            const detachBox = document.createElement('div');
+            detachBox.style.cssText = 'width:320px;height:160px;background:#eee;margin:16px;';
+            root.replaceChildren(detachBox);
+
+            const dMgr = track(new Manager(detachBox, { recognizers: [new Pan({ threshold: 8 }), new Tap()] }));
+            const dLog: string[] = [];
+            bindEvents(dMgr, 'panstart panend pancancel tap', (ev) => {
+                dLog.push(ev.type);
+                if (ev.type === 'panstart') {
+                    detachBox.remove();
+                }
+            });
+            const dRect = detachBox.getBoundingClientRect();
+            await commands.realTouch([
+                { type: 'start', points: [{ id: 1, x: dRect.left + 40, y: dRect.top + 80 }] },
+                { type: 'wait', ms: 16 },
+                { type: 'move', points: [{ id: 1, x: dRect.left + 90, y: dRect.top + 80 }] },
+                { type: 'wait', ms: 16 },
+                { type: 'move', points: [{ id: 1, x: dRect.left + 160, y: dRect.top + 80 }] },
+                { type: 'wait', ms: 16 },
+                { type: 'end' },
+                { type: 'wait', ms: 30 },
+            ]);
+            expect(dLog[0]).toBe('panstart');
+            expect(dLog.includes('panend') || dLog.includes('pancancel')).toBe(true);
+
+            root.appendChild(detachBox);
+            dLog.length = 0;
+            await realTouchTap(detachBox, { x: 100, y: 80, settleMs: 30 });
+            expect(dLog).toEqual(['tap']);
+            dMgr.destroy();
+
+            // 4. CSS zoom: 1.5 coordinate scaling with real touch pan
+            const zoomBox = document.createElement('div');
+            zoomBox.style.cssText = 'width:200px;height:140px;background:#e5e7eb;margin:16px;zoom:1.5;';
+            root.replaceChildren(zoomBox);
+            await new Promise<void>((r) => requestAnimationFrame(() => r()));
+
+            const zMgr = track(new Manager(zoomBox, { recognizers: [new Pan({ direction: 'horizontal', threshold: 8 })] }));
+            const zEvents: CapturedEvent[] = [];
+            bindEvents(zMgr, 'panstart panend', (ev) => zEvents.push(summarize(ev)));
+
+            const zRect = zoomBox.getBoundingClientRect();
+            const zStartX = zRect.left + zRect.width * 0.2;
+            const zEndX = zRect.left + zRect.width * 0.8;
+            const zY = zRect.top + zRect.height * 0.5;
+            await commands.realTouch([
+                { type: 'start', points: [{ id: 1, x: zStartX, y: zY }] },
+                { type: 'wait', ms: 16 },
+                { type: 'move', points: [{ id: 1, x: zStartX + (zEndX - zStartX) * 0.5, y: zY }] },
+                { type: 'wait', ms: 16 },
+                { type: 'move', points: [{ id: 1, x: zEndX, y: zY }] },
+                { type: 'wait', ms: 16 },
+                { type: 'end' },
+                { type: 'wait', ms: 30 },
+            ]);
+            expect(zEvents.some((e) => e.type === 'panstart' && e.direction === 'right' && e.isTrusted)).toBe(true);
+            const zEnd = zEvents.find((e) => e.type === 'panend');
+            expect(Number.isFinite(zEnd?.deltaX)).toBe(true);
+            expect(zEnd?.deltaX).toBeGreaterThan(80);
+            zMgr.destroy();
+
+            // 5. visibilitychange -> hidden cancels an active browser-trusted touch drag without blur
+            const visBox = document.createElement('div');
+            visBox.style.cssText = 'width:320px;height:160px;background:#eee;margin:16px;';
+            root.replaceChildren(visBox);
+
+            const visMgr = track(new Manager(visBox, { recognizers: [new Pan({ threshold: 8 }), new Tap()] }));
+            const visLog: Array<{ type: string; srcType: string }> = [];
+            bindEvents(visMgr, 'panstart panmove panend pancancel tap', (ev) => {
+                visLog.push({ type: ev.type, srcType: ev.srcEvent.type });
+                if (ev.type === 'panstart') {
+                    document.dispatchEvent(new Event('visibilitychange'));
+                }
+            });
+
+            const visSpy = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+            try {
+                const vRect = visBox.getBoundingClientRect();
+                await commands.realTouch([
+                    { type: 'start', points: [{ id: 1, x: vRect.left + 40, y: vRect.top + 80 }] },
+                    { type: 'wait', ms: 16 },
+                    { type: 'move', points: [{ id: 1, x: vRect.left + 120, y: vRect.top + 80 }] },
+                    { type: 'wait', ms: 16 },
+                    { type: 'move', points: [{ id: 1, x: vRect.left + 190, y: vRect.top + 80 }] },
+                    { type: 'wait', ms: 16 },
+                    { type: 'end' },
+                    { type: 'wait', ms: 30 },
+                ]);
+                // Trailing physical move and end after visibilitychange cancel must not emit panmove or panend
+                expect(visLog).toEqual([
+                    { type: 'panstart', srcType: 'pointermove' },
+                    { type: 'pancancel', srcType: 'visibilitychange' },
+                ]);
+            } finally {
+                visSpy.mockRestore();
+            }
+
+            visLog.length = 0;
+            await realTouchTap(visBox, { x: 120, y: 80, settleMs: 30 });
+            expect(visLog.map((e) => e.type)).toEqual(['tap']);
         });
     });
 });
