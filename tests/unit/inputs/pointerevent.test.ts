@@ -7,6 +7,10 @@ import { Press } from '../../../src/recognizers/press.ts';
 import { Tap } from '../../../src/recognizers/tap.ts';
 import { cleanupHitAreas, createHitArea, createPointerEvent } from '../../helpers/dom.ts';
 
+function preventDrag(e: Event): void {
+    e.preventDefault();
+}
+
 function dispatchPtr(
     target: EventTarget,
     type: string,
@@ -410,5 +414,78 @@ describe('PointerTracker: lifecycle & edge cases', () => {
         dispatchPtr(el, 'pointerdown', 8, 20, 20, { isPrimary: true, pointerType: 'touch', buttons: 1 });
         dispatchPtr(el, 'pointerup', 8, 20, 20, { isPrimary: true, pointerType: 'touch', buttons: 0 });
         expect(log[log.length - 1]).toEqual({ type: 'tap', srcType: 'pointerup' });
+    });
+
+    it('cancels active gestures on unprevented native dragstart while respecting preventDefault()', () => {
+        const log: Array<{ type: string; srcType: string }> = [];
+        manager = new Manager(el, { recognizers: [new Pan({ threshold: 5 }), new Tap()] });
+        for (const name of ['panstart', 'panend', 'pancancel', 'tap'] as const) {
+            manager.on(name, (ev) => log.push({ type: ev.type, srcType: ev.srcEvent.type }));
+        }
+
+        // 1. User prevents native dragstart -> Pan continues and completes normally
+        el.addEventListener('dragstart', preventDrag);
+        dispatchPtr(el, 'pointerdown', 1, 10, 10, { isPrimary: true, pointerType: 'mouse', buttons: 1 });
+        dispatchPtr(el, 'pointermove', 1, 35, 10, { isPrimary: true, pointerType: 'mouse', buttons: 1 });
+        el.dispatchEvent(new Event('dragstart', { bubbles: true, cancelable: true }));
+        dispatchPtr(window, 'pointerup', 1, 60, 10, { isPrimary: true, pointerType: 'mouse', buttons: 0 });
+        el.removeEventListener('dragstart', preventDrag);
+        expect(log).toEqual([
+            { type: 'panstart', srcType: 'pointermove' },
+            { type: 'panend', srcType: 'pointerup' },
+        ]);
+
+        // 2. Unprevented native dragstart (e.g. WebKit draggable/img/link without pointercancel) cancels cleanly
+        log.length = 0;
+        dispatchPtr(el, 'pointerdown', 2, 10, 10, { isPrimary: true, pointerType: 'mouse', buttons: 1 });
+        dispatchPtr(el, 'pointermove', 2, 35, 10, { isPrimary: true, pointerType: 'mouse', buttons: 1 });
+        el.dispatchEvent(new Event('dragstart', { bubbles: true, cancelable: true }));
+        expect(log).toEqual([
+            { type: 'panstart', srcType: 'pointermove' },
+            { type: 'pancancel', srcType: 'dragstart' },
+        ]);
+
+        // Subsequent tap works cleanly without leaking prior state
+        dispatchPtr(el, 'pointerdown', 3, 20, 20, { isPrimary: true, pointerType: 'mouse', buttons: 1 });
+        dispatchPtr(el, 'pointerup', 3, 20, 20, { isPrimary: true, pointerType: 'mouse', buttons: 0 });
+        expect(log[log.length - 1]).toEqual({ type: 'tap', srcType: 'pointerup' });
+    });
+
+    it('preserves last tracked coordinates when pointercancel reports (0, 0) as on iOS Safari, while keeping non-zero cancel coords', () => {
+        const cancels: Array<{ centerX: number; centerY: number; deltaX: number; deltaY: number; srcType: string }> = [];
+        manager = new Manager(el, { recognizers: [new Pan({ threshold: 5 })] });
+        manager.on('pancancel', (ev) => {
+            cancels.push({
+                centerX: ev.center.x,
+                centerY: ev.center.y,
+                deltaX: ev.deltaX,
+                deltaY: ev.deltaY,
+                srcType: ev.srcEvent.type,
+            });
+        });
+
+        // 1. iOS Safari zeroed (0, 0) pointercancel preserves last real coordinates (125, 150)
+        dispatchPtr(el, 'pointerdown', 10, 100, 145, { isPrimary: true, pointerType: 'touch' });
+        dispatchPtr(el, 'pointermove', 10, 125, 150, { isPrimary: true, pointerType: 'touch' });
+        dispatchPtr(window, 'pointercancel', 10, 0, 0, { isPrimary: true, pointerType: 'touch' });
+        expect(cancels[0]).toEqual({
+            centerX: 125,
+            centerY: 150,
+            deltaX: 25,
+            deltaY: 5,
+            srcType: 'pointercancel',
+        });
+
+        // 2. Non-zero pointercancel coordinates (including clientX=0, clientY=80) are preserved as-is
+        dispatchPtr(el, 'pointerdown', 11, 50, 80, { isPrimary: true, pointerType: 'touch' });
+        dispatchPtr(el, 'pointermove', 11, 20, 80, { isPrimary: true, pointerType: 'touch' });
+        dispatchPtr(window, 'pointercancel', 11, 0, 80, { isPrimary: true, pointerType: 'touch' });
+        expect(cancels[1]).toEqual({
+            centerX: 0,
+            centerY: 80,
+            deltaX: -50,
+            deltaY: 0,
+            srcType: 'pointercancel',
+        });
     });
 });

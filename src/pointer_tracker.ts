@@ -27,7 +27,14 @@ const POINTER_PHASES: Record<string, GesturePhase> = {
     lostpointercapture: 'cancel',
 };
 
-const POINTER_WINDOW_EVENTS = ['pointermove', 'pointerup', 'pointercancel', 'lostpointercapture', 'blur'] as const;
+const POINTER_WINDOW_EVENTS = [
+    'pointermove',
+    'pointerup',
+    'pointercancel',
+    'lostpointercapture',
+    'dragstart',
+    'blur',
+] as const;
 
 /**
  * Pure DOM Pointer Events tracker that normalizes active pointers and forwards updates via callback.
@@ -138,8 +145,11 @@ export class PointerTracker {
         const { store } = this;
         let removePointer = false;
 
-        if (ev.type === 'blur' || ev.type === 'visibilitychange') {
-            if (ev.type === 'visibilitychange' && this.evWinTarget!.document.visibilityState !== 'hidden') {
+        if (ev.type === 'blur' || ev.type === 'visibilitychange' || ev.type === 'dragstart') {
+            if (
+                (ev.type === 'visibilitychange' && this.evWinTarget!.document.visibilityState !== 'hidden') ||
+                (ev.type === 'dragstart' && ev.defaultPrevented)
+            ) {
                 return;
             }
             const cancelled = store.slice();
@@ -203,8 +213,13 @@ export class PointerTracker {
             }
         }
 
-        store[storeIndex] = pe;
-        const changed = [pe];
+        // iOS Mobile Safari zeros clientX/clientY to (0, 0) on native `pointercancel`;
+        // preserve the pointer's last tracked coordinates so cancel frames never jump to the origin.
+        const snapshotEvent = phase === 'cancel' && pe.clientX === 0 && pe.clientY === 0
+            ? store[storeIndex]
+            : pe;
+        store[storeIndex] = snapshotEvent;
+        const changed = [snapshotEvent];
         const pointers = store.length === 1 ? changed : store.slice();
 
         if (removePointer) {

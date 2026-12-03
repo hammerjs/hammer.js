@@ -191,25 +191,25 @@ describe('Input: Common (pointerTypes, lifecycle & inputTarget)', () => {
 
             // Pointer down attaches window listeners lazily; pointer up detaches them
             frameA.target.dispatchEvent(createPointerEvent('start', 10, 10, 1, { isPrimary: true }));
-            expect(frameA.added).toHaveLength(5);
+            expect(frameA.added).toHaveLength(6);
             expect(frameA.removed).toHaveLength(0);
 
             frameA.target.dispatchEvent(createPointerEvent('end', 10, 10, 1, { isPrimary: true }));
-            expect(frameA.removed).toHaveLength(5);
+            expect(frameA.removed).toHaveLength(6);
 
             // Active pointer during set({ inputTarget }) detaches frameA listeners and binds frameB on next pointerdown
             frameA.target.dispatchEvent(createPointerEvent('start', 10, 10, 2, { isPrimary: true }));
-            expect(frameA.added).toHaveLength(10);
+            expect(frameA.added).toHaveLength(12);
             manager.set({ inputTarget: frameB.target });
-            expect(frameA.removed).toHaveLength(10);
+            expect(frameA.removed).toHaveLength(12);
             expect(frameB.added).toHaveLength(0);
 
             frameB.target.dispatchEvent(createPointerEvent('start', 10, 10, 3, { isPrimary: true }));
-            expect(frameB.added).toHaveLength(5);
+            expect(frameB.added).toHaveLength(6);
 
             manager.destroy();
             manager = null;
-            expect(frameB.removed).toHaveLength(5);
+            expect(frameB.removed).toHaveLength(6);
         } finally {
             frameA.iframe.remove();
             frameB.iframe.remove();
@@ -277,7 +277,7 @@ describe('Input: Common (pointerTypes, lifecycle & inputTarget)', () => {
             expect(panEnds).toBe(333);
             expect(elAdded).toBe(1000);
             expect(elRemoved).toBe(elAdded);
-            expect(frame.added.length).toBe(5000);
+            expect(frame.added.length).toBe(6000);
             expect(frame.removed.length).toBe(frame.added.length);
             expect(docAdded).toBe(1000);
             expect(docRemoved).toBe(docAdded);

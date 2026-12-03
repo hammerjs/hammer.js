@@ -40,7 +40,7 @@ const CHAOTIC_RUNS = Number(process.env.IOS_CHAOTIC_RUNS) || 6;
  * Multi-segment touch sequences (double-tap, QuickScale) use an expanded interval so real iOS IPC
  * gaps stay cleanly inside the recognition window while explicit negative timeout gaps still exceed it.
  */
-const IOS_INTER_SEGMENT_INTERVAL = 1800;
+const IOS_INTER_SEGMENT_INTERVAL = 2800;
 
 function sleep(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));
@@ -677,7 +677,10 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
         expect(res.events.some((e) => e.type === 'panend')).toBe(true);
         expect(Math.abs(res.scrollLeft - leftBeforePure)).toBeLessThanOrEqual(2);
 
-        // Slight diagonal horizontal drag (~7deg vertical drift) should still recognize horizontal Pan without scrolling X
+        // Slight diagonal horizontal drag (~7deg vertical drift): X scroll must remain blocked.
+        // Note: WebKit's WKContentViewInteraction checks `touchActions == PanY` (exact equality without `pinch-zoom`),
+        // so iOS Safari's UIScrollView may steal vertical scroll at ~3px vertical drift and emit a zeroed (0, 0)
+        // `pointercancel`. Verify Pan closes cleanly and preserves last real coordinates instead of jumping to (0, 0).
         const leftBeforeDiag = res.scrollLeft;
         await harness.call('clearEvents', {});
         await dispatchTrace(hSetup.rect, buildDragTrace({
@@ -689,7 +692,11 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
         res = await collectEvents(300);
         expect(res.violations).toEqual([]);
         expect(res.events.some((e) => e.type === 'panstart' && e.direction === 'right')).toBe(true);
-        expect(res.events.some((e) => e.type === 'panend')).toBe(true);
+        const diagEnd = res.events.find((e) => e.type === 'panend' || e.type === 'pancancel');
+        expect(diagEnd).toBeDefined();
+        expect(diagEnd!.center.x).toBeGreaterThan(20);
+        expect(diagEnd!.center.y).toBeGreaterThan(20);
+        expect(diagEnd!.deltaX).toBeGreaterThan(0);
         expect(Math.abs(res.scrollLeft - leftBeforeDiag)).toBeLessThanOrEqual(2);
 
         // 2. 2D scroll-both with vertical Pan (`pan-x*`): horizontal scrolls X, vertical pans without scrolling Y
@@ -847,7 +854,21 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
         const screenY = Math.round(viewportTransform.originY + clientY * viewportTransform.scaleY);
 
         await harness.call('clearEvents', {});
-        await wd.executeScript('mobile: doubleTap', [{ x: screenX, y: screenY }]);
+        await wd.performActions([{
+            type: 'pointer',
+            id: 'fast_finger',
+            parameters: { pointerType: 'touch' },
+            actions: [
+                { type: 'pointerMove', duration: 0, x: screenX, y: screenY, origin: 'viewport' },
+                { type: 'pointerDown', button: 0 },
+                { type: 'pause', duration: 40 },
+                { type: 'pointerUp', button: 0 },
+                { type: 'pause', duration: 110 },
+                { type: 'pointerDown', button: 0 },
+                { type: 'pause', duration: 40 },
+                { type: 'pointerUp', button: 0 },
+            ],
+        }]);
         await sleep(80);
         const res = await collectEvents(500);
         expect(res.violations).toEqual([]);

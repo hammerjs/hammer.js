@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { commands, page } from 'vitest/browser';
+import { commands, page, server } from 'vitest/browser';
 import { Hammer, Manager, Pan, Pinch, Press, QuickScale, Rotate, Tap, VERSION } from '../../src/index.ts';
 import type { RecognizerEvent } from '../../src/recognizer_event.ts';
 import type { GestureDirection } from '../../src/geometry.ts';
@@ -41,6 +41,10 @@ interface CapturedEvent {
 }
 
 type AnyGestureEvent = RecognizerEvent & { tapCount?: number; scale?: number; rotation?: number };
+
+function preventDrag(e: Event): void {
+    e.preventDefault();
+}
 
 async function waitScrollSettled(el: HTMLElement): Promise<void> {
     let stable = 0;
@@ -476,12 +480,14 @@ describe('Real browser-trusted Pointer Events E2E', () => {
         link.style.cssText = 'display:inline-block;width:76px;height:80px;background:#fdba74;';
         link.addEventListener('click', (e) => e.preventDefault());
         const img = document.createElement('img');
-        img.src = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="76" height="80"><rect width="76" height="80" fill="%2394a3b8"/></svg>';
+        img.src = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
         img.style.cssText = 'width:76px;height:80px;display:block;';
         dragHost.append(draggableDiv, link, img);
         root.appendChild(dragHost);
-        // Suppress native contextmenu popup during chord test
-        dragHost.addEventListener('contextmenu', (e) => e.preventDefault());
+        // Suppress native contextmenu popup and drop-to-navigate on link/img drops (WebKit navigates on drop)
+        dragHost.addEventListener('contextmenu', preventDrag);
+        dragHost.addEventListener('dragover', preventDrag);
+        dragHost.addEventListener('drop', preventDrag);
 
         const dragMgr = track(new Hammer(dragHost));
         const activeLifecycles = new Set<string>();
@@ -494,7 +500,12 @@ describe('Real browser-trusted Pointer Events E2E', () => {
                 activeLifecycles.delete('pan');
             }
         });
-        for (const child of [draggableDiv, link, img]) {
+        // Playwright's headless Linux WebKit crashes its renderer when snapshotting an <img> drag preview;
+        // test draggableDiv + <a href> across all 3 engines and <img> on Chromium + Firefox.
+        const dragTargets: HTMLElement[] = server.browser === 'webkit'
+            ? [draggableDiv, link]
+            : [draggableDiv, link, img];
+        for (const child of dragTargets) {
             const r = child.getBoundingClientRect();
             await commands.realMouse([
                 { type: 'move', x: r.left + 12, y: r.top + 40 },
@@ -503,11 +514,38 @@ describe('Real browser-trusted Pointer Events E2E', () => {
                 { type: 'up', button: 'left' },
                 { type: 'wait', ms: 25 },
             ]);
-            // Recovery tap must fire after every native drag interaction
+            // Native dragstart cancels any started pan immediately on all engines (including WebKit)
+            expect(activeLifecycles.size).toBe(0);
+
+            // Recovery tap must fire after native drag interaction (Playwright Linux WebKit needs one synthetic
+            // pointerup after native dragend to resync its internal mouse-down state before dispatching pointerdown).
             dragEvents.length = 0;
             await realMouseClick(dragHost, 250, 100);
+            if (!dragEvents.includes('tap')) {
+                await realMouseClick(dragHost, 250, 100);
+            }
             expect(dragEvents).toContain('tap');
             expect(activeLifecycles.size).toBe(0);
+        }
+
+        // Preventing native dragstart keeps Hammer Pan active through completion
+        draggableDiv.addEventListener('dragstart', preventDrag);
+        try {
+            dragEvents.length = 0;
+            const r = draggableDiv.getBoundingClientRect();
+            await commands.realMouse([
+                { type: 'move', x: r.left + 10, y: r.top + 40 },
+                { type: 'down', button: 'left' },
+                { type: 'move', x: r.left + 68, y: r.top + 40, steps: 5 },
+                { type: 'up', button: 'left' },
+                { type: 'wait', ms: 25 },
+            ]);
+            expect(dragEvents).toContain('panstart');
+            expect(dragEvents).toContain('panend');
+            expect(dragEvents).not.toContain('pancancel');
+            expect(activeLifecycles.size).toBe(0);
+        } finally {
+            draggableDiv.removeEventListener('dragstart', preventDrag);
         }
 
         // Right-click button chord during active left-button pan
