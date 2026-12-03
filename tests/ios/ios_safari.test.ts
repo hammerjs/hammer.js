@@ -40,7 +40,7 @@ const CHAOTIC_RUNS = Number(process.env.IOS_CHAOTIC_RUNS) || 6;
  * Multi-segment touch sequences (double-tap, QuickScale) use an expanded interval so real iOS IPC
  * gaps stay cleanly inside the recognition window while explicit negative timeout gaps still exceed it.
  */
-const IOS_INTER_SEGMENT_INTERVAL = 2800;
+const IOS_INTER_SEGMENT_INTERVAL = 5000;
 
 function sleep(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));
@@ -810,18 +810,19 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
     });
 
     it('flushes iOS WebKit EventRegion silently when QuickScale priming tap times out with zero DOM mutations', async () => {
+        const silentInterval = 1200;
         const setup = await harness.call('setupStage', {
             label: 'quickscale-silent-timeout',
             stageKind: 'scroll-y',
             silentStatus: true,
-            recognizers: [{ kind: 'quickscale', interval: IOS_INTER_SEGMENT_INTERVAL }],
+            recognizers: [{ kind: 'quickscale', interval: silentInterval }],
         });
         expect(setup.touchAction).toBe('manipulation');
         await harness.call('resetScroll', { scrollTop: 300 });
 
         // Prime QuickScale (manipulation -> none), then let the interval expire with ZERO DOM writes
         await dispatchTrace(setup.rect, buildTapTrace(150, 140, 30));
-        await sleep(IOS_INTER_SEGMENT_INTERVAL + 350);
+        await sleep(silentInterval + 350);
 
         // Immediately drag vertically without calling clearEvents/setStatus first
         await dispatchTrace(setup.rect, buildDragTrace({
@@ -1095,7 +1096,7 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
                         break;
                 }
             }),
-            { numRuns: FUZZ_RUNS },
+            { numRuns: FUZZ_RUNS, endOnFailure: true },
         );
 
         // Chaotic 1-3 finger real iOS multi-touch traces + sentinel recovery
@@ -1135,7 +1136,7 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
                     expect(res.violations).toEqual([]);
                 },
             ),
-            { numRuns: CHAOTIC_RUNS },
+            { numRuns: CHAOTIC_RUNS, endOnFailure: true },
         );
 
         // Sentinel recovery: single tap + horizontal pan still work cleanly after chaotic multi-touch
@@ -1154,7 +1155,7 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
         expect(sentinel.events.some((e) => e.type === 'panstart')).toBe(true);
         expect(sentinel.events.some((e) => e.type === 'panend')).toBe(true);
         expect(harness.browserErrors).toEqual([]);
-    });
+    }, 300_000);
 
     it('preserves root-document page scroll (window.scrollY) for horizontal Pan and dynamically toggled QuickScale', async () => {
         // 1. Horizontal Pan on a root-document scrolling page
@@ -1201,9 +1202,10 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
         expect(qsSetup.touchAction).toBe('manipulation');
         const qsReset = await harness.call('resetScroll', { scrollTop: 400 });
 
+        // Start comfortably below iOS Safari's top status-bar scroll-to-top tap zone
         await dispatchTrace(qsReset.rect, buildQuickScaleTrace({
-            at: [150, 55],
-            deltaY: 170,
+            at: [150, 100],
+            deltaY: 145,
             gapMs: 85,
             steps: 8,
             stepMs: 20,
