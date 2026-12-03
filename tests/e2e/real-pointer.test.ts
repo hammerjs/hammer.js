@@ -717,6 +717,75 @@ describe('Real browser-trusted Pointer Events E2E', () => {
         expect(outerCaptured).toBe(false);
     });
 
+    it('supports pointerFilter for non-primary mouse buttons (middle/right-click pan) and child element exclusion across all engines', async () => {
+        const box = document.createElement('div');
+        box.style.cssText = 'width:300px;height:140px;padding:12px;background:#e0f2fe;margin:16px;';
+        const ignoredChild = document.createElement('div');
+        ignoredChild.dataset.noGesture = 'true';
+        ignoredChild.style.cssText = 'width:100px;height:50px;background:#fca5a5;';
+        box.appendChild(ignoredChild);
+        root.appendChild(box);
+        box.addEventListener('contextmenu', preventDrag);
+        box.addEventListener('auxclick', preventDrag);
+
+        // Accept middle-click (button 1) and right-click (button 2), ignore left-click and [data-no-gesture] descendants
+        const mc = track(new Manager(box, {
+            pointerFilter: (ev) =>
+                (ev.button === 1 || ev.button === 2) &&
+                !(ev.target as Element | null)?.closest?.('[data-no-gesture]'),
+            recognizers: [new Pan({ direction: 'horizontal', threshold: 8 })],
+        }));
+
+        const log: Array<{ type: string; button: number }> = [];
+        bindEvents(mc, 'panstart panend pancancel', (ev) => {
+            log.push({ type: ev.type, button: (ev.srcEvent as PointerEvent).button });
+        });
+
+        const rect = box.getBoundingClientRect();
+        const childRect = ignoredChild.getBoundingClientRect();
+
+        // 1. Left-click drag is ignored by pointerFilter
+        await commands.realMouse([
+            { type: 'move', x: rect.left + 20, y: rect.top + 100 },
+            { type: 'down', button: 'left' },
+            { type: 'move', x: rect.left + 160, y: rect.top + 100, steps: 5 },
+            { type: 'up', button: 'left' },
+            { type: 'wait', ms: 20 },
+        ]);
+        expect(log).toEqual([]);
+
+        // 2. Right-click drag started inside [data-no-gesture] is ignored by pointerFilter
+        await commands.realMouse([
+            { type: 'move', x: childRect.left + 15, y: childRect.top + 25 },
+            { type: 'down', button: 'right' },
+            { type: 'move', x: rect.left + 180, y: childRect.top + 25, steps: 5 },
+            { type: 'up', button: 'right' },
+            { type: 'wait', ms: 20 },
+        ]);
+        expect(log).toEqual([]);
+
+        // 3. Middle-click drag on box pans cleanly from panstart to panend
+        await commands.realMouse([
+            { type: 'move', x: rect.left + 20, y: rect.top + 100 },
+            { type: 'down', button: 'middle' },
+            { type: 'move', x: rect.left + 180, y: rect.top + 100, steps: 6 },
+            { type: 'up', button: 'middle' },
+            { type: 'wait', ms: 20 },
+        ]);
+        expect(log.map((e) => e.type)).toEqual(['panstart', 'panend']);
+
+        // 4. Right-click drag on box pans cleanly from panstart to panend
+        log.length = 0;
+        await commands.realMouse([
+            { type: 'move', x: rect.left + 20, y: rect.top + 100 },
+            { type: 'down', button: 'right' },
+            { type: 'move', x: rect.left + 180, y: rect.top + 100, steps: 6 },
+            { type: 'up', button: 'right' },
+            { type: 'wait', ms: 20 },
+        ]);
+        expect(log.map((e) => e.type)).toEqual(['panstart', 'panend']);
+    });
+
     describe.runIf(isChromium())('Chromium CDP real multi-touch, native touch-action scroll, and stylus/pen', () => {
         it('recognizes real touch tap, doubletap, press/pressup, pan, swipe, pinch, rotate, quickscale, and 3-finger tap', async () => {
             const box = document.createElement('div');
@@ -978,7 +1047,7 @@ describe('Real browser-trusted Pointer Events E2E', () => {
             root.appendChild(box);
 
             const mc = track(new Manager(box, {
-                pointerTypes: ['pen'],
+                pointerFilter: (ev) => ev.pointerType === 'pen' && ev.button === 0,
                 recognizers: [new Pan({ direction: 'all', threshold: 5 }), new Tap()],
             }));
             const events: CapturedEvent[] = [];

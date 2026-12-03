@@ -8,7 +8,7 @@ import type {
     RecognizerEventListener,
 } from './recognizer_event.ts';
 import { PointerTracker } from './pointer_tracker.ts';
-import type { GesturePhase, PointerType, PointerSnapshot } from './pointer_tracker.ts';
+import type { GesturePhase, PointerFilter, PointerSnapshot } from './pointer_tracker.ts';
 import { isTerminalState, Recognizer } from './recognizer.ts';
 import type { RecognizerRef } from './recognizer.ts';
 import type { Pan } from './recognizers/pan.ts';
@@ -85,8 +85,12 @@ export interface ManagerOptions {
     touchAction?: TouchAction;
     /** Enable or disable the manager (boolean or dynamic callback). @default true */
     enable?: boolean | ((manager: Manager) => boolean);
-    /** Restrict recognition to specific pointer types (e.g. `['touch', 'pen']`), or `null` for all. @default null */
-    pointerTypes?: readonly PointerType[] | null;
+    /**
+     * Predicate evaluated on `pointerdown` to accept (`true`) or ignore (`false`) a pointer.
+     * Replaces the default primary-button filter (`ev.pointerType === 'touch' || ev.button === 0`) when set; pass `null` to restore the default.
+     * @default null
+     */
+    pointerFilter?: PointerFilter | null;
     /**
      * Automatically call `Element.setPointerCapture()` on `pointerdown` for `Element` targets
      * so drags continue across `<iframe>` boundaries and outside the window viewport.
@@ -149,7 +153,7 @@ export class Manager {
             domEvents: false,
             touchAction: 'compute',
             enable: true,
-            pointerTypes: null,
+            pointerFilter: null,
             pointerCapture: false,
             inputTarget: null,
             cssProps: DEFAULT_CSS_PROPS,
@@ -172,7 +176,7 @@ export class Manager {
         this.pointers = new PointerTracker(
             opts.inputTarget || element,
             (phase, snapshot) => this.handlePointer(phase, snapshot),
-            this.options.pointerTypes,
+            this.options.pointerFilter,
             this.options.pointerCapture,
         );
     }
@@ -221,7 +225,7 @@ export class Manager {
 
     /**
      * Update manager options (ignores explicit `undefined` values).
-     * Immediately stops any active gesture session when disabling or changing `inputTarget`/`pointerTypes`.
+     * Immediately stops any active gesture session when disabling or changing `inputTarget`/`pointerFilter`.
      */
     set(options: Omit<ManagerOptions, 'recognizers'> & { recognizers?: never }): this {
         const cssPropsChanged = options.cssProps !== undefined;
@@ -235,15 +239,15 @@ export class Manager {
         }
 
         const enabled = options.enable !== undefined ? isEnabled(this.options.enable, this) : undefined;
-        if (enabled === false || options.inputTarget !== undefined || options.pointerTypes !== undefined) {
+        if (enabled === false || options.inputTarget !== undefined || options.pointerFilter !== undefined) {
             this.stop();
         }
-        if (options.pointerTypes !== undefined) {
-            this.pointers!.setPointerTypes(this.options.pointerTypes);
+        if (options.pointerFilter !== undefined) {
+            this.pointers!.setPointerFilter(this.options.pointerFilter);
         }
         if (options.inputTarget !== undefined) {
             this.pointers!.setTarget(this.options.inputTarget || this.targetElement!);
-        } else if (enabled === false && options.pointerTypes === undefined) {
+        } else if (enabled === false && options.pointerFilter === undefined) {
             this.pointers!.reset();
         }
         if (options.pointerCapture !== undefined) {

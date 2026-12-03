@@ -19,7 +19,7 @@ export type {
     RecognizerEventMap,
     RecognizerMap,
 } from './manager.ts';
-export type { GesturePhase, PointerType } from './pointer_tracker.ts';
+export type { GesturePhase, PointerFilter } from './pointer_tracker.ts';
 export type { GestureFrame } from './gesture_session.ts';
 export type { TouchAction } from './touch_action.ts';
 export { Recognizer } from './recognizer.ts';

@@ -215,7 +215,7 @@ describe('PointerTracker: lifecycle & edge cases', () => {
                 x: data.pointers[0].clientX,
                 timeStamp: data.timeStamp,
             });
-        }, ['touch', 'pen']);
+        }, (ev) => (ev.pointerType === 'touch' || ev.pointerType === 'pen') && (ev.pointerType === 'touch' || ev.button === 0));
 
         dispatchPtr(el, 'pointerdown', 10, 10, 10, { isPrimary: true });
         dispatchPtr(el, 'pointerdown', 11, 30, 30, { isPrimary: false });
@@ -613,5 +613,73 @@ describe('PointerTracker: lifecycle & edge cases', () => {
         dispatchPtr(window, 'pointerup', 13, 10, 10, { isPrimary: true, pointerType: 'mouse', buttons: 0 });
         expect(winTaps).toBe(1);
         winMgr.destroy();
+    });
+
+    it('pointerFilter runs only on pointerdown, supports non-primary buttons with accurate per-button release masks, and handles re-entrant filter swaps', () => {
+        const filterCalls: string[] = [];
+        const events: string[] = [];
+        manager = new Manager(el, {
+            recognizers: [new Pan({ threshold: 5 })],
+            pointerFilter: (ev) => {
+                filterCalls.push(ev.type);
+                return ev.pointerType === 'touch' || ev.button === 1 || ev.button === 2 || ev.button === 5 || ev.button === -1;
+            },
+        });
+        for (const name of ['panstart', 'panmove', 'panend', 'pancancel'] as const) {
+            manager.on(name, (ev) => events.push(ev.type));
+        }
+
+        // 1. Middle-click (button: 1 -> buttons mask 4) pans while bit 4 is held (even chorded with left=1 -> 5) and ends when middle releases (buttons=1)
+        dispatchPtr(el, 'pointerdown', 1, 10, 10, { isPrimary: true, pointerType: 'mouse', button: 1, buttons: 4 });
+        dispatchPtr(window, 'pointermove', 1, 30, 10, { isPrimary: true, pointerType: 'mouse', button: -1, buttons: 4 });
+        dispatchPtr(window, 'pointermove', 1, 50, 10, { isPrimary: true, pointerType: 'mouse', button: 0, buttons: 5 });
+        dispatchPtr(window, 'pointermove', 1, 70, 10, { isPrimary: true, pointerType: 'mouse', button: 1, buttons: 1 });
+        expect(events).toEqual(['panstart', 'panmove', 'panend']);
+        expect(filterCalls).toEqual(['pointerdown']);
+
+        // 2. Right-click (button: 2 -> buttons mask 2) pans while bit 2 is held and ends when right releases
+        events.length = 0;
+        filterCalls.length = 0;
+        dispatchPtr(el, 'pointerdown', 2, 10, 10, { isPrimary: true, pointerType: 'mouse', button: 2, buttons: 2 });
+        dispatchPtr(window, 'pointermove', 2, 35, 10, { isPrimary: true, pointerType: 'mouse', button: -1, buttons: 3 });
+        dispatchPtr(window, 'pointermove', 2, 60, 10, { isPrimary: true, pointerType: 'mouse', button: 2, buttons: 1 });
+        expect(events).toEqual(['panstart', 'panend']);
+        expect(filterCalls).toEqual(['pointerdown']);
+
+        // 3. Stylus eraser (button: 5 -> buttons mask 32) pans while bit 32 is held and ends on liftoff (buttons=0)
+        events.length = 0;
+        dispatchPtr(el, 'pointerdown', 3, 10, 10, { isPrimary: true, pointerType: 'pen', button: 5, buttons: 32 });
+        dispatchPtr(window, 'pointermove', 3, 35, 10, { isPrimary: true, pointerType: 'pen', button: -1, buttons: 32 });
+        dispatchPtr(window, 'pointermove', 3, 60, 10, { isPrimary: true, pointerType: 'pen', button: -1, buttons: 0 });
+        expect(events).toEqual(['panstart', 'panend']);
+
+        // 4. Synthetic non-touch button: -1 skips buttons-mask termination and finishes on pointerup
+        events.length = 0;
+        dispatchPtr(el, 'pointerdown', 4, 10, 10, { isPrimary: true, pointerType: 'mouse', button: -1, buttons: 0 });
+        dispatchPtr(window, 'pointermove', 4, 35, 10, { isPrimary: true, pointerType: 'mouse', button: -1, buttons: 0 });
+        dispatchPtr(window, 'pointerup', 4, 50, 10, { isPrimary: true, pointerType: 'mouse', button: -1, buttons: 0 });
+        expect(events).toEqual(['panstart', 'panend']);
+
+        // 5. Left-click rejected by custom pointerFilter
+        events.length = 0;
+        dispatchPtr(el, 'pointerdown', 5, 10, 10, { isPrimary: true, pointerType: 'mouse', button: 0, buttons: 1 });
+        dispatchPtr(window, 'pointermove', 5, 50, 10, { isPrimary: true, pointerType: 'mouse', button: -1, buttons: 1 });
+        dispatchPtr(window, 'pointerup', 5, 50, 10, { isPrimary: true, pointerType: 'mouse', button: 0, buttons: 0 });
+        expect(events).toEqual([]);
+
+        // 6. Re-entrant setPointerFilter during stale primary pointer purge aborts starting the new pointer if now rejected
+        manager.destroy();
+        manager = null;
+        const phases: string[] = [];
+        input = new PointerTracker(el, (phase) => {
+            phases.push(phase);
+            if (phase === 'cancel') {
+                input!.setPointerFilter(() => false);
+            }
+        });
+        dispatchPtr(el, 'pointerdown', 10, 10, 10, { isPrimary: true, pointerType: 'touch', buttons: 1 });
+        // Leak pointer 10, then dispatch fresh primary touch -> purge cancels 10, callback rejects new pointers -> pointer 11 must not start
+        dispatchPtr(el, 'pointerdown', 11, 20, 20, { isPrimary: true, pointerType: 'touch', buttons: 1 });
+        expect(phases).toEqual(['start', 'cancel']);
     });
 });

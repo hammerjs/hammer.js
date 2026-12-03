@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Hammer } from '../../../src/hammer.ts';
 import { Manager } from '../../../src/manager.ts';
 import { PointerTracker } from '../../../src/pointer_tracker.ts';
-import type { PointerType } from '../../../src/pointer_tracker.ts';
 import { Pan } from '../../../src/recognizers/pan.ts';
 import { Tap } from '../../../src/recognizers/tap.ts';
 import { cleanupHitAreas, createHitArea, createPointerEvent, recordEvents } from '../../helpers/dom.ts';
@@ -31,7 +30,7 @@ function makeIframeTarget() {
     return { iframe, target, added, removed };
 }
 
-describe('Input: Common (pointerTypes, lifecycle & inputTarget)', () => {
+describe('Input: Common (pointerFilter, lifecycle & inputTarget)', () => {
     let el: HTMLDivElement;
     let manager: Manager | null = null;
 
@@ -111,16 +110,16 @@ describe('Input: Common (pointerTypes, lifecycle & inputTarget)', () => {
         expect(tapCount).toBe(2);
     });
 
-    it('Manager options.pointerTypes filters disallowed pointer types and resets active state mid-gesture', () => {
-        let calls: Array<{ phase: string; pointerType: PointerType }> = [];
+    it('Manager options.pointerFilter gates pointerdown admission (types, buttons, targets) and resets active state mid-gesture', () => {
+        let calls: Array<{ phase: string; pointerType: string }> = [];
         manager = new Manager(el, {
             recognizers: [],
-            pointerTypes: ['touch'],
+            pointerFilter: (ev) => ev.pointerType === 'touch',
         });
 
         const pe = new PointerTracker(el, (phase, data) => {
             calls.push({ phase, pointerType: data.changedPointers[0]?.pointerType ?? '' });
-        }, ['touch']);
+        }, (ev) => ev.pointerType === 'touch');
 
         try {
             el.dispatchEvent(createPointerEvent('start', 10, 10, 1, { pointerType: 'mouse' }));
@@ -132,7 +131,7 @@ describe('Input: Common (pointerTypes, lifecycle & inputTarget)', () => {
             expect(calls).toHaveLength(2);
 
             calls = [];
-            pe.setPointerTypes(['touch', 'pen']);
+            pe.setPointerFilter((ev) => ev.pointerType === 'touch' || ev.pointerType === 'pen');
             el.dispatchEvent(createPointerEvent('start', 10, 10, 3, { pointerType: 'pen', isPrimary: true }));
             el.dispatchEvent(createPointerEvent('end', 10, 10, 3, { pointerType: 'pen', isPrimary: true }));
             el.dispatchEvent(createPointerEvent('start', 10, 10, 4, { pointerType: 'mouse', isPrimary: true }));
@@ -141,15 +140,23 @@ describe('Input: Common (pointerTypes, lifecycle & inputTarget)', () => {
             expect(calls[0].pointerType).toBe('pen');
 
             manager.add(new Tap());
-            manager.set({ pointerTypes: ['mouse'] });
+            manager.set({ pointerFilter: (ev) => ev.pointerType === 'mouse' && ev.button === 0 });
             const taps = recordEvents(manager, 'tap');
             el.dispatchEvent(createPointerEvent('start', 10, 10, 5, { pointerType: 'touch', isPrimary: true }));
             el.dispatchEvent(createPointerEvent('end', 10, 10, 5, { pointerType: 'touch', isPrimary: true }));
             expect(taps).toHaveLength(0);
+
+            // Setting pointerFilter: null restores default (touch + primary mouse/pen)
+            manager.set({ pointerFilter: null });
+            expect(manager.options.pointerFilter).toBeNull();
+            el.dispatchEvent(createPointerEvent('start', 10, 10, 6, { pointerType: 'touch', isPrimary: true }));
+            el.dispatchEvent(createPointerEvent('end', 10, 10, 6, { pointerType: 'touch', isPrimary: true }));
+            expect(taps).toHaveLength(1);
         } finally {
             pe.destroy();
         }
 
+        // Changing pointerFilter mid-gesture stops and resets the active session cleanly
         manager.destroy();
         let penTaps = 0;
         manager = new Manager(el, {
@@ -166,7 +173,7 @@ describe('Input: Common (pointerTypes, lifecycle & inputTarget)', () => {
         el.dispatchEvent(createPointerEvent('move', 30, 10, 1, { pointerType: 'touch', isPrimary: true }));
         expect(panEvents).toEqual(['panstart']);
 
-        manager.set({ pointerTypes: ['pen'] });
+        manager.set({ pointerFilter: (ev) => ev.pointerType === 'pen' && ev.button === 0 });
 
         el.dispatchEvent(createPointerEvent('end', 30, 10, 1, { pointerType: 'touch', isPrimary: true }));
         expect(panEvents).toEqual(['panstart']);

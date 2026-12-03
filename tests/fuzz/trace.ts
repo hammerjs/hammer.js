@@ -1,7 +1,7 @@
 import { vi } from 'vitest';
 import { commands } from 'vitest/browser';
 import type { CdpBatchStep, TouchPointInput } from '../commands/pointer.ts';
-import type { PointerType } from '../../src/pointer_tracker.ts';
+import type { PointerType } from '../helpers/dom.ts';
 
 export type FuzzPointerKind = 'touch' | 'pen' | 'mouse';
 

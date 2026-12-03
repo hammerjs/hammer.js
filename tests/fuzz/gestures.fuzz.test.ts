@@ -805,11 +805,17 @@ describe('Fuzz (Tier 1): Synthetic PointerEvent & Fake-Timer Property Suite', ()
                                     case 'set_touch_action':
                                         mc.set({ touchAction: step.action });
                                         break;
-                                    case 'set_pointer_types':
-                                        mc.set({ pointerTypes: step.types });
+                                    case 'set_pointer_types': {
+                                        const allowed = step.types;
+                                        mc.set({
+                                            pointerFilter: allowed
+                                                ? (ev) => allowed.includes(ev.pointerType as 'touch' | 'pen' | 'mouse') && (ev.pointerType === 'touch' || ev.button === 0)
+                                                : null,
+                                        });
                                         sharedActive.clear();
                                         oracle.notifyExternalReset();
                                         break;
+                                    }
                                     case 'toggle_input_target':
                                         currentTarget = step.useAlt ? altTarget : el;
                                         mc.set({ inputTarget: step.useAlt ? altTarget : null });

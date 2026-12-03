@@ -1,9 +1,11 @@
 import { vi } from 'vitest';
 import { getWindowForElement } from '../../src/dom.ts';
 import type { Manager } from '../../src/manager.ts';
-import type { GesturePhase, PointerType } from '../../src/pointer_tracker.ts';
+import type { GesturePhase } from '../../src/pointer_tracker.ts';
 import type { GestureFrame } from '../../src/gesture_session.ts';
 import type { RecognizerEvent, RecognizerEventListener } from '../../src/recognizer_event.ts';
+
+export type PointerType = 'touch' | 'pen' | 'mouse' | (string & {});
 
 export interface TestPointer {
     clientX: number;

@@ -6,7 +6,7 @@ import { Pinch } from '../../src/recognizers/pinch.ts';
 import { Press } from '../../src/recognizers/press.ts';
 import { Rotate } from '../../src/recognizers/rotate.ts';
 import { Tap } from '../../src/recognizers/tap.ts';
-import type { PointerType } from '../../src/pointer_tracker.ts';
+import type { PointerType } from '../helpers/dom.ts';
 import {
     cleanupHitAreas,
     createHitArea,

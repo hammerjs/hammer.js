@@ -3,8 +3,11 @@ import { getWindowForElement } from './dom.ts';
 /** Lifecycle phase of a pointer frame or emitted gesture event. */
 export type GesturePhase = 'start' | 'move' | 'end' | 'cancel';
 
-/** Pointer device type reported by `PointerEvent.pointerType`. */
-export type PointerType = 'touch' | 'pen' | 'mouse' | (string & {});
+/**
+ * Predicate evaluated on `pointerdown` to decide whether a pointer should be tracked.
+ * Return `true` to accept the pointer or `false` to ignore it.
+ */
+export type PointerFilter = (event: PointerEvent) => boolean;
 
 export interface PointerSnapshot {
     pointers: PointerEvent[];
@@ -17,6 +20,17 @@ type PointerTrackerHandler = (phase: GesturePhase, snapshot: PointerSnapshot) =>
 
 function getTimeStamp(ev: Event): number {
     return ev.timeStamp > 0 ? ev.timeStamp : performance.now();
+}
+
+// W3C MouseEvent/PointerEvent `button` -> `buttons` bitmask (1=middle->4, 2=right->2, others 1<<button)
+function buttonToButtonsMask(button: number): number {
+    if (button === 1) {
+        return 4;
+    }
+    if (button === 2) {
+        return 2;
+    }
+    return button >= 0 ? 1 << button : 0;
 }
 
 const POINTER_PHASES: Record<string, GesturePhase> = {
@@ -48,9 +62,10 @@ function isCaptureTarget(target: EventTarget): target is Element {
 export class PointerTracker {
     private target: EventTarget;
     private readonly callback: PointerTrackerHandler;
-    private pointerTypes: readonly PointerType[] | null;
+    private pointerFilter: PointerFilter | null;
     private pointerCapture: boolean;
     private store: PointerEvent[] = [];
+    private buttonMasks: number[] = [];
     private evWinTarget: Window | null = null;
     private destroyed = false;
     private readonly onDomEvent: (ev: Event) => void;
@@ -58,22 +73,22 @@ export class PointerTracker {
     constructor(
         target: EventTarget,
         callback: PointerTrackerHandler,
-        pointerTypes: readonly PointerType[] | null = null,
+        pointerFilter: PointerFilter | null = null,
         pointerCapture = false,
     ) {
         this.target = target;
         this.callback = callback;
-        this.pointerTypes = pointerTypes;
+        this.pointerFilter = pointerFilter;
         this.pointerCapture = pointerCapture;
         this.onDomEvent = (ev: Event) => this.handler(ev);
         this.target.addEventListener('pointerdown', this.onDomEvent);
     }
 
     /**
-     * Update allowed pointer types and clear any active pointer state.
+     * Update the `pointerdown` admission filter and clear any active pointer state.
      */
-    setPointerTypes(pointerTypes: readonly PointerType[] | null): void {
-        this.pointerTypes = pointerTypes;
+    setPointerFilter(pointerFilter: PointerFilter | null): void {
+        this.pointerFilter = pointerFilter;
         this.reset();
     }
 
@@ -125,6 +140,10 @@ export class PointerTracker {
         this.target.removeEventListener('pointerdown', this.onDomEvent);
     }
 
+    private acceptsPointer(pe: PointerEvent): boolean {
+        return this.pointerFilter ? this.pointerFilter(pe) : (pe.pointerType === 'touch' || pe.button === 0);
+    }
+
     private capturePointer(pe: PointerEvent): void {
         if (!this.pointerCapture || CAPTURED_EVENTS.has(pe) || !isCaptureTarget(this.target)) {
             return;
@@ -162,19 +181,21 @@ export class PointerTracker {
     }
 
     private purgeStalePrimaryPointers(pe: PointerEvent, pointerType: string): boolean {
-        const { store } = this;
+        const { store, buttonMasks } = this;
         const purged: PointerEvent[] = [];
         const prevPointers = store.slice();
         for (let i = store.length - 1; i >= 0; i--) {
             if (store[i].pointerType === pointerType) {
                 purged.push(store[i]);
                 store.splice(i, 1);
+                buttonMasks.splice(i, 1);
             }
         }
         if (!purged.length) {
             return true;
         }
         const target = this.target;
+        const filter = this.pointerFilter;
         this.releaseCapturedPointers(purged);
         if (!store.length) {
             this.unbindWindowEvents();
@@ -188,12 +209,12 @@ export class PointerTracker {
         return !(
             this.destroyed ||
             this.target !== target ||
-            (this.pointerTypes && !this.pointerTypes.includes(pointerType))
+            (this.pointerFilter !== filter && !this.acceptsPointer(pe))
         );
     }
 
     private handler(ev: Event): void {
-        const { store } = this;
+        const { store, buttonMasks } = this;
         let removePointer = false;
 
         if (ev.type === 'blur' || ev.type === 'visibilitychange' || ev.type === 'dragstart') {
@@ -206,6 +227,7 @@ export class PointerTracker {
             const cancelled = store.slice();
             this.releaseCapturedPointers(cancelled);
             store.length = 0;
+            buttonMasks.length = 0;
             this.unbindWindowEvents();
             this.callback('cancel', {
                 pointers: cancelled,
@@ -226,13 +248,8 @@ export class PointerTracker {
         let phase: GesturePhase = POINTER_PHASES[pe.type];
         const { pointerType } = pe;
 
-        if (this.pointerTypes && !this.pointerTypes.includes(pointerType)) {
-            return;
-        }
-
         if (phase === 'start') {
-            // Non-touch pointers must start with primary button / stylus tip contact (button === 0).
-            if (pe.button !== 0 && pointerType !== 'touch') {
+            if (!this.acceptsPointer(pe)) {
                 return;
             }
             // Per W3C Pointer Events, a primary pointerdown only occurs when no other
@@ -253,16 +270,20 @@ export class PointerTracker {
             if (storeIndex < 0) {
                 storeIndex = store.length;
             }
+            buttonMasks[storeIndex] = pointerType === 'touch' ? 0 : buttonToButtonsMask(pe.button);
         } else {
             if (storeIndex < 0) {
                 return;
             }
             if (phase === 'end' || phase === 'cancel') {
                 removePointer = true;
-            } else if (pointerType !== 'touch' && !(pe.buttons & 1)) {
-                phase = 'end';
-                removePointer = true;
-                this.releaseCapturedPointers([pe]);
+            } else {
+                const mask = buttonMasks[storeIndex];
+                if (mask !== 0 && !(pe.buttons & mask)) {
+                    phase = 'end';
+                    removePointer = true;
+                    this.releaseCapturedPointers([pe]);
+                }
             }
         }
 
@@ -277,6 +298,7 @@ export class PointerTracker {
 
         if (removePointer) {
             store.splice(storeIndex, 1);
+            buttonMasks.splice(storeIndex, 1);
         }
 
         if (store.length > 0) {
@@ -303,6 +325,7 @@ export class PointerTracker {
     reset(): void {
         this.releaseCapturedPointers();
         this.store.length = 0;
+        this.buttonMasks.length = 0;
         this.unbindWindowEvents();
     }
 }
