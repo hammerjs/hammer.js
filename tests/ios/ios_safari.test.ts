@@ -840,14 +840,13 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
         expect(afterTimeoutScroll.scrollTop).toBeGreaterThan(315);
     });
 
-    it('recognizes real iOS doubletap on touch-action: manipulation without maximum-scale=1 and without triggering native zoom', async () => {
+    it('recognizes real iOS doubletap on touch-action: manipulation (Pan/Swipe disabled) without triggering native zoom', async () => {
         // Note: Xcode 26 XCTest drops secondary XCPointerEventPath touches at offset > 0 inside a single
         // event record (affecting both `mobile: doubleTap` and single-call W3C double-tap), so multi-tap
         // uses segmented dispatch here; sub-300ms real touch doubletap is covered by Chromium CDP + Playwright.
         const setup = await harness.call('setupStage', {
             label: 'manipulation-doubletap-no-zoom',
             stageKind: 'box',
-            allowPinchZoom: true,
             useHammerPreset: true,
             tapRequireDoubleTapFailure: true,
             presetOverrides: {

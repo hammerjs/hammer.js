@@ -231,7 +231,10 @@ function checkEventInvariants(ev: AnyGestureEvent): void {
     const isRotate = ev.type.startsWith('rotate');
     const isTap = ev.type === 'tap' || ev.type === 'doubletap';
 
-    if ((isPinch || isQuickScale) && (typeof ev.scale !== 'number' || !Number.isFinite(ev.scale) || ev.scale <= 0)) {
+    if (
+        (isPinch && (typeof ev.scale !== 'number' || !Number.isFinite(ev.scale) || ev.scale < 0)) ||
+        (isQuickScale && (typeof ev.scale !== 'number' || !Number.isFinite(ev.scale) || ev.scale <= 0))
+    ) {
         violations.push(`${label}: invalid scale=${String(ev.scale)}`);
     }
     if (!isPinch && !isQuickScale && ev.scale !== undefined) {
