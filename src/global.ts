@@ -1,5 +1,6 @@
 import { Hammer } from './hammer.ts';
 import { Manager } from './manager.ts';
+import { defaultPointerFilter } from './pointer_tracker.ts';
 import { Recognizer } from './recognizer.ts';
 import { SimpleRecognizer } from './recognizers/simple.ts';
 import { Pan } from './recognizers/pan.ts';
@@ -13,6 +14,7 @@ import { Tap } from './recognizers/tap.ts';
 class HammerGlobal extends Hammer {
     static VERSION = __PKG_VERSION__;
     static Manager = Manager;
+    static defaultPointerFilter = defaultPointerFilter;
     static Recognizer = Recognizer;
     static SimpleRecognizer = SimpleRecognizer;
     static Pan = Pan;

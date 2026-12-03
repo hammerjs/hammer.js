@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Hammer } from '../../../src/hammer.ts';
 import { Manager } from '../../../src/manager.ts';
-import { PointerTracker } from '../../../src/pointer_tracker.ts';
+import { defaultPointerFilter, PointerTracker } from '../../../src/pointer_tracker.ts';
 import { Pan } from '../../../src/recognizers/pan.ts';
 import { Tap } from '../../../src/recognizers/tap.ts';
 import { cleanupHitAreas, createHitArea, createPointerEvent, recordEvents } from '../../helpers/dom.ts';
@@ -140,15 +140,15 @@ describe('Input: Common (pointerFilter, lifecycle & inputTarget)', () => {
             expect(calls[0].pointerType).toBe('pen');
 
             manager.add(new Tap());
-            manager.set({ pointerFilter: (ev) => ev.pointerType === 'mouse' && ev.button === 0 });
+            manager.set({ pointerFilter: (ev) => defaultPointerFilter(ev) && ev.pointerType === 'mouse' });
             const taps = recordEvents(manager, 'tap');
             el.dispatchEvent(createPointerEvent('start', 10, 10, 5, { pointerType: 'touch', isPrimary: true }));
             el.dispatchEvent(createPointerEvent('end', 10, 10, 5, { pointerType: 'touch', isPrimary: true }));
             expect(taps).toHaveLength(0);
 
-            // Setting pointerFilter: null restores default (touch + primary mouse/pen)
-            manager.set({ pointerFilter: null });
-            expect(manager.options.pointerFilter).toBeNull();
+            // Restoring defaultPointerFilter accepts touch + primary mouse/pen again
+            manager.set({ pointerFilter: defaultPointerFilter });
+            expect(manager.options.pointerFilter).toBe(defaultPointerFilter);
             el.dispatchEvent(createPointerEvent('start', 10, 10, 6, { pointerType: 'touch', isPrimary: true }));
             el.dispatchEvent(createPointerEvent('end', 10, 10, 6, { pointerType: 'touch', isPrimary: true }));
             expect(taps).toHaveLength(1);
@@ -162,6 +162,7 @@ describe('Input: Common (pointerFilter, lifecycle & inputTarget)', () => {
         manager = new Manager(el, {
             recognizers: [new Tap(), new Pan({ threshold: 5 })],
         });
+        expect(manager.options.pointerFilter).toBe(defaultPointerFilter);
         manager.on('tap', (ev) => {
             if (ev.pointers[0]?.pointerType === 'pen') {
                 penTaps++;

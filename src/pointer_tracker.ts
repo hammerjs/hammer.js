@@ -9,6 +9,12 @@ export type GesturePhase = 'start' | 'move' | 'end' | 'cancel';
  */
 export type PointerFilter = (event: PointerEvent) => boolean;
 
+/**
+ * Default `pointerdown` filter: accepts all touch pointers and primary-button (`button === 0`) mouse/pen pointers.
+ */
+export const defaultPointerFilter: PointerFilter = (ev) =>
+    ev.pointerType === 'touch' || ev.button === 0;
+
 export interface PointerSnapshot {
     pointers: PointerEvent[];
     changedPointers: PointerEvent[];
@@ -62,7 +68,7 @@ function isCaptureTarget(target: EventTarget): target is Element {
 export class PointerTracker {
     private target: EventTarget;
     private readonly callback: PointerTrackerHandler;
-    private pointerFilter: PointerFilter | null;
+    private pointerFilter: PointerFilter;
     private pointerCapture: boolean;
     private store: PointerEvent[] = [];
     private buttonMasks: number[] = [];
@@ -73,7 +79,7 @@ export class PointerTracker {
     constructor(
         target: EventTarget,
         callback: PointerTrackerHandler,
-        pointerFilter: PointerFilter | null = null,
+        pointerFilter: PointerFilter = defaultPointerFilter,
         pointerCapture = false,
     ) {
         this.target = target;
@@ -87,7 +93,7 @@ export class PointerTracker {
     /**
      * Update the `pointerdown` admission filter and clear any active pointer state.
      */
-    setPointerFilter(pointerFilter: PointerFilter | null): void {
+    setPointerFilter(pointerFilter: PointerFilter): void {
         this.pointerFilter = pointerFilter;
         this.reset();
     }
@@ -138,10 +144,6 @@ export class PointerTracker {
         this.destroyed = true;
         this.reset();
         this.target.removeEventListener('pointerdown', this.onDomEvent);
-    }
-
-    private acceptsPointer(pe: PointerEvent): boolean {
-        return this.pointerFilter ? this.pointerFilter(pe) : (pe.pointerType === 'touch' || pe.button === 0);
     }
 
     private capturePointer(pe: PointerEvent): void {
@@ -209,7 +211,7 @@ export class PointerTracker {
         return !(
             this.destroyed ||
             this.target !== target ||
-            (this.pointerFilter !== filter && !this.acceptsPointer(pe))
+            (this.pointerFilter !== filter && !this.pointerFilter(pe))
         );
     }
 
@@ -249,7 +251,7 @@ export class PointerTracker {
         const { pointerType } = pe;
 
         if (phase === 'start') {
-            if (!this.acceptsPointer(pe)) {
+            if (!this.pointerFilter(pe)) {
                 return;
             }
             // Per W3C Pointer Events, a primary pointerdown only occurs when no other

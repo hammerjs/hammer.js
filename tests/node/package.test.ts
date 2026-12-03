@@ -134,6 +134,7 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
             'Hammer',
             'VERSION',
             'Manager',
+            'defaultPointerFilter',
             'Recognizer',
             'SimpleRecognizer',
             'Tap',
@@ -181,6 +182,7 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
             expect(winHammer.VERSION).toBe(pkg.version);
             for (const key of [
                 'Manager',
+                'defaultPointerFilter',
                 'Recognizer',
                 'SimpleRecognizer',
                 'Pan',
@@ -299,7 +301,7 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
             writeFileSync(
                 path.join(tmpDir, 'esm.ts'),
                 [
-                    "import Hammer, { SimpleRecognizer, Manager, Pan, Pinch, Press, QuickScale, Rotate, Swipe, Tap, VERSION, type EnableOption, type ManagerOptions, type PointerFilter, type RecognizerMap, type SimpleRecognizerOptions, type CardinalDirection, type DirectionOption, type GestureDirection, type GesturePhase, type PanOptions, type PinchEvent, type QuickScaleEvent, type QuickScaleOptions, type GestureFrame, type RecognizerEvent, type RecognizerEventListener, type RecognizerState, type RotateEvent, type TapEvent, type TouchAction } from 'hammerjs';",
+                    "import Hammer, { defaultPointerFilter, SimpleRecognizer, Manager, Pan, Pinch, Press, QuickScale, Rotate, Swipe, Tap, VERSION, type EnableOption, type ManagerOptions, type PointerFilter, type RecognizerMap, type SimpleRecognizerOptions, type CardinalDirection, type DirectionOption, type GestureDirection, type GesturePhase, type PanOptions, type PinchEvent, type QuickScaleEvent, type QuickScaleOptions, type GestureFrame, type RecognizerEvent, type RecognizerEventListener, type RecognizerState, type RotateEvent, type TapEvent, type TouchAction } from 'hammerjs';",
                     '',
                     'interface CustomOptions extends SimpleRecognizerOptions {',
                     '    threshold?: number;',
@@ -369,13 +371,15 @@ describe('Package metadata, ESM/SSR safety, global IIFE sandboxes, and tree-shak
                     '    const panOpts: PanOptions = { direction: "all", threshold: 5, enable: panEnable };',
                     '    const panGenericEnable = new Pan({ enable: enableCheck });',
                     '    const qsOpts: QuickScaleOptions = { sensitivity: 150, threshold: 10 };',
-                    '    const filter: PointerFilter = (ev) => ev.pointerType === "touch" || ev.pointerType === "pen";',
+                    '    const filter: PointerFilter = (ev) => defaultPointerFilter(ev) && ev.pointerType !== "mouse";',
                     '    const readonlyRecs = [new Pan(panOpts), panInline, panGenericEnable, new Swipe({ direction: "vertical" }), new Pinch(), new QuickScale(qsOpts), new Rotate(), new Press(), new Tap(), new CustomRecognizer()] as const;',
                     '    const custom = new Manager(el, {',
                     '        pointerFilter: filter,',
                     '        cssProps: { userSelect: "none" },',
                     '        recognizers: readonlyRecs,',
                     '    });',
+                    '    custom.set({ pointerFilter: defaultPointerFilter });',
+                    '    // @ts-expect-error pointerFilter defaults to defaultPointerFilter and does not accept null',
                     '    custom.set({ pointerFilter: null });',
                     '    // @ts-expect-error pointerTypes was replaced by pointerFilter',
                     '    custom.set({ pointerTypes: ["touch"] });',

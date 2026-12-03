@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
-import { Hammer, Manager, Pan, Pinch, Press, QuickScale, Rotate, Swipe, Tap } from '../../src/index.ts';
+import { defaultPointerFilter, Hammer, Manager, Pan, Pinch, Press, QuickScale, Rotate, Swipe, Tap } from '../../src/index.ts';
 import type { GestureDomEvent } from '../../src/recognizer_event.ts';
 import type { EnableOption, Recognizer } from '../../src/recognizer.ts';
 import type { GestureFrame } from '../../src/gesture_session.ts';
@@ -809,8 +809,8 @@ describe('Fuzz (Tier 1): Synthetic PointerEvent & Fake-Timer Property Suite', ()
                                         const allowed = step.types;
                                         mc.set({
                                             pointerFilter: allowed
-                                                ? (ev) => allowed.includes(ev.pointerType as 'touch' | 'pen' | 'mouse') && (ev.pointerType === 'touch' || ev.button === 0)
-                                                : null,
+                                                ? (ev) => defaultPointerFilter(ev) && allowed.includes(ev.pointerType as 'touch' | 'pen' | 'mouse')
+                                                : defaultPointerFilter,
                                         });
                                         sharedActive.clear();
                                         oracle.notifyExternalReset();

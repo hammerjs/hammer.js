@@ -22,11 +22,12 @@ const banner = [
 ].join('\n');
 
 const globalDts = [
-    "import type { SimpleRecognizer, Hammer, Manager, Pan, Pinch, Press, QuickScale, Recognizer, Rotate, Swipe, Tap } from './index.js';",
+    "import type { SimpleRecognizer, Hammer, Manager, Pan, Pinch, PointerFilter, Press, QuickScale, Recognizer, Rotate, Swipe, Tap } from './index.js';",
     '',
     'export type HammerGlobal = typeof Hammer & {',
     '    readonly VERSION: string;',
     '    readonly Manager: typeof Manager;',
+    '    readonly defaultPointerFilter: PointerFilter;',
     '    readonly Recognizer: typeof Recognizer;',
     '    readonly SimpleRecognizer: typeof SimpleRecognizer;',
     '    readonly Pan: typeof Pan;',

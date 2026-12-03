@@ -7,7 +7,7 @@ import type {
     RecognizerEventExtra,
     RecognizerEventListener,
 } from './recognizer_event.ts';
-import { PointerTracker } from './pointer_tracker.ts';
+import { defaultPointerFilter, PointerTracker } from './pointer_tracker.ts';
 import type { GesturePhase, PointerFilter, PointerSnapshot } from './pointer_tracker.ts';
 import { isTerminalState, Recognizer } from './recognizer.ts';
 import type { RecognizerRef } from './recognizer.ts';
@@ -87,15 +87,13 @@ export interface ManagerOptions {
     enable?: boolean | ((manager: Manager) => boolean);
     /**
      * Predicate evaluated on `pointerdown` to accept (`true`) or ignore (`false`) a pointer.
-     * Replaces the default primary-button filter (`ev.pointerType === 'touch' || ev.button === 0`) when set; pass `null` to restore the default.
-     * @default null
+     * Compose with `defaultPointerFilter(ev)` to keep default primary-button safety.
+     * @default defaultPointerFilter
      */
-    pointerFilter?: PointerFilter | null;
+    pointerFilter?: PointerFilter;
     /**
-     * Automatically call `Element.setPointerCapture()` on `pointerdown` for `Element` targets
-     * so drags continue across `<iframe>` boundaries and outside the window viewport.
-     * Leave `false` on containers with clickable children (`<button>`, `<a>`, `<input>`) because
-     * pointer capture retargets `pointerup`/`click`, redirects `ev.target`, and suppresses sibling hover events.
+     * Call `Element.setPointerCapture()` on `pointerdown` so drags survive `<iframe>`s and viewport edges.
+     * Keep `false` on containers with clickable children (`<button>`, `<a>`, `<input>`) as capture retargets `pointerup`/`click` and suppresses sibling hover.
      * @default false
      */
     pointerCapture?: boolean;
@@ -153,7 +151,7 @@ export class Manager {
             domEvents: false,
             touchAction: 'compute',
             enable: true,
-            pointerFilter: null,
+            pointerFilter: defaultPointerFilter,
             pointerCapture: false,
             inputTarget: null,
             cssProps: DEFAULT_CSS_PROPS,
