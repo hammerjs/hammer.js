@@ -9,7 +9,6 @@ var SINGLE_TOUCH_WINDOW_EVENTS = 'touchstart touchmove touchend touchcancel';
 function SingleTouchInput() {
     this.evTarget = SINGLE_TOUCH_TARGET_EVENTS;
     this.evWin = SINGLE_TOUCH_WINDOW_EVENTS;
-    this._lazyWin = true;
     this.started = false;
     this._lastEv = null;
 
@@ -37,7 +36,6 @@ inherit(SingleTouchInput, Input, {
             }
             if (type === INPUT_START && ev.touches.length === ev.changedTouches.length) {
                 this.started = false;
-                this._unbindWindowEvents();
                 this.manager.stop(true);
                 return;
             }
@@ -50,13 +48,11 @@ inherit(SingleTouchInput, Input, {
                 this.manager.session.prevInput = null;
             }
             this.started = true;
-            this._bindWindowEvents();
         }
 
         // when done, reset the started state
         if ((type & (INPUT_END | INPUT_CANCEL)) && touches[0].length - touches[1].length === 0) {
             this.started = false;
-            this._unbindWindowEvents();
         }
 
         this.callback(this.manager, type, {
@@ -70,7 +66,6 @@ inherit(SingleTouchInput, Input, {
     reset: function() {
         this.started = false;
         this._lastEv = null;
-        this._unbindWindowEvents();
     }
 });
 

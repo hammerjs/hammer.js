@@ -522,6 +522,7 @@
                 [Hammer.Pan, {event: 'dep', threshold: 5}, ['panA'], ['panC']]
             ]
         });
+        utils.feedPoint(hammer, $H.INPUT_START, 0, 0, {target: el, timeStamp: 10});
         hammer.get('panC').state = $H.STATE_ENDED;
         hammer.session.curRecognizer = hammer.get('panA');
         hammer.get('panA').state = $H.STATE_BEGAN;
