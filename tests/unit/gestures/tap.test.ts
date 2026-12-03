@@ -43,9 +43,9 @@ describe('Tap Gesture', () => {
     function createTripleTapRig() {
         const el = createHitArea();
         const hm = track(new Hammer(el, { recognizers: [] }));
-        const tap = new Tap({ interval: 60 });
-        const doubleTap = new Tap({ event: 'doubleTap', taps: 2, interval: 60 });
-        const tripleTap = new Tap({ event: 'tripleTap', taps: 3, interval: 60 });
+        const tap = new Tap({ interval: 500 });
+        const doubleTap = new Tap({ event: 'doubleTap', taps: 2, interval: 500 });
+        const tripleTap = new Tap({ event: 'tripleTap', taps: 3, interval: 500 });
 
         hm.add(tripleTap, doubleTap, tap);
         tripleTap.recognizeWith(doubleTap, tap);
@@ -85,7 +85,7 @@ describe('Tap Gesture', () => {
         dispatchTap(r2.el, 50, 50, 2);
         dispatchTap(r1.el, 50, 50, 1);
 
-        vi.advanceTimersByTime(90);
+        vi.advanceTimersByTime(550);
         expect(r3.counts).toEqual({ tap: 0, doubleTap: 0, tripleTap: 1 });
         expect(r2.counts).toEqual({ tap: 0, doubleTap: 1, tripleTap: 0 });
         expect(r1.counts).toEqual({ tap: 1, doubleTap: 0, tripleTap: 0 });

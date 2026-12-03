@@ -839,38 +839,31 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
         expect(afterTimeoutScroll.scrollTop).toBeGreaterThan(315);
     });
 
-    it('recognizes fast native doubletap at default 300ms interval without triggering iOS double-tap zoom', async () => {
+    it('recognizes real iOS doubletap on touch-action: manipulation without maximum-scale=1 and without triggering native zoom', async () => {
+        // Note: Xcode 26 XCTest drops secondary XCPointerEventPath touches at offset > 0 inside a single
+        // event record (affecting both `mobile: doubleTap` and single-call W3C double-tap), so multi-tap
+        // uses segmented dispatch here; sub-300ms real touch doubletap is covered by Chromium CDP + Playwright.
         const setup = await harness.call('setupStage', {
-            label: 'fast-default-doubletap',
+            label: 'manipulation-doubletap-no-zoom',
             stageKind: 'box',
             allowPinchZoom: true,
             useHammerPreset: true,
             tapRequireDoubleTapFailure: true,
+            presetOverrides: {
+                pan: { enable: false },
+                swipe: { enable: false },
+                tap: { interval: IOS_INTER_SEGMENT_INTERVAL },
+                doubletap: { interval: IOS_INTER_SEGMENT_INTERVAL },
+            },
         });
+        expect(setup.touchAction).toBe('manipulation');
         const { rect } = setup;
-        const clientX = rect.left + rect.width / 2;
-        const clientY = rect.top + rect.height / 2;
-        const screenX = Math.round(viewportTransform.originX + clientX * viewportTransform.scaleX);
-        const screenY = Math.round(viewportTransform.originY + clientY * viewportTransform.scaleY);
+        const cx = Math.round(rect.width / 2);
+        const cy = Math.round(rect.height / 2);
 
         await harness.call('clearEvents', {});
-        await wd.performActions([{
-            type: 'pointer',
-            id: 'fast_finger',
-            parameters: { pointerType: 'touch' },
-            actions: [
-                { type: 'pointerMove', duration: 0, x: screenX, y: screenY, origin: 'viewport' },
-                { type: 'pointerDown', button: 0 },
-                { type: 'pause', duration: 40 },
-                { type: 'pointerUp', button: 0 },
-                { type: 'pause', duration: 110 },
-                { type: 'pointerDown', button: 0 },
-                { type: 'pause', duration: 40 },
-                { type: 'pointerUp', button: 0 },
-            ],
-        }]);
-        await sleep(80);
-        const res = await collectEvents(500);
+        await dispatchTrace(rect, buildDoubleTapTrace(cx, cy, 80), { settleMs: 80 });
+        const res = await collectEvents(IOS_INTER_SEGMENT_INTERVAL + 500);
         expect(res.violations).toEqual([]);
         expect(res.events.filter((e) => e.type === 'doubletap')).toHaveLength(1);
         expect(res.events.find((e) => e.type === 'doubletap')?.tapCount).toBe(2);
