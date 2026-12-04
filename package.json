@@ -31,6 +31,7 @@
     "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.16.0",
     "fast-check": "^4.11.0",
+    "magic-string": "^1.4.5",
     "playwright": "^1.65.2",
     "publint": "^0.3.25",
     "uglify-js": "^3.19.3",

@@ -2,26 +2,11 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
+import MagicString, { Bundle } from 'magic-string';
 import UglifyJS from 'uglify-js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
-
-const VLQ_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-
-function encodeVlq(value) {
-    let vlq = value < 0 ? ((-value) << 1) + 1 : value << 1;
-    let out = '';
-    do {
-        let digit = vlq & 31;
-        vlq >>>= 5;
-        if (vlq > 0) {
-            digit |= 32;
-        }
-        out += VLQ_CHARS[digit];
-    } while (vlq > 0);
-    return out;
-}
 
 function listJs(relDir) {
     return readdirSync(path.join(rootDir, relDir))
@@ -115,13 +100,17 @@ export function buildDist() {
 
 export function buildTestBundle() {
     const pkg = readPkg();
-    const files = expandSrcCore();
-    const contents = files.map(readRel);
-    const body = contents
-        .join('\n')
-        .replace(/\{\{PKG_VERSION\}\}/g, () => pkg.version)
-        .replace(/^var now = Date\.now;$/m, 'var now = function() { return Date.now(); };');
+    const bundle = new Bundle({ separator: '\n' });
+    for (const relPath of expandSrcCore()) {
+        const s = new MagicString(readRel(relPath));
+        s.replaceAll('{{PKG_VERSION}}', () => pkg.version);
+        if (relPath === 'src/utils.js') {
+            s.replace(/^var now = Date\.now;$/m, 'var now = function() { return Date.now(); };');
+        }
+        bundle.addSource({ filename: `../${relPath}`, content: s });
+    }
 
+    const body = bundle.toString();
     const names = new Set();
     const re = /^(?:var|function)\s+([A-Za-z_$][A-Za-z0-9_$]*)/gm;
     let match;
@@ -133,54 +122,22 @@ export function buildTestBundle() {
         .map((name) => `if (typeof ${name} !== 'undefined') { $H.${name} = ${name}; }`)
         .join('\n');
 
-    const headerLines = [
-        '(function(window, document, exportName, undefined) {',
-        '\'use strict\';',
-        'var $H = window.$H = {};',
-    ];
-    const footerLines = [
-        'window[exportName] = Hammer;',
-        ...exportsCode.split('\n'),
-        '})(window, document, \'Hammer\');',
-        '//# sourceMappingURL=build.js.map',
-        '',
-    ];
+    bundle
+        .prepend(
+            '(function(window, document, exportName, undefined) {\n' +
+            '\'use strict\';\n' +
+            'var $H = window.$H = {};\n',
+        )
+        .append(
+            '\nwindow[exportName] = Hammer;\n' +
+            `${exportsCode}\n` +
+            '})(window, document, \'Hammer\');\n' +
+            '//# sourceMappingURL=build.js.map\n',
+        );
 
-    const wrapped = `${headerLines.join('\n')}\n${body}\n${footerLines.join('\n')}`;
-
-    // 1:1 line-level VLQ source map so V8 coverage maps tests/build.js back to src/**/*.js.
-    const mappingLines = headerLines.map(() => '');
-    let prevSrcIdx = 0;
-    let prevSrcLine = 0;
-    const prevSrcCol = 0;
-    for (let srcIdx = 0; srcIdx < files.length; srcIdx++) {
-        const lineCount = contents[srcIdx].split('\n').length;
-        for (let lineIdx = 0; lineIdx < lineCount; lineIdx++) {
-            mappingLines.push(
-                encodeVlq(0) +
-                encodeVlq(srcIdx - prevSrcIdx) +
-                encodeVlq(lineIdx - prevSrcLine) +
-                encodeVlq(0 - prevSrcCol),
-            );
-            prevSrcIdx = srcIdx;
-            prevSrcLine = lineIdx;
-        }
-    }
-    for (let i = 0; i < footerLines.length; i++) {
-        mappingLines.push('');
-    }
-
-    const sourceMap = {
-        version: 3,
-        file: 'build.js',
-        sources: files.map((relPath) => `../${relPath}`),
-        sourcesContent: contents,
-        names: [],
-        mappings: mappingLines.join(';'),
-    };
-
-    writeFileSync(path.join(rootDir, 'tests', 'build.js'), wrapped, 'utf8');
-    writeFileSync(path.join(rootDir, 'tests', 'build.js.map'), JSON.stringify(sourceMap), 'utf8');
+    const map = bundle.generateMap({ file: 'build.js', includeContent: true });
+    writeFileSync(path.join(rootDir, 'tests', 'build.js'), bundle.toString(), 'utf8');
+    writeFileSync(path.join(rootDir, 'tests', 'build.js.map'), map.toString(), 'utf8');
 }
 
 const args = new Set(process.argv.slice(2));
