@@ -8,6 +8,7 @@ import {
     arbPanIntent,
     arbPinchIntent,
     arbPressIntent,
+    arbQuickScaleIntent,
     arbRotateIntent,
     arbSwipeIntent,
     arbTapIntent,
@@ -66,7 +67,7 @@ describe.runIf(isChromium())('Fuzz (Tier 2): Real Chromium CDP Multi-Touch, Pen/
         root.remove();
     });
 
-    it('validates randomized real browser-trusted CDP gestures across all 6 recognizers (positive & negative)', async () => {
+    it('validates randomized real browser-trusted CDP gestures across all 7 recognizers (positive & negative)', async () => {
         const box = document.createElement('div');
         box.style.cssText = 'width:340px;height:340px;background:#eee;margin:16px;';
         root.appendChild(box);
@@ -82,6 +83,8 @@ describe.runIf(isChromium())('Fuzz (Tier 2): Real Chromium CDP Multi-Touch, Pen/
                 .map((intent) => ({ kind: 'swipe', intent })),
             arbPinchIntent({ stepMs: 12 }).map((intent) => ({ kind: 'pinch', intent })),
             arbRotateIntent({ stepMs: 12, maxSweep: 210 }).map((intent) => ({ kind: 'rotate', intent })),
+            arbQuickScaleIntent({ pointerTypes: ['touch', 'mouse'], interval: 260, stepMs: 12 })
+                .map((intent) => ({ kind: 'quickscale', intent })),
         );
 
         await fc.assert(
@@ -113,10 +116,21 @@ describe.runIf(isChromium())('Fuzz (Tier 2): Real Chromium CDP Multi-Touch, Pen/
                     mc = new Hammer.Manager(box, {
                         recognizers: [[Hammer.Pinch, { enable: true, threshold: 0.08 }]],
                     });
-                } else {
+                } else if (scenario.kind === 'rotate') {
                     mc = new Hammer.Manager(box, {
                         recognizers: [[Hammer.Rotate, { enable: true, threshold: 5 }]],
                     });
+                } else {
+                    mc = new Hammer(box);
+                    mc.get('quickscale').set({
+                        enable: true,
+                        sensitivity: scenario.intent.sensitivity,
+                        interval: 260,
+                    });
+                    mc.get('tap').set({ interval: 200 });
+                    mc.get('doubletap').set({ interval: 200 });
+                    mc.get('pan').set({ direction: Hammer.DIRECTION_ALL });
+                    mc.get('tap').requireFailure('doubletap');
                 }
 
                 track(mc);
@@ -143,6 +157,27 @@ describe.runIf(isChromium())('Fuzz (Tier 2): Real Chromium CDP Multi-Touch, Pen/
                         const ends = oracle.ofType('rotateend');
                         expect(ends.length).toBeGreaterThanOrEqual(1);
                         expect(Math.sign(ends[0].snapshot.rotation)).toBe(Math.sign(scenario.intent.expectedDegrees));
+                    } else if (scenario.kind === 'quickscale') {
+                        const starts = oracle.ofType('quickscalestart');
+                        const ends = oracle.ofType('quickscaleend');
+                        const cancels = oracle.ofType('quickscalecancel');
+                        if (scenario.intent.positive) {
+                            expect(starts).toHaveLength(1);
+                            expect(ends).toHaveLength(1);
+                            expect(oracle.ofType('panstart')).toHaveLength(0);
+                            expect(oracle.ofType('doubletap')).toHaveLength(0);
+                            const rect = box.getBoundingClientRect();
+                            expect(Math.abs(ends[0].snapshot.centerX - (rect.left + scenario.intent.anchorX))).toBeLessThanOrEqual(4);
+                            expect(Math.abs(ends[0].snapshot.centerY - (rect.top + scenario.intent.anchorY))).toBeLessThanOrEqual(4);
+                            const ratioErr = Math.abs(ends[0].snapshot.scale - scenario.intent.expectedScale) / scenario.intent.expectedScale;
+                            expect(ratioErr).toBeLessThan(0.22);
+                        } else if (scenario.intent.reason === 'second_finger_cancel') {
+                            if (starts.length > 0) {
+                                expect(cancels).toHaveLength(1);
+                            }
+                        } else {
+                            expect(starts).toHaveLength(0);
+                        }
                     }
                 } finally {
                     mc.destroy();
@@ -172,6 +207,7 @@ describe.runIf(isChromium())('Fuzz (Tier 2): Real Chromium CDP Multi-Touch, Pen/
                     const mc = track(new Hammer(box));
                     mc.get('pinch').set({ enable: true });
                     mc.get('rotate').set({ enable: true });
+                    mc.get('quickscale').set({ enable: true, interval: 110, time: 140 });
                     mc.get('pan').set({ direction: Hammer.DIRECTION_ALL });
                     mc.get('swipe').set({ direction: Hammer.DIRECTION_ALL });
                     mc.get('tap').requireFailure('doubletap');
@@ -247,6 +283,81 @@ describe.runIf(isChromium())('Fuzz (Tier 2): Real Chromium CDP Multi-Touch, Pen/
                 },
             ),
             fuzzOptions(6, { cdp: true, seedOffset: 102 }),
+        );
+    }, cdpTimeout(6));
+
+    it('fuzzes dynamic QuickScale touch-action handoff (manipulation <-> none) in a real scrollable container', async () => {
+        const scroller = document.createElement('div');
+        scroller.style.cssText = 'width:340px;height:260px;overflow-y:auto;margin:16px;border:1px solid #999;';
+        const content = document.createElement('div');
+        content.style.cssText = 'width:340px;height:2000px;background:linear-gradient(#fafafa,#ddd);';
+        scroller.appendChild(content);
+        root.appendChild(scroller);
+
+        const qsMgr = track(new Hammer.Manager(scroller, {
+            recognizers: [[Hammer.QuickScale, { interval: 260 }]],
+        }));
+        const qsOracle = attachOracle(qsMgr, { requireTrusted: true });
+
+        const arbScrollQsCase = fc.record({
+            kind: fc.constantFrom('normal_scroll', 'quickscale_zoom', 'tap_then_horiz'),
+            dragMag: fc.integer({ min: 80, max: 130 }),
+        });
+
+        await fc.assert(
+            fc.asyncProperty(arbScrollQsCase, async (cfg) => {
+                scroller.scrollTop = 400;
+                qsOracle.clear();
+                const startScroll = scroller.scrollTop;
+
+                const actions = [];
+                if (cfg.kind === 'normal_scroll') {
+                    actions.push({ kind: 'down', id: 1, x: 170, y: 200, pointerType: 'touch' });
+                    for (let i = 1; i <= 6; i++) {
+                        actions.push({ kind: 'wait', ms: 12 });
+                        actions.push({ kind: 'move', id: 1, x: 170, y: Math.round(200 - (cfg.dragMag * i) / 6), pointerType: 'touch' });
+                    }
+                    // Hold 120ms (> Blink's 100ms fling velocity horizon) so liftoff never triggers compositor momentum fling
+                    actions.push({ kind: 'wait', ms: 120 });
+                    actions.push({ kind: 'up', id: 1, pointerType: 'touch' });
+                } else {
+                    actions.push({ kind: 'down', id: 1, x: 170, y: 70, pointerType: 'touch' });
+                    actions.push({ kind: 'wait', ms: 18 });
+                    actions.push({ kind: 'up', id: 1, pointerType: 'touch' });
+                    actions.push({ kind: 'wait', ms: 60 });
+                    actions.push({ kind: 'down', id: 2, x: 171, y: 71, pointerType: 'touch' });
+                    for (let i = 1; i <= 6; i++) {
+                        actions.push({ kind: 'wait', ms: 12 });
+                        if (cfg.kind === 'quickscale_zoom') {
+                            actions.push({ kind: 'move', id: 2, x: 171, y: Math.round(71 + (cfg.dragMag * i) / 6), pointerType: 'touch' });
+                        } else {
+                            actions.push({ kind: 'move', id: 2, x: Math.round(171 + (cfg.dragMag * i) / 6), y: 71, pointerType: 'touch' });
+                        }
+                    }
+                    actions.push({ kind: 'wait', ms: 12 });
+                    actions.push({ kind: 'up', id: 2, pointerType: 'touch' });
+                }
+
+                await runCdpTrace(scroller, actions, { settleMs: 25 });
+                if (cfg.kind === 'normal_scroll') {
+                    await waitForScrollIdle(scroller);
+                }
+                await waitUntilQuiescent(qsMgr, 280);
+                qsOracle.assertAll({ checkQuiescence: true });
+                expect(scroller.style.touchAction).toBe('manipulation');
+
+                if (cfg.kind === 'normal_scroll') {
+                    expect(scroller.scrollTop).toBeGreaterThan(startScroll + 10);
+                    expect(qsOracle.ofType('quickscalestart')).toHaveLength(0);
+                } else if (cfg.kind === 'quickscale_zoom') {
+                    expect(qsOracle.ofType('quickscalestart')).toHaveLength(1);
+                    expect(qsOracle.ofType('quickscaleend')).toHaveLength(1);
+                    expect(scroller.scrollTop).toBe(startScroll);
+                } else {
+                    expect(qsOracle.ofType('quickscalestart')).toHaveLength(0);
+                }
+            }),
+            fuzzOptions(6, { cdp: true, seedOffset: 103 }),
         );
     }, cdpTimeout(6));
 });

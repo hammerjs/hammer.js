@@ -12,7 +12,8 @@ function buildRecognizerForSpec(spec, idx) {
         case 'pinch': return new Hammer.Pinch({ event, enable: spec.enable });
         case 'rotate': return new Hammer.Rotate({ event, enable: spec.enable });
         case 'tap': return new Hammer.Tap({ event, enable: spec.enable });
-        default: return new Hammer.Press({ event, enable: spec.enable });
+        case 'press': return new Hammer.Press({ event, enable: spec.enable });
+        default: return new Hammer.QuickScale({ event, enable: spec.enable });
     }
 }
 
@@ -182,7 +183,7 @@ describe('Fuzz: Velocity tracker, session geometry & TouchAction invariants', ()
 
     it('TouchAction.compute satisfies lattice dominance and is invariant under recognizer ordering', () => {
         const arbRecSpec = fc.record({
-            kind: fc.constantFrom('pan', 'swipe', 'pinch', 'rotate', 'tap', 'press'),
+            kind: fc.constantFrom('pan', 'swipe', 'pinch', 'rotate', 'tap', 'press', 'quickscale'),
             enable: fc.boolean(),
             direction: arbDirectionOption,
         });

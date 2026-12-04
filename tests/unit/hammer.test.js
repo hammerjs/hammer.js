@@ -30,6 +30,9 @@ describe('Tests', function() {
             expect(hammer instanceof Hammer.Manager, 'returns an instance of Manager').toBeTruthy();
             expect(hammer.touchAction.actions, 'uses default touchAction').toBe('pan-y');
             expect(hammer.recognizers.length, 'Hammer() attaches default preset recognizers').toBe(Hammer.defaults.preset.length);
+            expect(hammer.get('quickscale').options.enable, 'quickscale disabled by default in preset').toBe(false);
+            expect(hammer.get('pan').requireFail, 'preset pan requires quickscale failure').toContain(hammer.get('quickscale'));
+            expect(hammer.get('press').requireFail, 'preset press requires quickscale failure').toContain(hammer.get('quickscale'));
         } finally {
             Hammer.defaults.touchAction = origTouchAction;
         }

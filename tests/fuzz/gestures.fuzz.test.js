@@ -8,6 +8,7 @@ import {
     arbPanIntent,
     arbPinchIntent,
     arbPressIntent,
+    arbQuickScaleIntent,
     arbRotateIntent,
     arbSwipeIntent,
     arbTapIntent,
@@ -50,6 +51,7 @@ describe('Fuzz (Tier 1): Synthetic PointerEvent, Legacy TouchEvent & Fake-Timer 
                     const mc = track(new Hammer(el));
                     mc.get('pinch').set({ enable: true, pointers: useZeroPointers ? 0 : 2 });
                     mc.get('rotate').set({ enable: true, pointers: useZeroPointers ? 0 : 2 });
+                    mc.get('quickscale').set({ enable: true });
                     mc.get('pan').set({ direction: Hammer.DIRECTION_ALL, pointers: useZeroPointers ? 0 : 1 });
                     mc.get('swipe').set({ direction: Hammer.DIRECTION_ALL });
                     mc.get('tap').requireFailure('doubletap');
@@ -75,6 +77,7 @@ describe('Fuzz (Tier 1): Synthetic PointerEvent, Legacy TouchEvent & Fake-Timer 
                     const mc = track(new Hammer(el, { inputClass: InputClass }));
                     mc.get('pinch').set({ enable: true });
                     mc.get('rotate').set({ enable: true });
+                    mc.get('quickscale').set({ enable: true });
                     mc.get('pan').set({ direction: Hammer.DIRECTION_ALL });
                     mc.get('swipe').set({ direction: Hammer.DIRECTION_ALL });
                     mc.get('tap').requireFailure('doubletap');
@@ -264,6 +267,52 @@ describe('Fuzz (Tier 1): Synthetic PointerEvent, Legacy TouchEvent & Fake-Timer 
         );
     });
 
+    it('validates expected QuickScale anchor locking, exponential scale, and Pan/DoubleTap suppression', () => {
+        fc.assert(
+            fc.property(arbQuickScaleIntent(), (intent) => {
+                const mc = track(new Hammer(el));
+                mc.get('quickscale').set({ enable: true, sensitivity: intent.sensitivity });
+                mc.get('pan').set({ direction: Hammer.DIRECTION_ALL });
+                mc.get('tap').requireFailure('doubletap');
+                const oracle = attachOracle(mc);
+
+                try {
+                    runSyntheticTrace(el, intent.actions, { autoFinish: true, settleMs: 360 });
+                    oracle.assertAll({ checkQuiescence: true });
+
+                    const starts = oracle.ofType('quickscalestart');
+                    const ends = oracle.ofType('quickscaleend');
+                    const cancels = oracle.ofType('quickscalecancel');
+
+                    if (intent.positive) {
+                        expect(starts).toHaveLength(1);
+                        expect(ends).toHaveLength(1);
+                        expect(cancels).toHaveLength(0);
+                        expect(oracle.ofType('panstart')).toHaveLength(0);
+                        expect(oracle.ofType('doubletap')).toHaveLength(0);
+                        expect(Math.abs(ends[0].snapshot.centerX - intent.anchorX)).toBeLessThanOrEqual(2);
+                        expect(Math.abs(ends[0].snapshot.centerY - intent.anchorY)).toBeLessThanOrEqual(2);
+                        const ratioErr = Math.abs(ends[0].snapshot.scale - intent.expectedScale) / intent.expectedScale;
+                        expect(ratioErr).toBeLessThan(0.15);
+                    } else if (intent.reason === 'second_finger_cancel') {
+                        if (starts.length > 0) {
+                            expect(cancels).toHaveLength(1);
+                            expect(ends).toHaveLength(0);
+                        }
+                    } else {
+                        expect(starts).toHaveLength(0);
+                        if (intent.reason === 'horizontal_drag') {
+                            expect(oracle.ofType('panstart').length).toBeGreaterThanOrEqual(1);
+                        }
+                    }
+                } finally {
+                    mc.destroy();
+                }
+            }),
+            fuzzOptions(60, { seedOffset: 17 }),
+        );
+    });
+
     it('enforces pairwise recognizeWith & directed requireFailure across arbitrary graphs and nested managers', () => {
         const arbEdges = fc.record({
             simPanPinch: fc.boolean(),
@@ -412,19 +461,23 @@ describe('Fuzz (Tier 1): Synthetic PointerEvent, Legacy TouchEvent & Fake-Timer 
         // requireFailure registration-order permutation invariance
         fc.assert(
             fc.property(
-                fc.shuffledSubarray([0, 1, 2], { minLength: 3, maxLength: 3 }),
+                fc.shuffledSubarray([0, 1, 2, 3], { minLength: 4, maxLength: 4 }),
                 fc.oneof(
                     arbTapIntent({ maxPointers: 1, maxTaps: 2, pointerTypes: ['touch'] }).map((i) => i.actions),
+                    arbQuickScaleIntent({ pointerTypes: ['touch'] }).map((i) => i.actions),
                     arbPressIntent({ pointerTypes: ['touch'], allowBlur: false }).map((i) => i.actions),
                 ),
                 (perm, actions) => {
                     const buildAndRun = (order) => {
                         vi.setSystemTime(10_000);
+                        const qs = new Hammer.QuickScale();
                         const pan = new Hammer.Pan({ direction: Hammer.DIRECTION_ALL });
                         const dt = new Hammer.Tap({ event: 'doubletap', taps: 2 });
                         const tap = new Hammer.Tap();
+                        pan.requireFailure(qs);
                         tap.requireFailure(dt);
-                        const all = [pan, dt, tap];
+                        tap.requireFailure(qs);
+                        const all = [qs, pan, dt, tap];
                         const mc = new Hammer.Manager(el);
                         mc.add(order.map((idx) => all[idx]));
                         const oracle = attachOracle(mc);
@@ -436,7 +489,7 @@ describe('Fuzz (Tier 1): Synthetic PointerEvent, Legacy TouchEvent & Fake-Timer 
                             mc.destroy();
                         }
                     };
-                    expect(buildAndRun(perm)).toEqual(buildAndRun([0, 1, 2]));
+                    expect(buildAndRun(perm)).toEqual(buildAndRun([0, 1, 2, 3]));
                 },
             ),
             fuzzOptions(50, { seedOffset: 20 }),
@@ -452,6 +505,7 @@ describe('Fuzz (Tier 1): Synthetic PointerEvent, Legacy TouchEvent & Fake-Timer 
             { weight: 1, arbitrary: fc.record({ kind: fc.constant('pointerTypes'), value: fc.constantFrom(null, ['touch'], ['touch', 'pen']) }) },
             { weight: 1, arbitrary: fc.record({ kind: fc.constant('inputTarget'), useAlt: fc.boolean() }) },
             { weight: 1, arbitrary: fc.record({ kind: fc.constant('togglePinch'), mode: fc.constantFrom('true', 'false', 'predicate') }) },
+            { weight: 1, arbitrary: fc.record({ kind: fc.constant('toggleQuickScale'), mode: fc.constantFrom('true', 'false', 'predicate') }) },
             { weight: 1, arbitrary: fc.record({ kind: fc.constant('toggleLink'), mode: fc.constantFrom('requireFailure', 'recognizeWith', 'none') }) },
             { weight: 1, arbitrary: fc.record({ kind: fc.constant('swapSwipe') }) },
             { weight: 1, arbitrary: fc.record({ kind: fc.constant('reentrant'), action: fc.constantFrom('stop', 'disable_pan', 'remove_pan', 'throw') }) },
@@ -478,6 +532,7 @@ describe('Fuzz (Tier 1): Synthetic PointerEvent, Legacy TouchEvent & Fake-Timer 
                     const mc = track(new Hammer(el, { domEvents: true }));
                     mc.get('pinch').set({ enable: true });
                     mc.get('rotate').set({ enable: true });
+                    mc.get('quickscale').set({ enable: true });
                     mc.get('pan').set({ direction: Hammer.DIRECTION_ALL });
                     const oracle = attachOracle(mc, { allowMidEmitInterrupt: true });
 
@@ -489,7 +544,7 @@ describe('Fuzz (Tier 1): Synthetic PointerEvent, Legacy TouchEvent & Fake-Timer 
                     };
                     el.addEventListener('panstart', onDomPan);
 
-                    mc.on('panstart pinchstart rotatestart tap press', (ev) => {
+                    mc.on('panstart pinchstart rotatestart quickscalestart tap press', (ev) => {
                         const act = pendingReentrant;
                         if (!act) {
                             return;
@@ -563,6 +618,18 @@ describe('Fuzz (Tier 1): Synthetic PointerEvent, Legacy TouchEvent & Fake-Timer 
                                         });
                                         if (op.mode === 'false') {
                                             oracle.notifyExternalReset(p);
+                                        }
+                                    }
+                                } else if (op.kind === 'toggleQuickScale') {
+                                    const q = mc.get('quickscale');
+                                    if (q) {
+                                        q.set({
+                                            enable: op.mode === 'predicate'
+                                                ? (_r, input) => !input || input.pointers.length <= 3
+                                                : op.mode === 'true',
+                                        });
+                                        if (op.mode === 'false') {
+                                            oracle.notifyExternalReset(q);
                                         }
                                     }
                                 } else if (op.kind === 'toggleLink') {

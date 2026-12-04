@@ -176,7 +176,9 @@ function syncTouchListeners(manager) {
         return;
     }
     if (touchInput._touchOpts !== getTouchListenerOptions(manager)) {
-        manager.stop(true);
+        if (manager.session.prevInput) {
+            manager.stop(true);
+        }
         if (input !== touchInput) {
             input.reset();
         }
@@ -256,7 +258,7 @@ function inputHandler(manager, eventType, input) {
     if (isFirst) {
         var stopped = manager.session.stopped;
         each(manager.recognizers, function(recognizer) {
-            if (stopped || (recognizer.state & (STATE_BEGAN | STATE_CHANGED))) {
+            if (stopped || (recognizer.state & (STATE_BEGAN | STATE_CHANGED | STATE_PENDING))) {
                 recognizer.reset(!stopped);
             }
             recognizer.state = STATE_POSSIBLE;

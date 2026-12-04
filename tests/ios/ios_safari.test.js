@@ -9,6 +9,7 @@ import {
     arbPanIntent,
     arbPinchIntent,
     arbPressIntent,
+    arbQuickScaleIntent,
     arbRotateIntent,
     arbSwipeIntent,
     arbTapIntent,
@@ -19,6 +20,7 @@ import {
     buildDragTrace,
     buildMultiFingerTapTrace,
     buildPinchTrace,
+    buildQuickScaleTrace,
     buildRotateTrace,
     buildTapTrace,
     compileToW3cTouchSegments,
@@ -282,13 +284,14 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
         expect(harness.browserErrors).toEqual([]);
     });
 
-    it('recognizes real iOS touch tap and doubletap (suppressing single tap)', async () => {
+    it('recognizes real iOS touch tap and doubletap (suppressing single tap and QuickScale)', async () => {
         const setup = await harness.call('setupStage', {
             label: 'tap-doubletap',
             stageKind: 'box',
             useHammerPreset: true,
             tapRequireDoubleTapFailure: true,
             presetOverrides: {
+                quickscale: { enable: true, interval: IOS_INTER_SEGMENT_INTERVAL },
                 tap: { interval: IOS_INTER_SEGMENT_INTERVAL },
                 doubletap: { interval: IOS_INTER_SEGMENT_INTERVAL },
             },
@@ -304,6 +307,7 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
         expect(res.events.filter((e) => e.type === 'tap')).toHaveLength(1);
         expect(res.events.find((e) => e.type === 'tap')?.tapCount).toBe(1);
         expect(res.events.find((e) => e.type === 'tap')?.isTrusted).toBe(true);
+        expect(res.events.some((e) => e.type === 'quickscalestart')).toBe(false);
 
         await harness.call('clearEvents', {});
         await dispatchTrace(rect, buildDoubleTapTrace(cx, cy, 80), { settleMs: 60 });
@@ -312,6 +316,7 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
         expect(res.events.filter((e) => e.type === 'doubletap')).toHaveLength(1);
         expect(res.events.find((e) => e.type === 'doubletap')?.tapCount).toBe(2);
         expect(res.events.filter((e) => e.type === 'tap')).toHaveLength(0);
+        expect(res.events.some((e) => e.type === 'quickscalestart')).toBe(false);
     });
 
     it('recognizes real iOS touch press/pressup and drag-away cancel without native callout interruption', async () => {
@@ -554,7 +559,134 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
         expect(res.events).toHaveLength(0);
     });
 
-    it('preserves root-document page scroll (window.scrollY) for horizontal Pan', async () => {
+    it('recognizes real iOS 1-finger QuickScale zoom in and zoom out with locked focal anchor', async () => {
+        const setup = await harness.call('setupStage', {
+            label: 'quickscale-box',
+            stageKind: 'box',
+            useHammerPreset: true,
+            tapRequireDoubleTapFailure: true,
+            presetOverrides: {
+                quickscale: { enable: true, interval: IOS_INTER_SEGMENT_INTERVAL },
+                tap: { interval: IOS_INTER_SEGMENT_INTERVAL },
+                doubletap: { interval: IOS_INTER_SEGMENT_INTERVAL },
+                pan: { direction: 'all' },
+            },
+        });
+        const { rect } = setup;
+        const cx = Math.round(rect.width / 2);
+
+        await harness.call('clearEvents', {});
+        await dispatchTrace(rect, buildQuickScaleTrace({
+            at: [cx, 70],
+            deltaY: 165,
+            gapMs: 80,
+            steps: 8,
+            stepMs: 20,
+        }), { settleMs: 60 });
+        let res = await collectEvents(600);
+        expect(res.violations).toEqual([]);
+        const qsInEnd = res.events.find((e) => e.type === 'quickscaleend');
+        expect(res.events.some((e) => e.type === 'quickscalestart')).toBe(true);
+        expect(qsInEnd?.scale).toBeGreaterThan(1.5);
+        expect(res.events.some((e) => e.type === 'panstart' || e.type === 'doubletap')).toBe(false);
+        expect(Math.abs((qsInEnd?.center.x ?? 0) - (rect.left + cx))).toBeLessThanOrEqual(6);
+        expect(Math.abs((qsInEnd?.center.y ?? 0) - (rect.top + 70))).toBeLessThanOrEqual(6);
+
+        await harness.call('clearEvents', {});
+        await dispatchTrace(rect, buildQuickScaleTrace({
+            at: [cx, 240],
+            deltaY: -165,
+            gapMs: 80,
+            steps: 8,
+            stepMs: 20,
+        }), { settleMs: 60 });
+        res = await collectEvents(600);
+        expect(res.violations).toEqual([]);
+        const qsOutEnd = res.events.find((e) => e.type === 'quickscaleend');
+        expect(qsOutEnd?.scale).toBeLessThan(0.65);
+        expect(qsOutEnd?.scale).toBeGreaterThan(0.3);
+    });
+
+    it('dynamically toggles QuickScale touch-action on real iOS Safari and flushes WebKit EventRegion silently on timeout', async () => {
+        const setup = await harness.call('setupStage', {
+            label: 'quickscale-scroll',
+            stageKind: 'scroll-y',
+            recognizers: [{ kind: 'quickscale', interval: IOS_INTER_SEGMENT_INTERVAL }],
+        });
+        expect(setup.touchAction).toBe('manipulation');
+        await harness.call('resetScroll', { scrollTop: 300 });
+
+        // 1. Idle vertical drag scrolls natively
+        await dispatchTrace(setup.rect, buildDragTrace({
+            from: [150, 220],
+            to: [150, 60],
+            steps: 8,
+            stepMs: 28,
+            holdBeforeEndMs: 250,
+        }));
+        const idleScroll = await harness.call('waitScrollIdle', { timeoutMs: 3000 });
+        await sleep(250);
+        let res = await collectEvents(400);
+        expect(res.violations).toEqual([]);
+        expect(idleScroll.scrollTop).toBeGreaterThan(315);
+        expect(res.events).toHaveLength(0);
+
+        // 2. Tap + vertical drag dynamically toggles touch-action to block scroll and scale cleanly
+        const scrollBefore = idleScroll.scrollTop;
+        await harness.call('clearEvents', {});
+        await dispatchTrace(setup.rect, buildQuickScaleTrace({
+            at: [150, 55],
+            deltaY: 170,
+            gapMs: 85,
+            steps: 8,
+            stepMs: 20,
+        }), { settleMs: 60 });
+        res = await collectEvents(600);
+        expect(res.violations).toEqual([]);
+        expect(res.events.some((e) => e.type === 'quickscalestart')).toBe(true);
+        expect(res.events.find((e) => e.type === 'quickscaleend')?.scale).toBeGreaterThan(1.4);
+        expect(Math.abs(res.scrollTop - scrollBefore)).toBeLessThanOrEqual(2);
+        expect(res.touchAction).toBe('manipulation');
+
+        // 3. After release, native vertical scroll resumes
+        await dispatchTrace(setup.rect, buildDragTrace({
+            from: [150, 220],
+            to: [150, 60],
+            steps: 8,
+            stepMs: 28,
+            holdBeforeEndMs: 250,
+        }));
+        const resumedScroll = await harness.call('waitScrollIdle', { timeoutMs: 3000 });
+        expect(resumedScroll.scrollTop).toBeGreaterThan(scrollBefore + 15);
+
+        // 4. Silent priming timeout (zero DOM writes) still flushes WebKit EventRegion via rAF
+        const silentInterval = 1200;
+        const silentSetup = await harness.call('setupStage', {
+            label: 'quickscale-silent-timeout',
+            stageKind: 'scroll-y',
+            silentStatus: true,
+            recognizers: [{ kind: 'quickscale', interval: silentInterval }],
+        });
+        expect(silentSetup.touchAction).toBe('manipulation');
+        await harness.call('resetScroll', { scrollTop: 300 });
+        await dispatchTrace(silentSetup.rect, buildTapTrace(150, 140, 30));
+        await sleep(silentInterval + 350);
+        await dispatchTrace(silentSetup.rect, buildDragTrace({
+            from: [150, 220],
+            to: [150, 60],
+            steps: 8,
+            stepMs: 28,
+            holdBeforeEndMs: 250,
+        }));
+        const afterTimeoutScroll = await harness.call('waitScrollIdle', { timeoutMs: 3000 });
+        res = await collectEvents(400);
+        expect(res.violations).toEqual([]);
+        expect(res.touchAction).toBe('manipulation');
+        expect(res.events.some((e) => e.type === 'quickscalestart')).toBe(false);
+        expect(afterTimeoutScroll.scrollTop).toBeGreaterThan(315);
+    });
+
+    it('preserves root-document page scroll (window.scrollY) for horizontal Pan and dynamically toggled QuickScale', async () => {
         const setup = await harness.call('setupStage', {
             label: 'page-scroll',
             stageKind: 'page-scroll',
@@ -571,12 +703,33 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
             holdBeforeEndMs: 60,
         }), { settleMs: 100 });
         await harness.call('waitScrollIdle', {});
-        const res = await collectEvents(300);
+        let res = await collectEvents(300);
         expect(res.violations).toEqual([]);
         expect(res.scrollTop).toBeGreaterThan(320);
+
+        const qsSetup = await harness.call('setupStage', {
+            label: 'page-scroll-quickscale',
+            stageKind: 'page-scroll',
+            recognizers: [{ kind: 'quickscale', interval: IOS_INTER_SEGMENT_INTERVAL }],
+        });
+        expect(qsSetup.touchAction).toBe('manipulation');
+        const qsReset = await harness.call('resetScroll', { scrollTop: 400 });
+        await dispatchTrace(qsReset.rect, buildQuickScaleTrace({
+            at: [150, 100],
+            deltaY: 145,
+            gapMs: 85,
+            steps: 8,
+            stepMs: 20,
+        }), { settleMs: 60 });
+        res = await collectEvents(600);
+        expect(res.violations).toEqual([]);
+        expect(res.events.some((e) => e.type === 'quickscalestart')).toBe(true);
+        expect(res.events.find((e) => e.type === 'quickscaleend')?.scale).toBeGreaterThan(1.4);
+        expect(Math.abs(res.scrollTop - qsReset.scrollTop)).toBeLessThanOrEqual(2);
+        expect(res.touchAction).toBe('manipulation');
     });
 
-    it('fuzzes randomized real iOS Safari touch gestures across all 6 recognizers and chaotic multi-touch traces', async () => {
+    it('fuzzes randomized real iOS Safari touch gestures across all 7 recognizers and chaotic multi-touch traces', async () => {
         const arbScenario = fc.oneof(
             arbTapIntent({ pointerTypes: ['touch'], maxPointers: 3, maxTaps: 2, time: 240, interval: IOS_INTER_SEGMENT_INTERVAL })
                 .map((intent) => ({ kind: 'tap', intent })),
@@ -589,6 +742,8 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
                 .map((intent) => ({ kind: 'swipe', intent })),
             arbPinchIntent({ stepMs: 20 }).map((intent) => ({ kind: 'pinch', intent })),
             arbRotateIntent({ stepMs: 20, maxSweep: 180 }).map((intent) => ({ kind: 'rotate', intent })),
+            arbQuickScaleIntent({ pointerTypes: ['touch'], interval: IOS_INTER_SEGMENT_INTERVAL, stepMs: 20 })
+                .map((intent) => ({ kind: 'quickscale', intent })),
         );
 
         await fc.assert(
@@ -631,16 +786,29 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
                         stageKind: 'box',
                         recognizers: [{ kind: 'pinch', threshold: 0.08 }],
                     });
-                } else {
+                } else if (scenario.kind === 'rotate') {
                     stage = await harness.call('setupStage', {
                         label: 'fuzz-rotate',
                         stageKind: 'box',
                         recognizers: [{ kind: 'rotate', threshold: 5 }],
                     });
+                } else {
+                    stage = await harness.call('setupStage', {
+                        label: `fuzz-quickscale-${scenario.intent.reason}`,
+                        stageKind: 'box',
+                        useHammerPreset: true,
+                        tapRequireDoubleTapFailure: true,
+                        presetOverrides: {
+                            quickscale: { enable: true, sensitivity: scenario.intent.sensitivity, interval: IOS_INTER_SEGMENT_INTERVAL },
+                            tap: { interval: IOS_INTER_SEGMENT_INTERVAL },
+                            doubletap: { interval: IOS_INTER_SEGMENT_INTERVAL },
+                            pan: { direction: 'all' },
+                        },
+                    });
                 }
 
                 await dispatchTrace(stage.rect, scenario.intent.actions, { minMoveDurationMs: 12, settleMs: 40 });
-                const res = await collectEvents(420);
+                const res = await collectEvents(scenario.kind === 'quickscale' ? IOS_INTER_SEGMENT_INTERVAL + 500 : 420);
                 expect(res.violations).toEqual([]);
             }),
             { numRuns: FUZZ_RUNS },
@@ -655,6 +823,7 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
                 swipe: { direction: 'all' },
                 pinch: { enable: true },
                 rotate: { enable: true },
+                quickscale: { enable: true, interval: 140, time: 180 },
             },
         });
 

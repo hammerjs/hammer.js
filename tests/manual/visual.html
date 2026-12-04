@@ -62,7 +62,8 @@
 
     var mc = new Hammer.Manager(el);
 
-    mc.add(new Hammer.Pan({ threshold: 0, pointers: 0 }));
+    var qs = mc.add(new Hammer.QuickScale());
+    mc.add(new Hammer.Pan({ threshold: 0, pointers: 0 })).requireFailure(qs);
 
     mc.add(new Hammer.Swipe()).recognizeWith(mc.get('pan'));
     mc.add(new Hammer.Rotate({ threshold: 0 })).recognizeWith(mc.get('pan'));
@@ -74,6 +75,7 @@
     mc.on("panstart panmove", onPan);
     mc.on("rotatestart rotatemove", onRotate);
     mc.on("pinchstart pinchmove", onPinch);
+    mc.on("quickscalestart quickscalemove", onPinch);
     mc.on("swipe", onSwipe);
     mc.on("tap", onTap);
     mc.on("doubletap", onDoubleTap);
@@ -142,7 +144,7 @@
 
     var initScale = 1;
     function onPinch(ev) {
-        if(ev.type == 'pinchstart') {
+        if(ev.type == 'pinchstart' || ev.type == 'quickscalestart') {
             initScale = transform.scale || 1;
         }
 

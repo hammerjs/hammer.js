@@ -11,6 +11,7 @@ assign(Hammer, {
     STATE_RECOGNIZED: STATE_RECOGNIZED,
     STATE_CANCELLED: STATE_CANCELLED,
     STATE_FAILED: STATE_FAILED,
+    STATE_PENDING: STATE_PENDING,
 
     DIRECTION_NONE: DIRECTION_NONE,
     DIRECTION_LEFT: DIRECTION_LEFT,
@@ -37,6 +38,7 @@ assign(Hammer, {
     Pan: PanRecognizer,
     Swipe: SwipeRecognizer,
     Pinch: PinchRecognizer,
+    QuickScale: QuickScaleRecognizer,
     Rotate: RotateRecognizer,
     Press: PressRecognizer,
 

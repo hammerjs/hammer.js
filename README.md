@@ -21,7 +21,7 @@ Or download the pre-built bundle from [GitHub Releases](https://github.com/hamme
 
 ## Usage
 
-Create a `Hammer` instance on a DOM element to listen for the default gestures (`pan`, `swipe`, `tap`, `doubletap`, and `press`):
+Create a `Hammer` instance on a DOM element to listen for the default gestures (`pan`, `swipe`, `tap`, `doubletap`, and `press`). `pinch`, `rotate`, and `quickscale` (one-handed tap-and-drag zoom, locking `ev.center` to the tap anchor and dynamically toggling `touch-action` from `'manipulation'` to `'none'` while primed/scaling) are included in the preset disabled by default (`mc.get('quickscale').set({ enable: true })`):
 
 ```js
 import Hammer from 'hammerjs';

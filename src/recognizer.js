@@ -32,6 +32,7 @@ var STATE_ENDED = 8;
 var STATE_RECOGNIZED = STATE_ENDED;
 var STATE_CANCELLED = 16;
 var STATE_FAILED = 32;
+var STATE_PENDING = 64;
 
 /**
  * Recognizer
@@ -229,7 +230,7 @@ Recognizer.prototype = {
             if (!this._timer && !(state & STATE_CANCELLED) && this._requiredBy.length) {
                 for (var i = 0; i < this._requiredBy.length; i++) {
                     var dep = this._requiredBy[i];
-                    if (dep._timer || (dep.state & (STATE_BEGAN | STATE_CHANGED))) {
+                    if (dep._timer || (dep.state & (STATE_BEGAN | STATE_CHANGED | STATE_PENDING))) {
                         dep.reset();
                         dep.state = STATE_FAILED;
                         releaseRecognizer(dep.manager, dep);

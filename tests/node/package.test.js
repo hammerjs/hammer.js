@@ -47,6 +47,8 @@ function assertCjsExports(code, extraGlobals = {}) {
     runInSandbox(code, { module: mod, exports: mod.exports, ...extraGlobals });
     expect(typeof mod.exports).toBe('function');
     expect(typeof mod.exports.Manager).toBe('function');
+    expect(typeof mod.exports.QuickScale).toBe('function');
+    expect(mod.exports.STATE_PENDING).toBe(64);
     expect(mod.exports.VERSION).toBe(pkg.version);
     return mod.exports;
 }

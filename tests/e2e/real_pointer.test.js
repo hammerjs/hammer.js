@@ -6,10 +6,12 @@ import {
     realMouseDoubleClick,
     realMouseDrag,
     realMousePress,
+    realMouseQuickScale,
     realPenSequence,
     realTap,
     realTapDouble,
     realTouchDrag,
+    realTouchQuickScale,
     realTouchSequence,
     realTouchTap,
     sleep,
@@ -241,16 +243,22 @@ describe('Real browser-trusted Pointer & Touch E2E', () => {
             const mc = new GlobalHammer(box);
             try {
                 mc.get('pan').set({ direction: GlobalHammer.DIRECTION_ALL });
+                mc.get('quickscale').set({ enable: true });
                 mc.get('tap').requireFailure('doubletap');
                 const events = [];
-                mc.on('tap panend', (ev) => events.push(summarize(ev)));
+                mc.on('tap panend quickscalestart quickscaleend', (ev) => events.push(summarize(ev)));
 
                 await realTap(box, 100, 100);
                 await sleep(340);
                 await realMouseDrag(box, { from: [40, 120], to: [190, 120], steps: 8, settleMs: 30 });
+                await realMouseQuickScale(box, { at: [120, 60], deltaY: 150, steps: 8, settleMs: 30 });
 
                 expect(events.some((e) => e.type === 'tap' && e.isTrusted)).toBe(true);
                 expect(events.some((e) => e.type === 'panend' && e.isTrusted && e.deltaX >= 100)).toBe(true);
+                const qsEnd = events.find((e) => e.type === 'quickscaleend');
+                expect(events.some((e) => e.type === 'quickscalestart' && e.isTrusted)).toBe(true);
+                expect(qsEnd?.isTrusted).toBe(true);
+                expect(qsEnd?.scale).toBeGreaterThan(1.5);
             } finally {
                 mc.destroy();
             }
@@ -560,6 +568,101 @@ describe('Real browser-trusted Pointer & Touch E2E', () => {
                 expect(res.consoleWarnings).toEqual([]);
             }, 30_000);
         }
+
+        it('recognizes real 1-finger touch QuickScale zoom in/out with locked anchor and dynamic touch-action scroll handoff', async () => {
+            const box = document.createElement('div');
+            box.style.cssText = 'width:340px;height:360px;background:#eee;margin:16px;';
+            root.appendChild(box);
+            const mc = track(new Hammer(box));
+            mc.get('pan').set({ direction: Hammer.DIRECTION_ALL });
+            mc.get('quickscale').set({ enable: true });
+            mc.get('tap').requireFailure('doubletap');
+            const events = [];
+            mc.on('tap doubletap panstart quickscalestart quickscalemove quickscaleend quickscalecancel', (ev) => {
+                events.push(summarize(ev));
+            });
+
+            // Zoom in (drag down) locks focal point to priming tap anchor (160, 100)
+            const rect = box.getBoundingClientRect();
+            await realTouchQuickScale(box, { at: [160, 100], deltaY: 160, steps: 8, stepMs: 16, settleMs: 40 });
+            const qsInEvents = events.filter((e) => e.type.startsWith('quickscale'));
+            const qsInEnd = qsInEvents.find((e) => e.type === 'quickscaleend');
+            expect(qsInEvents.some((e) => e.type === 'quickscalestart' && e.isTrusted && e.pointerType === 'touch')).toBe(true);
+            expect(qsInEvents.some((e) => e.type === 'quickscalemove')).toBe(true);
+            expect(qsInEnd?.isTrusted).toBe(true);
+            expect(qsInEnd?.scale).toBeGreaterThan(1.7);
+            expect(events.some((e) => e.type === 'panstart' || e.type === 'doubletap')).toBe(false);
+            for (const ev of qsInEvents) {
+                expect(Math.abs(ev.center.x - Math.round(rect.left + 160))).toBeLessThanOrEqual(2);
+                expect(Math.abs(ev.center.y - Math.round(rect.top + 100))).toBeLessThanOrEqual(2);
+            }
+
+            // Zoom out (drag up) locks focal point to (160, 260)
+            events.length = 0;
+            await realTouchQuickScale(box, { at: [160, 260], deltaY: -160, steps: 8, stepMs: 16, settleMs: 40 });
+            const qsOutEnd = events.find((e) => e.type === 'quickscaleend');
+            expect(qsOutEnd?.isTrusted).toBe(true);
+            expect(qsOutEnd?.scale).toBeLessThan(0.6);
+            expect(qsOutEnd?.scale).toBeGreaterThan(0.35);
+            expect(Math.abs((qsOutEnd?.center.y ?? 0) - Math.round(rect.top + 260))).toBeLessThanOrEqual(2);
+            mc.destroy();
+            box.remove();
+
+            // Dynamic touch-action toggle on a scrollable container
+            const scroller = document.createElement('div');
+            scroller.style.cssText = 'width:360px;height:240px;overflow-y:auto;margin:16px;border:1px solid #999;';
+            const content = document.createElement('div');
+            content.style.cssText = 'width:360px;height:1400px;background:#fafafa;';
+            scroller.appendChild(content);
+            root.appendChild(scroller);
+
+            const qmc = track(new Hammer.Manager(scroller, {
+                recognizers: [[Hammer.QuickScale]],
+            }));
+            const qsEvents = [];
+            qmc.on('quickscalestart quickscalemove quickscaleend quickscalecancel', (ev) => qsEvents.push(summarize(ev)));
+
+            // 1. Idle: touch-action is 'manipulation', normal vertical drag scrolls natively
+            expect(scroller.style.touchAction).toBe('manipulation');
+            await realTouchDrag(scroller, {
+                from: [180, 200],
+                to: [180, 60],
+                steps: 6,
+                stepMs: 16,
+                holdBeforeEndMs: 80,
+                settleMs: 100,
+            });
+            await waitScrollSettled(scroller);
+            expect(scroller.scrollTop).toBeGreaterThan(10);
+            expect(qsEvents).toHaveLength(0);
+
+            // 2. Tap + vertical drag: dynamically switches to 'none' so QuickScale scales without scrolling
+            const scrollBeforeQuickScale = scroller.scrollTop;
+            await realTouchQuickScale(scroller, {
+                at: [180, 50],
+                deltaY: 160,
+                steps: 8,
+                stepMs: 16,
+                settleMs: 60,
+            });
+            const qsEnd = qsEvents.find((e) => e.type === 'quickscaleend');
+            expect(qsEvents.some((e) => e.type === 'quickscalestart' && e.isTrusted)).toBe(true);
+            expect(qsEnd?.isTrusted).toBe(true);
+            expect(qsEnd?.scale).toBeGreaterThan(1.7);
+            expect(scroller.scrollTop).toBe(scrollBeforeQuickScale);
+
+            // 3. After release: reverts to 'manipulation' and native vertical scroll resumes
+            expect(scroller.style.touchAction).toBe('manipulation');
+            await realTouchDrag(scroller, {
+                from: [180, 200],
+                to: [180, 60],
+                steps: 6,
+                stepMs: 16,
+                settleMs: 100,
+            });
+            await waitScrollSettled(scroller);
+            expect(scroller.scrollTop).toBeGreaterThan(scrollBeforeQuickScale + 10);
+        });
 
         it('recognizes real 3-finger touch tap, stylus/pen drag with chorded barrel button, and pan-x horizontal scroll', async () => {
             // 1. 3-finger touch tap

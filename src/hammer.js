@@ -75,11 +75,12 @@ Hammer.defaults = {
         // RecognizerClass, options, [recognizeWith, ...], [requireFailure, ...]
         [RotateRecognizer, {enable: false}],
         [PinchRecognizer, {enable: false}, ['rotate']],
+        [QuickScaleRecognizer, {enable: false}],
         [SwipeRecognizer, {direction: DIRECTION_HORIZONTAL}],
-        [PanRecognizer, {direction: DIRECTION_HORIZONTAL}, ['swipe']],
+        [PanRecognizer, {direction: DIRECTION_HORIZONTAL}, ['swipe'], ['quickscale']],
         [TapRecognizer],
         [TapRecognizer, {event: 'doubletap', taps: 2}, ['tap']],
-        [PressRecognizer]
+        [PressRecognizer, null, null, ['quickscale']]
     ],
 
     /**

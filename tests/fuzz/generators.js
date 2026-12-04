@@ -1273,3 +1273,87 @@ export function arbMultiPointerRebaseIntent() {
         };
     });
 }
+
+export function arbQuickScaleIntent(opts) {
+    const pointerTypes = opts?.pointerTypes ?? ['touch', 'mouse'];
+    const interval = opts?.interval ?? 300;
+    const threshold = opts?.threshold ?? 10;
+    const posThreshold = opts?.posThreshold ?? 25;
+    const stepMs = opts?.stepMs ?? 14;
+
+    return fc.constantFrom(...pointerTypes).chain((pointerType) => {
+        const negModes = ['horizontal_drag', 'late_gap', 'far_second_touch'];
+        if (pointerType === 'touch') {
+            negModes.push('second_finger_cancel');
+        }
+
+        return fc.record({
+            mode: fc.oneof(
+                { weight: 2, arbitrary: fc.constant('valid') },
+                { weight: 2, arbitrary: fc.constantFrom(...negModes) },
+            ),
+            sensitivitySign: fc.constantFrom(1, -1),
+            sensitivityMag: fc.constantFrom(100, 150, 200),
+            dragDown: fc.boolean(),
+            dragMag: fc.integer({ min: threshold + 45, max: 130 }),
+            steps: fc.integer({ min: 5, max: 7 }),
+            driftX: fc.integer({ min: -3, max: 3 }),
+            secondDx: fc.integer({ min: -4, max: 4 }),
+            secondDy: fc.integer({ min: -4, max: 4 }),
+        }).map((cfg) => {
+            const sensitivity = cfg.sensitivitySign * cfg.sensitivityMag;
+            const anchorX = 150;
+            const anchorY = cfg.dragDown ? 90 : 210;
+            const deltaY = cfg.dragDown ? cfg.dragMag : -cfg.dragMag;
+
+            const x2 = cfg.mode === 'far_second_touch' ? anchorX + posThreshold + 20 : anchorX + cfg.secondDx;
+            const y2 = anchorY + cfg.secondDy;
+            const gapMs = cfg.mode === 'late_gap' ? interval + 60 : Math.min(60, Math.floor(interval * 0.3));
+
+            const actions = [
+                { kind: 'down', id: 1, x: anchorX, y: anchorY, pointerType },
+                { kind: 'wait', ms: 18 },
+                { kind: 'up', id: 1, pointerType },
+                { kind: 'wait', ms: gapMs },
+                { kind: 'down', id: 2, x: x2, y: y2, pointerType },
+            ];
+
+            for (let i = 1; i <= cfg.steps; i++) {
+                const t = i / cfg.steps;
+                actions.push({ kind: 'wait', ms: stepMs });
+                const mx = cfg.mode === 'horizontal_drag'
+                    ? Math.round(x2 + 100 * t)
+                    : Math.round(x2 + cfg.driftX * t);
+                const my = cfg.mode === 'horizontal_drag'
+                    ? y2
+                    : Math.round(y2 + deltaY * t);
+                actions.push({ kind: 'move', id: 2, x: mx, y: my, pointerType });
+
+                if (cfg.mode === 'second_finger_cancel' && i === Math.ceil(cfg.steps / 2)) {
+                    actions.push({ kind: 'down', id: 3, x: x2 + 40, y: my, pointerType: 'touch' });
+                    actions.push({ kind: 'wait', ms: stepMs });
+                    actions.push({ kind: 'up', id: 3, pointerType: 'touch' });
+                    break;
+                }
+            }
+            actions.push({ kind: 'wait', ms: stepMs });
+            actions.push({ kind: 'up', id: 2, pointerType });
+
+            const effectiveDy = deltaY - Math.sign(deltaY) * threshold;
+            const expectedScale = 2 ** (effectiveDy / sensitivity);
+
+            return {
+                positive: cfg.mode === 'valid',
+                reason: cfg.mode,
+                sensitivity,
+                anchorX,
+                anchorY,
+                deltaY,
+                expectedScale,
+                pointerType,
+                actions,
+            };
+        });
+    });
+}
+

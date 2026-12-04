@@ -107,13 +107,17 @@ Manager.prototype = {
      * @param {Boolean} [force]
      */
     stop: function(force) {
-        this.session.stopped = force ? FORCED_STOP : (this.session.stopped || STOP);
+        var wasStopped = this.session.stopped;
+        this.session.stopped = force ? FORCED_STOP : (wasStopped || STOP);
         if (force) {
             this.session.curRecognizer = null;
             each(this.recognizers, function(recognizer) {
                 recognizer.reset();
                 recognizer.state = STATE_POSSIBLE;
             });
+        }
+        if (!wasStopped && this.touchAction && this.element) {
+            this.touchAction.update();
         }
     },
 
@@ -242,9 +246,9 @@ Manager.prototype = {
                 this._evalOrder = null;
                 releaseRecognizer(this, recognizer);
                 detachRecognizerLinks(recognizer);
+                recognizer.manager = null;
                 recognizer.reset();
                 recognizer.state = STATE_POSSIBLE;
-                recognizer.manager = null;
                 if (this.touchAction) {
                     this.touchAction.update();
                 }
@@ -348,19 +352,19 @@ Manager.prototype = {
         }
         this.touchAction.destroy();
         toggleCssProps(this, false);
+        this.element = null;
 
-        this.stop(true);
         each(this.recognizers, function(recognizer) {
             detachRecognizerLinks(recognizer);
             recognizer.manager = null;
         });
+        this.stop(true);
         this.recognizers.length = 0;
         this._evalOrder = null;
         this.handlers = {};
         this.session = {};
         this.input.destroy();
         this.input = null;
-        this.element = null;
         this.options.inputTarget = null;
     }
 };

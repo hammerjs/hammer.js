@@ -5,6 +5,7 @@ import {
     buildDoubleTapTrace,
     buildMultiFingerTapTrace,
     buildPinchTrace,
+    buildQuickScaleTrace,
     buildRotateTrace,
     compileToW3cTouchActions,
     compileToW3cTouchSegments,
@@ -90,6 +91,17 @@ describe('iOS Safari W3C Multi-Touch Driver, Calibration & Harness Server', () =
         expect(dblSegs[0].actions).toHaveLength(1);
         expect(dblSegs[1].delayBeforeMs).toBe(80);
         expect(dblSegs[1].actions).toHaveLength(1);
+
+        const qsSegs = compileToW3cTouchSegments(
+            buildQuickScaleTrace({ at: [150, 60], deltaY: 160, gapMs: 85, steps: 4, stepMs: 20 }),
+            RECT,
+            TRANSFORM,
+        );
+        expect(qsSegs).toHaveLength(2);
+        expect(qsSegs[0].delayBeforeMs).toBe(0);
+        expect(qsSegs[0].actions).toHaveLength(1);
+        expect(qsSegs[1].delayBeforeMs).toBe(85);
+        expect(qsSegs[1].actions).toHaveLength(1);
 
         const pressCancel = [
             { kind: 'down', id: 1, x: 90, y: 150, pointerType: 'touch' },

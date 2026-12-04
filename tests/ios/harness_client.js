@@ -1,10 +1,11 @@
 (function() {
     'use strict';
 
-    const CONTINUOUS_BASES = ['pan', 'pinch', 'rotate'];
+    const CONTINUOUS_BASES = ['pan', 'pinch', 'rotate', 'quickscale'];
     const DEFAULT_VIEWPORT_META = 'width=device-width, initial-scale=1, maximum-scale=1';
     const STATE_BEGAN = 2;
     const STATE_CHANGED = 4;
+    const STATE_PENDING = 64;
 
     const DIR_MAP = {
         none: Hammer.DIRECTION_NONE,
@@ -196,6 +197,17 @@
                     enable: spec.enable ?? true,
                     threshold: spec.threshold,
                     pointers: spec.pointers,
+                }));
+            case 'quickscale':
+                return new Hammer.QuickScale(cleanOpts({
+                    event: spec.event,
+                    enable: spec.enable ?? true,
+                    threshold: spec.threshold,
+                    interval: spec.interval,
+                    time: spec.time,
+                    tapThreshold: spec.tapThreshold,
+                    posThreshold: spec.posThreshold,
+                    sensitivity: spec.sensitivity,
                 }));
             default:
                 throw new Error(`Unsupported recognizer kind: ${spec.kind}`);
@@ -555,6 +567,7 @@
                 'swipe',
                 'pinchstart', 'pinchmove', 'pinchend', 'pinchcancel',
                 'rotatestart', 'rotatemove', 'rotateend', 'rotatecancel',
+                'quickscalestart', 'quickscalemove', 'quickscaleend', 'quickscalecancel',
             ].join(' ');
             mc.on(allEvents, (ev) => {
                 checkEventInvariants(ev);
@@ -637,7 +650,11 @@
             const maxMs = params.waitQuiescentMs ?? 450;
             const deadline = performance.now() + maxMs;
             const isBusy = () =>
-                activeManager.recognizers.some((r) => Boolean(r.state & (STATE_BEGAN | STATE_CHANGED)) || Boolean(r._timer));
+                activeManager.recognizers.some((r) => (
+                    Boolean(r.state & (STATE_BEGAN | STATE_CHANGED | STATE_PENDING)) ||
+                    Boolean(r._timer) ||
+                    (r instanceof Hammer.QuickScale && !r.getTouchAction().includes('manipulation'))
+                ));
             while (isBusy() && performance.now() < deadline) {
                 await sleep(20);
             }

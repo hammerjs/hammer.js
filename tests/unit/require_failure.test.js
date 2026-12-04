@@ -290,4 +290,50 @@ describe('Require Failure', function() {
             }, 60);
         });
     });
+
+    it('handles QuickScale requireFailure in reversed registration order and disarms pending QuickScale when required Pan commits', function() {
+        var area = utils.createHitArea();
+        var pan = new Hammer.Pan({threshold: 0, direction: Hammer.DIRECTION_ALL});
+        var quickscale = new Hammer.QuickScale({threshold: 10});
+        pan.requireFailure(quickscale);
+        var mc = track(new Hammer.Manager(area));
+        mc.add([pan, quickscale]);
+        var events = utils.recordEvents(mc, 'panstart quickscalestart');
+
+        // Tap + vertical drag activates QuickScale and blocks threshold: 0 Pan even when registered first
+        utils.feedPoint(mc, $H.INPUT_START, 50, 50, {target: area});
+        utils.feedPoint(mc, $H.INPUT_END, 50, 50, {target: area});
+        utils.feedPoint(mc, $H.INPUT_START, 50, 50, {target: area});
+        utils.feedPoint(mc, $H.INPUT_MOVE, 50, 70, {target: area});
+        utils.feedPoint(mc, $H.INPUT_END, 50, 70, {target: area});
+        expect(events).toEqual(['quickscalestart']);
+
+        // Tap + horizontal drag fails QuickScale and hands off to Pan
+        events.length = 0;
+        utils.feedPoint(mc, $H.INPUT_START, 50, 50, {target: area});
+        utils.feedPoint(mc, $H.INPUT_END, 50, 50, {target: area});
+        utils.feedPoint(mc, $H.INPUT_START, 50, 50, {target: area});
+        utils.feedPoint(mc, $H.INPUT_MOVE, 70, 50, {target: area});
+        utils.feedPoint(mc, $H.INPUT_END, 70, 50, {target: area});
+        expect(events).toEqual(['panstart']);
+
+        // Armed QuickScale disarms immediately when a required Pan commits
+        var area2 = utils.createHitArea();
+        var pan2 = new Hammer.Pan({threshold: 5, direction: Hammer.DIRECTION_HORIZONTAL});
+        var qs2 = new Hammer.QuickScale({threshold: 15});
+        qs2.recognizeWith(pan2);
+        qs2.requireFailure(pan2);
+        var mc2 = track(new Hammer.Manager(area2));
+        mc2.add([pan2, qs2]);
+
+        utils.feedPoint(mc2, $H.INPUT_START, 50, 50, {target: area2});
+        utils.feedPoint(mc2, $H.INPUT_END, 50, 50, {target: area2});
+        utils.feedPoint(mc2, $H.INPUT_START, 50, 50, {target: area2});
+        expect(qs2.state).toBe(Hammer.STATE_PENDING);
+        expect(mc2.touchAction.actions).toBe('none');
+
+        utils.feedPoint(mc2, $H.INPUT_MOVE, 60, 50, {target: area2});
+        expect(qs2.state).toBe(Hammer.STATE_FAILED);
+        expect(mc2.touchAction.actions).toBe('pan-y pinch-zoom');
+    });
 });

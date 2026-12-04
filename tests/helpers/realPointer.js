@@ -100,6 +100,22 @@ export async function realMouseDrag(el, opts) {
     await commands.realMouse(chain);
 }
 
+export async function realMouseQuickScale(el, opts) {
+    const start = elementPoint(el, opts.at?.[0], opts.at?.[1]);
+    const end = { x: start.x, y: Math.round(start.y + opts.deltaY) };
+    const chain = [
+        { type: 'click', x: start.x, y: start.y },
+        { type: 'wait', ms: opts.gapMs ?? 50 },
+        { type: 'down', button: 'left' },
+        { type: 'move', x: end.x, y: end.y, steps: opts.steps ?? 8 },
+        { type: 'up', button: 'left' },
+    ];
+    if (opts.settleMs) {
+        chain.push({ type: 'wait', ms: opts.settleMs });
+    }
+    await commands.realMouse(chain);
+}
+
 export async function realTouchSequence(el, steps) {
     const rect = el.getBoundingClientRect();
     const translated = steps.map((step) => {
@@ -239,6 +255,39 @@ export async function realTouchRotate(el, opts) {
     }
     chain.push({ type: 'end', points: [pt(180 + opts.degrees, 2)] });
     chain.push({ type: 'wait', ms: stepMs });
+    chain.push({ type: 'end' });
+    if (opts.settleMs) {
+        chain.push({ type: 'wait', ms: opts.settleMs });
+    }
+    await realTouchSequence(el, chain);
+}
+
+export async function realTouchQuickScale(el, opts) {
+    const rect = el.getBoundingClientRect();
+    const [x, y] = opts.at ?? [rect.width / 2, rect.height / 2];
+    const count = opts.steps ?? 8;
+    const stepMs = opts.stepMs ?? 16;
+    const x2 = x + 2;
+    const y2 = y + 1;
+
+    const chain = [
+        { type: 'start', points: [{ id: 1, x, y }] },
+        { type: 'wait', ms: 20 },
+        { type: 'end' },
+        { type: 'wait', ms: opts.gapMs ?? 60 },
+        { type: 'start', points: [{ id: 2, x: x2, y: y2 }] },
+    ];
+    for (let i = 1; i <= count; i++) {
+        chain.push({ type: 'wait', ms: stepMs });
+        chain.push({
+            type: 'move',
+            points: [{
+                id: 2,
+                x: x2,
+                y: y2 + (opts.deltaY * i) / count,
+            }],
+        });
+    }
     chain.push({ type: 'end' });
     if (opts.settleMs) {
         chain.push({ type: 'wait', ms: opts.settleMs });

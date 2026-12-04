@@ -4,7 +4,10 @@ import { matchesDirection, resolveDirection } from './generators.js';
 import { runCdpTrace, runSyntheticTrace } from './trace.js';
 
 function isContinuousRecognizer(rec) {
-    return rec instanceof Hammer.Pan || rec instanceof Hammer.Pinch || rec instanceof Hammer.Rotate;
+    return rec instanceof Hammer.Pan ||
+        rec instanceof Hammer.Pinch ||
+        rec instanceof Hammer.Rotate ||
+        rec instanceof Hammer.QuickScale;
 }
 
 function isActiveState(state) {
@@ -273,11 +276,17 @@ export function attachOracle(mc, opts = {}) {
         assertAll(checkOpts = {}) {
             if (checkOpts.checkQuiescence) {
                 for (const rec of mc.recognizers) {
-                    if (isActiveState(rec.state) || rec._timer) {
+                    if (isActiveState(rec.state) || rec.state === Hammer.STATE_PENDING || rec._timer) {
                         fail(`Recognizer '${rec.options.event}' stuck in state ${rec.state} (timer=${Boolean(rec._timer)}) after quiescence`);
                     }
                     if (!opts.allowMidEmitInterrupt && isContinuousRecognizer(rec) && getStage(rec) !== 'idle') {
                         fail(`Continuous recognizer '${rec.options.event}' ended trace in non-idle FSM stage '${getStage(rec)}'`);
+                    }
+                    if (rec instanceof Hammer.QuickScale) {
+                        const ta = rec.getTouchAction();
+                        if (!ta.includes('manipulation')) {
+                            fail(`QuickScale stuck blocking touch (touchAction=${ta.join(',')}) after quiescence`);
+                        }
                     }
                 }
                 if (mc.element && mc.options.touchAction === 'compute' && $H.boolOrFn(mc.options.enable, [mc])) {
@@ -293,7 +302,12 @@ export function attachOracle(mc, opts = {}) {
 }
 
 export async function waitUntilQuiescent(mc, maxMs = 260) {
-    const isBusy = () => mc.recognizers.some((r) => isActiveState(r.state) || Boolean(r._timer));
+    const isBusy = () => mc.recognizers.some((r) => (
+        isActiveState(r.state) ||
+        r.state === Hammer.STATE_PENDING ||
+        Boolean(r._timer) ||
+        (r instanceof Hammer.QuickScale && !r.getTouchAction().includes('manipulation'))
+    ));
     const deadline = performance.now() + maxMs;
     while (isBusy() && performance.now() < deadline) {
         await sleep(15);
