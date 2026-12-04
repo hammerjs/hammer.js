@@ -66,11 +66,11 @@ describe('Fuzz (Tier 1): Synthetic PointerEvent, Legacy TouchEvent & Fake-Timer 
         );
     });
 
-    it('chaotic 1–5 finger legacy TouchEvent traces preserve all invariants on TouchInput and TouchMouseInput', () => {
+    it('chaotic 1–5 finger legacy traces preserve all invariants on TouchInput, TouchMouseInput, SingleTouchInput, and MouseInput', () => {
         fc.assert(
             fc.property(
                 arbChaoticTrace({ maxPointers: 5, minSteps: 6, maxSteps: 30, pointerTypes: ['touch', 'mouse'] }),
-                fc.constantFrom(Hammer.TouchInput, Hammer.TouchMouseInput),
+                fc.constantFrom(Hammer.TouchInput, Hammer.TouchMouseInput, Hammer.SingleTouchInput, Hammer.MouseInput),
                 (trace, InputClass) => {
                     const mc = track(new Hammer(el, { inputClass: InputClass }));
                     mc.get('pinch').set({ enable: true });
@@ -81,7 +81,7 @@ describe('Fuzz (Tier 1): Synthetic PointerEvent, Legacy TouchEvent & Fake-Timer 
 
                     const oracle = attachOracle(mc);
                     runSyntheticTouchTrace(el, trace, {
-                        includeMouse: InputClass === Hammer.TouchMouseInput,
+                        includeMouse: InputClass === Hammer.TouchMouseInput || InputClass === Hammer.MouseInput,
                         autoFinish: true,
                         settleMs: 420,
                     });
@@ -89,7 +89,7 @@ describe('Fuzz (Tier 1): Synthetic PointerEvent, Legacy TouchEvent & Fake-Timer 
                     mc.destroy();
                 },
             ),
-            fuzzOptions(60, { seedOffset: 25 }),
+            fuzzOptions(80, { seedOffset: 25 }),
         );
     });
 
@@ -330,7 +330,7 @@ describe('Fuzz (Tier 1): Synthetic PointerEvent, Legacy TouchEvent & Fake-Timer 
         );
     });
 
-    it('metamorphic invariance: translation and time-shift preserve recognized event sequence', () => {
+    it('metamorphic invariance: translation, time-shift, radial-scale, and requireFailure registration order', () => {
         const runSummary = (trace, opts) => {
             vi.setSystemTime(10_000);
             const mc = new Hammer(el);
@@ -364,59 +364,265 @@ describe('Fuzz (Tier 1): Synthetic PointerEvent, Legacy TouchEvent & Fake-Timer 
             ),
             fuzzOptions(50, { seedOffset: 18 }),
         );
+        // Radial scale invariance for Pinch & Rotate
+        fc.assert(
+            fc.property(
+                fc.oneof(arbPinchIntent().map((i) => i.actions), arbRotateIntent().map((i) => i.actions)),
+                fc.double({ min: 0.7, max: 1.8, noNaN: true, noDefaultInfinity: true }),
+                (actions, scaleFactor) => {
+                    const runPR = (sf) => {
+                        vi.setSystemTime(10_000);
+                        const pinch = new Hammer.Pinch({ enable: true, threshold: 0.08 });
+                        const rotate = new Hammer.Rotate({ enable: true, threshold: 5 });
+                        pinch.recognizeWith(rotate);
+                        const mc = new Hammer.Manager(el);
+                        mc.add([pinch, rotate]);
+                        const oracle = attachOracle(mc);
+                        try {
+                            runSyntheticTrace(el, actions, {
+                                scaleFactor: sf,
+                                scaleOriginX: 160,
+                                scaleOriginY: 160,
+                                autoFinish: true,
+                                settleMs: 60,
+                            });
+                            oracle.assertAll({ checkQuiescence: true });
+                            const pEnd = oracle.ofType('pinchend').at(-1)?.snapshot.scale;
+                            const rEnd = oracle.ofType('rotateend').at(-1)?.snapshot.rotation;
+                            return { pEnd, rEnd };
+                        } finally {
+                            mc.destroy();
+                        }
+                    };
+                    const base = runPR(1);
+                    const scaled = runPR(scaleFactor);
+                    expect(scaled.pEnd !== undefined).toBe(base.pEnd !== undefined);
+                    expect(scaled.rEnd !== undefined).toBe(base.rEnd !== undefined);
+                    if (base.pEnd !== undefined && scaled.pEnd !== undefined) {
+                        expect(Math.abs(base.pEnd - scaled.pEnd)).toBeLessThan(0.08);
+                    }
+                    if (base.rEnd !== undefined && scaled.rEnd !== undefined) {
+                        expect(Math.abs(base.rEnd - scaled.rEnd)).toBeLessThan(2);
+                    }
+                },
+            ),
+            fuzzOptions(40, { seedOffset: 19 }),
+        );
+
+        // requireFailure registration-order permutation invariance
+        fc.assert(
+            fc.property(
+                fc.shuffledSubarray([0, 1, 2], { minLength: 3, maxLength: 3 }),
+                fc.oneof(
+                    arbTapIntent({ maxPointers: 1, maxTaps: 2, pointerTypes: ['touch'] }).map((i) => i.actions),
+                    arbPressIntent({ pointerTypes: ['touch'], allowBlur: false }).map((i) => i.actions),
+                ),
+                (perm, actions) => {
+                    const buildAndRun = (order) => {
+                        vi.setSystemTime(10_000);
+                        const pan = new Hammer.Pan({ direction: Hammer.DIRECTION_ALL });
+                        const dt = new Hammer.Tap({ event: 'doubletap', taps: 2 });
+                        const tap = new Hammer.Tap();
+                        tap.requireFailure(dt);
+                        const all = [pan, dt, tap];
+                        const mc = new Hammer.Manager(el);
+                        mc.add(order.map((idx) => all[idx]));
+                        const oracle = attachOracle(mc);
+                        try {
+                            runSyntheticTrace(el, actions, { autoFinish: true, settleMs: 360 });
+                            oracle.assertAll({ checkQuiescence: true });
+                            return oracle.records.map((r) => r.snapshot.type);
+                        } finally {
+                            mc.destroy();
+                        }
+                    };
+                    expect(buildAndRun(perm)).toEqual(buildAndRun([0, 1, 2]));
+                },
+            ),
+            fuzzOptions(50, { seedOffset: 20 }),
+        );
     });
 
-    it('stateful API interleaving (stop, enable toggles, add/remove, domEvents) preserves invariants and restores inline styles', () => {
+    it('stateful API interleaving (stop, enable predicates, touchAction, pointerTypes, inputTarget, links, add/remove, re-entrant handlers, domEvents) preserves invariants and restores inline styles', () => {
         const arbAction = fc.oneof(
-            fc.record({ kind: fc.constant('trace'), trace: arbChaoticTrace({ maxPointers: 3, minSteps: 2, maxSteps: 10 }) }),
-            fc.record({ kind: fc.constant('stop'), force: fc.boolean() }),
-            fc.record({ kind: fc.constant('toggle'), enable: fc.boolean() }),
-            fc.record({ kind: fc.constant('togglePinch'), enable: fc.boolean() }),
-            fc.record({ kind: fc.constant('swapSwipe') }),
+            { weight: 5, arbitrary: fc.record({ kind: fc.constant('trace'), trace: arbChaoticTrace({ maxPointers: 3, minSteps: 2, maxSteps: 10, allowMalformed: true }) }) },
+            { weight: 1, arbitrary: fc.record({ kind: fc.constant('stop'), force: fc.boolean() }) },
+            { weight: 1, arbitrary: fc.record({ kind: fc.constant('toggle'), mode: fc.constantFrom('true', 'false', 'predicate') }) },
+            { weight: 1, arbitrary: fc.record({ kind: fc.constant('touchAction'), value: fc.constantFrom('compute', 'none', 'pan-y', 'auto') }) },
+            { weight: 1, arbitrary: fc.record({ kind: fc.constant('pointerTypes'), value: fc.constantFrom(null, ['touch'], ['touch', 'pen']) }) },
+            { weight: 1, arbitrary: fc.record({ kind: fc.constant('inputTarget'), useAlt: fc.boolean() }) },
+            { weight: 1, arbitrary: fc.record({ kind: fc.constant('togglePinch'), mode: fc.constantFrom('true', 'false', 'predicate') }) },
+            { weight: 1, arbitrary: fc.record({ kind: fc.constant('toggleLink'), mode: fc.constantFrom('requireFailure', 'recognizeWith', 'none') }) },
+            { weight: 1, arbitrary: fc.record({ kind: fc.constant('swapSwipe') }) },
+            { weight: 1, arbitrary: fc.record({ kind: fc.constant('reentrant'), action: fc.constantFrom('stop', 'disable_pan', 'remove_pan', 'throw') }) },
         );
 
-        fc.assert(
-            fc.property(fc.array(arbAction, { minLength: 3, maxLength: 10 }), (ops) => {
-                el.style.userSelect = 'text';
-                el.style.touchAction = '';
-                const mc = track(new Hammer(el, { domEvents: true }));
-                const oracle = attachOracle(mc, { allowMidEmitInterrupt: true });
+        const onExpectedFuzzError = (ev) => {
+            if (ev.error instanceof Error && ev.error.message === 'fuzz listener boom') {
+                ev.preventDefault();
+                ev.stopImmediatePropagation();
+            }
+        };
+        window.addEventListener('error', onExpectedFuzzError, true);
 
-                for (const op of ops) {
-                    if (op.kind === 'trace') {
-                        runSyntheticTrace(el, op.trace, { autoFinish: true, settleMs: 50 });
-                    } else if (op.kind === 'stop') {
-                        mc.stop(op.force);
-                        oracle.notifyExternalReset();
-                    } else if (op.kind === 'toggle') {
-                        mc.set({ enable: op.enable });
-                        if (!op.enable) {
+        const altTarget = createHitArea(null, { width: '400px', height: '400px' });
+        try {
+            fc.assert(
+                fc.property(fc.array(arbAction, { minLength: 4, maxLength: 14 }), (ops) => {
+                    el.style.userSelect = 'text';
+                    el.style.touchAction = 'pan-y';
+                    let activeTarget = el;
+                    let pendingReentrant = null;
+                    const sharedActive = new Map();
+
+                    const mc = track(new Hammer(el, { domEvents: true }));
+                    mc.get('pinch').set({ enable: true });
+                    mc.get('rotate').set({ enable: true });
+                    mc.get('pan').set({ direction: Hammer.DIRECTION_ALL });
+                    const oracle = attachOracle(mc, { allowMidEmitInterrupt: true });
+
+                    const domMismatches = [];
+                    const onDomPan = (domEv) => {
+                        if (!domEv.composed || !domEv.gesture || domEv.gesture.type !== 'panstart') {
+                            domMismatches.push('Invalid composed DOM event for panstart');
+                        }
+                    };
+                    el.addEventListener('panstart', onDomPan);
+
+                    mc.on('panstart pinchstart rotatestart tap press', (ev) => {
+                        const act = pendingReentrant;
+                        if (!act) {
+                            return;
+                        }
+                        pendingReentrant = null;
+                        if (act === 'stop') {
+                            mc.stop(true);
                             oracle.notifyExternalReset();
+                        } else if (act === 'disable_pan') {
+                            const pan = mc.get('pan');
+                            if (pan) {
+                                pan.set({ enable: false });
+                                oracle.notifyExternalReset(pan);
+                            }
+                        } else if (act === 'remove_pan') {
+                            const pan = mc.get('pan');
+                            if (pan) {
+                                mc.remove(pan);
+                                oracle.notifyExternalReset(pan);
+                                oracle.syncRecognizers();
+                            }
+                        } else if (act === 'throw') {
+                            const rec = mc.get(ev.type.replace(/start$/, ''));
+                            if (rec) {
+                                oracle.notifyMidEmitAbort(rec);
+                            }
+                            throw new Error('fuzz listener boom');
                         }
-                    } else if (op.kind === 'togglePinch') {
-                        const p = mc.get('pinch');
-                        if (p) {
-                            p.set({ enable: op.enable });
-                            oracle.notifyExternalReset(p);
-                        }
-                    } else if (op.kind === 'swapSwipe') {
-                        const existing = mc.get('swipe');
-                        if (existing) {
-                            mc.remove(existing);
-                        } else {
-                            mc.add(new Hammer.Swipe({ direction: Hammer.DIRECTION_ALL }));
-                        }
-                        oracle.syncRecognizers();
-                    }
-                }
+                    });
 
-                vi.advanceTimersByTime(450);
-                oracle.assertAll({ checkQuiescence: true });
-                mc.destroy();
-                expect(el.style.userSelect).toBe('text');
-                expect(el.style.touchAction).toBe('');
-            }),
-            fuzzOptions(50, { seedOffset: 21 }),
-        );
+                    try {
+                        for (const op of ops) {
+                            try {
+                                if (op.kind === 'trace') {
+                                    runSyntheticTrace(activeTarget, op.trace, {
+                                        allowMalformed: true,
+                                        autoFinish: false,
+                                        active: sharedActive,
+                                    });
+                                } else if (op.kind === 'stop') {
+                                    mc.stop(op.force);
+                                    oracle.notifyExternalReset();
+                                } else if (op.kind === 'toggle') {
+                                    mc.set({
+                                        enable: op.mode === 'predicate'
+                                            ? (mgr) => mgr.recognizers.length > 0
+                                            : op.mode === 'true',
+                                    });
+                                    if (op.mode === 'false') {
+                                        sharedActive.clear();
+                                        oracle.notifyExternalReset();
+                                    }
+                                } else if (op.kind === 'touchAction') {
+                                    mc.set({ touchAction: op.value });
+                                } else if (op.kind === 'pointerTypes') {
+                                    mc.set({ pointerTypes: op.value });
+                                    sharedActive.clear();
+                                    oracle.notifyExternalReset();
+                                } else if (op.kind === 'inputTarget') {
+                                    activeTarget = op.useAlt ? altTarget : el;
+                                    mc.set({ inputTarget: activeTarget });
+                                    sharedActive.clear();
+                                    oracle.notifyExternalReset();
+                                } else if (op.kind === 'togglePinch') {
+                                    const p = mc.get('pinch');
+                                    if (p) {
+                                        p.set({
+                                            enable: op.mode === 'predicate'
+                                                ? (_r, input) => !input || input.pointers.length <= 3
+                                                : op.mode === 'true',
+                                        });
+                                        if (op.mode === 'false') {
+                                            oracle.notifyExternalReset(p);
+                                        }
+                                    }
+                                } else if (op.kind === 'toggleLink') {
+                                    const pan = mc.get('pan');
+                                    const pinch = mc.get('pinch');
+                                    if (pan && pinch) {
+                                        pan.dropRequireFailure(pinch);
+                                        pan.dropRecognizeWith(pinch);
+                                        if (op.mode === 'requireFailure') {
+                                            pan.requireFailure(pinch);
+                                        } else if (op.mode === 'recognizeWith') {
+                                            pan.recognizeWith(pinch);
+                                        }
+                                    }
+                                } else if (op.kind === 'swapSwipe') {
+                                    const existing = mc.get('swipe');
+                                    if (existing) {
+                                        mc.remove(existing);
+                                    } else {
+                                        mc.add(new Hammer.Swipe({ direction: Hammer.DIRECTION_ALL }));
+                                    }
+                                    oracle.syncRecognizers();
+                                } else if (op.kind === 'reentrant') {
+                                    pendingReentrant = op.action;
+                                }
+                            } catch (err) {
+                                if (!(err instanceof Error && err.message === 'fuzz listener boom')) {
+                                    throw err;
+                                }
+                            }
+                        }
+
+                        runSyntheticTrace(activeTarget, [{ kind: 'blur' }], {
+                            autoFinish: true,
+                            settleMs: 450,
+                            active: sharedActive,
+                        });
+                        // In 2.x, non-forced stop(false) intentionally retains recognizer state until the next INPUT_START
+                        if (mc.session.stopped && $H.boolOrFn(mc.options.enable, [mc])) {
+                            runSyntheticTrace(activeTarget, [
+                                { kind: 'down', id: 99, x: 50, y: 50, pointerType: 'touch' },
+                                { kind: 'wait', ms: 16 },
+                                { kind: 'up', id: 99, x: 50, y: 50, pointerType: 'touch' },
+                            ], { autoFinish: true, settleMs: 450 });
+                        }
+                        oracle.assertAll({ checkQuiescence: true });
+                        expect(domMismatches).toEqual([]);
+                    } finally {
+                        el.removeEventListener('panstart', onDomPan);
+                        mc.destroy();
+                    }
+
+                    expect(el.style.userSelect).toBe('text');
+                    expect(el.style.touchAction).toBe('pan-y');
+                }),
+                fuzzOptions(50, { seedOffset: 21 }),
+            );
+        } finally {
+            window.removeEventListener('error', onExpectedFuzzError, true);
+            altTarget.remove();
+        }
     });
 });

@@ -253,6 +253,14 @@ export function attachOracle(mc, opts = {}) {
                 }
             }
         },
+        notifyMidEmitAbort(rec) {
+            const stage = getStage(rec);
+            if (stage === 'after_start' || stage === 'after_move') {
+                continuousStage.set(rec, 'active');
+            } else if (stage === 'after_base_terminal') {
+                continuousStage.set(rec, 'idle');
+            }
+        },
         syncRecognizers,
         clear() {
             records.length = 0;
