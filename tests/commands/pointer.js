@@ -1,3 +1,4 @@
+/* global window, document */
 function sleep(ms) {
     return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -298,6 +299,284 @@ export const realInputBatch = async (ctx, steps) => {
     }
 };
 
+export const runMinifiedDriverE2e = async (ctx, mode) => {
+    const { readFileSync } = await import('node:fs');
+    const path = await import('node:path');
+    const { fileURLToPath } = await import('node:url');
+    const __dirname = path.dirname(fileURLToPath(import.meta.url));
+    const hammerMinCode = readFileSync(path.resolve(__dirname, '..', '..', 'hammer.min.js'), 'utf8');
+
+    const browser = ctx.context.browser();
+    const context = await browser.newContext({
+        viewport: { width: 412, height: 915 },
+        deviceScaleFactor: 2,
+        isMobile: true,
+        hasTouch: true,
+        userAgent: mode === 'touchmouse-legacy'
+            ? 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36'
+            : 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Mobile Safari/537.36',
+    });
+
+    const consoleWarnings = [];
+    const pageErrors = [];
+
+    try {
+        if (mode !== 'pointer-modern') {
+            await context.addInitScript(() => {
+                delete window.PointerEvent;
+            });
+        }
+
+        const page = await context.newPage();
+        const cdp = await context.newCDPSession(page);
+        await cdp.send('Emulation.setTouchEmulationEnabled', {
+            enabled: true,
+            maxTouchPoints: 5,
+        });
+        await page.goto('about:blank');
+
+        page.on('console', (msg) => {
+            if (msg.type() === 'warning' || msg.type() === 'error') {
+                consoleWarnings.push(`[${msg.type()}] ${msg.text()}`);
+            }
+        });
+        page.on('pageerror', (err) => {
+            pageErrors.push(err.message);
+        });
+
+        const touchStart = (points) => cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points });
+        const touchMove = (points) => cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points });
+        const touchEnd = (remaining = []) => cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: remaining });
+
+        await page.setContent(
+            '<!doctype html><html><head><style>' +
+            'body { margin: 0; padding: 0; }' +
+            '#box { width: 360px; height: 360px; background: #eee; margin: 20px; }' +
+            '#scroller { width: 360px; height: 220px; overflow-y: auto; margin: 20px; border: 1px solid #999; }' +
+            '#scrollContent { width: 360px; height: 1200px; background: #fafafa; }' +
+            '#shadowHost { width: 360px; height: 140px; margin: 20px; }' +
+            '</style></head><body>' +
+            '<div id="box"></div>' +
+            '<div id="scroller"><div id="scrollContent"></div></div>' +
+            '<div id="shadowHost"><span id="slottedChild">Slotted</span></div>' +
+            '</body></html>',
+        );
+        await page.addScriptTag({ content: hammerMinCode });
+
+        const driverName = await page.evaluate(() => {
+            const el = document.getElementById('box');
+            window.__events = [];
+            const mc = new window.Hammer(el);
+            mc.get('pinch').set({ enable: true });
+            mc.get('rotate').set({ enable: true });
+            mc.get('pan').set({ direction: window.Hammer.DIRECTION_ALL });
+            mc.get('swipe').set({ direction: window.Hammer.DIRECTION_ALL });
+            mc.get('tap').requireFailure('doubletap');
+
+            const types = 'tap doubletap press pressup panstart panmove panend panright panleft swipe swipeleft swiperight pinchstart pinchmove pinchend rotatestart rotatemove rotateend';
+            mc.on(types, (ev) => {
+                window.__events.push({
+                    type: ev.type,
+                    isTrusted: !!(ev.srcEvent && ev.srcEvent.isTrusted),
+                    pointerType: ev.pointerType,
+                    deltaX: Math.round(ev.deltaX * 10) / 10,
+                    deltaTime: ev.deltaTime,
+                    velocityX: Math.round(ev.velocityX * 100) / 100,
+                    scale: Math.round(ev.scale * 100) / 100,
+                    rotation: Math.round(ev.rotation * 10) / 10,
+                });
+            });
+
+            const scroller = document.getElementById('scroller');
+            window.__scrollEvents = [];
+            const smc = new window.Hammer.Manager(scroller, {
+                recognizers: [[window.Hammer.Pan, { direction: window.Hammer.DIRECTION_HORIZONTAL }]],
+            });
+            smc.on('panstart panend panright panleft', (ev) => {
+                window.__scrollEvents.push(ev.type);
+            });
+
+            const host = document.getElementById('shadowHost');
+            const root = host.attachShadow({ mode: 'open' });
+            const inner = document.createElement('div');
+            inner.id = 'shadowInner';
+            inner.style.cssText = 'width:100%;height:100%;background:#ddd;';
+            inner.innerHTML = '<slot></slot>';
+            root.appendChild(inner);
+            window.__shadowEvents = [];
+            window.__composedDomEvents = [];
+            host.addEventListener('tap', (e) => {
+                window.__composedDomEvents.push({ type: e.type, composed: e.composed });
+            });
+            const shmc = new window.Hammer(inner, { domEvents: true });
+            shmc.on('tap', (ev) => {
+                window.__shadowEvents.push({
+                    type: ev.type,
+                    isTrusted: !!(ev.srcEvent && ev.srcEvent.isTrusted),
+                });
+            });
+
+            if (mc.input instanceof window.Hammer.PointerEventInput) {
+                return 'PointerEventInput';
+            }
+            if (mc.input instanceof window.Hammer.TouchMouseInput) {
+                return 'TouchMouseInput';
+            }
+            if (mc.input instanceof window.Hammer.TouchInput) {
+                return 'TouchInput';
+            }
+            return 'Other';
+        });
+
+        const clearEvents = () => page.evaluate(() => { window.__events.length = 0; });
+        const getEvents = () => page.evaluate(() => window.__events.slice());
+
+        // 1. Single tap
+        await clearEvents();
+        await touchStart([{ x: 120, y: 120, id: 1 }]);
+        await sleep(25);
+        await touchEnd();
+        await sleep(360);
+        const singleTap = await getEvents();
+
+        // 2. Double tap
+        await clearEvents();
+        await touchStart([{ x: 140, y: 140, id: 1 }]);
+        await sleep(20);
+        await touchEnd();
+        await sleep(60);
+        await touchStart([{ x: 142, y: 141, id: 2 }]);
+        await sleep(20);
+        await touchEnd();
+        await sleep(350);
+        const doubleTap = await getEvents();
+
+        // 3. Press + pressup
+        await clearEvents();
+        await touchStart([{ x: 150, y: 150, id: 1 }]);
+        await sleep(310);
+        await touchEnd();
+        await sleep(40);
+        const press = await getEvents();
+
+        // 4. Slow horizontal pan
+        await clearEvents();
+        await touchStart([{ x: 80, y: 180, id: 1 }]);
+        for (let i = 1; i <= 8; i++) {
+            await sleep(25);
+            await touchMove([{ x: 80 + i * 15, y: 180, id: 1 }]);
+        }
+        await sleep(60);
+        await touchEnd();
+        await sleep(30);
+        const pan = await getEvents();
+
+        // 5. Fast swipe right
+        await clearEvents();
+        await touchStart([{ x: 60, y: 200, id: 1 }]);
+        await sleep(10);
+        await touchMove([{ x: 130, y: 200, id: 1 }]);
+        await sleep(10);
+        await touchMove([{ x: 220, y: 200, id: 1 }]);
+        await sleep(10);
+        await touchEnd();
+        await sleep(30);
+        const swipe = await getEvents();
+
+        // 6. 2-finger pinch out
+        await clearEvents();
+        await touchStart([{ x: 160, y: 200, id: 1 }]);
+        await sleep(16);
+        await touchStart([{ x: 160, y: 200, id: 1 }, { x: 220, y: 200, id: 2 }]);
+        for (let p = 1; p <= 6; p++) {
+            await sleep(16);
+            await touchMove([
+                { x: 160 - p * 12, y: 200, id: 1 },
+                { x: 220 + p * 12, y: 200, id: 2 },
+            ]);
+        }
+        await touchEnd([{ x: 292, y: 200, id: 2 }]);
+        await sleep(16);
+        await touchEnd();
+        await sleep(30);
+        const pinch = await getEvents();
+
+        // 7. 2-finger rotate (~90deg CW)
+        await clearEvents();
+        const pt = (deg, id) => {
+            const rad = (deg * Math.PI) / 180;
+            return { x: Math.round(200 + 70 * Math.cos(rad)), y: Math.round(200 + 70 * Math.sin(rad)), id };
+        };
+        await touchStart([pt(0, 1)]);
+        await sleep(16);
+        await touchStart([pt(0, 1), pt(180, 2)]);
+        for (let deg = 15; deg <= 90; deg += 15) {
+            await sleep(16);
+            await touchMove([pt(deg, 1), pt(180 + deg, 2)]);
+        }
+        await touchEnd([pt(270, 2)]);
+        await sleep(16);
+        await touchEnd();
+        await sleep(30);
+        const rotate = await getEvents();
+
+        // 8. Native touch-action: pan-y vertical scroll + horizontal pan
+        const touchAction = await page.evaluate(() => document.getElementById('scroller').style.touchAction);
+        await touchStart([{ x: 180, y: 520, id: 1 }]);
+        for (let s = 1; s <= 6; s++) {
+            await sleep(16);
+            await touchMove([{ x: 180, y: 520 - s * 15, id: 1 }]);
+        }
+        await touchEnd();
+        await sleep(100);
+        const scrollTop = await page.evaluate(() => document.getElementById('scroller').scrollTop);
+
+        await touchStart([{ x: 80, y: 500, id: 2 }]);
+        for (let h = 1; h <= 6; h++) {
+            await sleep(16);
+            await touchMove([{ x: 80 + h * 18, y: 500, id: 2 }]);
+        }
+        await touchEnd();
+        await sleep(40);
+        const scrollEvents = await page.evaluate(() => window.__scrollEvents.slice());
+
+        // 9. Shadow DOM real hit-testing + composed DOM tap
+        const rect = await page.evaluate(() => {
+            const r = document.getElementById('shadowHost').getBoundingClientRect();
+            return { x: Math.round(r.left + 40), y: Math.round(r.top + 40) };
+        });
+        await touchStart([{ x: rect.x, y: rect.y, id: 1 }]);
+        await sleep(25);
+        await touchEnd();
+        await sleep(50);
+        const shadow = await page.evaluate(() => ({
+            shEvs: window.__shadowEvents.slice(),
+            domEvs: window.__composedDomEvents.slice(),
+        }));
+
+        await cdp.detach().catch(() => {});
+
+        return {
+            driverName,
+            singleTap,
+            doubleTap,
+            press,
+            pan,
+            swipe,
+            pinch,
+            rotate,
+            touchAction,
+            scrollTop,
+            scrollEvents,
+            shadow,
+            consoleWarnings,
+            pageErrors,
+        };
+    } finally {
+        await context.close();
+    }
+};
+
 export const pointerCommands = {
     realTouch,
     realPen,
@@ -305,4 +584,5 @@ export const pointerCommands = {
     realTap,
     realInputBatch,
     releaseCdpSession,
+    runMinifiedDriverE2e,
 };
