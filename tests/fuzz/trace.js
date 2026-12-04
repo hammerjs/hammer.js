@@ -57,7 +57,7 @@ export function runSyntheticTrace(el, actions, opts) {
     const active = opts?.active ?? new Map();
     const timeOffset = opts?.timeOffsetMs ?? 0;
     let timeDrift = 0;
-    const now = () => Math.max(1, performance.now() + timeOffset + timeDrift);
+    const now = () => Math.max(1, performance.now() + 1 + timeOffset + timeDrift);
     const hasActiveOfType = (pointerType) => {
         for (const p of active.values()) {
             if (p.pointerType === pointerType) {
