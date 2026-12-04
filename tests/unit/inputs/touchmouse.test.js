@@ -264,4 +264,35 @@ describe('Input: TouchMouseInput', function() {
         expect(manager.input._touchActiveAt, 'stale _touchActiveAt expires after DEDUP_TIMEOUT').toBe(0);
         expect(events, 'genuine mouse tap succeeds after dropped touchend expires').toEqual(['mouse']);
     });
+
+    it('emits INPUT_CANCEL when touch preempts an active mouse drag or a stale touch expires', function() {
+        manager = new Hammer.Manager(el, {
+            inputClass: Hammer.TouchMouseInput,
+            recognizers: [[Hammer.Pan, {threshold: 5}]]
+        });
+        var panEvents = utils.recordEvents(manager, 'panstart pancancel panend');
+        var noop = function() {};
+
+        // 1. Touch takeover during active mouse pan emits pancancel before starting touch gesture
+        manager.input.mouse.handler({type: 'mousedown', button: 0, buttons: 1, which: 1, clientX: 20, clientY: 20, target: el, preventDefault: noop});
+        manager.input.mouse.handler({type: 'mousemove', button: 0, buttons: 1, which: 1, clientX: 40, clientY: 20, target: el, preventDefault: noop});
+        var t1 = {identifier: 1, clientX: 100, clientY: 100, target: el};
+        var t1Move = {identifier: 1, clientX: 120, clientY: 100, target: el};
+        manager.input.touch.handler({type: 'touchstart', touches: [t1], changedTouches: [t1], target: el, preventDefault: noop});
+        manager.input.touch.handler({type: 'touchmove', touches: [t1Move], changedTouches: [t1Move], target: el, preventDefault: noop});
+        manager.input.touch.handler({type: 'touchend', touches: [], changedTouches: [t1Move], target: el, preventDefault: noop});
+        expect(panEvents, 'mouse pan cancelled before touch pan starts').toEqual(['panstart', 'pancancel', 'panstart', 'panend']);
+
+        // 2. Dropped touchend mid-pan emits pancancel when genuine mouse resumes after DEDUP_TIMEOUT
+        panEvents.length = 0;
+        var t2 = {identifier: 2, clientX: 50, clientY: 50, target: el};
+        var t2Move = {identifier: 2, clientX: 70, clientY: 50, target: el};
+        manager.input.touch.handler({type: 'touchstart', touches: [t2], changedTouches: [t2], target: el, preventDefault: noop});
+        manager.input.touch.handler({type: 'touchmove', touches: [t2Move], changedTouches: [t2Move], target: el, preventDefault: noop});
+        manager.input._touchActiveAt = Date.now() - ($H.DEDUP_TIMEOUT + 500);
+        manager.input.lastTouches.forEach(function(entry) { entry.t = Date.now() - ($H.DEDUP_TIMEOUT + 500); });
+        manager.input.mouse.handler({type: 'mousedown', button: 0, buttons: 1, which: 1, clientX: 200, clientY: 200, target: el, preventDefault: noop});
+        manager.input.mouse.handler({type: 'mouseup', button: 0, buttons: 0, which: 1, clientX: 200, clientY: 200, target: el, preventDefault: noop});
+        expect(panEvents, 'stale dropped touch pan cancelled when mouse resumes').toEqual(['panstart', 'pancancel']);
+    });
 });

@@ -46,6 +46,7 @@ inherit(TouchMouseInput, Input, {
             if (this._activeMouse) {
                 this.mouse.reset();
                 this._activeMouse = false;
+                cancelPrevSession(this, manager, INPUT_TYPE_MOUSE, inputData.srcEvent);
             }
         } else {
             var isActiveMouseContinuation = this._activeMouse && !(inputEvent & INPUT_START);
@@ -63,6 +64,7 @@ inherit(TouchMouseInput, Input, {
                 if ((t - this._touchActiveAt) > DEDUP_TIMEOUT) {
                     this._touchActiveAt = 0;
                     this.touch.reset();
+                    cancelPrevSession(this, manager, INPUT_TYPE_TOUCH, srcEvent);
                 } else {
                     this.mouse.reset();
                     this._activeMouse = false;
@@ -149,4 +151,16 @@ function isSyntheticEvent(eventData, t) {
         }
     }
     return false;
+}
+
+function cancelPrevSession(input, manager, pointerType, srcEvent) {
+    var prev = manager.session.prevInput;
+    if (prev && prev.pointers.length) {
+        input.callback(manager, INPUT_CANCEL, {
+            pointers: prev.pointers,
+            changedPointers: prev.pointers,
+            pointerType: pointerType,
+            srcEvent: srcEvent
+        });
+    }
 }
