@@ -78,7 +78,7 @@ export default defineConfig({
                 test: {
                     name: 'browser',
                     include: ['tests/{unit,e2e,fuzz}/**/*.test.js'],
-                    setupFiles: ['tests/helpers/setup-pointer.js'],
+                    setupFiles: ['tests/helpers/setup_pointer.js'],
                     // Reuse a single test iframe per browser instance: makes unit runs ~5x faster
                     // and avoids Chromium's rapid-iframe-teardown memory/crash issues (crbug/530892387).
                     isolate: false,
@@ -100,7 +100,7 @@ export default defineConfig({
                     name: 'browser-touch',
                     include: ['tests/unit/**/*.test.js'],
                     exclude: ['tests/unit/performance.test.js'],
-                    setupFiles: ['tests/helpers/setup-touch.js'],
+                    setupFiles: ['tests/helpers/setup_touch.js'],
                     isolate: false,
                     browser: {
                         enabled: true,
