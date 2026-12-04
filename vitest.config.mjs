@@ -39,6 +39,9 @@ function makeBrowserInstances() {
 }
 
 export default defineConfig({
+    optimizeDeps: {
+        include: ['fast-check'],
+    },
     define: {
         __PKG_VERSION__: JSON.stringify(pkg.version),
         __FUZZ_RUNS__: JSON.stringify(Number(process.env.FUZZ_RUNS) || 0),

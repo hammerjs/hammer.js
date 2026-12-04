@@ -117,7 +117,10 @@ export function buildTestBundle() {
     const pkg = readPkg();
     const files = expandSrcCore();
     const contents = files.map(readRel);
-    const body = contents.join('\n').replace(/\{\{PKG_VERSION\}\}/g, () => pkg.version);
+    const body = contents
+        .join('\n')
+        .replace(/\{\{PKG_VERSION\}\}/g, () => pkg.version)
+        .replace(/^var now = Date\.now;$/m, 'var now = function() { return Date.now(); };');
 
     const names = new Set();
     const re = /^(?:var|function)\s+([A-Za-z_$][A-Za-z0-9_$]*)/gm;

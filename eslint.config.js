@@ -23,6 +23,7 @@ var browserGlobals = {
     Event: 'readonly',
     EventTarget: 'readonly',
     CustomEvent: 'readonly',
+    FocusEvent: 'readonly',
     MouseEvent: 'readonly',
     TouchEvent: 'readonly',
     Touch: 'readonly',
@@ -32,7 +33,9 @@ var browserGlobals = {
     CSS: 'readonly',
     ShadowRoot: 'readonly',
     MutationObserver: 'readonly',
-    DOMRect: 'readonly'
+    DOMRect: 'readonly',
+    DOMException: 'readonly',
+    SVGElement: 'readonly'
 };
 
 var umdGlobals = {
