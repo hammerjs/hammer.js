@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gzipSync } from 'node:zlib';
+import { brotliCompressSync, gzipSync } from 'node:zlib';
 import MagicString, { Bundle } from 'magic-string';
 import UglifyJS from 'uglify-js';
 
@@ -127,8 +127,9 @@ export function buildDist() {
     const rawBytes = Buffer.byteLength(built, 'utf8');
     const minBytes = Buffer.byteLength(result.code, 'utf8');
     const gzBytes = gzipSync(result.code).length;
+    const brBytes = brotliCompressSync(result.code).length;
     console.log(
-        `Built hammer.js (${formatKb(rawBytes)}) -> hammer.min.js (${formatKb(minBytes)}, gzip ${formatKb(gzBytes)})`,
+        `Built hammer.js (${formatKb(rawBytes)}) -> hammer.min.js (${formatKb(minBytes)}, gzip ${formatKb(gzBytes)}, brotli ${formatKb(brBytes)})`,
     );
 }
 
