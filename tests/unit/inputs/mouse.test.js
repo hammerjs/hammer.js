@@ -42,7 +42,7 @@ describe('Input: MouseInput', function() {
         input.handler(me('mousemove', 10, 10));
         input.handler(me('mousedown', 10, 10, {button: 2, which: 3}));
         expect(calls.length, 'unpressed mousemove and non-left mousedown ignored').toBe(0);
-        expect(input.pressed, 'pressed remains false for non-left button').toBe(false);
+        expect(input._pressed, 'pressed remains false for non-left button').toBe(false);
 
         // Left-click start -> move -> end
         input.handler(me('mousedown', 10, 20));
@@ -50,14 +50,14 @@ describe('Input: MouseInput', function() {
         input.handler(me('mouseup', 30, 40));
         expect(calls.map(function(c) { return c.type; }), 'start, move, end dispatched').toEqual([$H.INPUT_START, $H.INPUT_MOVE, $H.INPUT_END]);
         expect(calls[0].data.pointerType, 'pointerType is mouse').toBe($H.INPUT_TYPE_MOUSE);
-        expect(input.pressed, 'pressed reset on mouseup').toBe(false);
+        expect(input._pressed, 'pressed reset on mouseup').toBe(false);
 
         // Move with which !== 1 ends an active press (e.g. released outside window)
         calls = [];
         input.handler(me('mousedown', 10, 10));
         input.handler(me('mousemove', 20, 20, {which: 0}));
         expect(calls.map(function(c) { return c.type; }), 'mousemove with which !== 1 converted to INPUT_END').toEqual([$H.INPUT_START, $H.INPUT_END]);
-        expect(input.pressed, 'pressed reset when which !== 1').toBe(false);
+        expect(input._pressed, 'pressed reset when which !== 1').toBe(false);
 
         // Standard W3C MouseEvent buttons bitmask when legacy ev.which === 0
         calls = [];
@@ -66,14 +66,14 @@ describe('Input: MouseInput', function() {
         input.handler(me('mousemove', 40, 10, {buttons: 3, which: 0}));
         input.handler(me('mousemove', 50, 10, {buttons: 0, which: 0}));
         expect(calls.map(function(c) { return c.type; }), 'mousemove with primary button bit stays INPUT_MOVE and buttons === 0 ends gesture').toEqual([$H.INPUT_START, $H.INPUT_MOVE, $H.INPUT_MOVE, $H.INPUT_END]);
-        expect(input.pressed, 'pressed reset once ev.buttons drops primary button').toBe(false);
+        expect(input._pressed, 'pressed reset once ev.buttons drops primary button').toBe(false);
 
         // buttons === 0 ends active drag even if legacy ev.which === 1
         calls = [];
         input.handler(me('mousedown', 10, 10, {buttons: 1, which: 1}));
         input.handler(me('mousemove', 25, 10, {buttons: 0, which: 1}));
         expect(calls.map(function(c) { return c.type; }), 'mousemove with buttons === 0 ends drag despite which === 1').toEqual([$H.INPUT_START, $H.INPUT_END]);
-        expect(input.pressed, 'pressed resets to false').toBe(false);
+        expect(input._pressed, 'pressed resets to false').toBe(false);
     });
 
     it('ignores non-primary mousedown/mouseup during an active left-button drag', function() {
@@ -92,12 +92,12 @@ describe('Input: MouseInput', function() {
         // Right-click down & up while left button remains held must not abort or release drag
         manager.input.handler(me('mousedown', 30, 10, {button: 2, buttons: 3, which: 3, target: el, preventDefault: base.preventDefault}));
         manager.input.handler(me('mouseup', 30, 10, {button: 2, buttons: 1, which: 3, target: el, preventDefault: base.preventDefault}));
-        expect(manager.input.pressed, 'pressed remains true after right-button release').toBe(true);
+        expect(manager.input._pressed, 'pressed remains true after right-button release').toBe(true);
 
         manager.input.handler(me('mousemove', 50, 10, base));
         manager.input.handler(me('mouseup', 50, 10, {buttons: 0, target: el, preventDefault: base.preventDefault}));
         expect(panEvents, 'left drag completes with panmove and panend').toEqual(['panstart', 'panmove', 'panend']);
-        expect(manager.input.pressed, 'pressed clears on primary button release').toBe(false);
+        expect(manager.input._pressed, 'pressed clears on primary button release').toBe(false);
     });
 
     it('cancels active press on blur and ignores blur while idle', function() {
@@ -113,8 +113,8 @@ describe('Input: MouseInput', function() {
         input.handler(me('mousedown', 15, 25));
         input.handler(me('mousemove', 40, 25));
         input.handler({type: 'blur'});
-        expect(input.pressed, 'MouseInput.pressed reset on blur').toBe(false);
-        expect(input.lastEv, 'MouseInput.lastEv cleared on blur').toBe(null);
+        expect(input._pressed, 'MouseInput.pressed reset on blur').toBe(false);
+        expect(input._lastEv, 'MouseInput.lastEv cleared on blur').toBe(null);
         expect(calls[2].type, 'MouseInput emits INPUT_CANCEL on blur').toBe($H.INPUT_CANCEL);
         expect(calls[2].x, 'MouseInput cancel preserves last pointer coordinates').toBe(40);
 
@@ -122,18 +122,18 @@ describe('Input: MouseInput', function() {
         calls = [];
         input.handler(me('mousedown', 15, 25));
         input.handler({type: 'dragstart', defaultPrevented: true});
-        expect(input.pressed, 'prevented dragstart keeps MouseInput active').toBe(true);
+        expect(input._pressed, 'prevented dragstart keeps MouseInput active').toBe(true);
         input.handler({type: 'dragstart', defaultPrevented: false});
-        expect(input.pressed, 'unprevented dragstart resets MouseInput').toBe(false);
+        expect(input._pressed, 'unprevented dragstart resets MouseInput').toBe(false);
         expect(calls[1].type, 'unprevented dragstart emits INPUT_CANCEL').toBe($H.INPUT_CANCEL);
 
         // Hidden visibilitychange cancels; visible ignored
         calls = [];
         input.handler(me('mousedown', 15, 25));
         input.handler({type: 'visibilitychange', target: {visibilityState: 'visible'}});
-        expect(input.pressed, 'visible visibilitychange keeps MouseInput active').toBe(true);
+        expect(input._pressed, 'visible visibilitychange keeps MouseInput active').toBe(true);
         input.handler({type: 'visibilitychange', target: {visibilityState: 'hidden'}});
-        expect(input.pressed, 'hidden visibilitychange resets MouseInput').toBe(false);
+        expect(input._pressed, 'hidden visibilitychange resets MouseInput').toBe(false);
         expect(calls[1].type, 'hidden visibilitychange emits INPUT_CANCEL').toBe($H.INPUT_CANCEL);
     });
 });

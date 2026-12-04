@@ -165,7 +165,7 @@ describe('Test recognizer enable', function() {
                 recognizers: [[Hammer.Press, {time: 20}]]
             }));
             var pressEvents = utils.recordEvents(mgr1, 'press');
-            mgr1.input.domHandler({type: 'pointerdown', pointerId: 1, pointerType: 'touch', button: 0, clientX: 10, clientY: 10, target: el});
+            mgr1.input._domHandler({type: 'pointerdown', pointerId: 1, pointerType: 'touch', button: 0, clientX: 10, clientY: 10, target: el});
             enabled = false;
 
             // 2. manager.stop(true) cancels pending Press and delayed Tap timers
@@ -201,7 +201,7 @@ describe('Test recognizer enable', function() {
 
             function sendTouch(type, x) {
                 var t = {identifier: 1, clientX: x, clientY: 10, target: el};
-                mgr3.input.domHandler({type: type, touches: [t], changedTouches: [t], target: el, preventDefault: function() {}});
+                mgr3.input._domHandler({type: type, touches: [t], changedTouches: [t], target: el, preventDefault: function() {}});
             }
             sendTouch('touchstart', 10);
             touchEnabled = false;
@@ -241,7 +241,7 @@ describe('Test recognizer enable', function() {
         };
 
         function sendPtr(type, id, x, pointerType, buttons) {
-            mgr.input.domHandler({
+            mgr.input._domHandler({
                 type: type,
                 pointerId: id,
                 pointerType: pointerType || 'mouse',
@@ -262,13 +262,13 @@ describe('Test recognizer enable', function() {
         // Re-enabling, starting a pointer, and disabling again triggers a fresh reset and prevents ghost tap
         enabled = true;
         sendPtr('pointerdown', 2, 10, 'mouse', 1);
-        expect(mgr.input.store.length, 'pointer tracked after re-enabling').toBe(1);
+        expect(mgr.input._store.length, 'pointer tracked after re-enabling').toBe(1);
 
         enabled = false;
         sendPtr('pointerup', 2, 10);
         sendPtr('pointermove', 2, 30);
         expect(resetCalls, 're-disabling resets active pointer once and ignores subsequent disabled moves').toBe(2);
-        expect(mgr.input.store.length, 're-disabling clears the active pointer from store').toBe(0);
+        expect(mgr.input._store.length, 're-disabling clears the active pointer from store').toBe(0);
 
         enabled = true;
         sendPtr('pointermove', 2, 30);
@@ -277,6 +277,6 @@ describe('Test recognizer enable', function() {
         // Static set({enable: false}) clears active store immediately
         sendPtr('pointerdown', 3, 10, 'touch', 1);
         mgr.set({enable: false});
-        expect(mgr.input.store.length, 'set({enable: false}) resets input store immediately').toBe(0);
+        expect(mgr.input._store.length, 'set({enable: false}) resets input store immediately').toBe(0);
     });
 });

@@ -70,16 +70,16 @@ describe('Input: Common (pointerTypes, lifecycle & passive listeners)', function
         var t1 = {identifier: 1, clientX: 10, clientY: 10, target: el};
         manager = new Hammer.Manager(el, {inputClass: Hammer.SingleTouchInput, recognizers: []});
         manager.input.handler({type: 'touchstart', currentTarget: el, touches: [t1], changedTouches: [t1]});
-        expect(manager.input.started, 'SingleTouchInput started before inputTarget change').toBe(true);
+        expect(manager.input._started, 'SingleTouchInput started before inputTarget change').toBe(true);
         manager.set({inputTarget: newTarget});
-        expect(manager.input.started, 'SingleTouchInput.started reset when inputTarget is updated').toBe(false);
+        expect(manager.input._started, 'SingleTouchInput.started reset when inputTarget is updated').toBe(false);
         manager.destroy();
 
         manager = new Hammer.Manager(el, {inputClass: Hammer.TouchInput, recognizers: []});
         manager.input.handler({type: 'touchstart', touches: [t1], changedTouches: [t1]});
-        expect(manager.input.targetIds[1], 'TouchInput tracked touch before inputTarget change').toBe(true);
+        expect(manager.input._targetIds[1], 'TouchInput tracked touch before inputTarget change').toBe(true);
         manager.set({inputTarget: newTarget});
-        expect(manager.input.targetIds[1], 'TouchInput.targetIds reset when inputTarget is updated').toBe(undefined);
+        expect(manager.input._targetIds[1], 'TouchInput.targetIds reset when inputTarget is updated').toBe(undefined);
     });
 
     it('MouseInput, PointerEventInput, and TouchMouseInput bind to options.inputTarget and rebind on Manager.set({inputTarget})', function() {
@@ -168,8 +168,8 @@ describe('Input: Common (pointerTypes, lifecycle & passive listeners)', function
             pe.handler({type: 'pointermove', pointerId: 1, pointerType: 'mouse', button: 0, clientX: 20, clientY: 10});
             mi.handler({type: 'mousedown', button: 0, which: 1, clientX: 10, clientY: 10});
             expect(calls.length, 'mouse events ignored when pointerTypes is ["touch"]').toBe(0);
-            expect(pe.store.length, 'ignored mouse pointer never enters PointerEventInput.store').toBe(0);
-            expect(mi.pressed, 'ignored mouse event never sets MouseInput.pressed').toBe(false);
+            expect(pe._store.length, 'ignored mouse pointer never enters PointerEventInput.store').toBe(0);
+            expect(mi._pressed, 'ignored mouse event never sets MouseInput.pressed').toBe(false);
 
             // Touch events are accepted
             pe.handler({type: 'pointerdown', pointerId: 2, pointerType: 'touch', button: 0, clientX: 10, clientY: 10});
@@ -196,8 +196,8 @@ describe('Input: Common (pointerTypes, lifecycle & passive listeners)', function
             ti.handler({type: 'touchstart', touches: [touchObj], changedTouches: [touchObj], target: el});
             sti.handler({type: 'touchstart', touches: [touchObj], changedTouches: [touchObj], target: el});
             expect(calls.length, 'TouchInput and SingleTouchInput ignore touch when pointerTypes is ["mouse"]').toBe(0);
-            expect(ti.targetIds[7], 'TouchInput does not record targetIds for disallowed touch').toBe(undefined);
-            expect(sti.started, 'SingleTouchInput does not set started for disallowed touch').toBe(false);
+            expect(ti._targetIds[7], 'TouchInput does not record targetIds for disallowed touch').toBe(undefined);
+            expect(sti._started, 'SingleTouchInput does not set started for disallowed touch').toBe(false);
         } finally {
             pe.destroy();
             mi.destroy();
@@ -221,13 +221,13 @@ describe('Input: Common (pointerTypes, lifecycle & passive listeners)', function
 
         manager.input.handler({type: 'pointerdown', pointerId: 1, pointerType: 'touch', isPrimary: true, button: 0, clientX: 10, clientY: 10, target: el});
         manager.input.handler({type: 'pointermove', pointerId: 1, pointerType: 'touch', isPrimary: true, button: 0, clientX: 30, clientY: 10, target: el});
-        expect(manager.input.store.length, 'touch pointer active before set({pointerTypes})').toBe(1);
+        expect(manager.input._store.length, 'touch pointer active before set({pointerTypes})').toBe(1);
 
         manager.set({pointerTypes: ['pen']});
-        expect(manager.input.store.length, 'set({pointerTypes}) clears active pointer store immediately').toBe(0);
+        expect(manager.input._store.length, 'set({pointerTypes}) clears active pointer store immediately').toBe(0);
 
         manager.input.handler({type: 'pointerup', pointerId: 1, pointerType: 'touch', isPrimary: true, button: 0, clientX: 30, clientY: 10, target: el});
-        expect(manager.input.store.length, 'store stays empty after ignored touch pointerup').toBe(0);
+        expect(manager.input._store.length, 'store stays empty after ignored touch pointerup').toBe(0);
 
         manager.input.handler({type: 'pointerdown', pointerId: 2, pointerType: 'pen', isPrimary: true, button: 0, clientX: 50, clientY: 50, target: el});
         manager.input.handler({type: 'pointerup', pointerId: 2, pointerType: 'pen', isPrimary: true, button: 0, clientX: 50, clientY: 50, target: el});

@@ -61,7 +61,7 @@ describe('Rotate Gesture', function() {
                 srcEvent: {target: el, timeStamp: t}
             };
             $H.computeInputData(manager, inp);
-            manager.session.prevInput = inp;
+            manager.session._prevInput = inp;
             return Math.round(inp.rotation);
         }
         function measureRotation(startPair, endPair) {

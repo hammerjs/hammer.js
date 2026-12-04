@@ -18,8 +18,8 @@ function MouseInput() {
     this._lazyWin = true;
     this._visChange = true;
 
-    this.pressed = false; // mousedown state
-    this.lastEv = null;
+    this._pressed = false; // mousedown state
+    this._lastEv = null;
 
     Input.apply(this, arguments);
 }
@@ -33,7 +33,7 @@ inherit(MouseInput, Input, {
         var cancel = checkWindowCancel(ev);
         if (cancel) {
             if (cancel > 0) {
-                var lastEv = this.lastEv;
+                var lastEv = this._lastEv;
                 this.reset();
                 if (lastEv) {
                     var blurArr = [lastEv];
@@ -43,7 +43,7 @@ inherit(MouseInput, Input, {
             return;
         }
         var eventType = MOUSE_INPUT_MAP[ev.type];
-        if (!this.pressed && !(eventType & INPUT_START)) {
+        if (!this._pressed && !(eventType & INPUT_START)) {
             return;
         }
         if (!isAllowedPointerType(this.manager, INPUT_TYPE_MOUSE)) {
@@ -62,8 +62,8 @@ inherit(MouseInput, Input, {
         if (eventType & INPUT_END) {
             this.reset();
         } else {
-            this.pressed = true;
-            this.lastEv = ev;
+            this._pressed = true;
+            this._lastEv = ev;
             bindWindowEvents(this);
         }
 
@@ -72,8 +72,8 @@ inherit(MouseInput, Input, {
     },
 
     reset: function() {
-        this.pressed = false;
-        this.lastEv = null;
+        this._pressed = false;
+        this._lastEv = null;
         unbindWindowEvents(this);
     }
 });

@@ -201,14 +201,14 @@ describe('Press Gesture', function() {
             press2.set({enable: true});
             press2.recognize(makePressInput());
             pan.state = $H.STATE_BEGAN;
-            manager.session.curRecognizer = pan;
+            manager.session._curRecognizer = pan;
 
             setTimeout(function() {
                 expect(events, 'pending Press timer does not fire when disabled or blocked by exclusive curRecognizer').toEqual([]);
                 expect(press._input, 'disabled press timer cleared _input via reset()').toBe(null);
 
                 // 4. Press._input is nulled after emitting
-                manager.session.curRecognizer = null;
+                manager.session._curRecognizer = null;
                 press2.set({time: 0});
                 press2.recognize(makePressInput());
                 expect(press2._input, 'Press._input is nulled after emitting press').toBe(null);

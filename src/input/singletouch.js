@@ -9,7 +9,7 @@ var SINGLE_TOUCH_WINDOW_EVENTS = 'touchstart touchmove touchend touchcancel';
 function SingleTouchInput() {
     this.evTarget = SINGLE_TOUCH_TARGET_EVENTS;
     this.evWin = SINGLE_TOUCH_WINDOW_EVENTS;
-    this.started = false;
+    this._started = false;
     this._lastEv = null;
 
     Input.apply(this, arguments);
@@ -31,11 +31,11 @@ inherit(SingleTouchInput, Input, {
         var isTargetStart = type === INPUT_START && ev.currentTarget === this.target;
         this._lastEv = isTargetStart ? ev : null;
         if (!isTargetStart) {
-            if (!this.started) {
+            if (!this._started) {
                 return;
             }
             if (type === INPUT_START && ev.touches.length === ev.changedTouches.length) {
-                this.started = false;
+                this._started = false;
                 this.manager.stop(true);
                 return;
             }
@@ -44,22 +44,22 @@ inherit(SingleTouchInput, Input, {
         var touches = normalizeSingleTouches(ev, type);
 
         if (isTargetStart) {
-            if (!this.started) {
-                this.manager.session.prevInput = null;
+            if (!this._started) {
+                this.manager.session._prevInput = null;
             }
-            this.started = true;
+            this._started = true;
         }
 
         // when done, reset the started state
         if ((type & (INPUT_END | INPUT_CANCEL)) && touches[0].length - touches[1].length === 0) {
-            this.started = false;
+            this._started = false;
         }
 
         emitInput(this, type, touches[0], touches[1], INPUT_TYPE_TOUCH, ev);
     },
 
     reset: function() {
-        this.started = false;
+        this._started = false;
         this._lastEv = null;
     }
 });

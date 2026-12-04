@@ -23,7 +23,7 @@ function QuickScaleRecognizer() {
 }
 
 function isQuickScaleBlocking(rec) {
-    if (rec.manager && rec.manager.session.stopped) {
+    if (rec.manager && rec.manager.session._stopped) {
         return false;
     }
     return rec._primeTimer !== null || (rec._armed && rec._ptrType !== INPUT_TYPE_MOUSE);

@@ -12,7 +12,7 @@ var DEDUP_TIMEOUT = 2500;
 var DEDUP_DISTANCE = 25;
 
 function TouchMouseInput() {
-    this.lastTouches = [];
+    this._lastTouches = [];
     this._activeMouse = false;
     this._touchActiveAt = 0;
 
@@ -107,7 +107,7 @@ inherit(TouchMouseInput, Input, {
     destroy: function destroy() {
         this._activeMouse = false;
         this._touchActiveAt = 0;
-        this.lastTouches.length = 0;
+        this._lastTouches.length = 0;
         this.touch.destroy();
         this.mouse.destroy();
     }
@@ -121,7 +121,7 @@ function resetMouse(input) {
 function recordTouches(eventType, eventData, t) {
     if (eventType & (INPUT_START | INPUT_END | INPUT_CANCEL)) {
         var changed = eventData.changedPointers;
-        var lts = this.lastTouches;
+        var lts = this._lastTouches;
         pruneLastTouches(lts, t);
         for (var i = 0; i < changed.length; i++) {
             var touch = changed[i];
@@ -142,10 +142,10 @@ function pruneLastTouches(lts, currentTime) {
 }
 
 function isSyntheticEvent(eventData, t) {
-    pruneLastTouches(this.lastTouches, t);
+    pruneLastTouches(this._lastTouches, t);
     var x = eventData.srcEvent.clientX, y = eventData.srcEvent.clientY;
-    for (var i = 0; i < this.lastTouches.length; i++) {
-        var lt = this.lastTouches[i];
+    for (var i = 0; i < this._lastTouches.length; i++) {
+        var lt = this._lastTouches[i];
         var dx = abs(x - lt.x), dy = abs(y - lt.y);
         if (dx <= DEDUP_DISTANCE && dy <= DEDUP_DISTANCE) {
             return true;
@@ -155,7 +155,7 @@ function isSyntheticEvent(eventData, t) {
 }
 
 function cancelPrevSession(input, manager, pointerType, srcEvent) {
-    var prev = manager.session.prevInput;
+    var prev = manager.session._prevInput;
     if (prev && prev.pointers.length) {
         emitInput(input, INPUT_CANCEL, prev.pointers, prev.pointers, pointerType, srcEvent);
     }

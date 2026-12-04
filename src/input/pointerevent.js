@@ -50,7 +50,7 @@ function PointerEventInput() {
     this.evWin = POINTER_WINDOW_EVENTS;
     this._lazyWin = true;
     this._visChange = true;
-    this.store = [];
+    this._store = [];
 
     Input.apply(this, arguments);
 }
@@ -62,7 +62,7 @@ inherit(PointerEventInput, Input, {
      */
     handler: function PEhandler(ev) {
         var manager = this.manager;
-        var store = this.store;
+        var store = this._store;
         var removePointer = false;
 
         var cancel = checkWindowCancel(ev);
@@ -156,7 +156,7 @@ inherit(PointerEventInput, Input, {
     },
 
     reset: function() {
-        this.store.length = 0;
+        this._store.length = 0;
         unbindWindowEvents(this);
     }
 });

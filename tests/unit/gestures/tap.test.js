@@ -237,7 +237,7 @@ describe('Tap Gesture', function() {
                 expect(tapsC.length, 'trailing INPUT_CANCEL still cancels pending multi-pointer tap').toBe(0);
                 expect(tapsD.length, 'dragging remaining finger cancels pending 2-finger tap').toBe(0);
                 expect(pansD.length, '1-finger Pan is allowed to start once trailing finger drags past threshold').toBe(1);
-                expect(pairD.dt.count, 'trailing drag resets partial 2-finger doubletap count').toBe(0);
+                expect(pairD.dt._count, 'trailing drag resets partial 2-finger doubletap count').toBe(0);
                 done();
             }, 80);
         });
@@ -258,9 +258,9 @@ describe('Tap Gesture', function() {
         tapAt(50, 50, 100);
         tapAt(100, 50, 130);
         expect(doubles.length, 'taps farther apart than posThreshold do not trigger doubletap').toBe(0);
-        expect(mgr.get('doubletap').count, 'count resets to 1 after posThreshold miss').toBe(1);
+        expect(mgr.get('doubletap')._count, 'count resets to 1 after posThreshold miss').toBe(1);
 
-        mgr.get('doubletap').pTime -= 200;
+        mgr.get('doubletap')._pTime -= 200;
         tapAt(100, 50, 400);
         expect(doubles.length, 'taps slower than interval do not trigger doubletap').toBe(0);
 
@@ -291,13 +291,13 @@ describe('Tap Gesture', function() {
             var fired2 = utils.recordEvents(mgr2, 'tap');
             utils.dispatchTap(localEl2, 50, 50);
             pan2.state = $H.STATE_BEGAN;
-            mgr2.session.curRecognizer = pan2;
+            mgr2.session._curRecognizer = pan2;
 
             setTimeout(function() {
                 expect(fired1.length, 'delayed tap timer aborts when recognizer enable callback returns false').toBe(0);
                 expect(st1._input, 'aborted delayed tap timer resets and clears _input').toBe(null);
                 expect(st1.state, 'aborted delayed tap timer transitions state out of STATE_BEGAN').toBe($H.STATE_FAILED);
-                expect(mgr1.session.curRecognizer, 'aborted delayed tap timer clears session.curRecognizer').toBe(null);
+                expect(mgr1.session._curRecognizer, 'aborted delayed tap timer clears session.curRecognizer').toBe(null);
                 expect(fired2.length, 'delayed tap timer aborts when exclusive curRecognizer is active').toBe(0);
                 done();
             }, 60);

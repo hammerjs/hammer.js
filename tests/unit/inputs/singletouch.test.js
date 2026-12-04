@@ -40,16 +40,16 @@ describe('Input: SingleTouchInput', function() {
 
         // Start with finger 1, add finger 2, move, lift finger 2, lift finger 1
         input.handler({type: 'touchstart', currentTarget: el, touches: [t1], changedTouches: [t1]});
-        expect(input.started, 'started set to true on touchstart').toBe(true);
+        expect(input._started, 'started set to true on touchstart').toBe(true);
 
         input.handler({type: 'touchstart', currentTarget: el, touches: [t1, t2], changedTouches: [t2]});
         input.handler({type: 'touchmove', touches: [t1, t2], changedTouches: [t1, t2]});
         input.handler({type: 'touchend', touches: [t1], changedTouches: [t2]});
-        expect(input.started, 'started remains true while another touch is still active').toBe(true);
+        expect(input._started, 'started remains true while another touch is still active').toBe(true);
         expect(calls[3].pointersLen, 'normalizeSingleTouches merges active and ended touches').toBe(2);
 
         input.handler({type: 'touchend', touches: [], changedTouches: [t1]});
-        expect(input.started, 'started reset when final touch ends').toBe(false);
+        expect(input._started, 'started reset when final touch ends').toBe(false);
         expect(calls[4].type, 'final touchend dispatched as INPUT_END').toBe($H.INPUT_END);
         expect(calls[4].pointerType, 'pointerType is touch').toBe($H.INPUT_TYPE_TOUCH);
 
@@ -57,7 +57,7 @@ describe('Input: SingleTouchInput', function() {
         calls = [];
         input.handler({type: 'touchstart', currentTarget: el, touches: [t1], changedTouches: [t1]});
         input.handler({type: 'touchcancel', touches: [], changedTouches: [t1]});
-        expect(input.started, 'started reset on touchcancel').toBe(false);
+        expect(input._started, 'started reset on touchcancel').toBe(false);
         expect(calls[1].type, 'touchcancel dispatched as INPUT_CANCEL').toBe($H.INPUT_CANCEL);
 
         // Sorts multi-touch pointers by identifier on start, move, and end to avoid 180deg end jump
@@ -92,7 +92,7 @@ describe('Input: SingleTouchInput', function() {
 
         // 1. Touch on unrelated sibling element must not activate SingleTouchInput on el
         utils.dispatchRawTouchEvent(sibling, 'start', 20, 20, 1);
-        expect(manager.input.started, 'touchstart on sibling does not activate SingleTouchInput').toBe(false);
+        expect(manager.input._started, 'touchstart on sibling does not activate SingleTouchInput').toBe(false);
         expect(inputCalls.length, 'touchstart on sibling does not emit hammer.input on el').toBe(0);
 
         // 2. Real bubbling touchstart only dispatches hammer.input and Press({time: 0}) once
@@ -116,11 +116,11 @@ describe('Input: SingleTouchInput', function() {
         // Dropped touchend leaves started=true; fresh touchstart on sibling must reset started and stop abandoned session
         shouldStop = false;
         utils.dispatchRawTouchEvent(el, 'start', 20, 20, 5);
-        expect(manager.input.started, 'target touchstart sets started = true').toBe(true);
+        expect(manager.input._started, 'target touchstart sets started = true').toBe(true);
         inputCalls = [];
         utils.dispatchRawTouchEvent(sibling, 'start', 80, 80, 6);
-        expect(manager.input.started, 'fresh unrelated touchstart self-heals stale started = true').toBe(false);
-        expect(manager.session.stopped, 'stale-session self-heal stops abandoned manager session').toBe($H.FORCED_STOP);
+        expect(manager.input._started, 'fresh unrelated touchstart self-heals stale started = true').toBe(false);
+        expect(manager.session._stopped, 'stale-session self-heal stops abandoned manager session').toBe($H.FORCED_STOP);
         expect(inputCalls.length, 'unrelated touchstart after dropped touchend is not dispatched to target').toBe(0);
 
         // Legitimate 2nd finger touching sibling while 1st finger is held on el still continues multi-touch
@@ -129,7 +129,7 @@ describe('Input: SingleTouchInput', function() {
         utils.dispatchRawTouchEvent(el, 'start', 20, 20, 7);
         inputCalls = [];
         manager.input.handler({type: 'touchstart', currentTarget: window, touches: [held, second], changedTouches: [second]});
-        expect(manager.input.started, '2nd-finger touchstart outside target preserves active multi-touch').toBe(true);
+        expect(manager.input._started, '2nd-finger touchstart outside target preserves active multi-touch').toBe(true);
         expect(inputCalls.length, '2nd-finger touchstart outside target dispatches INPUT_START').toBe(1);
 
         // Starting a fresh gesture on target while another finger rests outside target resets prior stopped session
@@ -145,7 +145,7 @@ describe('Input: SingleTouchInput', function() {
         });
         manager.input.handler({type: 'touchstart', currentTarget: el, touches: [outerResting, innerStart], changedTouches: [innerStart]});
         expect(sawIsFirst, 'starting on target while another finger rests outside sets isFirst = true').toBe(true);
-        expect(manager.session.stopped, 'prior session.stopped is cleared for the new gesture').toBe(undefined);
+        expect(manager.session._stopped, 'prior session.stopped is cleared for the new gesture').toBe(undefined);
 
         // Mid-gesture disable/re-enable leaves session.prevInput non-null while resetting started -> next start with resting outer finger still resets session
         manager.set({enable: false});
@@ -153,6 +153,6 @@ describe('Input: SingleTouchInput', function() {
         sawIsFirst = false;
         manager.input.handler({type: 'touchstart', currentTarget: el, touches: [outerResting, innerStart], changedTouches: [innerStart]});
         expect(sawIsFirst, 'fresh start with resting outer finger after mid-gesture disable/re-enable sets isFirst = true').toBe(true);
-        expect(manager.session.stopped, 'FORCED_STOP cleared on new gesture after mid-gesture disable/re-enable').toBe(undefined);
+        expect(manager.session._stopped, 'FORCED_STOP cleared on new gesture after mid-gesture disable/re-enable').toBe(undefined);
     });
 });

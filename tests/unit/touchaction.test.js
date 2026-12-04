@@ -152,7 +152,7 @@ describe('TouchAction', function() {
 
             // 2. touchAction: none prevents once distance >= 2
             expect(preventDefaultWith(manager, {offsetDirection: Hammer.DIRECTION_RIGHT, distance: 10}), 'touchAction none prevents default when moving').toBe(true);
-            expect(manager.session.prevented, 'session.prevented flag set').toBe(true);
+            expect(manager.session._prevented, 'session.prevented flag set').toBe(true);
 
             // 3. Subsequent events in same session always preventDefault
             expect(preventDefaultWith(manager, {offsetDirection: Hammer.DIRECTION_NONE, distance: 0, deltaTime: 10}), 'subsequent events in prevented session call preventDefault').toBe(true);
@@ -190,9 +190,9 @@ describe('TouchAction', function() {
 
         manager.touchAction.preventSrc(nonCancelableEvent);
         expect(preventCalls, 'preventSrc skips preventDefault when cancelable is false').toBe(0);
-        expect(!manager.session.prevented, 'session.prevented is not set when event is non-cancelable').toBeTruthy();
+        expect(!manager.session._prevented, 'session.prevented is not set when event is non-cancelable').toBeTruthy();
 
-        manager.session.prevented = true;
+        manager.session._prevented = true;
         manager.touchAction.preventDefaults({
             pointers: [{clientX: 80, clientY: 50}],
             distance: 30,
@@ -202,7 +202,7 @@ describe('TouchAction', function() {
         });
         expect(preventCalls, 'preventDefaults skips preventDefault when cancelable is false').toBe(0);
 
-        manager.session.prevented = false;
+        manager.session._prevented = false;
         manager.touchAction.preventSrc({
             cancelable: true,
             preventDefault: function() {
@@ -244,7 +244,7 @@ describe('TouchAction', function() {
             expect(el.style[$H.PREFIXED_TOUCH_ACTION], 'native "none" applied').toBe('none');
         }
         manager.set({touchAction: 'not-a-valid-touch-action'});
-        expect(manager.touchAction.appliedNative, 'appliedNative false after invalid touchAction').toBe(false);
+        expect(manager.touchAction._appliedNative, 'appliedNative false after invalid touchAction').toBe(false);
         if ($H.NATIVE_TOUCH_ACTION) {
             expect(el.style[$H.PREFIXED_TOUCH_ACTION], 'invalid touch-action value clears stale native inline style').toBe('');
         }
@@ -286,7 +286,7 @@ describe('TouchAction', function() {
             manager.session = {};
             manager.touchAction.set('none');
             manager.touchAction.set('pinch-zoom');
-            expect(manager.touchAction.appliedNative, 'appliedNative false for unsupported pinch-zoom').toBe(false);
+            expect(manager.touchAction._appliedNative, 'appliedNative false for unsupported pinch-zoom').toBe(false);
             if ($H.NATIVE_TOUCH_ACTION) {
                 expect(el.style[$H.PREFIXED_TOUCH_ACTION], 'stale native "none" cleared when falling back to JS polyfill').toBe('');
             }
@@ -326,7 +326,7 @@ describe('TouchAction', function() {
         // 1. document with touchAction: 'none'
         var docMgr = new Hammer.Manager(document, {recognizers: [], touchAction: 'none'});
         try {
-            expect(docMgr.touchAction.appliedNative, 'appliedNative is false for document target').toBe(false);
+            expect(docMgr.touchAction._appliedNative, 'appliedNative is false for document target').toBe(false);
             expect(preventDefaultWith(docMgr, {offsetDirection: Hammer.DIRECTION_RIGHT}), 'document target with touchAction "none" uses JS preventDefault polyfill').toBe(true);
         } finally {
             docMgr.destroy();
@@ -335,7 +335,7 @@ describe('TouchAction', function() {
         // 2. window with touchAction: 'pan-y'
         var winMgr = new Hammer.Manager(window, {recognizers: [], touchAction: 'pan-y'});
         try {
-            expect(winMgr.touchAction.appliedNative, 'appliedNative is false for window target').toBe(false);
+            expect(winMgr.touchAction._appliedNative, 'appliedNative is false for window target').toBe(false);
             expect(preventDefaultWith(winMgr, {offsetDirection: Hammer.DIRECTION_RIGHT}), 'window target with touchAction "pan-y" prevents horizontal drag').toBe(true);
 
             winMgr.session = {};
@@ -361,7 +361,7 @@ describe('TouchAction', function() {
                 inputClass: Hammer.TouchInput,
                 recognizers: [[PinchZoomOnlyRecognizer]]
             });
-            expect(manager.touchAction.appliedNative, 'unsupported pinch-zoom falls back to JS polyfill').toBe(false);
+            expect(manager.touchAction._appliedNative, 'unsupported pinch-zoom falls back to JS polyfill').toBe(false);
             expect(manager.input._touchOpts, 'compute -> unsupported pinch-zoom binds {passive: false}').toEqual({passive: false});
             manager.destroy();
             manager = null;
@@ -391,10 +391,10 @@ describe('TouchAction', function() {
                 recognizers: [[Hammer.Tap]]
             });
             try {
-                winTm.input.lastTouches.push({x: 50, y: 50, t: Date.now()});
+                winTm.input._lastTouches.push({x: 50, y: 50, t: Date.now()});
                 winTm.set({touchAction: 'none'});
                 expect(winTm.input.touch._touchOpts, 'TouchMouseInput child touch rebound to {passive: false}').toEqual({passive: false});
-                expect(winTm.input.lastTouches.length, 'TouchMouseInput passive rebind preserves lastTouches dedup history').toBe(1);
+                expect(winTm.input._lastTouches.length, 'TouchMouseInput passive rebind preserves lastTouches dedup history').toBe(1);
             } finally {
                 winTm.destroy();
             }
@@ -428,7 +428,7 @@ describe('TouchAction', function() {
         }
         manager.set({enable: false});
         expect(manager.touchAction.actions, 'disabled Manager clears resolved touchAction').toBe('');
-        expect(manager.touchAction.appliedNative, 'disabled Manager clears appliedNative').toBe(false);
+        expect(manager.touchAction._appliedNative, 'disabled Manager clears appliedNative').toBe(false);
         expect(manager.input._touchOpts, 'disabled Manager keeps touch listeners passive').toEqual({passive: true});
         if (taProp) {
             expect(el.style.getPropertyValue('touch-action'), 'disabled Manager restores original touch-action value').toBe('pan-x');

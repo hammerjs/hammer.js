@@ -57,30 +57,6 @@ function formatKb(bytes) {
     return `${(bytes / 1024).toFixed(2)} kB`;
 }
 
-const INTERNAL_PROPS = [
-    'appliedNative',
-    'baseRotation',
-    'baseScale',
-    'domHandler',
-    'firstMultiple',
-    'lastEv',
-    'lastTouches',
-    'offsetDelta',
-    'oldCssProps',
-    'oldTouchAction',
-    'oldTouchActionPriority',
-    'pCenter',
-    'pTime',
-    'prevDelta',
-    'startAngle',
-    'startDist',
-    'started',
-    'targetIds',
-    'velocitySamples',
-];
-
-const INTERNAL_PROP_REGEX = new RegExp(`^(_.*|${INTERNAL_PROPS.join('|')})$`);
-
 export function buildDist() {
     const pkg = readPkg();
     const files = ['src/hammer.prefix.js', ...expandSrcCore(), 'src/hammer.suffix.js'];
@@ -102,7 +78,7 @@ export function buildDist() {
                 properties: {
                     // Preserve `_super` (public Hammer.inherit hook) and `_timer`
                     // (read by tests/ios/harness_client.js when probing hammer.min.js quiescence).
-                    regex: INTERNAL_PROP_REGEX,
+                    regex: /^_/,
                     reserved: ['_super', '_timer'],
                     keep_quoted: true,
                 },

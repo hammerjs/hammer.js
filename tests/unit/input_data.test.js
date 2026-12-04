@@ -12,7 +12,7 @@ function feed(mgr, type, pointers, changed, t) {
         srcEvent: {target: el, timeStamp: t}
     };
     $H.computeInputData(mgr, inp);
-    mgr.session.prevInput = inp;
+    mgr.session._prevInput = inp;
     return inp;
 }
 
@@ -112,7 +112,7 @@ describe('Input Data & Session', function() {
         function stepDelta(type, x, y) {
             var inp = {eventType: type, center: {x: x, y: y}};
             $H.computeDeltaXY(session, inp);
-            session.prevInput = inp;
+            session._prevInput = inp;
             return inp;
         }
 
@@ -187,13 +187,13 @@ describe('Input Data & Session', function() {
         manager = new Hammer.Manager(el, {recognizers: []});
 
         utils.dispatchTouchEvent(el, 'start', 10, 10);
-        expect(manager.session.prevInput !== null, 'session.prevInput is populated during an active gesture').toBeTruthy();
+        expect(manager.session._prevInput !== null, 'session.prevInput is populated during an active gesture').toBeTruthy();
         utils.dispatchTouchEvent(el, 'end', 10, 10);
-        expect(manager.session.prevInput, 'session.prevInput is cleared to null after final INPUT_END').toBe(null);
+        expect(manager.session._prevInput, 'session.prevInput is cleared to null after final INPUT_END').toBe(null);
 
         utils.dispatchTouchEvent(el, 'start', 10, 10);
         utils.dispatchTouchEvent(el, 'cancel', 10, 10);
-        expect(manager.session.prevInput, 'session.prevInput is cleared to null after final INPUT_CANCEL').toBe(null);
+        expect(manager.session._prevInput, 'session.prevInput is cleared to null after final INPUT_CANCEL').toBe(null);
 
         // Throwing inside hammer.input on 2-finger start still populates session.prevInput for subsequent moves
         var shouldThrow = true;
@@ -208,9 +208,9 @@ describe('Input Data & Session', function() {
         try {
             utils.feedInput(manager, $H.INPUT_START, [f1, f2], [f1, f2], {target: el, timeStamp: 10});
         } catch (err) {}
-        expect(manager.session.prevInput !== null, 'session.prevInput updated even when hammer.input listener throws').toBeTruthy();
+        expect(manager.session._prevInput !== null, 'session.prevInput updated even when hammer.input listener throws').toBeTruthy();
         utils.feedInput(manager, $H.INPUT_MOVE, [f1, {pointerId: 2, clientX: 0, clientY: 100}], null, {target: el, timeStamp: 20});
-        expect(Math.round(manager.session.prevInput.rotation), 'subsequent 2-finger move computes rotation cleanly without throwing').toBe(90);
+        expect(Math.round(manager.session._prevInput.rotation), 'subsequent 2-finger move computes rotation cleanly without throwing').toBe(90);
     });
 
     it('distance and angle remain coherent with rebased deltaX/deltaY after 2->1 liftoff', function() {
@@ -290,7 +290,7 @@ describe('Input Data & Session', function() {
         });
         utils.feedPoint(manager, $H.INPUT_START, 10, 10, {target: el, timeStamp: 10});
         utils.feedPoint(manager, $H.INPUT_MOVE, 30, 10, {target: el, timeStamp: 20});
-        expect(manager.session.prevInput, 're-entrant final cancel is not overwritten by outer inputHandler').toBe(null);
+        expect(manager.session._prevInput, 're-entrant final cancel is not overwritten by outer inputHandler').toBe(null);
     });
 
     it('resolves slotted light-DOM targets inside closed ShadowRoot without Light DOM overhead', function() {

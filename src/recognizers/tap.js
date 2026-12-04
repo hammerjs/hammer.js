@@ -13,12 +13,12 @@ function TapRecognizer() {
 
     // previous time and center,
     // used for tap counting
-    this.pTime = null;
-    this.pCenter = false;
+    this._pTime = null;
+    this._pCenter = false;
 
     this._timer = null;
     this._input = null;
-    this.count = 0;
+    this._count = 0;
 }
 
 inherit(TapRecognizer, Recognizer, {
@@ -65,17 +65,17 @@ inherit(TapRecognizer, Recognizer, {
         // we only allow little movement
         // and we've reached an end event, so a tap is possible
         if (input.eventType === INPUT_END && validMovement && validTouchTime && validPointers) {
-            var validInterval = this.pTime === null || (input.timeStamp - this.pTime) < options.interval;
-            var validMultiTap = !this.pCenter || getDistance(this.pCenter, input.center) < options.posThreshold;
+            var validInterval = this._pTime === null || (input.timeStamp - this._pTime) < options.interval;
+            var validMultiTap = !this._pCenter || getDistance(this._pCenter, input.center) < options.posThreshold;
 
-            this.pTime = input.timeStamp;
-            this.pCenter = input.center;
+            this._pTime = input.timeStamp;
+            this._pCenter = input.center;
 
-            this.count = (validMultiTap && validInterval) ? this.count + 1 : 1;
+            this._count = (validMultiTap && validInterval) ? this._count + 1 : 1;
 
             // if tap count matches we have recognized it,
             // else it has began recognizing...
-            var tapCount = this.count % options.taps;
+            var tapCount = this._count % options.taps;
             if (tapCount === 0) {
                 this._input = input;
                 // no failing requirements, immediately trigger the tap event
@@ -97,7 +97,7 @@ inherit(TapRecognizer, Recognizer, {
                     }
                     this.state = STATE_RECOGNIZED;
                     this.tryEmit();
-                    if (this.manager && !this.manager.session.stopped && this.state === STATE_RECOGNIZED) {
+                    if (this.manager && !this.manager.session._stopped && this.state === STATE_RECOGNIZED) {
                         claimRecognizer(this.manager, this);
                     }
                 }, options.interval, this);
@@ -117,9 +117,9 @@ inherit(TapRecognizer, Recognizer, {
         this._timer = null;
         this._input = null;
         if (!keepCount) {
-            this.count = 0;
-            this.pTime = null;
-            this.pCenter = false;
+            this._count = 0;
+            this._pTime = null;
+            this._pCenter = false;
         }
     },
 
@@ -127,7 +127,7 @@ inherit(TapRecognizer, Recognizer, {
         if (this.state == STATE_RECOGNIZED) {
             var input = this._input;
             this._input = null;
-            input.tapCount = this.count;
+            input.tapCount = this._count;
             this.manager.emit(this.options.event, input);
         }
     }

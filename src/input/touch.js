@@ -7,7 +7,7 @@ var TOUCH_TARGET_EVENTS = 'touchstart touchmove touchend touchcancel';
  */
 function TouchInput() {
     this.evTarget = TOUCH_TARGET_EVENTS;
-    this.targetIds = {};
+    this._targetIds = {};
 
     Input.apply(this, arguments);
 }
@@ -27,7 +27,7 @@ inherit(TouchInput, Input, {
     },
 
     reset: function() {
-        this.targetIds = {};
+        this._targetIds = {};
     }
 });
 
@@ -40,14 +40,14 @@ inherit(TouchInput, Input, {
 function getTouches(ev, type) {
     var rawTouches = ev.touches;
     var rawChangedTouches = ev.changedTouches;
-    var targetIds = this.targetIds;
+    var targetIds = this._targetIds;
     var target = this.target;
 
     // when there is only one touch, the process can be simplified
     if (rawTouches.length === 1) {
         var singleTouch = rawTouches[0];
         if (type === INPUT_START) {
-            targetIds = this.targetIds = {};
+            targetIds = this._targetIds = {};
             targetIds[singleTouch.identifier] = true;
             var startArr = [singleTouch];
             return [startArr, startArr];
@@ -63,7 +63,7 @@ function getTouches(ev, type) {
     // purge leaked targetIds from earlier dropped touches
     if (type === INPUT_START) {
         if (rawTouches.length === rawChangedTouches.length) {
-            targetIds = this.targetIds = {};
+            targetIds = this._targetIds = {};
         } else {
             var trackedKeys = Object.keys(targetIds);
             if (trackedKeys.length) {

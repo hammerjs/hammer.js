@@ -42,7 +42,7 @@ describe('Pinch Gesture', function() {
             hammer.session = {};
             var startIn = {eventType: $H.INPUT_START, pointers: startPair, changedPointers: startPair, pointerType: 'touch', srcEvent: utils.createSrcEvent({target: el})};
             $H.computeInputData(hammer, startIn);
-            hammer.session.prevInput = startIn;
+            hammer.session._prevInput = startIn;
             var moveIn = {eventType: $H.INPUT_MOVE, pointers: endPair, changedPointers: endPair, pointerType: 'touch', srcEvent: utils.createSrcEvent({target: el})};
             $H.computeInputData(hammer, moveIn);
             return moveIn.scale;
@@ -73,7 +73,7 @@ describe('Pinch Gesture', function() {
         utils.feedInput(hammer, $H.INPUT_END, [p1Moved, p2Spread], null, {target: el, timeStamp: 50});
 
         expect(events, 'Pinch recognizes cleanly after 1-finger Pan cancels').toEqual(['panstart', 'pancancel', 'pinchstart', 'pinchout', 'pinchout', 'pinchend']);
-        expect(hammer.session.curRecognizer.options.event, 'curRecognizer transitions to pinch').toBe('pinch');
+        expect(hammer.session._curRecognizer.options.event, 'curRecognizer transitions to pinch').toBe('pinch');
     });
 
     it('Pinch with pointers: 0 enforces minimum 2 pointers and continues across 3->2 partial liftoff', function() {

@@ -77,7 +77,7 @@ describe('eventEmitter', function() {
         ee.off('testEvent2');
         ee.off('testEvent3', onEvent3);
         ee.off('testEvent3', onEvent1);
-        expect(ee.handlers.testEvent3, 'removing last handler deletes empty bucket').toBe(undefined);
+        expect(ee._handlers.testEvent3, 'removing last handler deletes empty bucket').toBe(undefined);
 
         ee.emit('testEvent1', inputData);
         ee.emit('testEvent2', inputData);

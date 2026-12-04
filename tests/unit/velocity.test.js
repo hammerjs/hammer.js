@@ -10,7 +10,7 @@ function feedInterval(session, eventType, timeStamp, deltaX, deltaY, extra) {
         srcEvent: {}
     }, extra);
     $H.computeIntervalInputData(session, inp);
-    session.prevInput = inp;
+    session._prevInput = inp;
     return inp;
 }
 
@@ -34,7 +34,7 @@ function feedFrame(session, eventType, timeStamp, deltaX, deltaY, x, y, domTimeS
         srcEvent: srcEvent
     };
     $H.computeIntervalInputData(session, inp);
-    session.prevInput = inp;
+    session._prevInput = inp;
     return inp;
 }
 
@@ -86,7 +86,7 @@ describe('Velocity Tracker', function() {
         feedInterval(s5, Hammer.INPUT_MOVE, 15, 30, 0);
         out = feedInterval(s5, Hammer.INPUT_CANCEL, 25, 30, 0);
         expect(out.velocity, 'INPUT_CANCEL zeroes velocity').toBe(0);
-        expect(s5.velocitySamples.length, 'INPUT_CANCEL clears velocity sample buffer').toBe(0);
+        expect(s5._velocitySamples.length, 'INPUT_CANCEL clears velocity sample buffer').toBe(0);
 
         // 7. velocitySamples buffer stays bounded at 32 samples under >250Hz continuous drags
         var s6 = {};
@@ -94,7 +94,7 @@ describe('Velocity Tracker', function() {
             var t = k * 3;
             out = feedInterval(s6, k === 0 ? Hammer.INPUT_START : Hammer.INPUT_MOVE, t, t * 1.0, 0);
         }
-        expect(s6.velocitySamples.length, 'velocitySamples capped at VELOCITY_HISTORY_CAPACITY (32)').toBe(32);
+        expect(s6._velocitySamples.length, 'velocitySamples capped at VELOCITY_HISTORY_CAPACITY (32)').toBe(32);
         expect(Math.abs(out.velocityX - 1.0) < 1e-6, 'velocity remains exact (1.0 px/ms) after ring buffer eviction').toBeTruthy();
     });
 
@@ -110,7 +110,7 @@ describe('Velocity Tracker', function() {
             {timeStamp: 5064, clientX: 108, clientY: 100},
             {timeStamp: 5068, clientX: 116, clientY: 100}
         ]);
-        expect(session.velocitySamples.length, 'all 3 sub-frame coalesced samples recorded after pause reset').toBe(3);
+        expect(session._velocitySamples.length, 'all 3 sub-frame coalesced samples recorded after pause reset').toBe(3);
         expect(Math.abs(moveInput.velocityX - 2.0) < 1e-6, 'exact 2.0 px/ms flick velocity recovered from coalesced events').toBeTruthy();
 
         // Out-of-order coalesced sample before last sample does not wipe buffer
@@ -119,7 +119,7 @@ describe('Velocity Tracker', function() {
             {timeStamp: 5072, clientX: 124, clientY: 100},
             {timeStamp: 5076, clientX: 132, clientY: 100}
         ]);
-        expect(session.velocitySamples.length, 'older coalesced sample skipped without wiping prior samples').toBe(5);
+        expect(session._velocitySamples.length, 'older coalesced sample skipped without wiping prior samples').toBe(5);
         expect(Math.abs(moveInput2.velocityX - 2.0) < 1e-6, 'velocity remains exact across frames with coalesced events').toBeTruthy();
 
         // Duplicate-position VSync srcEvent after coalesced samples preserves true hardware velocity
@@ -162,7 +162,7 @@ describe('Velocity Tracker', function() {
         feedFrame(session, Hammer.INPUT_MOVE, 132, 24, 0, 32, 0, 132.0, null, [{clientX: 32, clientY: 0}, {clientX: 16, clientY: 100}]);
         var f2Frame2 = feedFrame(session, Hammer.INPUT_MOVE, 132, 32, 0, 32, 100, 131.5, null, [{clientX: 32, clientY: 0}, {clientX: 32, clientY: 100}]);
         expect(f2Frame2.velocityX > 0.5, 'small staggered negative dt skips sample without wiping velocity to 0').toBeTruthy();
-        expect(session.velocitySamples.length >= 2, 'velocity sample buffer preserved across staggered hardware timestamp').toBeTruthy();
+        expect(session._velocitySamples.length >= 2, 'velocity sample buffer preserved across staggered hardware timestamp').toBeTruthy();
 
         // 2. Sub-millisecond positive 2-finger PointerEvent skew (0.05ms) does not spike velocity
         var skewSession = {};
@@ -207,7 +207,7 @@ describe('Velocity Tracker', function() {
             );
         }
 
-        var samples = session.velocitySamples;
+        var samples = session._velocitySamples;
         var span = samples[samples.length - 1].t - samples[0].t;
         expect(span >= 70, '1000Hz coalesced input preserves full window span (span=' + span + 'ms)').toBeTruthy();
         expect(Math.abs(out.velocityX - 1.5) < 1e-6, 'exact 1.5 px/ms velocityX preserved under 1000Hz decimation').toBeTruthy();
@@ -245,7 +245,7 @@ describe('Velocity Tracker', function() {
             {timeStamp: 4980, clientX: 130, clientY: 0},
             {timeStamp: 5020, clientX: 170, clientY: 0}
         ]);
-        expect(staleSession.velocitySamples[0].t, 'stale coalesced events >100ms old are skipped before buffering').toBe(4940);
+        expect(staleSession._velocitySamples[0].t, 'stale coalesced events >100ms old are skipped before buffering').toBe(4940);
         expect(Math.abs(staleMove.velocityX - 1.0) < 1e-6, 'velocityX computed cleanly from in-horizon coalesced samples').toBeTruthy();
 
         // 3. Coalesced PointerEvents are skipped on rebase INPUT_MOVE immediately after partial liftoff

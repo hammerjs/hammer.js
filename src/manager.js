@@ -12,10 +12,10 @@ function Manager(element, options) {
 
     this.options.inputTarget = this.options.inputTarget || element;
 
-    this.handlers = {};
+    this._handlers = {};
     this.session = {};
     this.recognizers = [];
-    this.oldCssProps = {};
+    this._oldCssProps = {};
     this._oldCssPriorities = {};
     this._evalOrder = null;
 
@@ -53,7 +53,7 @@ Manager.prototype = {
         var cssPropsChanged = options.cssProps !== undefined;
         if (cssPropsChanged) {
             restoreTouchActionStyle(this.touchAction);
-            this.touchAction.appliedNative = false;
+            this.touchAction._appliedNative = false;
             toggleCssProps(this, false);
         }
 
@@ -101,10 +101,10 @@ Manager.prototype = {
      * @param {Boolean} [force]
      */
     stop: function(force) {
-        var wasStopped = this.session.stopped;
-        this.session.stopped = force ? FORCED_STOP : (wasStopped || STOP);
+        var wasStopped = this.session._stopped;
+        this.session._stopped = force ? FORCED_STOP : (wasStopped || STOP);
         if (force) {
-            this.session.curRecognizer = null;
+            this.session._curRecognizer = null;
             each(this.recognizers, function(recognizer) {
                 recognizer.reset();
                 recognizer.state = STATE_POSSIBLE;
@@ -123,7 +123,7 @@ Manager.prototype = {
      */
     recognize: function(inputData) {
         var session = this.session;
-        if (session.stopped || !this.element) {
+        if (session._stopped || !this.element) {
             return;
         }
 
@@ -133,16 +133,16 @@ Manager.prototype = {
         // this holds the recognizer that is being recognized.
         // so the recognizer's state needs to be BEGAN, CHANGED, ENDED or RECOGNIZED
         // if no recognizer is detecting a thing, it is set to `null`
-        var curRecognizer = session.curRecognizer;
+        var curRecognizer = session._curRecognizer;
 
         // reset when the last recognizer is recognized, cancelled, or failed (promoting any active simultaneous sibling)
         if (!curRecognizer || (curRecognizer.state & (STATE_RECOGNIZED | STATE_CANCELLED | STATE_FAILED))) {
-            curRecognizer = session.curRecognizer = findActiveRecognizer(this, curRecognizer);
+            curRecognizer = session._curRecognizer = findActiveRecognizer(this, curRecognizer);
         }
 
         var order = getEvalOrder(this);
         for (var i = 0; i < order.length; i++) {
-            if (this.session !== session || session.stopped === FORCED_STOP) {
+            if (this.session !== session || session._stopped === FORCED_STOP) {
                 break;
             }
             var recognizer = order[i];
@@ -151,12 +151,12 @@ Manager.prototype = {
             }
             if (!isBlocked(this, recognizer, order, i)) {
                 recognizer.recognize(inputData);
-                curRecognizer = session.curRecognizer;
+                curRecognizer = session._curRecognizer;
                 if (curRecognizer === recognizer && (recognizer.state & (STATE_CANCELLED | STATE_FAILED))) {
-                    curRecognizer = session.curRecognizer = findActiveRecognizer(this, recognizer);
+                    curRecognizer = session._curRecognizer = findActiveRecognizer(this, recognizer);
                 } else if (!curRecognizer && recognizer.manager === this &&
                     (isActiveRecognizer(recognizer) || (recognizer.state & STATE_ENDED))) {
-                    curRecognizer = session.curRecognizer = recognizer;
+                    curRecognizer = session._curRecognizer = recognizer;
                 }
             } else {
                 recognizer.reset();
@@ -259,7 +259,7 @@ Manager.prototype = {
      * @returns {Manager} this
      */
     on: function(events, handler) {
-        var handlers = this.handlers;
+        var handlers = this._handlers;
         each(splitStr(events), function(event) {
             handlers[event] = handlers[event] || [];
             if (handlers[event].indexOf(handler) < 0) {
@@ -276,7 +276,7 @@ Manager.prototype = {
      * @returns {Manager} this
      */
     off: function(events, handler) {
-        var handlers = this.handlers;
+        var handlers = this._handlers;
         each(splitStr(events), function(event) {
             if (!handler) {
                 delete handlers[event];
@@ -300,7 +300,7 @@ Manager.prototype = {
      */
     emit: function(event, data) {
         var domEvents = this.options.domEvents;
-        var handlers = this.handlers[event];
+        var handlers = this._handlers[event];
         if (!domEvents && !handlers) {
             return;
         }
@@ -315,7 +315,7 @@ Manager.prototype = {
         // we also want to trigger dom events
         if (domEvents) {
             triggerDomEvent(event, data);
-            handlers = this.handlers[event];
+            handlers = this._handlers[event];
             if (!handlers) {
                 return;
             }
@@ -328,7 +328,7 @@ Manager.prototype = {
         handlers = handlers.slice();
         var i = 0;
         while (i < handlers.length && this.element) {
-            var cur = this.handlers[event];
+            var cur = this._handlers[event];
             if (cur && cur.indexOf(handlers[i]) > -1) {
                 handlers[i](data);
             }
@@ -355,7 +355,7 @@ Manager.prototype = {
         this.stop(true);
         this.recognizers.length = 0;
         this._evalOrder = null;
-        this.handlers = {};
+        this._handlers = {};
         this.session = {};
         this.input.destroy();
         this.input = null;
@@ -376,12 +376,12 @@ function getEvalOrder(manager) {
     var order = [];
     var visited = {};
     function visit(rec) {
-        if (visited[rec.id]) {
+        if (visited[rec._id]) {
             return;
         }
-        visited[rec.id] = true;
-        for (var j = 0; j < rec.requireFail.length; j++) {
-            var req = rec.requireFail[j];
+        visited[rec._id] = true;
+        for (var j = 0; j < rec._requireFail.length; j++) {
+            var req = rec._requireFail[j];
             if (req.manager === manager) {
                 visit(req);
             }
@@ -412,7 +412,7 @@ function isBlocked(manager, recognizer, order, processedCount) {
             return true;
         }
     }
-    var cur = manager.session.curRecognizer;
+    var cur = manager.session._curRecognizer;
     return !!(cur && cur !== recognizer &&
         isBlockingRecognizer(cur, 0, 1) &&
         !recognizer.canRecognizeWith(cur));
@@ -429,15 +429,15 @@ function findActiveRecognizer(manager, exclude) {
 }
 
 function claimRecognizer(manager, recognizer) {
-    var cur = manager.session.curRecognizer;
+    var cur = manager.session._curRecognizer;
     if (!cur || (cur.state & (STATE_RECOGNIZED | STATE_CANCELLED | STATE_FAILED))) {
-        manager.session.curRecognizer = recognizer;
+        manager.session._curRecognizer = recognizer;
     }
 }
 
 function releaseRecognizer(manager, recognizer) {
-    if (manager && manager.session.curRecognizer === recognizer) {
-        manager.session.curRecognizer = findActiveRecognizer(manager, recognizer);
+    if (manager && manager.session._curRecognizer === recognizer) {
+        manager.session._curRecognizer = findActiveRecognizer(manager, recognizer);
     }
 }
 
@@ -449,14 +449,14 @@ function detachRecognizerLinks(recognizer) {
     while (recognizer._requiredBy.length) {
         recognizer._requiredBy[0].dropRequireFailure(recognizer);
     }
-    while (recognizer.requireFail.length) {
-        recognizer.dropRequireFailure(recognizer.requireFail[0]);
+    while (recognizer._requireFail.length) {
+        recognizer.dropRequireFailure(recognizer._requireFail[0]);
     }
-    var simKeys = Object.keys(recognizer.simultaneous);
+    var simKeys = Object.keys(recognizer._simultaneous);
     for (var i = 0; i < simKeys.length; i++) {
-        delete recognizer.simultaneous[simKeys[i]].simultaneous[recognizer.id];
+        delete recognizer._simultaneous[simKeys[i]]._simultaneous[recognizer._id];
     }
-    recognizer.simultaneous = {};
+    recognizer._simultaneous = {};
 }
 
 /**
@@ -470,7 +470,7 @@ function toggleCssProps(manager, add) {
         return;
     }
     var style = element.style;
-    var oldCssProps = manager.oldCssProps;
+    var oldCssProps = manager._oldCssProps;
     var oldCssPriorities = manager._oldCssPriorities;
     var i, prop;
 
@@ -498,7 +498,7 @@ function toggleCssProps(manager, add) {
             prop = oldKeys[i];
             setCssProp(style, prop, oldCssProps[prop], oldCssPriorities[prop]);
         }
-        manager.oldCssProps = {};
+        manager._oldCssProps = {};
         manager._oldCssPriorities = {};
     }
 }
