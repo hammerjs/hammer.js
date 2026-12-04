@@ -8,19 +8,20 @@ var SINGLE_TOUCH_WINDOW_EVENTS = 'touchstart touchmove touchend touchcancel';
  * @param {Manager} manager
  * @param {InputCallback} callback
  */
-function SingleTouchInput() {
+function SingleTouchInput(manager, callback) {
     this.evTarget = SINGLE_TOUCH_TARGET_EVENTS;
     this.evWin = SINGLE_TOUCH_WINDOW_EVENTS;
     this._started = false;
     /** @type {TouchEvent|null} */
     this._lastEv = null;
 
-    Input.apply(this, arguments);
+    Input.call(this, manager, callback);
 }
 
 inherit(SingleTouchInput, Input, {
     /**
      * handle touch events
+     * @this {Input & { _started: boolean, _lastEv: TouchEvent|null }}
      * @param {TouchEvent} ev
      */
     handler: function TEhandler(ev) {

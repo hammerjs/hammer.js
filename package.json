@@ -34,6 +34,7 @@
     "magic-string": "^1.4.5",
     "playwright": "^1.65.2",
     "publint": "^0.3.25",
+    "typescript": "^7.0.2",
     "uglify-js": "^3.19.3",
     "vitest": "^5.1.2"
   },
@@ -54,7 +55,8 @@
   "scripts": {
     "dist": "node scripts/build.mjs",
     "build:test": "node scripts/build.mjs --test-only",
-    "lint": "npm run dist && eslint .",
+    "lint": "npm run dist && eslint . && npm run typecheck",
+    "typecheck": "tsc --noEmit",
     "test:node": "vitest run --project node",
     "test:unit": "npm run build:test && vitest run --project browser tests/unit",
     "test:unit:touch": "npm run build:test && vitest run --project browser-touch",
@@ -66,7 +68,7 @@
     "test:coverage": "npm run build:test && vitest run --project browser --project browser-touch --coverage",
     "test:browsers": "npm run dist && npm run build:test && VITEST_BROWSERS=chromium,firefox,webkit vitest run --project browser --project browser-touch",
     "test:watch": "npm run build:test && vitest --project browser tests/unit",
-    "test": "node scripts/build.mjs --all && eslint . && publint && vitest run",
+    "test": "node scripts/build.mjs --all && eslint . && tsc --noEmit && publint && vitest run",
     "build": "npm test",
     "prepack": "npm run dist"
   }

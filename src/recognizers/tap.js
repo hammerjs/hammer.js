@@ -16,8 +16,8 @@
  * @extends Recognizer
  * @param {TapOptions} [options]
  */
-function TapRecognizer() {
-    Recognizer.apply(this, arguments);
+function TapRecognizer(options) {
+    Recognizer.call(this, options);
 
     // previous time and center,
     // used for tap counting
@@ -55,6 +55,7 @@ inherit(TapRecognizer, Recognizer, {
 
     /**
      * evaluate input timing, movement, and multi-tap counting for tap recognition
+     * @this {Recognizer & { _pTime: number|null, _pCenter: Point|false, _count: number }}
      * @param {HammerInput} input
      * @returns {RecognizerState}
      */

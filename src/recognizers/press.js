@@ -7,8 +7,8 @@
  * @extends Recognizer
  * @param {PressOptions} [options]
  */
-function PressRecognizer() {
-    Recognizer.apply(this, arguments);
+function PressRecognizer(options) {
+    Recognizer.call(this, options);
 
     /** @type {number|null} */
     this._timer = null;
@@ -35,6 +35,7 @@ inherit(PressRecognizer, Recognizer, {
 
     /**
      * evaluate input movement, pointer count, and hold timer for press recognition
+     * @this {Recognizer}
      * @param {HammerInput} input
      * @returns {RecognizerState}
      */

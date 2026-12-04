@@ -1,3 +1,4 @@
+/** @type {Record<string, InputEventType>} */
 var POINTER_INPUT_MAP = {
     pointerdown: INPUT_START,
     pointermove: INPUT_MOVE,
@@ -22,7 +23,7 @@ var POINTER_ELEMENT_EVENTS = 'pointerdown';
 var POINTER_WINDOW_EVENTS = 'pointermove pointerup pointercancel lostpointercapture dragstart blur';
 
 // IE10 has prefixed support, and case-sensitive
-if (window.MSPointerEvent && !window.PointerEvent) {
+if (/** @type {any} */ (window).MSPointerEvent && !window.PointerEvent) {
     POINTER_ELEMENT_EVENTS = 'MSPointerDown';
     POINTER_WINDOW_EVENTS = 'MSPointerMove MSPointerUp MSPointerCancel dragstart blur';
 }
@@ -33,7 +34,7 @@ if (window.MSPointerEvent && !window.PointerEvent) {
  * @returns {PointerType}
  */
 function normalizePointerType(pointerType) {
-    return typeof pointerType === 'number' ? (IE10_POINTER_TYPE_ENUM[pointerType] || pointerType) : pointerType;
+    return typeof pointerType === 'number' ? (IE10_POINTER_TYPE_ENUM[pointerType] || /** @type {any} */ (pointerType)) : pointerType;
 }
 
 /**
@@ -58,7 +59,7 @@ function findPointerIndex(store, id) {
  * @param {Manager} manager
  * @param {InputCallback} callback
  */
-function PointerEventInput() {
+function PointerEventInput(manager, callback) {
     this.evTarget = POINTER_ELEMENT_EVENTS;
     this.evWin = POINTER_WINDOW_EVENTS;
     this._lazyWin = true;
@@ -66,13 +67,14 @@ function PointerEventInput() {
     /** @type {PointerEvent[]} */
     this._store = [];
 
-    Input.apply(this, arguments);
+    Input.call(this, manager, callback);
 }
 
 inherit(PointerEventInput, Input, {
     /**
      * handle pointer events
-     * @param {PointerEvent|Event} ev
+     * @this {Input & { _store: PointerEvent[] }}
+     * @param {PointerEvent} ev
      */
     handler: function PEhandler(ev) {
         var manager = this.manager;
@@ -171,6 +173,7 @@ inherit(PointerEventInput, Input, {
 
     /**
      * clear active tracked pointers and detach window listeners
+     * @this {Input & { _store: PointerEvent[] }}
      */
     reset: function() {
         this._store.length = 0;

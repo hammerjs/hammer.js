@@ -1,5 +1,7 @@
 var TOUCH_TARGET_EVENTS = 'touchstart touchmove touchend touchcancel';
 
+/** @typedef {Input & { _targetIds: Record<number, boolean> }} TouchInput */
+
 /**
  * Multi-user touch events input
  * @constructor
@@ -7,17 +9,18 @@ var TOUCH_TARGET_EVENTS = 'touchstart touchmove touchend touchcancel';
  * @param {Manager} manager
  * @param {InputCallback} callback
  */
-function TouchInput() {
+function TouchInput(manager, callback) {
     this.evTarget = TOUCH_TARGET_EVENTS;
     /** @type {Record<number, boolean>} */
     this._targetIds = {};
 
-    Input.apply(this, arguments);
+    Input.call(this, manager, callback);
 }
 
 inherit(TouchInput, Input, {
     /**
      * handle touch events scoped to the target element
+     * @this {TouchInput}
      * @param {TouchEvent} ev
      */
     handler: function MTEhandler(ev) {

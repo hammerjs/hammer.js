@@ -4,6 +4,10 @@
  *   tapThreshold?: number, posThreshold?: number, sensitivity?: number
  * }} QuickScaleOptions
  * @typedef {{ t: number, c: Point, p: PointerType }} PrimedTap
+ * @typedef {Recognizer & {
+ *   options: QuickScaleOptions, _tap: PrimedTap|null, _primeTimer: number|null,
+ *   _ptrType: PointerType|null, _anchor: Point|null, _anchorY: number, _scale: number
+ * }} QuickScaleRecognizer
  */
 
 /**
@@ -19,8 +23,8 @@
  * @extends Recognizer
  * @param {QuickScaleOptions} [options]
  */
-function QuickScaleRecognizer() {
-    Recognizer.apply(this, arguments);
+function QuickScaleRecognizer(options) {
+    Recognizer.call(this, options);
 
     /** @type {PrimedTap|null} */
     this._tap = null;
@@ -101,6 +105,7 @@ inherit(QuickScaleRecognizer, Recognizer, {
 
     /**
      * return preferred touch-action (`none` while primed or armed for touch/pen, `manipulation` otherwise)
+     * @this {QuickScaleRecognizer}
      * @returns {TouchActionValue[]}
      */
     getTouchAction: function() {
@@ -109,6 +114,7 @@ inherit(QuickScaleRecognizer, Recognizer, {
 
     /**
      * advance the priming-tap, armed-drag, and active-zoom state machine
+     * @this {QuickScaleRecognizer}
      * @param {HammerInput} input
      * @returns {RecognizerState}
      */
@@ -198,6 +204,7 @@ inherit(QuickScaleRecognizer, Recognizer, {
 
     /**
      * clear primed tap, timers, anchor, and scale, and release temporary touch-action blocking
+     * @this {QuickScaleRecognizer}
      */
     reset: function() {
         var wasBlocking = isQuickScaleBlocking(this);
@@ -214,6 +221,7 @@ inherit(QuickScaleRecognizer, Recognizer, {
 
     /**
      * lock `input.center` to the priming tap anchor, attach computed `scale`, and emit quickscale events
+     * @this {QuickScaleRecognizer}
      * @param {HammerInput} input
      */
     emit: function(input) {

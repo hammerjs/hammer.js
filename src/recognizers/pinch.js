@@ -7,8 +7,8 @@
  * @extends AttrRecognizer
  * @param {PinchOptions} [options]
  */
-function PinchRecognizer() {
-    AttrRecognizer.apply(this, arguments);
+function PinchRecognizer(options) {
+    AttrRecognizer.call(this, options);
 }
 
 inherit(PinchRecognizer, AttrRecognizer, {
@@ -32,7 +32,7 @@ inherit(PinchRecognizer, AttrRecognizer, {
     /**
      * check pointer count and scale delta against threshold
      * @param {HammerInput} input
-     * @returns {boolean}
+     * @returns {boolean|number}
      */
     attrTest: function(input) {
         return this._super.attrTest.call(this, input) &&

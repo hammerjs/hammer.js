@@ -76,6 +76,7 @@ TouchAction.prototype = {
 
     /**
      * set the touchAction value on the element or enable the polyfill
+     * @this {TouchAction}
      * @param {TouchActionValue} value
      * @param {boolean} [enabled]
      */
@@ -126,6 +127,7 @@ TouchAction.prototype = {
 
     /**
      * just re-set the touchAction value
+     * @this {TouchAction}
      * @param {boolean} [enabled]
      */
     update: function(enabled) {
@@ -134,6 +136,7 @@ TouchAction.prototype = {
 
     /**
      * cancel any pending commit and restore the original inline touch-action style
+     * @this {TouchAction}
      */
     destroy: function() {
         if (this._raf !== null) {

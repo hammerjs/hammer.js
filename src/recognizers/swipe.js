@@ -11,8 +11,8 @@
  * @extends AttrRecognizer
  * @param {SwipeOptions} [options]
  */
-function SwipeRecognizer() {
-    AttrRecognizer.apply(this, arguments);
+function SwipeRecognizer(options) {
+    AttrRecognizer.call(this, options);
 }
 
 inherit(SwipeRecognizer, AttrRecognizer, {

@@ -73,6 +73,7 @@ Recognizer.prototype = {
 
     /**
      * set options
+     * @this {Recognizer}
      * @param {RecognizerOptions} options
      * @returns {Recognizer}
      */
@@ -91,6 +92,7 @@ Recognizer.prototype = {
 
     /**
      * recognize simultaneous with an other recognizer.
+     * @this {Recognizer}
      * @param {RecognizerRef|RecognizerRef[]} otherRecognizer
      * @returns {Recognizer} this
      */
@@ -100,16 +102,17 @@ Recognizer.prototype = {
         }
 
         var simultaneous = this._simultaneous;
-        otherRecognizer = getRecognizerByNameIfManager(otherRecognizer, this);
-        if (otherRecognizer && !simultaneous[otherRecognizer._id]) {
-            simultaneous[otherRecognizer._id] = otherRecognizer;
-            otherRecognizer.recognizeWith(this);
+        var other = getRecognizerByNameIfManager(otherRecognizer, this);
+        if (other && !simultaneous[other._id]) {
+            simultaneous[other._id] = other;
+            other.recognizeWith(this);
         }
         return this;
     },
 
     /**
      * drop the simultaneous link on both recognizers.
+     * @this {Recognizer}
      * @param {RecognizerRef|RecognizerRef[]} otherRecognizer
      * @returns {Recognizer} this
      */
@@ -118,16 +121,17 @@ Recognizer.prototype = {
             return this;
         }
 
-        otherRecognizer = getRecognizerByNameIfManager(otherRecognizer, this);
-        if (otherRecognizer) {
-            delete this._simultaneous[otherRecognizer._id];
-            delete otherRecognizer._simultaneous[this._id];
+        var other = getRecognizerByNameIfManager(otherRecognizer, this);
+        if (other) {
+            delete this._simultaneous[other._id];
+            delete other._simultaneous[this._id];
         }
         return this;
     },
 
     /**
      * recognizer can only run when an other is failing
+     * @this {Recognizer}
      * @param {RecognizerRef|RecognizerRef[]} otherRecognizer
      * @returns {Recognizer} this
      */
@@ -137,10 +141,10 @@ Recognizer.prototype = {
         }
 
         var requireFail = this._requireFail;
-        otherRecognizer = getRecognizerByNameIfManager(otherRecognizer, this);
-        if (otherRecognizer && requireFail.indexOf(otherRecognizer) === -1) {
-            requireFail.push(otherRecognizer);
-            otherRecognizer._requiredBy.push(this);
+        var other = getRecognizerByNameIfManager(otherRecognizer, this);
+        if (other && requireFail.indexOf(other) === -1) {
+            requireFail.push(other);
+            other._requiredBy.push(this);
             if (this.manager) {
                 this.manager._evalOrder = null;
             }
@@ -150,6 +154,7 @@ Recognizer.prototype = {
 
     /**
      * drop the requireFailure link. it does not remove the link on the other recognizer.
+     * @this {Recognizer}
      * @param {RecognizerRef|RecognizerRef[]} otherRecognizer
      * @returns {Recognizer} this
      */
@@ -158,18 +163,18 @@ Recognizer.prototype = {
             return this;
         }
 
-        otherRecognizer = getRecognizerByNameIfManager(otherRecognizer, this);
-        if (otherRecognizer) {
-            var index = this._requireFail.indexOf(otherRecognizer);
+        var other = getRecognizerByNameIfManager(otherRecognizer, this);
+        if (other) {
+            var index = this._requireFail.indexOf(other);
             if (index > -1) {
                 this._requireFail.splice(index, 1);
                 if (this.manager) {
                     this.manager._evalOrder = null;
                 }
             }
-            var depIndex = otherRecognizer._requiredBy.indexOf(this);
+            var depIndex = other._requiredBy.indexOf(this);
             if (depIndex > -1) {
-                otherRecognizer._requiredBy.splice(depIndex, 1);
+                other._requiredBy.splice(depIndex, 1);
             }
         }
         return this;
@@ -311,14 +316,14 @@ Recognizer.prototype = {
      * the actual recognizing happens in this method
      * @virtual
      * @param {HammerInput} inputData
-     * @returns {RecognizerState} STATE
+     * @returns {any} STATE
      */
     process: function(inputData) { },
 
     /**
      * return the preferred touch-action
      * @virtual
-     * @returns {TouchActionValue[]}
+     * @returns {any}
      */
     getTouchAction: function() { },
 
@@ -328,7 +333,7 @@ Recognizer.prototype = {
      * @virtual
      * @param {boolean} [keepPrimed] preserve cross-session primed state when a new gesture starts
      */
-    reset: function() { }
+    reset: function(keepPrimed) { }
 };
 
 /**
@@ -378,7 +383,7 @@ function getRecognizerByNameIfManager(otherRecognizer, recognizer) {
     if (manager) {
         return manager.get(otherRecognizer);
     }
-    return otherRecognizer;
+    return /** @type {Recognizer} */ (otherRecognizer);
 }
 
 /**

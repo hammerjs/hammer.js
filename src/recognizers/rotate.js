@@ -7,8 +7,8 @@
  * @extends AttrRecognizer
  * @param {RotateOptions} [options]
  */
-function RotateRecognizer() {
-    AttrRecognizer.apply(this, arguments);
+function RotateRecognizer(options) {
+    AttrRecognizer.call(this, options);
 }
 
 inherit(RotateRecognizer, AttrRecognizer, {
@@ -32,7 +32,7 @@ inherit(RotateRecognizer, AttrRecognizer, {
     /**
      * check pointer count and rotation delta against threshold
      * @param {HammerInput} input
-     * @returns {boolean}
+     * @returns {boolean|number}
      */
     attrTest: function(input) {
         return this._super.attrTest.call(this, input) &&

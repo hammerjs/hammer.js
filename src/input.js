@@ -19,11 +19,16 @@ function compareTouchIdentifier(a, b) {
     return a.identifier - b.identifier;
 }
 
+/** @type {1} */
 var INPUT_START = 1;
+/** @type {2} */
 var INPUT_MOVE = 2;
+/** @type {4} */
 var INPUT_END = 4;
+/** @type {8} */
 var INPUT_CANCEL = 8;
 
+/** @type {Record<string, InputEventType>} */
 var TOUCH_INPUT_MAP = {
     touchstart: INPUT_START,
     touchmove: INPUT_MOVE,
@@ -41,7 +46,9 @@ var DIRECTION_HORIZONTAL = DIRECTION_LEFT | DIRECTION_RIGHT;
 var DIRECTION_VERTICAL = DIRECTION_UP | DIRECTION_DOWN;
 var DIRECTION_ALL = DIRECTION_HORIZONTAL | DIRECTION_VERTICAL;
 
+/** @type {[string, string]} */
 var PROPS_XY = ['x', 'y'];
+/** @type {[string, string]} */
 var PROPS_CLIENT_XY = ['clientX', 'clientY'];
 
 /**
@@ -61,7 +68,7 @@ function Input(manager, callback) {
     // so when disabled the input events are completely bypassed.
     this._domHandler = function(ev) {
         var enable = manager.options.enable;
-        if (typeof enable === TYPE_FUNCTION ? enable.call(manager, manager) : enable) {
+        if (typeof enable === TYPE_FUNCTION ? /** @type {(m: Manager) => boolean} */ (enable).call(manager, manager) : enable) {
             manager._wasDisabled = false;
             self.handler(ev);
         } else if (!manager._wasDisabled && manager.element) {
@@ -83,7 +90,7 @@ Input.prototype = {
      * @virtual
      * @param {Event} ev
      */
-    handler: function() { },
+    handler: function(ev) { },
 
     /**
      * clear any tracked active pointer state
@@ -93,6 +100,7 @@ Input.prototype = {
 
     /**
      * bind the events
+     * @this {Input}
      */
     init: function() {
         var touchOpts = ((this.evTarget && this.evTarget.indexOf('touch') > -1) ||
@@ -108,6 +116,7 @@ Input.prototype = {
 
     /**
      * unbind the events
+     * @this {Input}
      */
     destroy: function() {
         this.reset();
@@ -156,7 +165,7 @@ function unbindWindowEvents(input) {
  * @param {PointerLike[]} pointers
  * @param {PointerLike[]} changedPointers
  * @param {PointerType} pointerType
- * @param {Event} srcEvent
+ * @param {SourceEvent} srcEvent
  */
 function emitInput(input, eventType, pointers, changedPointers, pointerType, srcEvent) {
     input.callback(input.manager, eventType, {
@@ -177,7 +186,7 @@ function checkWindowCancel(ev) {
     if (type !== 'blur' && type !== 'visibilitychange' && type !== 'dragstart') {
         return 0;
     }
-    if ((type === 'visibilitychange' && ev.target.visibilityState !== 'hidden') ||
+    if ((type === 'visibilitychange' && /** @type {Document} */ (ev.target).visibilityState !== 'hidden') ||
         (type === 'dragstart' && ev.defaultPrevented)) {
         return -1;
     }
@@ -259,7 +268,7 @@ function createInputInstance(manager) {
     } else {
         Type = TouchMouseInput;
     }
-    return new (Type)(manager, inputHandler);
+    return new (/** @type {any} */ (Type))(manager, inputHandler);
 }
 
 /**
@@ -277,9 +286,10 @@ function isAllowedPointerType(manager, pointerType) {
  * handle input events
  * @param {Manager} manager
  * @param {InputEventType} eventType
- * @param {RawInputData} input
+ * @param {RawInputData} rawInput
  */
-function inputHandler(manager, eventType, input) {
+function inputHandler(manager, eventType, rawInput) {
+    var input = /** @type {HammerInput} */ (rawInput);
     var pointersLen = input.pointers.length;
     var changedPointersLen = input.changedPointers.length;
     var isFirst = (eventType & INPUT_START && (!manager.session._prevInput || pointersLen - changedPointersLen === 0));
@@ -360,7 +370,7 @@ function computeInputData(manager, input) {
             session._firstMultiple = {
                 p0: p0,
                 p1: p1,
-                _baseScale: prevForRebase ? (prevForRebase.scale || fm._baseScale) : 1,
+                _baseScale: prevForRebase ? (prevForRebase.scale || /** @type {FirstMultiple} */ (fm)._baseScale) : 1,
                 _baseRotation: prevForRebase ? prevForRebase.rotation : 0,
                 _startDist: startDist,
                 _startAngle: startDist ? getAngle(pointers[1], pointers[0]) : 0
@@ -438,7 +448,7 @@ function computeInputData(manager, input) {
     var srcEvent = input.srcEvent;
     var srcEventTarget = srcEvent.target;
     var path;
-    if (srcEventTarget && srcEventTarget.shadowRoot && srcEvent.composedPath) {
+    if (srcEventTarget && /** @type {Element} */ (srcEventTarget).shadowRoot && srcEvent.composedPath) {
         path = srcEvent.composedPath();
         srcEventTarget = path[0] || srcEventTarget;
     }

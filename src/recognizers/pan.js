@@ -7,8 +7,8 @@
  * @extends AttrRecognizer
  * @param {PanOptions} [options]
  */
-function PanRecognizer() {
-    AttrRecognizer.apply(this, arguments);
+function PanRecognizer(options) {
+    AttrRecognizer.call(this, options);
 }
 
 inherit(PanRecognizer, AttrRecognizer, {
@@ -39,7 +39,7 @@ inherit(PanRecognizer, AttrRecognizer, {
     /**
      * test whether movement passes the threshold in an allowed direction and update `input.direction`
      * @param {HammerInput} input
-     * @returns {boolean}
+     * @returns {boolean|number}
      */
     directionTest: function(input) {
         var options = this.options;
@@ -69,7 +69,7 @@ inherit(PanRecognizer, AttrRecognizer, {
     /**
      * check pointer count and either active state or initial threshold/direction lock
      * @param {HammerInput} input
-     * @returns {boolean}
+     * @returns {boolean|number}
      */
     attrTest: function(input) {
         return this._super.attrTest.call(this, input) &&

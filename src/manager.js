@@ -58,6 +58,7 @@ Manager.prototype = {
 
     /**
      * set options
+     * @this {Manager}
      * @param {ManagerOptions} options
      * @returns {Manager}
      */
@@ -110,6 +111,7 @@ Manager.prototype = {
      * stop recognizing for this session.
      * This session will be discarded, when a new [input]start event is fired.
      * When forced, the recognizer cycle is stopped immediately.
+     * @this {Manager}
      * @param {boolean} [force]
      */
     stop: function(force) {
@@ -130,6 +132,7 @@ Manager.prototype = {
      * run the recognizers!
      * called by the inputHandler function on every movement of the pointers (touches)
      * it walks through all the recognizers and tries to detect the gesture that is being made
+     * @this {Manager}
      * @param {HammerInput} inputData
      */
     recognize: function(inputData) {
@@ -161,12 +164,13 @@ Manager.prototype = {
 
     /**
      * get a recognizer by its event name.
+     * @this {Manager}
      * @param {RecognizerRef} recognizer
      * @returns {Recognizer|null}
      */
     get: function(recognizer) {
         if (recognizer instanceof Recognizer) {
-            return recognizer;
+            return /** @type {Recognizer} */ (recognizer);
         }
 
         var recognizers = this.recognizers;
@@ -181,6 +185,7 @@ Manager.prototype = {
     /**
      * add a recognizer to the manager
      * existing recognizers with the same event name will be removed
+     * @this {Manager}
      * @param {Recognizer|Recognizer[]} recognizer
      * @returns {Recognizer|Manager}
      */
@@ -214,6 +219,7 @@ Manager.prototype = {
 
     /**
      * remove a recognizer by name or instance
+     * @this {Manager}
      * @param {RecognizerRef|RecognizerRef[]} recognizer
      * @returns {Manager}
      */
@@ -247,6 +253,7 @@ Manager.prototype = {
 
     /**
      * bind event
+     * @this {Manager}
      * @param {string} events
      * @param {HammerListener} handler
      * @returns {Manager} this
@@ -264,6 +271,7 @@ Manager.prototype = {
 
     /**
      * unbind event, leave handler blank to remove all handlers
+     * @this {Manager}
      * @param {string} events
      * @param {HammerListener} [handler]
      * @returns {Manager} this
@@ -288,6 +296,7 @@ Manager.prototype = {
 
     /**
      * emit event to the listeners
+     * @this {Manager}
      * @param {string} event
      * @param {HammerInput} data
      */
@@ -332,6 +341,7 @@ Manager.prototype = {
     /**
      * destroy the manager and unbinds all events
      * it doesn't unbind dom events, that is the user own responsibility
+     * @this {Manager}
      */
     destroy: function() {
         if (!this.element) {
@@ -508,9 +518,9 @@ function triggerDomEvent(event, data) {
     /** @type {HammerDomEvent} */
     var gestureEvent;
     if (typeof win.Event === TYPE_FUNCTION) {
-        gestureEvent = new win.Event(event, DOM_EVENT_INIT);
+        gestureEvent = /** @type {HammerDomEvent} */ (new win.Event(event, DOM_EVENT_INIT));
     } else {
-        gestureEvent = win.document.createEvent('Event');
+        gestureEvent = /** @type {HammerDomEvent} */ (win.document.createEvent('Event'));
         gestureEvent.initEvent(event, true, true);
     }
     gestureEvent.gesture = data;

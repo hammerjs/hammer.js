@@ -6,8 +6,8 @@
  * @extends Recognizer
  * @param {AttrRecognizerOptions} [options]
  */
-function AttrRecognizer() {
-    Recognizer.apply(this, arguments);
+function AttrRecognizer(options) {
+    Recognizer.call(this, options);
 }
 
 inherit(AttrRecognizer, Recognizer, {

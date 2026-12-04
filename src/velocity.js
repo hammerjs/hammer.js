@@ -79,7 +79,7 @@ function computeIntervalInputData(session, input) {
  * ingest sub-frame coalesced PointerEvent samples for single-pointer moves
  * @param {VelocitySample[]} samples
  * @param {HammerInput} input
- * @param {PointerEvent|Event} srcEvent
+ * @param {SourceEvent} srcEvent
  * @param {number} timeStamp
  * @param {number} x
  * @param {number} y

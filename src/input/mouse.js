@@ -1,3 +1,4 @@
+/** @type {Record<string, InputEventType>} */
 var MOUSE_INPUT_MAP = {
     mousedown: INPUT_START,
     mousemove: INPUT_MOVE,
@@ -14,7 +15,7 @@ var MOUSE_WINDOW_EVENTS = 'mousemove mouseup dragstart blur';
  * @param {Manager} manager
  * @param {InputCallback} callback
  */
-function MouseInput() {
+function MouseInput(manager, callback) {
     this.evTarget = MOUSE_ELEMENT_EVENTS;
     this.evWin = MOUSE_WINDOW_EVENTS;
     this._lazyWin = true;
@@ -24,13 +25,14 @@ function MouseInput() {
     /** @type {MouseEvent|null} */
     this._lastEv = null;
 
-    Input.apply(this, arguments);
+    Input.call(this, manager, callback);
 }
 
 inherit(MouseInput, Input, {
     /**
      * handle mouse events
-     * @param {MouseEvent|Event} ev
+     * @this {Input & { _pressed: boolean, _lastEv: MouseEvent|null }}
+     * @param {MouseEvent} ev
      */
     handler: function MEhandler(ev) {
         var cancel = checkWindowCancel(ev);
@@ -76,6 +78,7 @@ inherit(MouseInput, Input, {
 
     /**
      * clear pressed mouse state and detach active window listeners
+     * @this {Input & { _pressed: boolean, _lastEv: MouseEvent|null }}
      */
     reset: function() {
         this._pressed = false;

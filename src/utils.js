@@ -1,4 +1,5 @@
 var VENDOR_PREFIXES = ['', 'webkit', 'Moz', 'MS', 'ms', 'o'];
+/** @type {'function'} */
 var TYPE_FUNCTION = 'function';
 
 var TEST_ELEMENT = typeof document.createElement === TYPE_FUNCTION ? document.createElement('div') : {};
@@ -28,7 +29,7 @@ var NON_PASSIVE_LISTENER_OPTIONS = SUPPORT_PASSIVE_EVENTS ? {passive: false} : f
 
 /**
  * set a timeout with a given scope
- * @param {function(): void} fn
+ * @param {() => void} fn
  * @param {number} timeout
  * @param {unknown} context
  * @returns {number}
@@ -43,8 +44,8 @@ function setTimeoutContext(fn, timeout, context) {
  * this is used by all the methods that accept a single and array argument.
  * @param {unknown} arg
  * @param {string} fn
- * @param {Record<string, function(*): *>} context
- * @returns {boolean}
+ * @param {Record<string, any>} context
+ * @returns {arg is any[]}
  */
 function invokeArrayArg(arg, fn, context) {
     if (Array.isArray(arg)) {
@@ -56,8 +57,8 @@ function invokeArrayArg(arg, fn, context) {
 
 /**
  * walk objects and arrays
- * @param {ArrayLike<unknown>|Record<string, unknown>|null|undefined} obj
- * @param {function(*, number|string, *): void} iterator
+ * @param {ArrayLike<any>|Record<string, any>|null|undefined} obj
+ * @param {(value: any, key: any, obj: any) => void} iterator
  * @param {unknown} [context]
  */
 function each(obj, iterator, context) {
@@ -67,17 +68,18 @@ function each(obj, iterator, context) {
         return;
     }
 
-    if (typeof obj.forEach === TYPE_FUNCTION) {
-        obj.forEach(iterator, context);
-    } else if (obj.length !== undefined) {
+    var target = /** @type {any} */ (obj);
+    if (typeof target.forEach === TYPE_FUNCTION) {
+        target.forEach(iterator, context);
+    } else if (target.length !== undefined) {
         i = 0;
-        while (i < obj.length) {
-            iterator.call(context, obj[i], i, obj);
+        while (i < target.length) {
+            iterator.call(context, target[i], i, target);
             i++;
         }
     } else {
-        for (i in obj) {
-            hasOwn.call(obj, i) && iterator.call(context, obj[i], i, obj);
+        for (i in target) {
+            hasOwn.call(target, i) && iterator.call(context, target[i], i, target);
         }
     }
 }
@@ -92,22 +94,22 @@ function each(obj, iterator, context) {
  */
 function deprecate(method, name, message) {
     var deprecationMessage = 'DEPRECATED METHOD: ' + name + '\n' + message;
-    return function() {
+    return /** @type {T} */ (/** @type {unknown} */ (function() {
         var con = window.console;
         var log = con && (con.warn || con.log);
         if (log) {
             log.call(con, deprecationMessage);
         }
         return method.apply(this, arguments);
-    };
+    }));
 }
 
 /**
  * extend object.
  * means that properties in dest will be overwritten by the ones in src.
- * @template {Record<string, *>} T
+ * @template {Record<string, any>} T
  * @param {T} target
- * @param {...(Record<string, *>|null|undefined)} sources
+ * @param {...(Record<string, any>|null|undefined)} sources
  * @returns {T} target
  */
 var assign = typeof Object.assign === TYPE_FUNCTION ? Object.assign : function assign(target) {
@@ -131,18 +133,19 @@ var assign = typeof Object.assign === TYPE_FUNCTION ? Object.assign : function a
 
 /**
  * copy own enumerable properties from `src` to `dest`, skipping defined keys when `merge` is true
- * @template {Record<string, *>} T
+ * @template {Record<string, any>} T
  * @param {T} dest
- * @param {Record<string, *>} src
+ * @param {Record<string, any>} src
  * @param {boolean} [merge=false]
  * @returns {T}
  */
 function extendObj(dest, src, merge) {
+    var target = /** @type {Record<string, any>} */ (dest);
     var keys = Object.keys(src);
     var i = 0;
     while (i < keys.length) {
-        if (!merge || dest[keys[i]] === undefined) {
-            dest[keys[i]] = src[keys[i]];
+        if (!merge || target[keys[i]] === undefined) {
+            target[keys[i]] = src[keys[i]];
         }
         i++;
     }
@@ -153,9 +156,9 @@ function extendObj(dest, src, merge) {
  * extend object.
  * means that properties in dest will be overwritten by the ones in src.
  * @deprecated Use `assign`.
- * @template {Record<string, *>} T
+ * @template {Record<string, any>} T
  * @param {T} dest
- * @param {Record<string, *>} src
+ * @param {Record<string, any>} src
  * @param {boolean} [merge=false]
  * @returns {T} dest
  */
@@ -167,9 +170,9 @@ var extend = deprecate(function extend(dest, src, merge) {
  * merge the values from src in the dest.
  * means that properties that exist in dest will not be overwritten by src
  * @deprecated Use `assign`.
- * @template {Record<string, *>} T
+ * @template {Record<string, any>} T
  * @param {T} dest
- * @param {Record<string, *>} src
+ * @param {Record<string, any>} src
  * @returns {T} dest
  */
 var merge = deprecate(function merge(dest, src) {
@@ -178,9 +181,9 @@ var merge = deprecate(function merge(dest, src) {
 
 /**
  * simple class inheritance
- * @param {new (...args: any[]) => any} child
- * @param {new (...args: any[]) => any} base
- * @param {Record<string, *>} [properties]
+ * @param {Function} child
+ * @param {Function} base
+ * @param {Record<string, any>} [properties]
  */
 function inherit(child, base, properties) {
     var baseP = base.prototype,
@@ -209,12 +212,14 @@ function bindFn(fn, context) {
 /**
  * let a boolean value also be a function that must return a boolean
  * the first item in args will be used as the context
- * @param {boolean|function(...*): boolean} val
- * @param {Array<*>} args
+ * @param {boolean|((...args: any[]) => boolean)} val
+ * @param {any[]} args
  * @returns {boolean}
  */
 function boolOrFn(val, args) {
-    return typeof val === TYPE_FUNCTION ? val.apply(args[0], args) : val;
+    return typeof val === TYPE_FUNCTION
+        ? /** @type {(...args: any[]) => boolean} */ (val).apply(args[0], args)
+        : /** @type {boolean} */ (val);
 }
 
 /**
@@ -222,7 +227,7 @@ function boolOrFn(val, args) {
  * @param {EventTarget} target
  * @param {string} types
  * @param {EventListener} handler
- * @param {ListenerOptions} [options=false]
+ * @param {ListenerOptions|undefined} options
  * @param {'addEventListener'|'removeEventListener'} method
  */
 function toggleEventListeners(target, types, handler, options, method) {
@@ -260,17 +265,19 @@ function removeEventListeners(target, types, handler, options) {
  * @returns {boolean} found
  */
 function hasParent(node, parent) {
-    while (node) {
-        if (node === parent) {
+    /** @type {any} */
+    var cur = node;
+    while (cur) {
+        if (cur === parent) {
             return true;
         }
-        if (node.window === node) {
+        if (cur.window === cur) {
             return false;
         }
-        node = node.assignedSlot ||
-            node.parentNode ||
-            (node.nodeType === 11 /* Node.DOCUMENT_FRAGMENT_NODE */ && node.host) ||
-            (node.nodeType === 9 /* Node.DOCUMENT_NODE */ && node.defaultView);
+        cur = cur.assignedSlot ||
+            cur.parentNode ||
+            (cur.nodeType === 11 /* Node.DOCUMENT_FRAGMENT_NODE */ && cur.host) ||
+            (cur.nodeType === 9 /* Node.DOCUMENT_NODE */ && cur.defaultView);
     }
     return false;
 }
@@ -283,7 +290,8 @@ function hasParent(node, parent) {
  * @returns {boolean}
  */
 function isInShadowTarget(target, ev, path) {
-    return !!(target.getRootNode && target.getRootNode().nodeType === 11 &&
+    var node = /** @type {Node} */ (target);
+    return !!(node.getRootNode && node.getRootNode().nodeType === 11 &&
         ev.composedPath && (path || ev.composedPath()).indexOf(target) > -1);
 }
 
@@ -299,7 +307,7 @@ function splitStr(str) {
 
 /**
  * get the prefixed property
- * @param {Record<string, *>|null|undefined} obj
+ * @param {Record<string, any>|null|undefined} obj
  * @param {string} property
  * @returns {string|undefined} prefixed
  */
@@ -336,13 +344,14 @@ function uniqueId() {
 /**
  * get the window object of an element
  * @param {EventTarget} element
- * @returns {Window}
+ * @returns {DomWindow}
  */
 function getWindowForElement(element) {
-    if (element.window === element) {
-        return element;
+    var el = /** @type {any} */ (element);
+    if (el.window === el) {
+        return el;
     }
-    var doc = element.ownerDocument || element;
+    var doc = el.ownerDocument || el;
     return doc.defaultView || window;
 }
 

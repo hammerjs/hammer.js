@@ -1,7 +1,13 @@
 var DEDUP_TIMEOUT = 2500;
 var DEDUP_DISTANCE = 25;
 
-/** @typedef {{ x: number, y: number, t: number }} RecordedTouch */
+/**
+ * @typedef {{ x: number, y: number, t: number }} RecordedTouch
+ * @typedef {Input & {
+ *   _lastTouches: RecordedTouch[], _activeMouse: boolean, _touchActiveAt: number,
+ *   touch: TouchInput, mouse: Input
+ * }} TouchMouseInput
+ */
 
 /**
  * Combined touch and mouse input
@@ -14,13 +20,13 @@ var DEDUP_DISTANCE = 25;
  * @param {Manager} manager
  * @param {InputCallback} callback
  */
-function TouchMouseInput() {
+function TouchMouseInput(manager, callback) {
     /** @type {RecordedTouch[]} */
     this._lastTouches = [];
     this._activeMouse = false;
     this._touchActiveAt = 0;
 
-    Input.apply(this, arguments);
+    Input.call(this, manager, callback);
 
     var handler = bindFn(this.handler, this);
     this.touch = new TouchInput(this.manager, handler);
@@ -31,6 +37,7 @@ function TouchMouseInput() {
 inherit(TouchMouseInput, Input, {
     /**
      * handle mouse and touch events
+     * @this {TouchMouseInput}
      * @param {Manager} manager
      * @param {InputEventType} inputEvent
      * @param {RawInputData} inputData
@@ -98,6 +105,7 @@ inherit(TouchMouseInput, Input, {
 
     /**
      * clear tracked active pointer state on child inputs
+     * @this {TouchMouseInput}
      */
     reset: function reset() {
         resetMouse(this);
