@@ -23,12 +23,7 @@ inherit(TouchInput, Input, {
             return;
         }
 
-        this.callback(this.manager, type, {
-            pointers: touches[0],
-            changedPointers: touches[1],
-            pointerType: INPUT_TYPE_TOUCH,
-            srcEvent: ev
-        });
+        emitInput(this, type, touches[0], touches[1], INPUT_TYPE_TOUCH, ev);
     },
 
     reset: function() {
@@ -95,15 +90,9 @@ function getTouches(ev, type) {
         var path;
         for (i = 0; i < rawChangedTouches.length; i++) {
             touch = rawChangedTouches[i];
-            if (hasParent(touch.target, target)) {
+            if (hasParent(touch.target, target) ||
+                (targetInShadow && ev.composedPath && (path = path || ev.composedPath()).indexOf(target) > -1)) {
                 targetIds[touch.identifier] = true;
-            } else if (targetInShadow && ev.composedPath) {
-                if (!path) {
-                    path = ev.composedPath();
-                }
-                if (path.indexOf(target) > -1) {
-                    targetIds[touch.identifier] = true;
-                }
             }
         }
     }

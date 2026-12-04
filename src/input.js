@@ -103,38 +103,8 @@ Input.prototype = {
         this.evEl && addEventListeners(this.element, this.evEl, this.domHandler);
         this.evTarget && addInputListeners(this.target, this.evTarget, this.domHandler, touchOpts);
         if (this.evWin && !this._lazyWin) {
-            this._bindWindowEvents();
+            bindWindowEvents(this);
         }
-    },
-
-    /**
-     * lazily attach window (and optional document visibilitychange) listeners for active gestures
-     */
-    _bindWindowEvents: function() {
-        if (this._evWinTarget || !this.evWin) {
-            return;
-        }
-        var win = getWindowForElement(this.target || this.element);
-        this._evWinTarget = win;
-        addInputListeners(win, this.evWin, this.domHandler, this._touchOpts);
-        if (this._visChange && win.document) {
-            win.document.addEventListener('visibilitychange', this.domHandler, false);
-        }
-    },
-
-    /**
-     * detach active window (and optional document visibilitychange) listeners
-     */
-    _unbindWindowEvents: function() {
-        var win = this._evWinTarget;
-        if (!win) {
-            return;
-        }
-        removeEventListeners(win, this.evWin, this.domHandler);
-        if (this._visChange && win.document) {
-            win.document.removeEventListener('visibilitychange', this.domHandler, false);
-        }
-        this._evWinTarget = null;
     },
 
     /**
@@ -144,9 +114,72 @@ Input.prototype = {
         this.reset();
         this.evEl && removeEventListeners(this.element, this.evEl, this.domHandler);
         this.evTarget && removeEventListeners(this.target, this.evTarget, this.domHandler);
-        this._unbindWindowEvents();
+        unbindWindowEvents(this);
     }
 };
+
+/**
+ * lazily attach window (and optional document visibilitychange) listeners for active gestures
+ * @param {Input} input
+ */
+function bindWindowEvents(input) {
+    if (input._evWinTarget || !input.evWin) {
+        return;
+    }
+    var win = getWindowForElement(input.target || input.element);
+    input._evWinTarget = win;
+    addInputListeners(win, input.evWin, input.domHandler, input._touchOpts);
+    if (input._visChange && win.document) {
+        win.document.addEventListener('visibilitychange', input.domHandler, false);
+    }
+}
+
+/**
+ * detach active window (and optional document visibilitychange) listeners
+ * @param {Input} input
+ */
+function unbindWindowEvents(input) {
+    var win = input._evWinTarget;
+    if (!win) {
+        return;
+    }
+    removeEventListeners(win, input.evWin, input.domHandler);
+    if (input._visChange && win.document) {
+        win.document.removeEventListener('visibilitychange', input.domHandler, false);
+    }
+    input._evWinTarget = null;
+}
+
+/**
+ * invoke input callback with normalized event payload
+ */
+function emitInput(input, eventType, pointers, changedPointers, pointerType, srcEvent) {
+    input.callback(input.manager, eventType, {
+        pointers: pointers,
+        changedPointers: changedPointers,
+        pointerType: pointerType,
+        srcEvent: srcEvent
+    });
+}
+
+/**
+ * classify window-level blur / visibilitychange / dragstart cancellation events
+ * @returns {Number} 0 if unrelated, -1 if ignored, 1 if active gesture should cancel
+ */
+function checkWindowCancel(input, ev) {
+    var type = ev.type;
+    if (type !== 'blur' && type !== 'visibilitychange' && type !== 'dragstart') {
+        return 0;
+    }
+    var visTarget = (ev.target && ev.target.visibilityState !== undefined)
+        ? ev.target
+        : (input._evWinTarget && input._evWinTarget.document);
+    if ((type === 'visibilitychange' && (!visTarget || visTarget.visibilityState !== 'hidden')) ||
+        (type === 'dragstart' && ev.defaultPrevented)) {
+        return -1;
+    }
+    return 1;
+}
 
 /**
  * bind input DOM listeners, applying passive touch options only to scroll-blocking touchstart/touchmove
@@ -359,27 +392,31 @@ function computeInputData(manager, input) {
     if (!firstMultiple) {
         input.scale = 1;
         input.rotation = 0;
-    } else if (isNewMultiple) {
-        input.scale = firstMultiple.baseScale;
-        input.rotation = firstMultiple.baseRotation;
-    } else if (prevInput && (input.eventType & (INPUT_END | INPUT_CANCEL))) {
-        input.scale = prevInput.scale;
-        input.rotation = prevInput.rotation;
     } else {
-        var endDist = getDistance(pointers[0], pointers[1], PROPS_CLIENT_XY);
-        var prevRot = prevInput.rotation;
-        if (!endDist) {
-            input.scale = firstMultiple.baseScale * (firstMultiple.startDist ? 0 : 1);
-            input.rotation = prevRot;
-        } else if (!firstMultiple.startDist) {
-            firstMultiple.startDist = endDist;
-            firstMultiple.startAngle = getAngle(pointers[1], pointers[0]);
-            input.scale = firstMultiple.baseScale;
-            input.rotation = firstMultiple.baseRotation;
+        var baseScale = firstMultiple.baseScale;
+        var baseRotation = firstMultiple.baseRotation;
+        if (isNewMultiple) {
+            input.scale = baseScale;
+            input.rotation = baseRotation;
+        } else if (prevInput && (input.eventType & (INPUT_END | INPUT_CANCEL))) {
+            input.scale = prevInput.scale;
+            input.rotation = prevInput.rotation;
         } else {
-            input.scale = firstMultiple.baseScale * (endDist / firstMultiple.startDist);
-            var targetRot = firstMultiple.baseRotation + getAngle(pointers[1], pointers[0]) - firstMultiple.startAngle;
-            input.rotation = prevRot + normalizeAngle(targetRot - prevRot);
+            var endDist = getDistance(pointers[0], pointers[1], PROPS_CLIENT_XY);
+            var prevRot = prevInput.rotation;
+            if (!endDist) {
+                input.scale = firstMultiple.startDist ? 0 : baseScale;
+                input.rotation = prevRot;
+            } else if (!firstMultiple.startDist) {
+                firstMultiple.startDist = endDist;
+                firstMultiple.startAngle = getAngle(pointers[1], pointers[0]);
+                input.scale = baseScale;
+                input.rotation = baseRotation;
+            } else {
+                input.scale = baseScale * (endDist / firstMultiple.startDist);
+                var targetRot = baseRotation + getAngle(pointers[1], pointers[0]) - firstMultiple.startAngle;
+                input.rotation = prevRot + normalizeAngle(targetRot - prevRot);
+            }
         }
     }
     if ((input.eventType & (INPUT_END | INPUT_CANCEL)) &&

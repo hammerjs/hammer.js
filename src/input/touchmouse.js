@@ -44,8 +44,7 @@ inherit(TouchMouseInput, Input, {
                 (inputData.pointers.length - inputData.changedPointers.length <= 0);
             this._touchActiveAt = isFinalTouch ? 0 : t;
             if (this._activeMouse) {
-                this.mouse.reset();
-                this._activeMouse = false;
+                resetMouse(this);
                 cancelPrevSession(this, manager, INPUT_TYPE_MOUSE, inputData.srcEvent);
             }
         } else {
@@ -55,8 +54,7 @@ inherit(TouchMouseInput, Input, {
                 srcEvent.sourceCapabilities.firesTouchEvents :
                 isSyntheticEvent.call(this, inputData, t));
             if (isFromTouch) {
-                this.mouse.reset();
-                this._activeMouse = false;
+                resetMouse(this);
                 return;
             }
             // Self-heal if an earlier touchend/touchcancel was dropped by the browser/OS
@@ -66,8 +64,7 @@ inherit(TouchMouseInput, Input, {
                     this.touch.reset();
                     cancelPrevSession(this, manager, INPUT_TYPE_TOUCH, srcEvent);
                 } else {
-                    this.mouse.reset();
-                    this._activeMouse = false;
+                    resetMouse(this);
                     return;
                 }
             }
@@ -99,10 +96,9 @@ inherit(TouchMouseInput, Input, {
      * clear tracked active pointer state on child inputs
      */
     reset: function reset() {
-        this._activeMouse = false;
+        resetMouse(this);
         this._touchActiveAt = 0;
         this.touch.reset();
-        this.mouse.reset();
     },
 
     /**
@@ -116,6 +112,11 @@ inherit(TouchMouseInput, Input, {
         this.mouse.destroy();
     }
 });
+
+function resetMouse(input) {
+    input.mouse.reset();
+    input._activeMouse = false;
+}
 
 function recordTouches(eventType, eventData, t) {
     if (eventType & (INPUT_START | INPUT_END | INPUT_CANCEL)) {
@@ -156,11 +157,6 @@ function isSyntheticEvent(eventData, t) {
 function cancelPrevSession(input, manager, pointerType, srcEvent) {
     var prev = manager.session.prevInput;
     if (prev && prev.pointers.length) {
-        input.callback(manager, INPUT_CANCEL, {
-            pointers: prev.pointers,
-            changedPointers: prev.pointers,
-            pointerType: pointerType,
-            srcEvent: srcEvent
-        });
+        emitInput(input, INPUT_CANCEL, prev.pointers, prev.pointers, pointerType, srcEvent);
     }
 }

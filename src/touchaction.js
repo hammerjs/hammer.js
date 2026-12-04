@@ -31,6 +31,7 @@ function TouchAction(manager, value) {
     this.manager = manager;
     this.actions = '';
     this.appliedNative = false;
+    this._flags = 0;
     this._raf = null;
     this.set(value);
 }
@@ -49,6 +50,24 @@ function scheduleTouchActionCommit(touchAction) {
     }
 }
 
+var TA_NONE = 1;
+var TA_PAN_X = 2;
+var TA_PAN_Y = 4;
+var TA_PINCH_ZOOM = 8;
+
+/**
+ * restore the original inline touch-action style on the element
+ * @param {TouchAction} touchAction
+ */
+function restoreTouchActionStyle(touchAction) {
+    var element = touchAction.manager.element;
+    if (touchAction.oldTouchAction !== undefined && element && element.style) {
+        setCssProp(element.style, PREFIXED_TOUCH_ACTION, touchAction.oldTouchAction, touchAction.oldTouchActionPriority);
+        touchAction.oldTouchAction = undefined;
+        touchAction.oldTouchActionPriority = '';
+    }
+}
+
 TouchAction.prototype = {
     constructor: TouchAction,
 
@@ -58,23 +77,21 @@ TouchAction.prototype = {
      * @param {Boolean} [enabled]
      */
     set: function(value, enabled) {
-        var isEnabled = enabled !== undefined ? enabled : boolOrFn(this.manager.options.enable, [this.manager]);
+        var manager = this.manager;
+        var isEnabled = enabled !== undefined ? enabled : boolOrFn(manager.options.enable, [manager]);
         var styleChanged = false;
         if (!isEnabled) {
             if (this.appliedNative) {
-                this._restoreStyle();
+                restoreTouchActionStyle(this);
                 this.appliedNative = false;
                 styleChanged = true;
             }
             this.actions = '';
-            this._hasNone = false;
-            this._hasPanX = false;
-            this._hasPanY = false;
-            this._hasPinchZoom = false;
-            if (styleChanged && this.manager.input) {
+            this._flags = 0;
+            if (styleChanged && manager.input) {
                 scheduleTouchActionCommit(this);
             }
-            syncTouchListeners(this.manager);
+            syncTouchListeners(manager);
             return;
         }
 
@@ -85,7 +102,7 @@ TouchAction.prototype = {
             value = this.compute();
         }
 
-        var element = this.manager.element;
+        var element = manager.element;
         if (element && element.style && supportsTouchAction(value)) {
             if (!this.appliedNative || this.actions !== value) {
                 if (this.oldTouchAction === undefined) {
@@ -99,20 +116,21 @@ TouchAction.prototype = {
             this.appliedNative = true;
         } else {
             if (this.appliedNative) {
-                this._restoreStyle();
+                restoreTouchActionStyle(this);
                 this.appliedNative = false;
                 styleChanged = true;
             }
-            this._hasNone = hasTouchActionToken(value, TOUCH_ACTION_NONE);
-            this._hasPanX = hasTouchActionToken(value, TOUCH_ACTION_PAN_X);
-            this._hasPanY = hasTouchActionToken(value, TOUCH_ACTION_PAN_Y);
-            this._hasPinchZoom = hasTouchActionToken(value, TOUCH_ACTION_PINCH_ZOOM);
+            this._flags =
+                (hasTouchActionToken(value, TOUCH_ACTION_NONE) ? TA_NONE : 0) |
+                (hasTouchActionToken(value, TOUCH_ACTION_PAN_X) ? TA_PAN_X : 0) |
+                (hasTouchActionToken(value, TOUCH_ACTION_PAN_Y) ? TA_PAN_Y : 0) |
+                (hasTouchActionToken(value, TOUCH_ACTION_PINCH_ZOOM) ? TA_PINCH_ZOOM : 0);
         }
         this.actions = value;
-        if (styleChanged && this.manager.input) {
+        if (styleChanged && manager.input) {
             scheduleTouchActionCommit(this);
         }
-        syncTouchListeners(this.manager);
+        syncTouchListeners(manager);
     },
 
     /**
@@ -124,18 +142,6 @@ TouchAction.prototype = {
     },
 
     /**
-     * restore the original inline touch-action style on the element
-     */
-    _restoreStyle: function() {
-        var element = this.manager.element;
-        if (this.oldTouchAction !== undefined && element && element.style) {
-            setCssProp(element.style, PREFIXED_TOUCH_ACTION, this.oldTouchAction, this.oldTouchActionPriority);
-            this.oldTouchAction = undefined;
-            this.oldTouchActionPriority = '';
-        }
-    },
-
-    /**
      * cancel any pending commit and restore the original inline touch-action style
      */
     destroy: function() {
@@ -143,7 +149,7 @@ TouchAction.prototype = {
             window.cancelAnimationFrame(this._raf);
             this._raf = null;
         }
-        this._restoreStyle();
+        restoreTouchActionStyle(this);
         this.appliedNative = false;
     },
 
@@ -178,12 +184,13 @@ TouchAction.prototype = {
             return;
         }
 
-        var hasNone = this._hasNone;
-        var hasPanY = this._hasPanY;
-        var hasPanX = this._hasPanX;
+        var flags = this._flags;
+        var hasPanX = flags & TA_PAN_X;
+        var hasPanY = flags & TA_PAN_Y;
+        var hasPinchZoom = flags & TA_PINCH_ZOOM;
         var singlePointer = input.pointers.length === 1;
 
-        if (hasNone || (this._hasPinchZoom && !hasPanX && !hasPanY && singlePointer)) {
+        if ((flags & TA_NONE) || (hasPinchZoom && !hasPanX && !hasPanY && singlePointer)) {
             // do not prevent defaults if this is a tap gesture
             if (singlePointer && input.distance < 2 && input.deltaTime < 250) {
                 return;
@@ -191,7 +198,7 @@ TouchAction.prototype = {
             return this.preventSrc(srcEvent);
         }
 
-        if ((hasPanX && hasPanY) || (this._hasPinchZoom && !singlePointer)) {
+        if ((hasPanX && hasPanY) || (hasPinchZoom && !singlePointer)) {
             // `pan-x pan-y` allows all scrolling; `pinch-zoom` allows multi-pointer pinch
             return;
         }

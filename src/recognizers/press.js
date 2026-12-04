@@ -88,10 +88,7 @@ inherit(PressRecognizer, Recognizer, {
             var pressInput = this._input;
             this._input = null;
             this.state = STATE_BEGAN;
-            var cur = this.manager.session.curRecognizer;
-            if (!cur || (cur.state & (STATE_RECOGNIZED | STATE_CANCELLED | STATE_FAILED))) {
-                this.manager.session.curRecognizer = this;
-            }
+            claimRecognizer(this.manager, this);
             var elapsed = Math.max(0, now() - pressInput.timeStamp);
             pressInput.timeStamp += elapsed;
             pressInput.deltaTime += elapsed;

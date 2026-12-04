@@ -13,14 +13,46 @@
 function QuickScaleRecognizer() {
     Recognizer.apply(this, arguments);
 
-    this._tapTime = null;
-    this._tapCenter = null;
-    this._tapPointerType = null;
+    this._tap = null;
     this._primeTimer = null;
     this._armed = false;
+    this._ptrType = null;
     this._anchor = null;
     this._anchorY = 0;
     this._scale = 1;
+}
+
+function isQuickScaleBlocking(rec) {
+    if (rec.manager && rec.manager.session.stopped) {
+        return false;
+    }
+    return rec._primeTimer !== null || (rec._armed && rec._ptrType !== INPUT_TYPE_MOUSE);
+}
+
+function clearPrimeTimer(rec) {
+    if (rec._primeTimer !== null) {
+        clearTimeout(rec._primeTimer);
+        rec._primeTimer = null;
+    }
+}
+
+function updateQuickScaleTouchAction(rec) {
+    if (rec.manager && rec.manager.touchAction) {
+        rec.manager.touchAction.update();
+    }
+}
+
+function disarmQuickScale(rec) {
+    var wasBlocking = isQuickScaleBlocking(rec);
+    rec._armed = false;
+    rec._ptrType = null;
+    if (wasBlocking) {
+        updateQuickScaleTouchAction(rec);
+    }
+}
+
+function computeQuickScale(rec, y) {
+    return Math.pow(2, (y - rec._anchorY) / rec.options.sensitivity);
 }
 
 inherit(QuickScaleRecognizer, Recognizer, {
@@ -38,56 +70,24 @@ inherit(QuickScaleRecognizer, Recognizer, {
         sensitivity: 150
     },
 
-    _isBlockingTouch: function() {
-        if (this.manager && this.manager.session.stopped) {
-            return false;
-        }
-        return this._primeTimer !== null || (this._armed && this._tapPointerType !== INPUT_TYPE_MOUSE);
-    },
-
     getTouchAction: function() {
-        return [this._isBlockingTouch() ? TOUCH_ACTION_NONE : TOUCH_ACTION_MANIPULATION];
-    },
-
-    _clearPrimeTimer: function() {
-        if (this._primeTimer !== null) {
-            clearTimeout(this._primeTimer);
-            this._primeTimer = null;
-        }
-    },
-
-    _updateTouchAction: function() {
-        if (this.manager && this.manager.touchAction) {
-            this.manager.touchAction.update();
-        }
-    },
-
-    _disarm: function() {
-        var wasBlocking = this._isBlockingTouch();
-        this._armed = false;
-        this._tapPointerType = null;
-        if (wasBlocking) {
-            this._updateTouchAction();
-        }
-    },
-
-    _computeScale: function(y) {
-        return Math.pow(2, (y - this._anchorY) / this.options.sensitivity);
+        return [isQuickScaleBlocking(this) ? TOUCH_ACTION_NONE : TOUCH_ACTION_MANIPULATION];
     },
 
     process: function(input) {
         var options = this.options;
         var eventType = input.eventType;
         var isSinglePointer = input.pointers.length === 1;
+        var center = input.center;
 
         if (this.state & (STATE_BEGAN | STATE_CHANGED)) {
             if ((eventType & INPUT_CANCEL) || !isSinglePointer) {
-                this._disarm();
+                disarmQuickScale(this);
                 return STATE_CANCELLED;
             }
-            this._scale = this._computeScale(input.center.y);
+            this._scale = computeQuickScale(this, center.y);
             if (eventType & INPUT_END) {
-                this._disarm();
+                disarmQuickScale(this);
                 return STATE_ENDED;
             }
             return STATE_CHANGED;
@@ -96,51 +96,46 @@ inherit(QuickScaleRecognizer, Recognizer, {
         if (this._armed) {
             if (eventType !== INPUT_MOVE || !isSinglePointer) {
                 this._anchor = null;
-                this._disarm();
+                disarmQuickScale(this);
                 return STATE_FAILED;
             }
             var threshold = options.threshold;
             if (input.distance > threshold) {
-                var absY = abs(input.deltaY);
+                var dy = input.deltaY;
+                var absY = abs(dy);
                 if (absY >= abs(input.deltaX)) {
-                    var signY = input.deltaY < 0 ? -1 : 1;
-                    this._anchorY = (input.center.y - input.deltaY) + signY * Math.min(absY, threshold);
-                    this._scale = this._computeScale(input.center.y);
+                    this._anchorY = (center.y - dy) + (dy < 0 ? -1 : 1) * Math.min(absY, threshold);
+                    this._scale = computeQuickScale(this, center.y);
                     return STATE_BEGAN;
                 }
                 this._anchor = null;
-                this._disarm();
+                disarmQuickScale(this);
                 return STATE_FAILED;
             }
             return STATE_PENDING;
         }
 
         if (eventType === INPUT_START) {
-            var tapTime = this._tapTime;
-            var tapCenter = this._tapCenter;
-            var tapPointerType = this._tapPointerType;
-            var wasBlocking = this._isBlockingTouch();
-            this._clearPrimeTimer();
-            this._tapTime = null;
-            this._tapCenter = null;
-            this._tapPointerType = null;
+            var tap = this._tap;
+            var wasBlocking = isQuickScaleBlocking(this);
+            clearPrimeTimer(this);
+            this._tap = null;
 
             var nextState = STATE_FAILED;
             if (isSinglePointer &&
-                tapTime !== null &&
-                tapCenter !== null &&
-                input.pointerType === tapPointerType &&
-                input.timeStamp >= tapTime &&
-                input.timeStamp - tapTime < options.interval &&
-                getDistance(input.center, tapCenter, PROPS_XY) < options.posThreshold) {
+                tap &&
+                input.pointerType === tap.p &&
+                input.timeStamp >= tap.t &&
+                input.timeStamp - tap.t < options.interval &&
+                getDistance(center, tap.c, PROPS_XY) < options.posThreshold) {
                 this._armed = true;
-                this._tapPointerType = tapPointerType;
-                this._anchor = tapCenter;
+                this._ptrType = tap.p;
+                this._anchor = tap.c;
                 this._scale = 1;
                 nextState = STATE_PENDING;
             }
-            if (wasBlocking !== this._isBlockingTouch()) {
-                this._updateTouchAction();
+            if (wasBlocking !== isQuickScaleBlocking(this)) {
+                updateQuickScaleTouchAction(this);
             }
             return nextState;
         }
@@ -151,16 +146,14 @@ inherit(QuickScaleRecognizer, Recognizer, {
             input.distance < options.tapThreshold &&
             input.deltaTime < options.time) {
             var pointerType = input.pointerType;
-            this._clearPrimeTimer();
-            this._tapTime = input.timeStamp;
-            this._tapCenter = {x: input.center.x, y: input.center.y};
-            this._tapPointerType = pointerType;
+            clearPrimeTimer(this);
+            this._tap = {t: input.timeStamp, c: {x: center.x, y: center.y}, p: pointerType};
             if (pointerType !== INPUT_TYPE_MOUSE) {
                 this._primeTimer = setTimeoutContext(function() {
                     this._primeTimer = null;
-                    this._updateTouchAction();
+                    updateQuickScaleTouchAction(this);
                 }, options.interval, this);
-                this._updateTouchAction();
+                updateQuickScaleTouchAction(this);
             }
         }
 
@@ -168,17 +161,16 @@ inherit(QuickScaleRecognizer, Recognizer, {
     },
 
     reset: function() {
-        var wasBlocking = this._isBlockingTouch();
-        this._clearPrimeTimer();
-        this._tapTime = null;
-        this._tapCenter = null;
-        this._tapPointerType = null;
+        var wasBlocking = isQuickScaleBlocking(this);
+        clearPrimeTimer(this);
+        this._tap = null;
         this._armed = false;
+        this._ptrType = null;
         this._anchor = null;
         this._anchorY = 0;
         this._scale = 1;
         if (wasBlocking) {
-            this._updateTouchAction();
+            updateQuickScaleTouchAction(this);
         }
     },
 

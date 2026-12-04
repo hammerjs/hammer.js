@@ -30,25 +30,15 @@ inherit(MouseInput, Input, {
      * @param {Object} ev
      */
     handler: function MEhandler(ev) {
-        if (ev.type === 'blur' || ev.type === 'visibilitychange' || ev.type === 'dragstart') {
-            var doc = this._evWinTarget && this._evWinTarget.document;
-            var visTarget = (ev.target && ev.target.visibilityState !== undefined) ? ev.target : doc;
-            if ((ev.type === 'visibilitychange' && (!visTarget || visTarget.visibilityState !== 'hidden')) ||
-                (ev.type === 'dragstart' && ev.defaultPrevented)) {
-                return;
-            }
-            var lastEv = this.lastEv;
-            this.pressed = false;
-            this.lastEv = null;
-            this._unbindWindowEvents();
-            if (lastEv) {
-                var blurArr = [lastEv];
-                this.callback(this.manager, INPUT_CANCEL, {
-                    pointers: blurArr,
-                    changedPointers: blurArr,
-                    pointerType: INPUT_TYPE_MOUSE,
-                    srcEvent: ev
-                });
+        var cancel = checkWindowCancel(this, ev);
+        if (cancel) {
+            if (cancel > 0) {
+                var lastEv = this.lastEv;
+                this.reset();
+                if (lastEv) {
+                    var blurArr = [lastEv];
+                    emitInput(this, INPUT_CANCEL, blurArr, blurArr, INPUT_TYPE_MOUSE, ev);
+                }
             }
             return;
         }
@@ -61,12 +51,7 @@ inherit(MouseInput, Input, {
         }
 
         // on start we want to have the left mouse button down
-        if (eventType & INPUT_START) {
-            if (ev.button !== 0) {
-                return;
-            }
-            this.pressed = true;
-        } else if (eventType & INPUT_END) {
+        if (eventType & (INPUT_START | INPUT_END)) {
             if (ev.button !== 0) {
                 return;
             }
@@ -75,26 +60,20 @@ inherit(MouseInput, Input, {
         }
 
         if (eventType & INPUT_END) {
-            this.pressed = false;
-            this.lastEv = null;
-            this._unbindWindowEvents();
+            this.reset();
         } else {
+            this.pressed = true;
             this.lastEv = ev;
-            this._bindWindowEvents();
+            bindWindowEvents(this);
         }
 
         var pointers = [ev];
-        this.callback(this.manager, eventType, {
-            pointers: pointers,
-            changedPointers: pointers,
-            pointerType: INPUT_TYPE_MOUSE,
-            srcEvent: ev
-        });
+        emitInput(this, eventType, pointers, pointers, INPUT_TYPE_MOUSE, ev);
     },
 
     reset: function() {
         this.pressed = false;
         this.lastEv = null;
-        this._unbindWindowEvents();
+        unbindWindowEvents(this);
     }
 });

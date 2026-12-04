@@ -61,26 +61,16 @@ inherit(PointerEventInput, Input, {
      * @param {Event} ev
      */
     handler: function PEhandler(ev) {
+        var manager = this.manager;
         var store = this.store;
         var removePointer = false;
 
-        if (ev.type === 'blur' || ev.type === 'visibilitychange' || ev.type === 'dragstart') {
-            var doc = this._evWinTarget && this._evWinTarget.document;
-            var visTarget = (ev.target && ev.target.visibilityState !== undefined) ? ev.target : doc;
-            if ((ev.type === 'visibilitychange' && (!visTarget || visTarget.visibilityState !== 'hidden')) ||
-                (ev.type === 'dragstart' && ev.defaultPrevented)) {
-                return;
-            }
-            if (store.length) {
+        var cancel = checkWindowCancel(this, ev);
+        if (cancel) {
+            if (cancel > 0 && store.length) {
                 var cancelled = store.slice();
-                store.length = 0;
-                this._unbindWindowEvents();
-                this.callback(this.manager, INPUT_CANCEL, {
-                    pointers: cancelled,
-                    changedPointers: cancelled,
-                    pointerType: normalizePointerType(cancelled[0].pointerType),
-                    srcEvent: ev
-                });
+                this.reset();
+                emitInput(this, INPUT_CANCEL, cancelled, cancelled, normalizePointerType(cancelled[0].pointerType), ev);
             }
             return;
         }
@@ -97,7 +87,7 @@ inherit(PointerEventInput, Input, {
         }
         var pointerType = normalizePointerType(ev.pointerType);
 
-        if (!isAllowedPointerType(this.manager, pointerType)) {
+        if (!isAllowedPointerType(manager, pointerType)) {
             return;
         }
 
@@ -121,17 +111,12 @@ inherit(PointerEventInput, Input, {
                 if (purged.length) {
                     var target = this.target;
                     if (!store.length) {
-                        this._unbindWindowEvents();
+                        unbindWindowEvents(this);
                     }
-                    this.callback(this.manager, INPUT_CANCEL, {
-                        pointers: prevPointers,
-                        changedPointers: purged,
-                        pointerType: pointerType,
-                        srcEvent: ev
-                    });
-                    if (!this.manager.element || this.target !== target ||
-                        !isAllowedPointerType(this.manager, pointerType) ||
-                        !boolOrFn(this.manager.options.enable, [this.manager])) {
+                    emitInput(this, INPUT_CANCEL, prevPointers, purged, pointerType, ev);
+                    if (!manager.element || this.target !== target ||
+                        !isAllowedPointerType(manager, pointerType) ||
+                        !boolOrFn(manager.options.enable, [manager])) {
                         return;
                     }
                 }
@@ -161,26 +146,20 @@ inherit(PointerEventInput, Input, {
         var pointers = store.length === 1 ? changed : store.slice();
 
         if (removePointer) {
-            // remove from the store
             store.splice(storeIndex, 1);
         }
 
         if (store.length) {
-            this._bindWindowEvents();
+            bindWindowEvents(this);
         } else {
-            this._unbindWindowEvents();
+            unbindWindowEvents(this);
         }
 
-        this.callback(this.manager, eventType, {
-            pointers: pointers,
-            changedPointers: changed,
-            pointerType: pointerType,
-            srcEvent: ev
-        });
+        emitInput(this, eventType, pointers, changed, pointerType, ev);
     },
 
     reset: function() {
         this.store.length = 0;
-        this._unbindWindowEvents();
+        unbindWindowEvents(this);
     }
 });

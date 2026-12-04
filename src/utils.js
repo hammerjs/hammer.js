@@ -98,9 +98,10 @@ function deprecate(method, name, message) {
             .replace(/^\s+at\s+/gm, '')
             .replace(/^Object.<anonymous>\s*\(/gm, '{anonymous}()@') : 'Unknown Stack Trace';
 
-        var log = window.console && (window.console.warn || window.console.log);
+        var con = window.console;
+        var log = con && (con.warn || con.log);
         if (log) {
-            log.call(window.console, deprecationMessage, stack);
+            log.call(con, deprecationMessage, stack);
         }
         return method.apply(this, arguments);
     };
@@ -113,29 +114,24 @@ function deprecate(method, name, message) {
  * @param {...Object} objects_to_assign
  * @returns {Object} target
  */
-var assign;
-if (typeof Object.assign !== TYPE_FUNCTION) {
-    assign = function assign(target) {
-        if (target === undefined || target === null) {
-            throw new TypeError('Cannot convert undefined or null to object');
-        }
+var assign = typeof Object.assign === TYPE_FUNCTION ? Object.assign : function assign(target) {
+    if (target === undefined || target === null) {
+        throw new TypeError('Cannot convert undefined or null to object');
+    }
 
-        var output = Object(target);
-        for (var index = 1; index < arguments.length; index++) {
-            var source = arguments[index];
-            if (source !== undefined && source !== null) {
-                for (var nextKey in source) {
-                    if (hasOwn.call(source, nextKey)) {
-                        output[nextKey] = source[nextKey];
-                    }
+    var output = Object(target);
+    for (var index = 1; index < arguments.length; index++) {
+        var source = arguments[index];
+        if (source !== undefined && source !== null) {
+            for (var nextKey in source) {
+                if (hasOwn.call(source, nextKey)) {
+                    output[nextKey] = source[nextKey];
                 }
             }
         }
-        return output;
-    };
-} else {
-    assign = Object.assign;
-}
+    }
+    return output;
+};
 
 function extendObj(dest, src, merge) {
     var keys = Object.keys(src);
@@ -198,9 +194,7 @@ function inherit(child, base, properties) {
  * @returns {Function}
  */
 function bindFn(fn, context) {
-    return function boundFn() {
-        return fn.apply(context, arguments);
-    };
+    return fn.bind(context);
 }
 
 /**
@@ -214,6 +208,12 @@ function boolOrFn(val, args) {
     return typeof val === TYPE_FUNCTION ? val.apply(args[0], args) : val;
 }
 
+function toggleEventListeners(target, types, handler, options, method) {
+    each(splitStr(types), function(type) {
+        target[method](type, handler, options || false);
+    });
+}
+
 /**
  * addEventListener with multiple events at once
  * @param {EventTarget} target
@@ -222,9 +222,7 @@ function boolOrFn(val, args) {
  * @param {Boolean|Object} [options=false]
  */
 function addEventListeners(target, types, handler, options) {
-    each(splitStr(types), function(type) {
-        target.addEventListener(type, handler, options || false);
-    });
+    toggleEventListeners(target, types, handler, options, 'addEventListener');
 }
 
 /**
@@ -235,9 +233,7 @@ function addEventListeners(target, types, handler, options) {
  * @param {Boolean|Object} [options=false]
  */
 function removeEventListeners(target, types, handler, options) {
-    each(splitStr(types), function(type) {
-        target.removeEventListener(type, handler, options || false);
-    });
+    toggleEventListeners(target, types, handler, options, 'removeEventListener');
 }
 
 /**

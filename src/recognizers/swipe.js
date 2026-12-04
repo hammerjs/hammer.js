@@ -22,33 +22,22 @@ inherit(SwipeRecognizer, AttrRecognizer, {
         pointers: 1
     },
 
-    getTouchAction: function() {
-        return PanRecognizer.prototype.getTouchAction.call(this);
-    },
+    getTouchAction: PanRecognizer.prototype.getTouchAction,
 
     attrTest: function(input) {
-        var direction = this.options.direction;
+        var options = this.options;
         var offsetDirection = input.offsetDirection;
-        var maxVelocity = this.options.maxVelocity;
-        var velocity;
-
-        if (offsetDirection === DIRECTION_LEFT) {
-            velocity = -input.velocityX;
-        } else if (offsetDirection === DIRECTION_RIGHT) {
-            velocity = input.velocityX;
-        } else if (offsetDirection === DIRECTION_UP) {
-            velocity = -input.velocityY;
-        } else if (offsetDirection === DIRECTION_DOWN) {
-            velocity = input.velocityY;
-        } else {
-            velocity = 0;
-        }
+        var maxVelocity = options.maxVelocity;
+        var velocity = offsetDirection === DIRECTION_LEFT ? -input.velocityX
+            : offsetDirection === DIRECTION_RIGHT ? input.velocityX
+                : offsetDirection === DIRECTION_UP ? -input.velocityY
+                    : offsetDirection === DIRECTION_DOWN ? input.velocityY : 0;
 
         return this._super.attrTest.call(this, input) &&
-            direction & offsetDirection &&
-            input.distance > this.options.threshold &&
-            (this.options.pointers === 0 ? input.isFinal : input.maxPointers == this.options.pointers) &&
-            velocity > this.options.velocity &&
+            options.direction & offsetDirection &&
+            input.distance > options.threshold &&
+            (options.pointers === 0 ? input.isFinal : input.maxPointers == options.pointers) &&
+            velocity > options.velocity &&
             (!(maxVelocity > 0) || velocity <= maxVelocity);
     },
 

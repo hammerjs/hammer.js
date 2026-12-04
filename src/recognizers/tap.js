@@ -99,10 +99,7 @@ inherit(TapRecognizer, Recognizer, {
                     this.state = STATE_RECOGNIZED;
                     this.tryEmit();
                     if (this.manager && !this.manager.session.stopped && this.state === STATE_RECOGNIZED) {
-                        var cur = this.manager.session.curRecognizer;
-                        if (!cur || (cur.state & (STATE_RECOGNIZED | STATE_CANCELLED | STATE_FAILED))) {
-                            this.manager.session.curRecognizer = this;
-                        }
+                        claimRecognizer(this.manager, this);
                     }
                 }, options.interval, this);
                 return STATE_BEGAN;

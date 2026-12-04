@@ -52,7 +52,7 @@ Manager.prototype = {
     set: function(options) {
         var cssPropsChanged = options.cssProps !== undefined;
         if (cssPropsChanged) {
-            this.touchAction._restoreStyle();
+            restoreTouchActionStyle(this.touchAction);
             this.touchAction.appliedNative = false;
             toggleCssProps(this, false);
         }
@@ -64,37 +64,31 @@ Manager.prototype = {
         }
 
         var enabled;
-        var needsStop = false;
-        var needsInputReset = false;
+        var needsReset = false;
         if (options.enable !== undefined) {
             enabled = boolOrFn(this.options.enable, [this]);
             this._wasDisabled = !enabled;
             if (!enabled) {
-                needsStop = true;
-                needsInputReset = true;
+                needsReset = true;
             }
         }
         if (cssPropsChanged || options.touchAction !== undefined || options.enable !== undefined) {
             this.touchAction.update(enabled);
         }
         if (options.pointerTypes !== undefined) {
-            needsStop = true;
-            needsInputReset = true;
+            needsReset = true;
         }
         if (options.inputTarget !== undefined) {
             this.options.inputTarget = options.inputTarget || this.element;
             this.stop(true);
-            needsStop = false;
             // Clean up existing event listeners and reinitialize
             this.input.destroy();
             this.input.target = this.options.inputTarget;
             this.input.init();
-            needsInputReset = false;
+            needsReset = false;
         }
-        if (needsStop) {
+        if (needsReset) {
             this.stop(true);
-        }
-        if (needsInputReset) {
             this.input.reset();
         }
         return this;
@@ -379,17 +373,6 @@ function getEvalOrder(manager) {
         return manager._evalOrder;
     }
     var list = manager.recognizers;
-    var hasReq = false;
-    var i;
-    for (i = 0; i < list.length; i++) {
-        if (list[i].requireFail.length) {
-            hasReq = true;
-            break;
-        }
-    }
-    if (!hasReq) {
-        return (manager._evalOrder = list.slice());
-    }
     var order = [];
     var visited = {};
     function visit(rec) {
@@ -405,7 +388,7 @@ function getEvalOrder(manager) {
         }
         order.push(rec);
     }
-    for (i = 0; i < list.length; i++) {
+    for (var i = 0; i < list.length; i++) {
         visit(list[i]);
     }
     return (manager._evalOrder = order);
@@ -443,6 +426,13 @@ function findActiveRecognizer(manager, exclude) {
         }
     }
     return null;
+}
+
+function claimRecognizer(manager, recognizer) {
+    var cur = manager.session.curRecognizer;
+    if (!cur || (cur.state & (STATE_RECOGNIZED | STATE_CANCELLED | STATE_FAILED))) {
+        manager.session.curRecognizer = recognizer;
+    }
 }
 
 function releaseRecognizer(manager, recognizer) {

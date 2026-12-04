@@ -72,6 +72,7 @@ export function buildDist() {
             compress: {
                 arrows: false,
                 directives: false,
+                passes: 2,
             },
             output: {
                 comments: /^!/,

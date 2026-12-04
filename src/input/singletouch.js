@@ -55,12 +55,7 @@ inherit(SingleTouchInput, Input, {
             this.started = false;
         }
 
-        this.callback(this.manager, type, {
-            pointers: touches[0],
-            changedPointers: touches[1],
-            pointerType: INPUT_TYPE_TOUCH,
-            srcEvent: ev
-        });
+        emitInput(this, type, touches[0], touches[1], INPUT_TYPE_TOUCH, ev);
     },
 
     reset: function() {
