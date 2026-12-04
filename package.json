@@ -27,19 +27,14 @@
     "url": "https://github.com/hammerjs/hammer.js/issues"
   },
   "devDependencies": {
-    "grunt": "^1.6.3",
-    "grunt-banner": "^0.6.0",
-    "grunt-contrib-concat": "^2.1.0",
-    "grunt-contrib-connect": "^5.0.1",
-    "grunt-contrib-qunit": "^11.0.0",
-    "grunt-contrib-uglify": "^5.2.2",
-    "grunt-eslint": "^27.0.0",
-    "hammer-simulator": "github:hammerjs/simulator#31a05ccd9314247d4e404e18e310b9e3b4642056",
-    "jquery-hammerjs": "2.0.x",
-    "qunit": "^3.0.0"
-  },
-  "overrides": {
-    "jquery": "^3.7.1"
+    "@vitest/browser-playwright": "^5.1.2",
+    "@vitest/coverage-v8": "^5.1.2",
+    "eslint": "^10.16.0",
+    "fast-check": "^4.11.0",
+    "playwright": "^1.65.2",
+    "publint": "^0.3.25",
+    "uglify-js": "^3.19.3",
+    "vitest": "^5.1.2"
   },
   "main": "hammer.js",
   "sideEffects": true,
@@ -56,10 +51,22 @@
     "node": ">=14.0.0"
   },
   "scripts": {
-    "build": "grunt build",
-    "dist": "grunt dist",
-    "lint": "grunt lint",
-    "prepack": "grunt dist",
-    "test": "grunt test"
+    "dist": "node scripts/build.mjs",
+    "build:test": "node scripts/build.mjs --test-only",
+    "lint": "npm run dist && eslint .",
+    "test:node": "vitest run --project node",
+    "test:unit": "npm run build:test && vitest run --project browser tests/unit",
+    "test:unit:touch": "npm run build:test && vitest run --project browser-touch",
+    "test:perf": "npm run build:test && vitest run --project browser tests/unit/performance.test.js",
+    "test:e2e": "npm run dist && npm run build:test && vitest run --project browser tests/e2e",
+    "test:fuzz": "npm run build:test && FUZZ_RUNS=${FUZZ_RUNS:-600} FUZZ_CDP_RUNS=${FUZZ_CDP_RUNS:-40} vitest run --project browser tests/fuzz",
+    "test:fuzz:cdp": "npm run build:test && FUZZ_CDP_RUNS=${FUZZ_CDP_RUNS:-60} vitest run --project browser tests/fuzz/cdp.fuzz.test.js",
+    "test:ios": "npm run dist && vitest run --config vitest.ios.config.mjs",
+    "test:coverage": "npm run build:test && vitest run --project browser --project browser-touch --coverage",
+    "test:browsers": "npm run dist && npm run build:test && VITEST_BROWSERS=chromium,firefox,webkit vitest run --project browser --project browser-touch",
+    "test:watch": "npm run build:test && vitest --project browser tests/unit",
+    "test": "node scripts/build.mjs --all && eslint . && publint && vitest run",
+    "build": "npm test",
+    "prepack": "npm run dist"
   }
 }

@@ -16,6 +16,9 @@ pids
 logs
 results
 tests/build.js
+tests/build.js.map
+coverage
+ios-artifacts
 
 # build artifacts
 /hammer.js

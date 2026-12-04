@@ -6,6 +6,41 @@ var browserGlobals = {
     document: 'readonly',
     navigator: 'readonly',
     console: 'readonly',
+    performance: 'readonly',
+    requestAnimationFrame: 'readonly',
+    cancelAnimationFrame: 'readonly',
+    getComputedStyle: 'readonly',
+    fetch: 'readonly',
+    URL: 'readonly',
+    setTimeout: 'readonly',
+    clearTimeout: 'readonly',
+    setInterval: 'readonly',
+    clearInterval: 'readonly',
+    HTMLElement: 'readonly',
+    HTMLDivElement: 'readonly',
+    Element: 'readonly',
+    Node: 'readonly',
+    Event: 'readonly',
+    EventTarget: 'readonly',
+    CustomEvent: 'readonly',
+    MouseEvent: 'readonly',
+    TouchEvent: 'readonly',
+    Touch: 'readonly',
+    PointerEvent: 'readonly',
+    MSPointerEvent: 'readonly',
+    DocumentTouch: 'readonly',
+    CSS: 'readonly',
+    ShadowRoot: 'readonly',
+    MutationObserver: 'readonly',
+    DOMRect: 'readonly'
+};
+
+var umdGlobals = {
+    window: 'readonly',
+    self: 'readonly',
+    document: 'readonly',
+    navigator: 'readonly',
+    console: 'readonly',
     setTimeout: 'readonly',
     clearTimeout: 'readonly',
     setInterval: 'readonly',
@@ -19,14 +54,11 @@ var browserGlobals = {
     TouchEvent: 'readonly',
     PointerEvent: 'readonly',
     MSPointerEvent: 'readonly',
-    DocumentTouch: 'readonly'
-};
-
-var umdGlobals = Object.assign({}, browserGlobals, {
+    DocumentTouch: 'readonly',
     define: 'readonly',
     module: 'readonly',
     exports: 'readonly'
-});
+};
 
 var nodeGlobals = {
     module: 'readonly',
@@ -37,8 +69,14 @@ var nodeGlobals = {
     __filename: 'readonly',
     console: 'readonly',
     Buffer: 'readonly',
+    URL: 'readonly',
+    fetch: 'readonly',
+    AbortController: 'readonly',
+    AbortSignal: 'readonly',
     setTimeout: 'readonly',
-    clearTimeout: 'readonly'
+    clearTimeout: 'readonly',
+    setInterval: 'readonly',
+    clearInterval: 'readonly'
 };
 
 var commonRules = {
@@ -74,9 +112,12 @@ module.exports = [
     {
         ignores: [
             'node_modules/**',
+            'coverage/**',
+            'ios-artifacts/**',
             'src/hammer.prefix.js',
             'src/hammer.suffix.js',
-            'tests/build.js'
+            'tests/build.js',
+            'tests/build.js.map'
         ]
     },
     {
@@ -115,13 +156,11 @@ module.exports = [
         })
     },
     {
-        files: ['Gruntfile.js', 'eslint.config.js', 'tests/grunt/**/*.js'],
+        files: ['eslint.config.js'],
         languageOptions: {
             ecmaVersion: 2022,
             sourceType: 'commonjs',
-            globals: Object.assign({}, nodeGlobals, {
-                global: 'readonly'
-            })
+            globals: nodeGlobals
         },
         rules: Object.assign({}, commonRules, {
             'eol-last': ['error', 'always'],
@@ -131,37 +170,52 @@ module.exports = [
         })
     },
     {
-        files: ['tests/unit/utils.js'],
+        files: ['scripts/**/*.mjs', 'vitest*.mjs', 'tests/commands/**/*.js', 'tests/node/**/*.js', 'tests/ios/**/*.js'],
+        ignores: ['tests/ios/harness_client.js'],
         languageOptions: {
-            ecmaVersion: 5,
-            sourceType: 'script',
-            globals: browserGlobals
+            ecmaVersion: 2024,
+            sourceType: 'module',
+            globals: nodeGlobals
         },
         rules: Object.assign({}, commonRules, {
             'eol-last': ['error', 'always'],
-            'no-undef': 'error'
+            'no-undef': 'error',
+            'no-unused-vars': ['error', {args: 'after-used', argsIgnorePattern: '^_', caughtErrors: 'none'}]
         })
     },
     {
-        files: ['tests/unit/**/*.js'],
-        ignores: ['tests/unit/utils.js'],
+        files: ['tests/manual/assets/simulator.js', 'tests/ios/harness_client.js'],
         languageOptions: {
-            ecmaVersion: 5,
+            ecmaVersion: 2022,
             sourceType: 'script',
             globals: Object.assign({}, browserGlobals, {
-                QUnit: 'readonly',
-                Hammer: 'readonly',
-                $H: 'readonly',
-                Simulator: 'readonly',
-                jQuery: 'readonly',
-                $: 'readonly',
-                utils: 'readonly'
+                Hammer: 'readonly'
             })
         },
         rules: Object.assign({}, commonRules, {
             'eol-last': ['error', 'always'],
             'no-undef': 'error',
             'no-unused-vars': ['error', {args: 'none', caughtErrors: 'none'}]
+        })
+    },
+    {
+        files: ['tests/helpers/**/*.js', 'tests/unit/**/*.js', 'tests/e2e/**/*.js', 'tests/fuzz/**/*.js'],
+        languageOptions: {
+            ecmaVersion: 2024,
+            sourceType: 'module',
+            globals: Object.assign({}, browserGlobals, {
+                Hammer: 'readonly',
+                $H: 'readonly',
+                __PKG_VERSION__: 'readonly',
+                __FUZZ_RUNS__: 'readonly',
+                __FUZZ_CDP_RUNS__: 'readonly',
+                __FUZZ_SEED__: 'readonly'
+            })
+        },
+        rules: Object.assign({}, commonRules, {
+            'eol-last': ['error', 'always'],
+            'no-undef': 'error',
+            'no-unused-vars': ['error', {args: 'none', varsIgnorePattern: '^_', caughtErrors: 'none'}]
         })
     }
 ];

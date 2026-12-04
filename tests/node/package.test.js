@@ -1,0 +1,154 @@
+import { execFileSync } from 'node:child_process';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
+import { beforeAll, describe, expect, it } from 'vitest';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const rootDir = path.resolve(__dirname, '..', '..');
+const srcDir = path.join(rootDir, 'src');
+const pkg = JSON.parse(readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
+
+function newestSourceMtimeMs(dir) {
+    let newest = 0;
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+            newest = Math.max(newest, newestSourceMtimeMs(full));
+        } else if (entry.name.endsWith('.js')) {
+            newest = Math.max(newest, statSync(full).mtimeMs);
+        }
+    }
+    return newest;
+}
+
+function runInSandbox(code, extraGlobals = {}) {
+    const sandbox = {
+        setTimeout,
+        clearTimeout,
+        ...extraGlobals,
+    };
+    vm.runInNewContext(code, sandbox);
+    return sandbox;
+}
+
+function createAmdSpy() {
+    const spy = { exported: null };
+    spy.define = (factory) => {
+        spy.exported = factory();
+    };
+    spy.define.amd = true;
+    return spy;
+}
+
+function assertCjsExports(code, extraGlobals = {}) {
+    const mod = { exports: {} };
+    runInSandbox(code, { module: mod, exports: mod.exports, ...extraGlobals });
+    expect(typeof mod.exports).toBe('function');
+    expect(typeof mod.exports.Manager).toBe('function');
+    expect(mod.exports.VERSION).toBe(pkg.version);
+    return mod.exports;
+}
+
+describe('Package metadata, dist artifacts, and UMD/SSR sandboxes', () => {
+    let builtCode;
+    let minCode;
+
+    beforeAll(() => {
+        const newestSrc = newestSourceMtimeMs(srcDir);
+        for (const file of ['hammer.js', 'hammer.min.js', 'hammer.min.js.map']) {
+            const fullPath = path.join(rootDir, file);
+            const st = statSync(fullPath);
+            expect(st.size).toBeGreaterThan(0);
+            if (st.mtimeMs + 1000 < newestSrc) {
+                throw new Error(`Stale build artifact ${file}: run "npm run dist" first.`);
+            }
+        }
+        builtCode = readFileSync(path.join(rootDir, 'hammer.js'), 'utf8');
+        minCode = readFileSync(path.join(rootDir, 'hammer.min.js'), 'utf8');
+    });
+
+    it('preserves strict 2.x UMD/CommonJS package metadata', () => {
+        expect(pkg.main).toBe('hammer.js');
+        expect(pkg.jsdelivr).toBe('hammer.min.js');
+        expect(pkg.unpkg).toBe('hammer.min.js');
+        expect(pkg.sideEffects).toBe(true);
+        expect(pkg.type).toBeUndefined();
+        expect(pkg.module).toBeUndefined();
+        expect(pkg.exports).toBeUndefined();
+        expect(pkg.files).toEqual([
+            'CHANGELOG.md',
+            'hammer.js',
+            'hammer.min.js',
+            'hammer.min.js.map',
+            'src/',
+        ]);
+    });
+
+    it('emits versioned license banners, replaced VERSION, and valid sourcemap', () => {
+        expect(builtCode.startsWith(`/*! Hammer.JS - v${pkg.version} - `)).toBe(true);
+        expect(minCode.startsWith(`/*! Hammer.JS - v${pkg.version} - `)).toBe(true);
+        expect(builtCode).toContain(`Hammer.VERSION = '${pkg.version}';`);
+        expect(builtCode).not.toContain('{{PKG_VERSION}}');
+        expect(minCode).toContain('//# sourceMappingURL=hammer.min.js.map');
+
+        const map = JSON.parse(readFileSync(path.join(rootDir, 'hammer.min.js.map'), 'utf8'));
+        expect(map.version).toBe(3);
+        expect(map.file).toBe('hammer.min.js');
+        expect(map.sources).toEqual(['hammer.js']);
+        expect(typeof map.mappings).toBe('string');
+        expect(map.mappings.length).toBeGreaterThan(100);
+    });
+
+    it('loads hammer.js and hammer.min.js in CommonJS SSR, strict mode, and bare runtimes', () => {
+        assertCjsExports(builtCode);
+        expect(() => runInSandbox(builtCode)).not.toThrow();
+
+        const minHammer = assertCjsExports(minCode);
+        let strictErr = null;
+        try {
+            const UnboundRecognizer = minHammer.Recognizer;
+            UnboundRecognizer();
+        } catch (err) {
+            strictErr = err;
+        }
+        expect(strictErr && strictErr.name).toBe('TypeError');
+        expect(() => runInSandbox(minCode)).not.toThrow();
+    });
+
+    it('exposes Hammer on self in Web Worker environments without window', () => {
+        const workerSelf = {};
+        runInSandbox(builtCode, { self: workerSelf });
+        expect(typeof workerSelf.Hammer).toBe('function');
+        expect(workerSelf.Hammer.VERSION).toBe(pkg.version);
+    });
+
+    it('supports AMD-only loaders and prefers CommonJS when both CJS and AMD exist', () => {
+        const amd = createAmdSpy();
+        runInSandbox(builtCode, { define: amd.define });
+        expect(typeof amd.exported).toBe('function');
+        expect(amd.exported.VERSION).toBe(pkg.version);
+
+        for (const code of [builtCode, minCode]) {
+            const coexAmd = createAmdSpy();
+            assertCjsExports(code, { define: coexAmd.define });
+            expect(coexAmd.exported).toBeNull();
+        }
+    });
+
+    it('packs only shipped dist, src, and metadata files (no tests or scripts)', () => {
+        const out = execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], {
+            cwd: rootDir,
+            encoding: 'utf8',
+        });
+        const parsed = JSON.parse(out);
+        const packInfo = Array.isArray(parsed) ? parsed[0] : (parsed.files ? parsed : parsed[pkg.name]);
+        const paths = packInfo.files.map((f) => f.path);
+        expect(paths).toContain('hammer.js');
+        expect(paths).toContain('hammer.min.js');
+        expect(paths).toContain('hammer.min.js.map');
+        expect(paths).toContain('src/hammer.js');
+        expect(paths.some((p) => p.startsWith('tests/') || p.startsWith('scripts/'))).toBe(false);
+    });
+});
