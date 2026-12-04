@@ -270,8 +270,7 @@ describe('Tap Gesture', function() {
 
     it('delayed TapRecognizer timer aborts when disabled or blocked by exclusive curRecognizer', function() {
         return new Promise(function(done) {
-            expect.assertions(5);
-
+            expect.assertions(4);
             var localEl = utils.createHitArea();
             var tapEnabled = true;
             var mgr1 = track(new Hammer.Manager(localEl, {recognizers: []}));
@@ -291,14 +290,12 @@ describe('Tap Gesture', function() {
             var fired2 = utils.recordEvents(mgr2, 'tap');
             utils.dispatchTap(localEl2, 50, 50);
             pan2.state = $H.STATE_BEGAN;
-            mgr2.session._curRecognizer = pan2;
 
             setTimeout(function() {
                 expect(fired1.length, 'delayed tap timer aborts when recognizer enable callback returns false').toBe(0);
                 expect(st1._input, 'aborted delayed tap timer resets and clears _input').toBe(null);
                 expect(st1.state, 'aborted delayed tap timer transitions state out of STATE_BEGAN').toBe($H.STATE_FAILED);
-                expect(mgr1.session._curRecognizer, 'aborted delayed tap timer clears session.curRecognizer').toBe(null);
-                expect(fired2.length, 'delayed tap timer aborts when exclusive curRecognizer is active').toBe(0);
+                expect(fired2.length, 'delayed tap timer aborts when exclusive recognizer is active').toBe(0);
                 done();
             }, 60);
         });

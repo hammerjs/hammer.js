@@ -28,10 +28,16 @@ inherit(SwipeRecognizer, AttrRecognizer, {
         var options = this.options;
         var offsetDirection = input.offsetDirection;
         var maxVelocity = options.maxVelocity;
-        var velocity = offsetDirection === DIRECTION_LEFT ? -input.velocityX
-            : offsetDirection === DIRECTION_RIGHT ? input.velocityX
-                : offsetDirection === DIRECTION_UP ? -input.velocityY
-                    : offsetDirection === DIRECTION_DOWN ? input.velocityY : 0;
+        var velocity = 0;
+        if (offsetDirection === DIRECTION_LEFT) {
+            velocity = -input.velocityX;
+        } else if (offsetDirection === DIRECTION_RIGHT) {
+            velocity = input.velocityX;
+        } else if (offsetDirection === DIRECTION_UP) {
+            velocity = -input.velocityY;
+        } else if (offsetDirection === DIRECTION_DOWN) {
+            velocity = input.velocityY;
+        }
 
         return this._super.attrTest.call(this, input) &&
             options.direction & offsetDirection &&

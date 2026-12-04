@@ -31,6 +31,7 @@ function TouchAction(manager, value) {
     this.manager = manager;
     this.actions = '';
     this._appliedNative = false;
+    this._oldTouchAction = null;
     this._flags = 0;
     this._raf = null;
     this.set(value);
@@ -60,10 +61,10 @@ var TA_PINCH_ZOOM = 8;
  */
 function restoreTouchActionStyle(touchAction) {
     var element = touchAction.manager.element;
-    if (touchAction._oldTouchAction !== undefined && element && element.style) {
-        setCssProp(element.style, PREFIXED_TOUCH_ACTION, touchAction._oldTouchAction, touchAction._oldTouchActionPriority);
-        touchAction._oldTouchAction = undefined;
-        touchAction._oldTouchActionPriority = '';
+    var saved = touchAction._oldTouchAction;
+    if (saved && element && element.style) {
+        setCssProp(element.style, PREFIXED_TOUCH_ACTION, saved[0], saved[1]);
+        touchAction._oldTouchAction = null;
     }
 }
 
@@ -79,35 +80,21 @@ TouchAction.prototype = {
         var manager = this.manager;
         var isEnabled = enabled !== undefined ? enabled : boolOrFn(manager.options.enable, [manager]);
         var styleChanged = false;
-        if (!isEnabled) {
-            if (this._appliedNative) {
-                restoreTouchActionStyle(this);
-                this._appliedNative = false;
-                styleChanged = true;
-            }
-            this.actions = '';
-            this._flags = 0;
-            if (styleChanged && manager.input) {
-                scheduleTouchActionCommit(this);
-            }
-            syncTouchListeners(manager);
-            return;
-        }
-
-        value = normalizeTouchAction(value);
-
-        // find out the touch-action by the event handlers
-        if (value == TOUCH_ACTION_COMPUTE) {
-            value = this.compute();
-        }
-
         var element = manager.element;
-        if (element && element.style && supportsTouchAction(value)) {
+
+        if (isEnabled) {
+            value = normalizeTouchAction(value);
+            if (value == TOUCH_ACTION_COMPUTE) {
+                value = this.compute();
+            }
+        } else {
+            value = '';
+        }
+
+        if (isEnabled && element && element.style && supportsTouchAction(value)) {
             if (!this._appliedNative || this.actions !== value) {
-                if (this._oldTouchAction === undefined) {
-                    var saved = getCssProp(element.style, PREFIXED_TOUCH_ACTION);
-                    this._oldTouchAction = saved[0];
-                    this._oldTouchActionPriority = saved[1];
+                if (!this._oldTouchAction) {
+                    this._oldTouchAction = getCssProp(element.style, PREFIXED_TOUCH_ACTION);
                 }
                 setCssProp(element.style, PREFIXED_TOUCH_ACTION, value);
                 styleChanged = true;
@@ -119,12 +106,14 @@ TouchAction.prototype = {
                 this._appliedNative = false;
                 styleChanged = true;
             }
-            this._flags =
+            this._flags = isEnabled ? (
                 (hasTouchActionToken(value, TOUCH_ACTION_NONE) ? TA_NONE : 0) |
                 (hasTouchActionToken(value, TOUCH_ACTION_PAN_X) ? TA_PAN_X : 0) |
                 (hasTouchActionToken(value, TOUCH_ACTION_PAN_Y) ? TA_PAN_Y : 0) |
-                (hasTouchActionToken(value, TOUCH_ACTION_PINCH_ZOOM) ? TA_PINCH_ZOOM : 0);
+                (hasTouchActionToken(value, TOUCH_ACTION_PINCH_ZOOM) ? TA_PINCH_ZOOM : 0)
+            ) : 0;
         }
+
         this.actions = value;
         if (styleChanged && manager.input) {
             scheduleTouchActionCommit(this);

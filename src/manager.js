@@ -16,7 +16,6 @@ function Manager(element, options) {
     this.session = {};
     this.recognizers = [];
     this._oldCssProps = {};
-    this._oldCssPriorities = {};
     this._evalOrder = null;
 
     this.element = element;
@@ -104,7 +103,6 @@ Manager.prototype = {
         var wasStopped = this.session._stopped;
         this.session._stopped = force ? FORCED_STOP : (wasStopped || STOP);
         if (force) {
-            this.session._curRecognizer = null;
             each(this.recognizers, function(recognizer) {
                 recognizer.reset();
                 recognizer.state = STATE_POSSIBLE;
@@ -130,16 +128,6 @@ Manager.prototype = {
         // run the touch-action polyfill
         this.touchAction.preventDefaults(inputData);
 
-        // this holds the recognizer that is being recognized.
-        // so the recognizer's state needs to be BEGAN, CHANGED, ENDED or RECOGNIZED
-        // if no recognizer is detecting a thing, it is set to `null`
-        var curRecognizer = session._curRecognizer;
-
-        // reset when the last recognizer is recognized, cancelled, or failed (promoting any active simultaneous sibling)
-        if (!curRecognizer || (curRecognizer.state & (STATE_RECOGNIZED | STATE_CANCELLED | STATE_FAILED))) {
-            curRecognizer = session._curRecognizer = findActiveRecognizer(this, curRecognizer);
-        }
-
         var order = getEvalOrder(this);
         for (var i = 0; i < order.length; i++) {
             if (this.session !== session || session._stopped === FORCED_STOP) {
@@ -151,13 +139,6 @@ Manager.prototype = {
             }
             if (!isBlocked(this, recognizer, order, i)) {
                 recognizer.recognize(inputData);
-                curRecognizer = session._curRecognizer;
-                if (curRecognizer === recognizer && (recognizer.state & (STATE_CANCELLED | STATE_FAILED))) {
-                    curRecognizer = session._curRecognizer = findActiveRecognizer(this, recognizer);
-                } else if (!curRecognizer && recognizer.manager === this &&
-                    (isActiveRecognizer(recognizer) || (recognizer.state & STATE_ENDED))) {
-                    curRecognizer = session._curRecognizer = recognizer;
-                }
             } else {
                 recognizer.reset();
                 recognizer.state = STATE_POSSIBLE;
@@ -238,7 +219,6 @@ Manager.prototype = {
             if (index !== -1) {
                 recognizers.splice(index, 1);
                 this._evalOrder = null;
-                releaseRecognizer(this, recognizer);
                 detachRecognizerLinks(recognizer);
                 recognizer.manager = null;
                 recognizer.reset();
@@ -399,8 +379,7 @@ function isActiveRecognizer(recognizer) {
 }
 
 function isBlockingRecognizer(other, idx, processedCount) {
-    return isActiveRecognizer(other) ||
-        (idx < processedCount && !!(other.state & STATE_ENDED) && !(other.state & STATE_CANCELLED));
+    return isActiveRecognizer(other) || (idx < processedCount && !!(other.state & STATE_ENDED));
 }
 
 function isBlocked(manager, recognizer, order, processedCount) {
@@ -412,33 +391,7 @@ function isBlocked(manager, recognizer, order, processedCount) {
             return true;
         }
     }
-    var cur = manager.session._curRecognizer;
-    return !!(cur && cur !== recognizer &&
-        isBlockingRecognizer(cur, 0, 1) &&
-        !recognizer.canRecognizeWith(cur));
-}
-
-function findActiveRecognizer(manager, exclude) {
-    var list = manager.recognizers;
-    for (var i = 0; i < list.length; i++) {
-        if (list[i] !== exclude && isActiveRecognizer(list[i])) {
-            return list[i];
-        }
-    }
-    return null;
-}
-
-function claimRecognizer(manager, recognizer) {
-    var cur = manager.session._curRecognizer;
-    if (!cur || (cur.state & (STATE_RECOGNIZED | STATE_CANCELLED | STATE_FAILED))) {
-        manager.session._curRecognizer = recognizer;
-    }
-}
-
-function releaseRecognizer(manager, recognizer) {
-    if (manager && manager.session._curRecognizer === recognizer) {
-        manager.session._curRecognizer = findActiveRecognizer(manager, recognizer);
-    }
+    return false;
 }
 
 /**
@@ -471,7 +424,6 @@ function toggleCssProps(manager, add) {
     }
     var style = element.style;
     var oldCssProps = manager._oldCssProps;
-    var oldCssPriorities = manager._oldCssPriorities;
     var i, prop;
 
     if (add) {
@@ -485,9 +437,7 @@ function toggleCssProps(manager, add) {
             prop = prefixed(style, key);
             if (prop) {
                 if (!hasOwn.call(oldCssProps, prop)) {
-                    var saved = getCssProp(style, prop);
-                    oldCssProps[prop] = saved[0];
-                    oldCssPriorities[prop] = saved[1];
+                    oldCssProps[prop] = getCssProp(style, prop);
                 }
                 setCssProp(style, prop, cssProps[key]);
             }
@@ -496,10 +446,10 @@ function toggleCssProps(manager, add) {
         var oldKeys = Object.keys(oldCssProps);
         for (i = 0; i < oldKeys.length; i++) {
             prop = oldKeys[i];
-            setCssProp(style, prop, oldCssProps[prop], oldCssPriorities[prop]);
+            var saved = oldCssProps[prop];
+            setCssProp(style, prop, saved[0], saved[1]);
         }
         manager._oldCssProps = {};
-        manager._oldCssPriorities = {};
     }
 }
 

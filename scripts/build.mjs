@@ -19,6 +19,7 @@ function expandSrcCore() {
     const ordered = [
         'src/utils.js',
         'src/input.js',
+        'src/velocity.js',
         ...listJs('src/input'),
         'src/touchaction.js',
         'src/recognizer.js',
@@ -115,9 +116,6 @@ export function buildTestBundle() {
     for (const relPath of expandSrcCore()) {
         const s = new MagicString(readRel(relPath));
         s.replaceAll('{{PKG_VERSION}}', () => pkg.version);
-        if (relPath === 'src/utils.js') {
-            s.replace(/^var now = Date\.now;$/m, 'var now = function() { return Date.now(); };');
-        }
         bundle.addSource({ filename: `../${relPath}`, content: s });
     }
 

@@ -73,7 +73,7 @@ describe('Pinch Gesture', function() {
         utils.feedInput(hammer, $H.INPUT_END, [p1Moved, p2Spread], null, {target: el, timeStamp: 50});
 
         expect(events, 'Pinch recognizes cleanly after 1-finger Pan cancels').toEqual(['panstart', 'pancancel', 'pinchstart', 'pinchout', 'pinchout', 'pinchend']);
-        expect(hammer.session._curRecognizer.options.event, 'curRecognizer transitions to pinch').toBe('pinch');
+        expect(hammer.get('pinch').state, 'Pinch completes cleanly').toBe($H.STATE_ENDED);
     });
 
     it('Pinch with pointers: 0 enforces minimum 2 pointers and continues across 3->2 partial liftoff', function() {

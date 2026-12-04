@@ -15,7 +15,6 @@ function QuickScaleRecognizer() {
 
     this._tap = null;
     this._primeTimer = null;
-    this._armed = false;
     this._ptrType = null;
     this._anchor = null;
     this._anchorY = 0;
@@ -26,14 +25,12 @@ function isQuickScaleBlocking(rec) {
     if (rec.manager && rec.manager.session._stopped) {
         return false;
     }
-    return rec._primeTimer !== null || (rec._armed && rec._ptrType !== INPUT_TYPE_MOUSE);
+    return rec._primeTimer !== null || (rec._ptrType !== null && rec._ptrType !== INPUT_TYPE_MOUSE);
 }
 
 function clearPrimeTimer(rec) {
-    if (rec._primeTimer !== null) {
-        clearTimeout(rec._primeTimer);
-        rec._primeTimer = null;
-    }
+    clearTimeout(rec._primeTimer);
+    rec._primeTimer = null;
 }
 
 function updateQuickScaleTouchAction(rec) {
@@ -44,7 +41,6 @@ function updateQuickScaleTouchAction(rec) {
 
 function disarmQuickScale(rec) {
     var wasBlocking = isQuickScaleBlocking(rec);
-    rec._armed = false;
     rec._ptrType = null;
     if (wasBlocking) {
         updateQuickScaleTouchAction(rec);
@@ -93,7 +89,7 @@ inherit(QuickScaleRecognizer, Recognizer, {
             return STATE_CHANGED;
         }
 
-        if (this._armed) {
+        if (this._ptrType !== null) {
             if (eventType !== INPUT_MOVE || !isSinglePointer) {
                 this._anchor = null;
                 disarmQuickScale(this);
@@ -127,7 +123,6 @@ inherit(QuickScaleRecognizer, Recognizer, {
                 input.pointerType === tap.p &&
                 input.timeStamp - tap.t < options.interval &&
                 getDistance(center, tap.c, PROPS_XY) < options.posThreshold) {
-                this._armed = true;
                 this._ptrType = tap.p;
                 this._anchor = tap.c;
                 this._scale = 1;
@@ -163,7 +158,6 @@ inherit(QuickScaleRecognizer, Recognizer, {
         var wasBlocking = isQuickScaleBlocking(this);
         clearPrimeTimer(this);
         this._tap = null;
-        this._armed = false;
         this._ptrType = null;
         this._anchor = null;
         this._anchorY = 0;

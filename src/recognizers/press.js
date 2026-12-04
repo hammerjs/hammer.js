@@ -51,16 +51,7 @@ inherit(PressRecognizer, Recognizer, {
             if (options.time <= 0) {
                 return STATE_RECOGNIZED;
             }
-            this._timer = setTimeoutContext(function() {
-                this._timer = null;
-                if (!isRecognizerActive(this)) {
-                    this.reset();
-                    this.state = STATE_FAILED;
-                    return;
-                }
-                this.state = STATE_RECOGNIZED;
-                this.tryEmit();
-            }, options.time, this);
+            scheduleRecognize(this, options.time);
             return STATE_POSSIBLE;
         }
         if (this._timer) {
@@ -87,8 +78,7 @@ inherit(PressRecognizer, Recognizer, {
             var pressInput = this._input;
             this._input = null;
             this.state = STATE_BEGAN;
-            claimRecognizer(this.manager, this);
-            var elapsed = now() - pressInput.timeStamp;
+            var elapsed = Date.now() - pressInput.timeStamp;
             pressInput.timeStamp += elapsed;
             pressInput.deltaTime += elapsed;
             this.manager.emit(this.options.event, pressInput);

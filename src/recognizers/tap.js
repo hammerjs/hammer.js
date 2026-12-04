@@ -87,20 +87,7 @@ inherit(TapRecognizer, Recognizer, {
                     this.reset();
                     return STATE_FAILED;
                 }
-                this._timer = setTimeoutContext(function() {
-                    this._timer = null;
-                    if (!isRecognizerActive(this)) {
-                        this.reset();
-                        this.state = STATE_FAILED;
-                        releaseRecognizer(this.manager, this);
-                        return;
-                    }
-                    this.state = STATE_RECOGNIZED;
-                    this.tryEmit();
-                    if (this.manager && !this.manager.session._stopped && this.state === STATE_RECOGNIZED) {
-                        claimRecognizer(this.manager, this);
-                    }
-                }, options.interval, this);
+                scheduleRecognize(this, options.interval);
                 return STATE_BEGAN;
             }
         } else if (!validMovement ||

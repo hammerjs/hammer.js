@@ -77,7 +77,6 @@ Recognizer.prototype = {
         if (options.enable !== undefined && !boolOrFn(this.options.enable, [this, this._input])) {
             this.reset();
             this.state = STATE_FAILED;
-            releaseRecognizer(this.manager, this);
         }
 
         // also update the touchAction, in case something changed about the directions/enabled state
@@ -233,7 +232,6 @@ Recognizer.prototype = {
                     if (dep._timer || (dep.state & (STATE_BEGAN | STATE_CHANGED | STATE_PENDING))) {
                         dep.reset();
                         dep.state = STATE_FAILED;
-                        releaseRecognizer(dep.manager, dep);
                     }
                 }
             }
@@ -390,4 +388,22 @@ function isRecognizerActive(recognizer) {
         return false;
     }
     return !isBlocked(manager, recognizer, manager.recognizers, manager.recognizers.length);
+}
+
+/**
+ * schedule deferred recognition (used by Tap requireFailure delay and Press hold timers)
+ * @param {Recognizer} recognizer
+ * @param {Number} delay
+ */
+function scheduleRecognize(recognizer, delay) {
+    recognizer._timer = setTimeout(function() {
+        recognizer._timer = null;
+        if (!isRecognizerActive(recognizer)) {
+            recognizer.reset();
+            recognizer.state = STATE_FAILED;
+            return;
+        }
+        recognizer.state = STATE_RECOGNIZED;
+        recognizer.tryEmit();
+    }, delay);
 }

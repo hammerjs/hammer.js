@@ -32,7 +32,7 @@ inherit(TouchMouseInput, Input, {
      * @param {Object} inputData
      */
     handler: function TMEhandler(manager, inputEvent, inputData) {
-        var t = now();
+        var t = Date.now();
 
         // when we're in a touch event, record touches to de-dupe synthetic mouse events
         if (inputData.pointerType === INPUT_TYPE_TOUCH) {
@@ -45,7 +45,7 @@ inherit(TouchMouseInput, Input, {
             this._touchActiveAt = isFinalTouch ? 0 : t;
             if (this._activeMouse) {
                 resetMouse(this);
-                cancelPrevSession(this, manager, INPUT_TYPE_MOUSE, inputData.srcEvent);
+                cancelPrevSession(this, INPUT_TYPE_MOUSE, inputData.srcEvent);
             }
         } else {
             var isActiveMouseContinuation = this._activeMouse && !(inputEvent & INPUT_START);
@@ -62,7 +62,7 @@ inherit(TouchMouseInput, Input, {
                 if ((t - this._touchActiveAt) > DEDUP_TIMEOUT) {
                     this._touchActiveAt = 0;
                     this.touch.reset();
-                    cancelPrevSession(this, manager, INPUT_TYPE_TOUCH, srcEvent);
+                    cancelPrevSession(this, INPUT_TYPE_TOUCH, srcEvent);
                 } else {
                     resetMouse(this);
                     return;
@@ -154,8 +154,8 @@ function isSyntheticEvent(eventData, t) {
     return false;
 }
 
-function cancelPrevSession(input, manager, pointerType, srcEvent) {
-    var prev = manager.session._prevInput;
+function cancelPrevSession(input, pointerType, srcEvent) {
+    var prev = input.manager.session._prevInput;
     if (prev && prev.pointers.length) {
         emitInput(input, INPUT_CANCEL, prev.pointers, prev.pointers, pointerType, srcEvent);
     }

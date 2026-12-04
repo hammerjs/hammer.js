@@ -4,7 +4,6 @@ var TYPE_FUNCTION = 'function';
 var TEST_ELEMENT = typeof document.createElement === TYPE_FUNCTION ? document.createElement('div') : {};
 
 var abs = Math.abs;
-var now = Date.now;
 var hasOwn = Object.prototype.hasOwnProperty;
 
 var SUPPORT_PASSIVE_EVENTS = (function() {
@@ -91,17 +90,12 @@ function each(obj, iterator, context) {
  * @returns {Function} A new function wrapping the supplied method.
  */
 function deprecate(method, name, message) {
-    var deprecationMessage = 'DEPRECATED METHOD: ' + name + '\n' + message + ' AT \n';
+    var deprecationMessage = 'DEPRECATED METHOD: ' + name + '\n' + message;
     return function() {
-        var e = new Error('get-stack-trace');
-        var stack = e.stack ? e.stack.replace(/^[^\(]+?[\n$]/gm, '')
-            .replace(/^\s+at\s+/gm, '')
-            .replace(/^Object.<anonymous>\s*\(/gm, '{anonymous}()@') : 'Unknown Stack Trace';
-
         var con = window.console;
         var log = con && (con.warn || con.log);
         if (log) {
-            log.call(con, deprecationMessage, stack);
+            log.call(con, deprecationMessage);
         }
         return method.apply(this, arguments);
     };
@@ -257,6 +251,18 @@ function hasParent(node, parent) {
             (node.nodeType === 9 /* Node.DOCUMENT_NODE */ && node.defaultView);
     }
     return false;
+}
+
+/**
+ * check whether an event's composed path crosses a target mounted inside a ShadowRoot
+ * @param {EventTarget} target
+ * @param {Event} ev
+ * @param {Array} [path]
+ * @returns {Boolean}
+ */
+function isInShadowTarget(target, ev, path) {
+    return !!(target.getRootNode && target.getRootNode().nodeType === 11 &&
+        ev.composedPath && (path || ev.composedPath()).indexOf(target) > -1);
 }
 
 /**

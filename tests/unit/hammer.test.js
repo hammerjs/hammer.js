@@ -310,11 +310,11 @@ describe('Tests', function() {
 
         utils.dispatchTouchEvent(el, 'start', 10, 10);
         utils.dispatchTouchEvent(el, 'move', 25, 10);
-        expect(hammer.session._curRecognizer.options.event, 'pan1 becomes curRecognizer on start').toBe('pan1');
+        expect(hammer.get('pan1').state, 'pan1 becomes active on start').toBe($H.STATE_BEGAN);
 
         utils.dispatchTouchEvent(el, 'move', 40, 10);
-        expect(pan2Events.length, 'removing active pan1 on pan1move clears curRecognizer and lets pan2 recognize').toBe(1);
-        expect(hammer.session._curRecognizer.options.event, 'pan2 becomes new curRecognizer').toBe('pan2');
+        expect(pan2Events.length, 'removing active pan1 on pan1move lets pan2 recognize').toBe(1);
+        expect(hammer.get('pan2').state, 'pan2 becomes active after pan1 removal').toBe($H.STATE_BEGAN);
     });
 
     it('Manager.emit and Recognizer.emit halt remaining emits after destroy(), remove(), or disabling recognizer', function() {
@@ -456,7 +456,7 @@ describe('Tests', function() {
         }
 
         movePan(20);
-        expect(hammer.session._curRecognizer, 'pan1 is active curRecognizer').toBe(hammer.get('pan1'));
+        expect(hammer.get('pan1').state, 'pan1 is active').toBe($H.STATE_BEGAN);
         expect(pan2Events, 'pan2 blocked while pan1 is active').toEqual([]);
 
         pan1Enabled = false;
@@ -464,11 +464,11 @@ describe('Tests', function() {
         expect(hammer.get('pan1').state, 'disabled pan1 transitions to STATE_FAILED').toBe($H.STATE_FAILED);
 
         movePan(50);
-        expect(pan2Events, 'pan2 starts once curRecognizer is cleared from STATE_FAILED').toEqual(['pan2start']);
-        expect(hammer.session._curRecognizer, 'pan2 becomes new curRecognizer').toBe(hammer.get('pan2'));
+        expect(pan2Events, 'pan2 starts once pan1 fails').toEqual(['pan2start']);
+        expect(hammer.get('pan2').state, 'pan2 becomes active and stays changed').toBe($H.STATE_BEGAN | $H.STATE_CHANGED);
         hammer.destroy();
 
-        // 2. Cancelled AttrRecognizer is not promoted; mid-loop cancel clears curRecognizer for 2-finger Press
+        // 2. Cancelled AttrRecognizer does not block 2-finger Press
         hammer = new Hammer.Manager(el, {
             recognizers: [
                 [Hammer.Pan, {pointers: 1, threshold: 5}],
@@ -485,7 +485,7 @@ describe('Tests', function() {
         expect(pressEvents.length, '2-finger Press recognizes immediately when 1-finger Pan cancels on 2nd finger down').toBe(1);
         hammer.destroy();
 
-        // 3. Cancelled simultaneous AttrRecognizer is never promoted to curRecognizer when curRecognizer is null
+        // 3. Cancelled simultaneous AttrRecognizer does not block 1-finger Pan
         hammer = new Hammer.Manager(el, {
             recognizers: [
                 [Hammer.Rotate, {pointers: 2, enable: true}],
@@ -498,10 +498,10 @@ describe('Tests', function() {
         utils.feedInput(hammer, $H.INPUT_MOVE, [{clientX: 10, clientY: 40}, {clientX: 110, clientY: 60}], [{clientX: 110, clientY: 60}], {target: el, timeStamp: 20});
         hammer.get('rotate').set({enable: false});
         utils.feedPoint(hammer, $H.INPUT_MOVE, 40, 40, {target: el, timeStamp: 30});
-        expect(panStarts.length, 'cancelled Pinch is not promoted to curRecognizer and does not block 1-finger Pan').toBe(1);
+        expect(panStarts.length, 'cancelled Pinch does not block 1-finger Pan').toBe(1);
         hammer.destroy();
 
-        // 4. Disabling one simultaneous recognizer promotes the still-active sibling instead of letting an exclusive recognizer hijack it
+        // 4. Disabling one simultaneous recognizer keeps the still-active sibling blocking exclusive recognizers
         hammer = new Hammer.Manager(el, {
             recognizers: [
                 [Hammer.Pan, {event: 'panA', threshold: 20}],
@@ -512,12 +512,12 @@ describe('Tests', function() {
         utils.feedPoint(hammer, $H.INPUT_START, 0, 0, {target: el, timeStamp: 10});
         utils.feedPoint(hammer, $H.INPUT_MOVE, 10, 0, {target: el, timeStamp: 20});
         hammer.get('panB').set({enable: false});
-        expect(hammer.session._curRecognizer, 'disabling panB promotes simultaneous active panC').toBe(hammer.get('panC'));
+        expect(hammer.get('panC').state, 'disabling panB keeps simultaneous panC active').toBe($H.STATE_BEGAN);
         utils.feedPoint(hammer, $H.INPUT_MOVE, 30, 0, {target: el, timeStamp: 30});
-        expect(hammer.get('panA').state, 'exclusive panA stays blocked while promoted panC is active').toBe($H.STATE_POSSIBLE);
-        expect(hammer.get('panC').state & $H.STATE_CHANGED, 'promoted panC continues panning cleanly').toBeTruthy();
+        expect(hammer.get('panA').state, 'exclusive panA stays blocked while panC is active').toBe($H.STATE_POSSIBLE);
+        expect(hammer.get('panC').state & $H.STATE_CHANGED, 'panC continues panning cleanly').toBeTruthy();
         hammer.stop(true);
-        expect(hammer.session._curRecognizer, 'stop(true) clears session.curRecognizer').toBe(null);
+        expect(hammer.get('panC').state, 'stop(true) resets active recognizer state to STATE_POSSIBLE').toBe($H.STATE_POSSIBLE);
         hammer.destroy();
 
         // 5. Blocked recognizer resets state to STATE_POSSIBLE so requireFailure dependents are not wedged
@@ -530,7 +530,6 @@ describe('Tests', function() {
         });
         utils.feedPoint(hammer, $H.INPUT_START, 0, 0, {target: el, timeStamp: 10});
         hammer.get('panC').state = $H.STATE_ENDED;
-        hammer.session._curRecognizer = hammer.get('panA');
         hammer.get('panA').state = $H.STATE_BEGAN;
         utils.feedPoint(hammer, $H.INPUT_MOVE, 30, 0, {target: el, timeStamp: 30});
         expect(hammer.get('panC').state, 'blocked recognizer resets state to STATE_POSSIBLE').toBe($H.STATE_POSSIBLE);
