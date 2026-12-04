@@ -1,3 +1,6 @@
+/**
+ * Expose public constants, constructors, recognizers, inputs, and utility helpers on `Hammer`.
+ */
 assign(Hammer, {
     INPUT_START: INPUT_START,
     INPUT_MOVE: INPUT_MOVE,

@@ -27,10 +27,21 @@ if (window.MSPointerEvent && !window.PointerEvent) {
     POINTER_WINDOW_EVENTS = 'MSPointerMove MSPointerUp MSPointerCancel dragstart blur';
 }
 
+/**
+ * map legacy IE10 numeric MSPointerEvent pointerType enums to standard string pointer types
+ * @param {number|PointerType} pointerType
+ * @returns {PointerType}
+ */
 function normalizePointerType(pointerType) {
     return typeof pointerType === 'number' ? (IE10_POINTER_TYPE_ENUM[pointerType] || pointerType) : pointerType;
 }
 
+/**
+ * find the index of a tracked pointer event by pointerId
+ * @param {PointerEvent[]} store
+ * @param {number} id
+ * @returns {number}
+ */
 function findPointerIndex(store, id) {
     for (var i = 0; i < store.length; i++) {
         if (store[i].pointerId === id) {
@@ -44,12 +55,15 @@ function findPointerIndex(store, id) {
  * Pointer events input
  * @constructor
  * @extends Input
+ * @param {Manager} manager
+ * @param {InputCallback} callback
  */
 function PointerEventInput() {
     this.evTarget = POINTER_ELEMENT_EVENTS;
     this.evWin = POINTER_WINDOW_EVENTS;
     this._lazyWin = true;
     this._visChange = true;
+    /** @type {PointerEvent[]} */
     this._store = [];
 
     Input.apply(this, arguments);
@@ -58,7 +72,7 @@ function PointerEventInput() {
 inherit(PointerEventInput, Input, {
     /**
      * handle pointer events
-     * @param {Event} ev
+     * @param {PointerEvent|Event} ev
      */
     handler: function PEhandler(ev) {
         var manager = this.manager;
@@ -155,6 +169,9 @@ inherit(PointerEventInput, Input, {
         emitInput(this, eventType, pointers, changed, pointerType, ev);
     },
 
+    /**
+     * clear active tracked pointers and detach window listeners
+     */
     reset: function() {
         this._store.length = 0;
         unbindWindowEvents(this);

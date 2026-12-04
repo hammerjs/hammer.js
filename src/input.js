@@ -9,6 +9,12 @@ var INPUT_TYPE_PEN = 'pen';
 var INPUT_TYPE_MOUSE = 'mouse';
 var INPUT_TYPE_KINECT = 'kinect';
 
+/**
+ * comparator to sort Touch objects in ascending identifier order
+ * @param {Touch} a
+ * @param {Touch} b
+ * @returns {number}
+ */
 function compareTouchIdentifier(a, b) {
     return a.identifier - b.identifier;
 }
@@ -39,10 +45,79 @@ var PROPS_XY = ['x', 'y'];
 var PROPS_CLIENT_XY = ['clientX', 'clientY'];
 
 /**
+ * @typedef {Object} Point
+ * @property {number} x
+ * @property {number} y
+ *
+ * @typedef {PointerEvent|Touch|MouseEvent} PointerLike
+ * @typedef {'touch'|'pen'|'mouse'|'kinect'|string} PointerType
+ * @typedef {1|2|4|8} InputEventType
+ * @typedef {number} Direction
+ * @typedef {[Touch[], Touch[]]} TouchPair
+ *
+ * @typedef {Object} RawInputData
+ * @property {PointerLike[]} pointers
+ * @property {PointerLike[]} changedPointers
+ * @property {PointerType} pointerType
+ * @property {Event} srcEvent
+ *
+ * @typedef {Object} HammerInput
+ * @property {string} type
+ * @property {number} deltaX
+ * @property {number} deltaY
+ * @property {number} deltaTime
+ * @property {number} distance
+ * @property {number} angle
+ * @property {number} velocityX
+ * @property {number} velocityY
+ * @property {number} velocity
+ * @property {number} overallVelocityX
+ * @property {number} overallVelocityY
+ * @property {number} overallVelocity
+ * @property {Direction} direction
+ * @property {Direction} offsetDirection
+ * @property {number} scale
+ * @property {number} rotation
+ * @property {Point} center
+ * @property {Event} srcEvent
+ * @property {EventTarget} target
+ * @property {PointerType} pointerType
+ * @property {InputEventType} eventType
+ * @property {boolean} isFirst
+ * @property {boolean} isFinal
+ * @property {PointerLike[]} pointers
+ * @property {PointerLike[]} changedPointers
+ * @property {number} maxPointers
+ * @property {number} timeStamp
+ * @property {function(): void} preventDefault
+ * @property {string} [additionalEvent]
+ * @property {number} [tapCount]
+ *
+ * @typedef {Object} FirstMultiple
+ * @property {number|undefined} p0
+ * @property {number|undefined} p1
+ * @property {number} _baseScale
+ * @property {number} _baseRotation
+ * @property {number} _startDist
+ * @property {number} _startAngle
+ *
+ * @typedef {Object} HammerSession
+ * @property {number} [_stopped]
+ * @property {boolean} [_prevented]
+ * @property {number} [_startTime]
+ * @property {HammerInput|null} [_prevInput]
+ * @property {FirstMultiple|false} [_firstMultiple]
+ * @property {Point} [_offsetDelta]
+ * @property {Point} [_prevDelta]
+ * @property {VelocitySample[]} [_velocitySamples]
+ *
+ * @typedef {function(Manager, InputEventType, RawInputData): void} InputCallback
+ */
+
+/**
  * create new input type manager
  * @param {Manager} manager
- * @param {Function} callback
- * @returns {Input}
+ * @param {InputCallback} callback
  * @constructor
  */
 function Input(manager, callback) {
@@ -76,6 +151,7 @@ Input.prototype = {
     /**
      * should handle the inputEvent data and trigger the callback
      * @virtual
+     * @param {Event} ev
      */
     handler: function() { },
 
@@ -145,6 +221,12 @@ function unbindWindowEvents(input) {
 
 /**
  * invoke input callback with normalized event payload
+ * @param {Input} input
+ * @param {InputEventType} eventType
+ * @param {PointerLike[]} pointers
+ * @param {PointerLike[]} changedPointers
+ * @param {PointerType} pointerType
+ * @param {Event} srcEvent
  */
 function emitInput(input, eventType, pointers, changedPointers, pointerType, srcEvent) {
     input.callback(input.manager, eventType, {
@@ -157,7 +239,8 @@ function emitInput(input, eventType, pointers, changedPointers, pointerType, src
 
 /**
  * classify window-level blur / visibilitychange / dragstart cancellation events
- * @returns {Number} 0 if unrelated, -1 if ignored, 1 if active gesture should cancel
+ * @param {Event} ev
+ * @returns {-1|0|1} 0 if unrelated, -1 if ignored, 1 if active gesture should cancel
  */
 function checkWindowCancel(ev) {
     var type = ev.type;
@@ -174,9 +257,9 @@ function checkWindowCancel(ev) {
 /**
  * bind input DOM listeners, applying passive touch options only to scroll-blocking touchstart/touchmove
  * @param {EventTarget} target
- * @param {String} types
- * @param {Function} handler
- * @param {Boolean|Object} touchOptions
+ * @param {string} types
+ * @param {EventListener} handler
+ * @param {ListenerOptions} touchOptions
  */
 function addInputListeners(target, types, handler, touchOptions) {
     each(splitStr(types), function(type) {
@@ -213,7 +296,7 @@ function syncTouchListeners(manager) {
 /**
  * select passive vs non-passive listener options for scroll-blocking touch events
  * @param {Manager} manager
- * @returns {Boolean|Object}
+ * @returns {ListenerOptions}
  */
 function getTouchListenerOptions(manager) {
     var touchAction = manager.touchAction;
@@ -252,8 +335,8 @@ function createInputInstance(manager) {
 /**
  * check whether a pointerType is allowed by manager.options.pointerTypes
  * @param {Manager} manager
- * @param {String} pointerType
- * @returns {Boolean}
+ * @param {PointerType} pointerType
+ * @returns {boolean}
  */
 function isAllowedPointerType(manager, pointerType) {
     var allowed = manager.options.pointerTypes;
@@ -263,8 +346,8 @@ function isAllowedPointerType(manager, pointerType) {
 /**
  * handle input events
  * @param {Manager} manager
- * @param {Number} eventType
- * @param {Object} input
+ * @param {InputEventType} eventType
+ * @param {RawInputData} input
  */
 function inputHandler(manager, eventType, input) {
     var pointersLen = input.pointers.length;
@@ -310,6 +393,11 @@ function inputHandler(manager, eventType, input) {
     manager.recognize(input);
 }
 
+/**
+ * read the stable pointer identifier from a PointerEvent or Touch object
+ * @param {PointerLike} pointer
+ * @returns {number|undefined}
+ */
 function getPointerId(pointer) {
     return pointer.pointerId !== undefined ? pointer.pointerId : pointer.identifier;
 }
@@ -317,7 +405,7 @@ function getPointerId(pointer) {
 /**
  * extend the data with some usable properties like scale, rotate, velocity etc
  * @param {Manager} manager
- * @param {Object} input
+ * @param {HammerInput} input
  */
 function computeInputData(manager, input) {
     var session = manager.session;
@@ -431,6 +519,11 @@ function computeInputData(manager, input) {
     input.target = target;
 }
 
+/**
+ * accumulate deltaX/deltaY across pointer count transitions without jumping
+ * @param {HammerSession} session
+ * @param {HammerInput} input
+ */
 function computeDeltaXY(session, input) {
     var center = input.center;
     var offset = session._offsetDelta;
@@ -455,8 +548,8 @@ function computeDeltaXY(session, input) {
 
 /**
  * get the center of all the pointers
- * @param {Array} pointers
- * @return {Object} center contains `x` and `y` properties
+ * @param {PointerLike[]} pointers
+ * @returns {Point} center containing `x` and `y` coordinates
  */
 function getCenter(pointers) {
     var pointersLength = pointers.length;
@@ -484,9 +577,9 @@ function getCenter(pointers) {
 
 /**
  * get the direction between two points
- * @param {Number} x
- * @param {Number} y
- * @return {Number} direction
+ * @param {number} x
+ * @param {number} y
+ * @returns {Direction} direction
  */
 function getDirection(x, y) {
     if (x === 0 && y === 0) {
@@ -501,10 +594,10 @@ function getDirection(x, y) {
 
 /**
  * calculate the absolute distance between two points
- * @param {Object} p1 {x, y}
- * @param {Object} p2 {x, y}
- * @param {Array} [props] containing x and y keys
- * @return {Number} distance
+ * @param {Point|PointerLike} p1
+ * @param {Point|PointerLike} p2
+ * @param {[string, string]} [props] containing x and y keys
+ * @returns {number} distance
  */
 function getDistance(p1, p2, props) {
     if (!props) {
@@ -518,9 +611,9 @@ function getDistance(p1, p2, props) {
 
 /**
  * calculate the angle between two pointer coordinates
- * @param {Object} p1
- * @param {Object} p2
- * @return {Number} angle
+ * @param {PointerLike} p1
+ * @param {PointerLike} p2
+ * @returns {number} angle in degrees
  */
 function getAngle(p1, p2) {
     return Math.atan2(p2.clientY - p1.clientY, p2.clientX - p1.clientX) * 180 / Math.PI;
@@ -528,8 +621,8 @@ function getAngle(p1, p2) {
 
 /**
  * normalize an angle delta in degrees into [-180, 180]
- * @param {Number} angle
- * @return {Number}
+ * @param {number} angle
+ * @returns {number}
  */
 function normalizeAngle(angle) {
     angle = angle % 360;

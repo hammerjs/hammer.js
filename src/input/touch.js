@@ -4,15 +4,22 @@ var TOUCH_TARGET_EVENTS = 'touchstart touchmove touchend touchcancel';
  * Multi-user touch events input
  * @constructor
  * @extends Input
+ * @param {Manager} manager
+ * @param {InputCallback} callback
  */
 function TouchInput() {
     this.evTarget = TOUCH_TARGET_EVENTS;
+    /** @type {Record<number, boolean>} */
     this._targetIds = {};
 
     Input.apply(this, arguments);
 }
 
 inherit(TouchInput, Input, {
+    /**
+     * handle touch events scoped to the target element
+     * @param {TouchEvent} ev
+     */
     handler: function MTEhandler(ev) {
         if (!this._skipPointerTypeFilter && !isAllowedPointerType(this.manager, INPUT_TYPE_TOUCH)) {
             return;
@@ -26,16 +33,20 @@ inherit(TouchInput, Input, {
         emitInput(this, type, touches[0], touches[1], INPUT_TYPE_TOUCH, ev);
     },
 
+    /**
+     * clear tracked target touch identifiers
+     */
     reset: function() {
         this._targetIds = {};
     }
 });
 
 /**
+ * filter and sort touches belonging to this input's target
  * @this {TouchInput}
- * @param {Object} ev
- * @param {Number} type flag
- * @returns {undefined|Array} [all, changed]
+ * @param {TouchEvent} ev
+ * @param {InputEventType} type
+ * @returns {TouchPair|undefined} [all, changed]
  */
 function getTouches(ev, type) {
     var rawTouches = ev.touches;

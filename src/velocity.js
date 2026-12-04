@@ -5,6 +5,19 @@ var VSYNC_DUPLICATE_WINDOW_MS = 20;
 var VELOCITY_MIN_COALESCED_INTERVAL_MS = 4;
 var VELOCITY_MIN_SAMPLE_INTERVAL_MS = 1;
 
+/**
+ * @typedef {Object} VelocitySample
+ * @property {number} t
+ * @property {number} x
+ * @property {number} y
+ */
+
+/**
+ * check whether any earlier sample within VELOCITY_HORIZON_MS differs in position from `ref`
+ * @param {VelocitySample[]} samples
+ * @param {VelocitySample} ref
+ * @returns {boolean}
+ */
 function hasSampleMotion(samples, ref) {
     var cutoff = ref.t - VELOCITY_HORIZON_MS;
     for (var i = samples.length - 2; i >= 0 && samples[i].t >= cutoff; i--) {
@@ -17,8 +30,8 @@ function hasSampleMotion(samples, ref) {
 
 /**
  * track recent samples on the session and compute recency-weighted linear velocity (px/ms)
- * @param {Object} session
- * @param {Object} input
+ * @param {HammerSession} session
+ * @param {HammerInput} input
  */
 function computeIntervalInputData(session, input) {
     var samples = session._velocitySamples || (session._velocitySamples = []);
@@ -71,13 +84,13 @@ function computeIntervalInputData(session, input) {
 
 /**
  * ingest sub-frame coalesced PointerEvent samples for single-pointer moves
- * @param {Array} samples
- * @param {Object} input
- * @param {Object} srcEvent
- * @param {Number} timeStamp
- * @param {Number} x
- * @param {Number} y
- * @returns {Boolean} true if the final coalesced sample already captured (x, y) within the active window
+ * @param {VelocitySample[]} samples
+ * @param {HammerInput} input
+ * @param {PointerEvent|Event} srcEvent
+ * @param {number} timeStamp
+ * @param {number} x
+ * @param {number} y
+ * @returns {boolean} true if the final coalesced sample already captured (x, y) within the active window
  */
 function ingestCoalescedSamples(samples, input, srcEvent, timeStamp, x, y) {
     if (input.pointers.length !== 1 || typeof srcEvent.getCoalescedEvents !== TYPE_FUNCTION) {
@@ -115,10 +128,10 @@ function ingestCoalescedSamples(samples, input, srcEvent, timeStamp, x, y) {
 
 /**
  * append a velocity sample to the bounded session buffer with pause-reset and sub-ms dedupe
- * @param {Array} samples
- * @param {Number} timeStamp
- * @param {Number} x
- * @param {Number} y
+ * @param {VelocitySample[]} samples
+ * @param {number} timeStamp
+ * @param {number} x
+ * @param {number} y
  */
 function recordVelocitySample(samples, timeStamp, x, y) {
     if (samples.length > 0) {
@@ -145,8 +158,8 @@ function recordVelocitySample(samples, timeStamp, x, y) {
 
 /**
  * compute recency-weighted 1st-order least-squares velocity (px/ms) over samples within VELOCITY_HORIZON_MS
- * @param {Array} samples
- * @param {Object} input
+ * @param {VelocitySample[]} samples
+ * @param {HammerInput} input
  */
 function computeWeightedVelocity(samples, input) {
     var len = samples.length;

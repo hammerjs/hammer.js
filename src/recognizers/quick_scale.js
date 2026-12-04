@@ -1,4 +1,20 @@
 /**
+ * @typedef {RecognizerOptions & {
+ *   threshold?: number,
+ *   interval?: number,
+ *   time?: number,
+ *   tapThreshold?: number,
+ *   posThreshold?: number,
+ *   sensitivity?: number
+ * }} QuickScaleOptions
+ *
+ * @typedef {Object} PrimedTap
+ * @property {number} t
+ * @property {Point} c
+ * @property {PointerType} p
+ */
+
+/**
  * QuickScale
  * One-handed zoom recognizer: quick single tap followed by touch-down and vertical drag.
  * Locks `ev.center` to the priming tap anchor while updating `ev.scale` exponentially (`2 ** (dy / sensitivity)`).
@@ -9,18 +25,28 @@
  * On a `Hammer` preset instance, prefer `mc.get('quickscale').set({ enable: true })` so preset links are preserved.
  * @constructor
  * @extends Recognizer
+ * @param {QuickScaleOptions} [options]
  */
 function QuickScaleRecognizer() {
     Recognizer.apply(this, arguments);
 
+    /** @type {PrimedTap|null} */
     this._tap = null;
+    /** @type {number|null} */
     this._primeTimer = null;
+    /** @type {PointerType|null} */
     this._ptrType = null;
+    /** @type {Point|null} */
     this._anchor = null;
     this._anchorY = 0;
     this._scale = 1;
 }
 
+/**
+ * check whether QuickScale should temporarily lock touch-action to `none`
+ * @param {QuickScaleRecognizer} rec
+ * @returns {boolean}
+ */
 function isQuickScaleBlocking(rec) {
     if (rec.manager && rec.manager.session._stopped) {
         return false;
@@ -28,17 +54,29 @@ function isQuickScaleBlocking(rec) {
     return rec._primeTimer !== null || (rec._ptrType !== null && rec._ptrType !== INPUT_TYPE_MOUSE);
 }
 
+/**
+ * clear the active double-tap priming window timer
+ * @param {QuickScaleRecognizer} rec
+ */
 function clearPrimeTimer(rec) {
     clearTimeout(rec._primeTimer);
     rec._primeTimer = null;
 }
 
+/**
+ * recompute manager touch-action after QuickScale's blocking state changes
+ * @param {QuickScaleRecognizer} rec
+ */
 function updateQuickScaleTouchAction(rec) {
     if (rec.manager && rec.manager.touchAction) {
         rec.manager.touchAction.update();
     }
 }
 
+/**
+ * disarm an armed second tap and release touch-action blocking if active
+ * @param {QuickScaleRecognizer} rec
+ */
 function disarmQuickScale(rec) {
     var wasBlocking = isQuickScaleBlocking(rec);
     rec._ptrType = null;
@@ -47,14 +85,19 @@ function disarmQuickScale(rec) {
     }
 }
 
+/**
+ * compute exponential zoom scale factor (`2 ** ((y - anchorY) / sensitivity)`)
+ * @param {QuickScaleRecognizer} rec
+ * @param {number} y
+ * @returns {number}
+ */
 function computeQuickScale(rec, y) {
     return Math.pow(2, (y - rec._anchorY) / rec.options.sensitivity);
 }
 
 inherit(QuickScaleRecognizer, Recognizer, {
     /**
-     * @namespace
-     * @memberof QuickScaleRecognizer
+     * @type {QuickScaleOptions}
      */
     defaults: {
         event: 'quickscale',
@@ -66,10 +109,19 @@ inherit(QuickScaleRecognizer, Recognizer, {
         sensitivity: 150
     },
 
+    /**
+     * return preferred touch-action (`none` while primed or armed for touch/pen, `manipulation` otherwise)
+     * @returns {TouchActionValue[]}
+     */
     getTouchAction: function() {
         return [isQuickScaleBlocking(this) ? TOUCH_ACTION_NONE : TOUCH_ACTION_MANIPULATION];
     },
 
+    /**
+     * advance the priming-tap, armed-drag, and active-zoom state machine
+     * @param {HammerInput} input
+     * @returns {RecognizerState}
+     */
     process: function(input) {
         var options = this.options;
         var eventType = input.eventType;
@@ -154,6 +206,9 @@ inherit(QuickScaleRecognizer, Recognizer, {
         return STATE_FAILED;
     },
 
+    /**
+     * clear primed tap, timers, anchor, and scale, and release temporary touch-action blocking
+     */
     reset: function() {
         var wasBlocking = isQuickScaleBlocking(this);
         clearPrimeTimer(this);
@@ -167,6 +222,10 @@ inherit(QuickScaleRecognizer, Recognizer, {
         }
     },
 
+    /**
+     * lock `input.center` to the priming tap anchor, attach computed `scale`, and emit quickscale events
+     * @param {HammerInput} input
+     */
     emit: function(input) {
         input.scale = this._scale;
         input.center = {x: this._anchor.x, y: this._anchor.y};

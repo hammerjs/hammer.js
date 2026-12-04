@@ -11,6 +11,7 @@ var TOUCH_ACTION_PAN_Y = 'pan-y';
 var TOUCH_ACTION_PINCH_ZOOM = 'pinch-zoom';
 
 // If CSS.supports is unavailable (IE 10/11) assume standard values are supported
+/** @type {Record<string, boolean>} */
 var TOUCH_ACTION_MAP = (NATIVE_TOUCH_ACTION && !(window.CSS && window.CSS.supports)) ? {
     auto: true,
     manipulation: true,
@@ -21,18 +22,24 @@ var TOUCH_ACTION_MAP = (NATIVE_TOUCH_ACTION && !(window.CSS && window.CSS.suppor
 } : {};
 
 /**
+ * @typedef {'compute'|'auto'|'manipulation'|'none'|'pan-x'|'pan-y'|'pinch-zoom'|string} TouchActionValue
+ */
+
+/**
  * Touch Action
  * sets the touchAction property or uses the js alternative
  * @param {Manager} manager
- * @param {String} value
+ * @param {TouchActionValue} value
  * @constructor
  */
 function TouchAction(manager, value) {
     this.manager = manager;
     this.actions = '';
     this._appliedNative = false;
+    /** @type {CssPropBackup|null} */
     this._oldTouchAction = null;
     this._flags = 0;
+    /** @type {number|null} */
     this._raf = null;
     this.set(value);
 }
@@ -73,8 +80,8 @@ TouchAction.prototype = {
 
     /**
      * set the touchAction value on the element or enable the polyfill
-     * @param {String} value
-     * @param {Boolean} [enabled]
+     * @param {TouchActionValue} value
+     * @param {boolean} [enabled]
      */
     set: function(value, enabled) {
         var manager = this.manager;
@@ -123,7 +130,7 @@ TouchAction.prototype = {
 
     /**
      * just re-set the touchAction value
-     * @param {Boolean} [enabled]
+     * @param {boolean} [enabled]
      */
     update: function(enabled) {
         this.set(this.manager.options.touchAction, enabled);
@@ -143,7 +150,7 @@ TouchAction.prototype = {
 
     /**
      * compute the value for the touchAction property based on the recognizer's settings
-     * @returns {String} value
+     * @returns {TouchActionValue} value
      */
     compute: function() {
         var actions = [];
@@ -160,7 +167,7 @@ TouchAction.prototype = {
 
     /**
      * this method is called on each input cycle and provides the preventing of the browser behavior
-     * @param {Object} input
+     * @param {HammerInput} input
      */
     preventDefaults: function(input) {
         var srcEvent = input.srcEvent;
@@ -200,7 +207,7 @@ TouchAction.prototype = {
 
     /**
      * call preventDefault to prevent the browser's default behavior (scrolling in most cases)
-     * @param {Object} srcEvent
+     * @param {Event} srcEvent
      */
     preventSrc: function(srcEvent) {
         if (srcEvent.cancelable !== false) {
@@ -212,9 +219,9 @@ TouchAction.prototype = {
 
 /**
  * check if a space-separated touch-action string contains a whole token
- * @param {String} actions
- * @param {String} token
- * @returns {Boolean}
+ * @param {string} actions
+ * @param {string} token
+ * @returns {boolean}
  */
 function hasTouchActionToken(actions, token) {
     return (' ' + actions + ' ').indexOf(' ' + token + ' ') > -1;
@@ -222,8 +229,8 @@ function hasTouchActionToken(actions, token) {
 
 /**
  * when the touchActions are collected they are not a valid value, so we need to clean things up.
- * @param {String} actions
- * @returns {String}
+ * @param {string} actions
+ * @returns {TouchActionValue}
  */
 function cleanTouchActions(actions) {
     var normalized = actions.replace(/\s+/g, ' ');
@@ -270,6 +277,11 @@ function cleanTouchActions(actions) {
     return TOUCH_ACTION_AUTO;
 }
 
+/**
+ * check (and cache) whether the browser natively supports a CSS touch-action value
+ * @param {string} value
+ * @returns {boolean}
+ */
 function supportsTouchAction(value) {
     if (!NATIVE_TOUCH_ACTION || !value) {
         return false;
@@ -283,8 +295,8 @@ function supportsTouchAction(value) {
 
 /**
  * normalize a touch-action option string
- * @param {String} value
- * @returns {String}
+ * @param {string} value
+ * @returns {string}
  */
 function normalizeTouchAction(value) {
     return value.toLowerCase().trim().replace(/\s+/g, ' ');

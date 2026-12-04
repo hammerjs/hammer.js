@@ -1,7 +1,12 @@
 /**
+ * @typedef {RecognizerOptions & { pointers?: number }} AttrRecognizerOptions
+ */
+
+/**
  * This recognizer is just used as a base for the simple attribute recognizers.
  * @constructor
  * @extends Recognizer
+ * @param {AttrRecognizerOptions} [options]
  */
 function AttrRecognizer() {
     Recognizer.apply(this, arguments);
@@ -9,12 +14,11 @@ function AttrRecognizer() {
 
 inherit(AttrRecognizer, Recognizer, {
     /**
-     * @namespace
-     * @memberof AttrRecognizer
+     * @type {AttrRecognizerOptions}
      */
     defaults: {
         /**
-         * @type {Number}
+         * @type {number}
          * @default 1
          */
         pointers: 1
@@ -23,10 +27,9 @@ inherit(AttrRecognizer, Recognizer, {
     _minPointers: 1,
 
     /**
-     * Used to check if it the recognizer receives valid input, like input.distance > 10.
-     * @memberof AttrRecognizer
-     * @param {Object} input
-     * @returns {Boolean} recognized
+     * Used to check if the recognizer receives valid input, like input.distance > 10.
+     * @param {HammerInput} input
+     * @returns {boolean}
      */
     attrTest: function(input) {
         var optionPointers = this.options.pointers;
@@ -37,9 +40,8 @@ inherit(AttrRecognizer, Recognizer, {
 
     /**
      * Process the input and return the state for the recognizer
-     * @memberof AttrRecognizer
-     * @param {Object} input
-     * @returns {*} State
+     * @param {HammerInput} input
+     * @returns {RecognizerState}
      */
     process: function(input) {
         var state = this.state;

@@ -1,4 +1,15 @@
 /**
+ * @typedef {RecognizerOptions & {
+ *   pointers?: number,
+ *   taps?: number,
+ *   interval?: number,
+ *   time?: number,
+ *   threshold?: number,
+ *   posThreshold?: number
+ * }} TapOptions
+ */
+
+/**
  * A tap is recognized when the pointer is doing a small tap/click. Multiple taps are recognized if they occur
  * between the given interval and position. The delay option can be used to recognize multi-taps without firing
  * a single tap.
@@ -7,24 +18,28 @@
  * multi-taps being recognized.
  * @constructor
  * @extends Recognizer
+ * @param {TapOptions} [options]
  */
 function TapRecognizer() {
     Recognizer.apply(this, arguments);
 
     // previous time and center,
     // used for tap counting
+    /** @type {number|null} */
     this._pTime = null;
+    /** @type {Point|false} */
     this._pCenter = false;
 
+    /** @type {number|null} */
     this._timer = null;
+    /** @type {HammerInput|null} */
     this._input = null;
     this._count = 0;
 }
 
 inherit(TapRecognizer, Recognizer, {
     /**
-     * @namespace
-     * @memberof TapRecognizer
+     * @type {TapOptions}
      */
     defaults: {
         event: 'tap',
@@ -36,10 +51,19 @@ inherit(TapRecognizer, Recognizer, {
         posThreshold: 10 // a multi-tap can be a bit off the initial position
     },
 
+    /**
+     * return preferred touch-action (`none` for multi-pointer taps, `manipulation` otherwise)
+     * @returns {TouchActionValue[]}
+     */
     getTouchAction: function() {
         return [this.options.pointers > 1 ? TOUCH_ACTION_NONE : TOUCH_ACTION_MANIPULATION];
     },
 
+    /**
+     * evaluate input timing, movement, and multi-tap counting for tap recognition
+     * @param {HammerInput} input
+     * @returns {RecognizerState}
+     */
     process: function(input) {
         var options = this.options;
         var reqPointers = options.pointers;
@@ -99,6 +123,10 @@ inherit(TapRecognizer, Recognizer, {
         return STATE_FAILED;
     },
 
+    /**
+     * cancel any pending deferred-emit timer and optionally clear multi-tap count history
+     * @param {boolean} [keepCount] preserve `_count`, `_pTime`, and `_pCenter` across taps
+     */
     reset: function(keepCount) {
         clearTimeout(this._timer);
         this._timer = null;
@@ -110,6 +138,9 @@ inherit(TapRecognizer, Recognizer, {
         }
     },
 
+    /**
+     * emit the tap event with `tapCount` attached once recognized
+     */
     emit: function() {
         if (this.state == STATE_RECOGNIZED) {
             var input = this._input;

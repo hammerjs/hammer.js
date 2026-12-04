@@ -1,17 +1,26 @@
-/**
- * Combined touch and mouse input
- *
- * Touch has a higher priority then mouse, and while touching no mouse events are allowed.
- * This because touch devices also emit mouse events while doing a touch.
- *
- * @constructor
- * @extends Input
- */
-
 var DEDUP_TIMEOUT = 2500;
 var DEDUP_DISTANCE = 25;
 
+/**
+ * @typedef {Object} RecordedTouch
+ * @property {number} x
+ * @property {number} y
+ * @property {number} t
+ */
+
+/**
+ * Combined touch and mouse input
+ *
+ * Touch has a higher priority than mouse, and while touching no mouse events are allowed.
+ * This is because touch devices also emit synthetic mouse events while doing a touch.
+ *
+ * @constructor
+ * @extends Input
+ * @param {Manager} manager
+ * @param {InputCallback} callback
+ */
 function TouchMouseInput() {
+    /** @type {RecordedTouch[]} */
     this._lastTouches = [];
     this._activeMouse = false;
     this._touchActiveAt = 0;
@@ -28,8 +37,8 @@ inherit(TouchMouseInput, Input, {
     /**
      * handle mouse and touch events
      * @param {Manager} manager
-     * @param {Number} inputEvent
-     * @param {Object} inputData
+     * @param {InputEventType} inputEvent
+     * @param {RawInputData} inputData
      */
     handler: function TMEhandler(manager, inputEvent, inputData) {
         var t = Date.now();
@@ -113,11 +122,22 @@ inherit(TouchMouseInput, Input, {
     }
 });
 
+/**
+ * reset child mouse input state and clear active mouse tracking
+ * @param {TouchMouseInput} input
+ */
 function resetMouse(input) {
     input.mouse.reset();
     input._activeMouse = false;
 }
 
+/**
+ * record touch start/end/cancel coordinates and timestamps to filter subsequent synthetic mouse events
+ * @this {TouchMouseInput}
+ * @param {InputEventType} eventType
+ * @param {RawInputData} eventData
+ * @param {number} t
+ */
 function recordTouches(eventType, eventData, t) {
     if (eventType & (INPUT_START | INPUT_END | INPUT_CANCEL)) {
         var changed = eventData.changedPointers;
@@ -130,6 +150,11 @@ function recordTouches(eventType, eventData, t) {
     }
 }
 
+/**
+ * discard recorded touches older than DEDUP_TIMEOUT
+ * @param {RecordedTouch[]} lts
+ * @param {number} currentTime
+ */
 function pruneLastTouches(lts, currentTime) {
     var cutoff = currentTime - DEDUP_TIMEOUT;
     var i = 0;
@@ -141,6 +166,13 @@ function pruneLastTouches(lts, currentTime) {
     }
 }
 
+/**
+ * check whether a mouse event falls within DEDUP_DISTANCE/DEDUP_TIMEOUT of a recent touch
+ * @this {TouchMouseInput}
+ * @param {RawInputData} eventData
+ * @param {number} t
+ * @returns {boolean}
+ */
 function isSyntheticEvent(eventData, t) {
     pruneLastTouches(this._lastTouches, t);
     var x = eventData.srcEvent.clientX, y = eventData.srcEvent.clientY;
@@ -154,6 +186,12 @@ function isSyntheticEvent(eventData, t) {
     return false;
 }
 
+/**
+ * emit a synthetic cancel event when switching between active mouse and touch sessions
+ * @param {TouchMouseInput} input
+ * @param {PointerType} pointerType
+ * @param {Event} srcEvent
+ */
 function cancelPrevSession(input, pointerType, srcEvent) {
     var prev = input.manager.session._prevInput;
     if (prev && prev.pointers.length) {

@@ -5,17 +5,24 @@ var SINGLE_TOUCH_WINDOW_EVENTS = 'touchstart touchmove touchend touchcancel';
  * Touch events input
  * @constructor
  * @extends Input
+ * @param {Manager} manager
+ * @param {InputCallback} callback
  */
 function SingleTouchInput() {
     this.evTarget = SINGLE_TOUCH_TARGET_EVENTS;
     this.evWin = SINGLE_TOUCH_WINDOW_EVENTS;
     this._started = false;
+    /** @type {TouchEvent|null} */
     this._lastEv = null;
 
     Input.apply(this, arguments);
 }
 
 inherit(SingleTouchInput, Input, {
+    /**
+     * handle touch events
+     * @param {TouchEvent} ev
+     */
     handler: function TEhandler(ev) {
         if (!isAllowedPointerType(this.manager, INPUT_TYPE_TOUCH)) {
             return;
@@ -58,6 +65,9 @@ inherit(SingleTouchInput, Input, {
         emitInput(this, type, touches[0], touches[1], INPUT_TYPE_TOUCH, ev);
     },
 
+    /**
+     * clear active single-touch tracking state
+     */
     reset: function() {
         this._started = false;
         this._lastEv = null;
@@ -65,9 +75,10 @@ inherit(SingleTouchInput, Input, {
 });
 
 /**
- * @param {Object} ev
- * @param {Number} type flag
- * @returns {Array} [all, changed]
+ * normalize TouchLists into sorted `[all, changed]` arrays, keeping ended touches in `all`
+ * @param {TouchEvent} ev
+ * @param {InputEventType} type
+ * @returns {TouchPair} [all, changed]
  */
 function normalizeSingleTouches(ev, type) {
     var all = Array.prototype.slice.call(ev.touches);

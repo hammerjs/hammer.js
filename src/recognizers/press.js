@@ -1,20 +1,30 @@
 /**
+ * @typedef {RecognizerOptions & {
+ *   pointers?: number,
+ *   time?: number,
+ *   threshold?: number
+ * }} PressOptions
+ */
+
+/**
  * Press
  * Recognized when the pointer is down for x ms without any movement.
  * @constructor
  * @extends Recognizer
+ * @param {PressOptions} [options]
  */
 function PressRecognizer() {
     Recognizer.apply(this, arguments);
 
+    /** @type {number|null} */
     this._timer = null;
+    /** @type {HammerInput|null} */
     this._input = null;
 }
 
 inherit(PressRecognizer, Recognizer, {
     /**
-     * @namespace
-     * @memberof PressRecognizer
+     * @type {PressOptions}
      */
     defaults: {
         event: 'press',
@@ -23,10 +33,19 @@ inherit(PressRecognizer, Recognizer, {
         threshold: 9 // a minimal movement is ok, but keep it low
     },
 
+    /**
+     * return preferred touch-action for press recognition
+     * @returns {TouchActionValue[]}
+     */
     getTouchAction: function() {
         return [TOUCH_ACTION_AUTO];
     },
 
+    /**
+     * evaluate input movement, pointer count, and hold timer for press recognition
+     * @param {HammerInput} input
+     * @returns {RecognizerState}
+     */
     process: function(input) {
         var options = this.options;
         var validPointers = options.pointers === 0 || input.pointers.length === options.pointers;
@@ -63,12 +82,19 @@ inherit(PressRecognizer, Recognizer, {
         return STATE_FAILED;
     },
 
+    /**
+     * cancel any pending hold timer and clear buffered input
+     */
     reset: function() {
         clearTimeout(this._timer);
         this._timer = null;
         this._input = null;
     },
 
+    /**
+     * emit `press` when the hold timer fires, or `pressup` when the pointer lifts
+     * @param {HammerInput} [input]
+     */
     emit: function(input) {
         if (this.state !== STATE_RECOGNIZED) {
             return;

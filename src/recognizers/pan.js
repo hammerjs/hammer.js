@@ -1,8 +1,13 @@
 /**
+ * @typedef {AttrRecognizerOptions & { threshold?: number, direction?: Direction }} PanOptions
+ */
+
+/**
  * Pan
  * Recognized when the pointer is down and moved in the allowed direction.
  * @constructor
  * @extends AttrRecognizer
+ * @param {PanOptions} [options]
  */
 function PanRecognizer() {
     AttrRecognizer.apply(this, arguments);
@@ -10,8 +15,7 @@ function PanRecognizer() {
 
 inherit(PanRecognizer, AttrRecognizer, {
     /**
-     * @namespace
-     * @memberof PanRecognizer
+     * @type {PanOptions}
      */
     defaults: {
         event: 'pan',
@@ -20,6 +24,10 @@ inherit(PanRecognizer, AttrRecognizer, {
         direction: DIRECTION_ALL
     },
 
+    /**
+     * return preferred touch-action values for the configured pan directions
+     * @returns {TouchActionValue[]}
+     */
     getTouchAction: function() {
         var direction = this.options.direction;
         var actions = [];
@@ -32,6 +40,11 @@ inherit(PanRecognizer, AttrRecognizer, {
         return actions;
     },
 
+    /**
+     * test whether movement passes the threshold in an allowed direction and update `input.direction`
+     * @param {HammerInput} input
+     * @returns {boolean}
+     */
     directionTest: function(input) {
         var options = this.options;
         var optDirection = options.direction;
@@ -57,11 +70,20 @@ inherit(PanRecognizer, AttrRecognizer, {
         return distance > options.threshold && direction & optDirection;
     },
 
+    /**
+     * check pointer count and either active state or initial threshold/direction lock
+     * @param {HammerInput} input
+     * @returns {boolean}
+     */
     attrTest: function(input) {
         return this._super.attrTest.call(this, input) &&
             (this.state & STATE_BEGAN || this.directionTest(input));
     },
 
+    /**
+     * clamp axis-locked direction, attach directional `additionalEvent`, and emit pan events
+     * @param {HammerInput} input
+     */
     emit: function(input) {
         var optDirection = this.options.direction;
         if (!(optDirection & DIRECTION_VERTICAL) && (optDirection & DIRECTION_HORIZONTAL) &&
@@ -81,6 +103,13 @@ inherit(PanRecognizer, AttrRecognizer, {
     }
 });
 
+/**
+ * resolve a signed 1D axis value to its negative, positive, or NONE direction constant
+ * @param {number} value
+ * @param {Direction} negDir
+ * @param {Direction} posDir
+ * @returns {Direction}
+ */
 function getAxisDirection(value, negDir, posDir) {
     return !value ? DIRECTION_NONE : (value < 0 ? negDir : posDir);
 }

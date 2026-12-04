@@ -11,6 +11,8 @@ var MOUSE_WINDOW_EVENTS = 'mousemove mouseup dragstart blur';
  * Mouse events input
  * @constructor
  * @extends Input
+ * @param {Manager} manager
+ * @param {InputCallback} callback
  */
 function MouseInput() {
     this.evTarget = MOUSE_ELEMENT_EVENTS;
@@ -19,6 +21,7 @@ function MouseInput() {
     this._visChange = true;
 
     this._pressed = false; // mousedown state
+    /** @type {MouseEvent|null} */
     this._lastEv = null;
 
     Input.apply(this, arguments);
@@ -27,7 +30,7 @@ function MouseInput() {
 inherit(MouseInput, Input, {
     /**
      * handle mouse events
-     * @param {Object} ev
+     * @param {MouseEvent|Event} ev
      */
     handler: function MEhandler(ev) {
         var cancel = checkWindowCancel(ev);
@@ -71,6 +74,9 @@ inherit(MouseInput, Input, {
         emitInput(this, eventType, pointers, pointers, INPUT_TYPE_MOUSE, ev);
     },
 
+    /**
+     * clear pressed mouse state and detach active window listeners
+     */
     reset: function() {
         this._pressed = false;
         this._lastEv = null;

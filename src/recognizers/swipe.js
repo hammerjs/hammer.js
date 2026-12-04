@@ -1,8 +1,18 @@
 /**
+ * @typedef {AttrRecognizerOptions & {
+ *   threshold?: number,
+ *   velocity?: number,
+ *   maxVelocity?: number,
+ *   direction?: Direction
+ * }} SwipeOptions
+ */
+
+/**
  * Swipe
  * Recognized when the pointer is moving fast (velocity), with enough distance in the allowed direction.
  * @constructor
  * @extends AttrRecognizer
+ * @param {SwipeOptions} [options]
  */
 function SwipeRecognizer() {
     AttrRecognizer.apply(this, arguments);
@@ -10,8 +20,7 @@ function SwipeRecognizer() {
 
 inherit(SwipeRecognizer, AttrRecognizer, {
     /**
-     * @namespace
-     * @memberof SwipeRecognizer
+     * @type {SwipeOptions}
      */
     defaults: {
         event: 'swipe',
@@ -22,8 +31,17 @@ inherit(SwipeRecognizer, AttrRecognizer, {
         pointers: 1
     },
 
+    /**
+     * return preferred touch-action values for the configured swipe directions
+     * @returns {TouchActionValue[]}
+     */
     getTouchAction: PanRecognizer.prototype.getTouchAction,
 
+    /**
+     * check pointer count, direction, distance, and velocity bounds for a swipe
+     * @param {HammerInput} input
+     * @returns {boolean}
+     */
     attrTest: function(input) {
         var options = this.options;
         var offsetDirection = input.offsetDirection;
@@ -47,6 +65,10 @@ inherit(SwipeRecognizer, AttrRecognizer, {
             (!(maxVelocity > 0) || velocity <= maxVelocity);
     },
 
+    /**
+     * short-circuit recognition on non-end input events
+     * @param {HammerInput} inputData
+     */
     recognize: function(inputData) {
         if (!(inputData.eventType & INPUT_END)) {
             this.state = STATE_FAILED;
@@ -55,10 +77,19 @@ inherit(SwipeRecognizer, AttrRecognizer, {
         this._super.recognize.call(this, inputData);
     },
 
+    /**
+     * return STATE_RECOGNIZED when `attrTest` passes, otherwise STATE_FAILED
+     * @param {HammerInput} input
+     * @returns {RecognizerState}
+     */
     process: function(input) {
         return this.attrTest(input) ? STATE_RECOGNIZED : STATE_FAILED;
     },
 
+    /**
+     * emit the directional swipe event (e.g. `swipeleft`) followed by the base `swipe` event
+     * @param {HammerInput} input
+     */
     emit: function(input) {
         var manager = this.manager;
         input.direction = input.offsetDirection;

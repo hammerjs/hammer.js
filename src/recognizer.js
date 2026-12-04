@@ -35,25 +35,40 @@ var STATE_FAILED = 32;
 var STATE_PENDING = 64;
 
 /**
+ * @typedef {number} RecognizerState
+ * @typedef {Recognizer|string} RecognizerRef
+ * @typedef {boolean|function(Recognizer, HammerInput=): boolean} RecognizerEnable
+ *
+ * @typedef {Object} RecognizerOptions
+ * @property {string} [event]
+ * @property {RecognizerEnable} [enable=true]
+ */
+
+/**
  * Recognizer
  * Every recognizer needs to extend from this class.
  * @constructor
- * @param {Object} [options]
+ * @param {RecognizerOptions} [options]
  */
 function Recognizer(options) {
     this.options = assign({}, this.defaults, options);
 
     this._id = uniqueId();
 
+    /** @type {Manager|null} */
     this.manager = null;
 
     // default is enable true
     this.options.enable = this.options.enable !== undefined ? this.options.enable : true;
 
+    /** @type {RecognizerState} */
     this.state = STATE_POSSIBLE;
 
+    /** @type {Record<number, Recognizer>} */
     this._simultaneous = {};
+    /** @type {Recognizer[]} */
     this._requireFail = [];
+    /** @type {Recognizer[]} */
     this._requiredBy = [];
 }
 
@@ -62,14 +77,14 @@ Recognizer.prototype = {
 
     /**
      * @virtual
-     * @type {Object}
+     * @type {RecognizerOptions}
      */
     defaults: {},
 
     /**
      * set options
-     * @param {Object} options
-     * @return {Recognizer}
+     * @param {RecognizerOptions} options
+     * @returns {Recognizer}
      */
     set: function(options) {
         assign(this.options, options);
@@ -86,7 +101,7 @@ Recognizer.prototype = {
 
     /**
      * recognize simultaneous with an other recognizer.
-     * @param {Recognizer|String|Array.<Recognizer|String>} otherRecognizer
+     * @param {RecognizerRef|RecognizerRef[]} otherRecognizer
      * @returns {Recognizer} this
      */
     recognizeWith: function(otherRecognizer) {
@@ -105,7 +120,7 @@ Recognizer.prototype = {
 
     /**
      * drop the simultaneous link on both recognizers.
-     * @param {Recognizer|String|Array.<Recognizer|String>} otherRecognizer
+     * @param {RecognizerRef|RecognizerRef[]} otherRecognizer
      * @returns {Recognizer} this
      */
     dropRecognizeWith: function(otherRecognizer) {
@@ -123,7 +138,7 @@ Recognizer.prototype = {
 
     /**
      * recognizer can only run when an other is failing
-     * @param {Recognizer|String|Array.<Recognizer|String>} otherRecognizer
+     * @param {RecognizerRef|RecognizerRef[]} otherRecognizer
      * @returns {Recognizer} this
      */
     requireFailure: function(otherRecognizer) {
@@ -145,7 +160,7 @@ Recognizer.prototype = {
 
     /**
      * drop the requireFailure link. it does not remove the link on the other recognizer.
-     * @param {Recognizer|String|Array.<Recognizer|String>} otherRecognizer
+     * @param {RecognizerRef|RecognizerRef[]} otherRecognizer
      * @returns {Recognizer} this
      */
     dropRequireFailure: function(otherRecognizer) {
@@ -181,7 +196,7 @@ Recognizer.prototype = {
     /**
      * if the recognizer can recognize simultaneous with an other recognizer
      * @param {Recognizer} otherRecognizer
-     * @returns {Boolean}
+     * @returns {boolean}
      */
     canRecognizeWith: function(otherRecognizer) {
         return !!this._simultaneous[otherRecognizer._id];
@@ -190,7 +205,7 @@ Recognizer.prototype = {
     /**
      * You should use `tryEmit` instead of `emit` directly to check
      * that all the needed recognizers has failed before emitting.
-     * @param {Object} input
+     * @param {HammerInput} input
      */
     emit: function(input) {
         var manager = this.manager;
@@ -221,7 +236,7 @@ Recognizer.prototype = {
      * Check that all the require failure recognizers has failed,
      * if true, it emits a gesture event,
      * otherwise, setup the state to FAILED.
-     * @param {Object} input
+     * @param {HammerInput} [input]
      */
     tryEmit: function(input) {
         if (this.canEmit()) {
@@ -263,7 +278,7 @@ Recognizer.prototype = {
 
     /**
      * update the recognizer
-     * @param {Object} inputData
+     * @param {HammerInput} inputData
      */
     recognize: function(inputData) {
         var enable = this.options.enable;
@@ -305,15 +320,15 @@ Recognizer.prototype = {
      * return the state of the recognizer
      * the actual recognizing happens in this method
      * @virtual
-     * @param {Object} inputData
-     * @returns {Const} STATE
+     * @param {HammerInput} inputData
+     * @returns {RecognizerState} STATE
      */
     process: function(inputData) { },
 
     /**
      * return the preferred touch-action
      * @virtual
-     * @returns {Array}
+     * @returns {TouchActionValue[]}
      */
     getTouchAction: function() { },
 
@@ -321,14 +336,15 @@ Recognizer.prototype = {
      * called when the gesture isn't allowed to recognize
      * like when another is being recognized or it is disabled
      * @virtual
+     * @param {boolean} [keepPrimed] preserve cross-session primed state when a new gesture starts
      */
     reset: function() { }
 };
 
 /**
  * get a usable string, used as event postfix
- * @param {Const} state
- * @returns {String} state
+ * @param {RecognizerState} state
+ * @returns {string} state
  */
 function stateStr(state) {
     if (state & STATE_CANCELLED) {
@@ -344,9 +360,9 @@ function stateStr(state) {
 }
 
 /**
- * direction cons to string
- * @param {Const} direction
- * @returns {String}
+ * direction constant to string
+ * @param {Direction} direction
+ * @returns {string}
  */
 function directionStr(direction) {
     if (direction == DIRECTION_DOWN) {
@@ -363,9 +379,9 @@ function directionStr(direction) {
 
 /**
  * get a recognizer by name if it is bound to a manager
- * @param {Recognizer|String} otherRecognizer
+ * @param {RecognizerRef} otherRecognizer
  * @param {Recognizer} recognizer
- * @returns {Recognizer}
+ * @returns {Recognizer|null}
  */
 function getRecognizerByNameIfManager(otherRecognizer, recognizer) {
     var manager = recognizer.manager;
@@ -378,7 +394,7 @@ function getRecognizerByNameIfManager(otherRecognizer, recognizer) {
 /**
  * check whether a recognizer and its manager are still active and enabled (used by async timers)
  * @param {Recognizer} recognizer
- * @returns {Boolean}
+ * @returns {boolean}
  */
 function isRecognizerActive(recognizer) {
     var manager = recognizer.manager;
@@ -393,7 +409,7 @@ function isRecognizerActive(recognizer) {
 /**
  * schedule deferred recognition (used by Tap requireFailure delay and Press hold timers)
  * @param {Recognizer} recognizer
- * @param {Number} delay
+ * @param {number} delay
  */
 function scheduleRecognize(recognizer, delay) {
     recognizer._timer = setTimeout(function() {

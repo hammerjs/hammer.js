@@ -2,9 +2,14 @@ var STOP = 1;
 var FORCED_STOP = 2;
 
 /**
+ * @typedef {function(HammerInput): void} HammerListener
+ * @typedef {Event & { gesture: HammerInput }} HammerDomEvent
+ */
+
+/**
  * Manager
  * @param {EventTarget} element
- * @param {Object} [options]
+ * @param {ManagerOptions} [options]
  * @constructor
  */
 function Manager(element, options) {
@@ -12,14 +17,22 @@ function Manager(element, options) {
 
     this.options.inputTarget = this.options.inputTarget || element;
 
+    /** @type {Record<string, HammerListener[]>} */
     this._handlers = {};
+    /** @type {HammerSession} */
     this.session = {};
+    /** @type {Recognizer[]} */
     this.recognizers = [];
+    /** @type {Record<string, CssPropBackup>} */
     this._oldCssProps = {};
+    /** @type {Recognizer[]|null} */
     this._evalOrder = null;
 
+    /** @type {EventTarget|null} */
     this.element = element;
+    /** @type {Input|null} */
     this.input = null;
+    /** @type {TouchAction|null} */
     this.touchAction = null;
 
     toggleCssProps(this, true);
@@ -45,7 +58,7 @@ Manager.prototype = {
 
     /**
      * set options
-     * @param {Object} options
+     * @param {ManagerOptions} options
      * @returns {Manager}
      */
     set: function(options) {
@@ -97,7 +110,7 @@ Manager.prototype = {
      * stop recognizing for this session.
      * This session will be discarded, when a new [input]start event is fired.
      * When forced, the recognizer cycle is stopped immediately.
-     * @param {Boolean} [force]
+     * @param {boolean} [force]
      */
     stop: function(force) {
         var wasStopped = this.session._stopped;
@@ -117,7 +130,7 @@ Manager.prototype = {
      * run the recognizers!
      * called by the inputHandler function on every movement of the pointers (touches)
      * it walks through all the recognizers and tries to detect the gesture that is being made
-     * @param {Object} inputData
+     * @param {HammerInput} inputData
      */
     recognize: function(inputData) {
         var session = this.session;
@@ -148,8 +161,8 @@ Manager.prototype = {
 
     /**
      * get a recognizer by its event name.
-     * @param {Recognizer|String} recognizer
-     * @returns {Recognizer|Null}
+     * @param {RecognizerRef} recognizer
+     * @returns {Recognizer|null}
      */
     get: function(recognizer) {
         if (recognizer instanceof Recognizer) {
@@ -168,7 +181,7 @@ Manager.prototype = {
     /**
      * add a recognizer to the manager
      * existing recognizers with the same event name will be removed
-     * @param {Recognizer|Array.<Recognizer>} recognizer
+     * @param {Recognizer|Recognizer[]} recognizer
      * @returns {Recognizer|Manager}
      */
     add: function(recognizer) {
@@ -201,7 +214,7 @@ Manager.prototype = {
 
     /**
      * remove a recognizer by name or instance
-     * @param {Recognizer|String|Array.<Recognizer|String>} recognizer
+     * @param {RecognizerRef|RecognizerRef[]} recognizer
      * @returns {Manager}
      */
     remove: function(recognizer) {
@@ -234,8 +247,8 @@ Manager.prototype = {
 
     /**
      * bind event
-     * @param {String} events
-     * @param {Function} handler
+     * @param {string} events
+     * @param {HammerListener} handler
      * @returns {Manager} this
      */
     on: function(events, handler) {
@@ -251,8 +264,8 @@ Manager.prototype = {
 
     /**
      * unbind event, leave handler blank to remove all handlers
-     * @param {String} events
-     * @param {Function} [handler]
+     * @param {string} events
+     * @param {HammerListener} [handler]
      * @returns {Manager} this
      */
     off: function(events, handler) {
@@ -275,8 +288,8 @@ Manager.prototype = {
 
     /**
      * emit event to the listeners
-     * @param {String} event
-     * @param {Object} data
+     * @param {string} event
+     * @param {HammerInput} data
      */
     emit: function(event, data) {
         var domEvents = this.options.domEvents;
@@ -346,7 +359,7 @@ Manager.prototype = {
 /**
  * compute cached topological evaluation order so same-manager requireFailure blockers run before dependents
  * @param {Manager} manager
- * @returns {Array.<Recognizer>}
+ * @returns {Recognizer[]}
  */
 function getEvalOrder(manager) {
     if (manager._evalOrder) {
@@ -355,6 +368,10 @@ function getEvalOrder(manager) {
     var list = manager.recognizers;
     var order = [];
     var visited = {};
+    /**
+     * depth-first visit helper for topological recognizer ordering
+     * @param {Recognizer} rec
+     */
     function visit(rec) {
         if (visited[rec._id]) {
             return;
@@ -374,14 +391,34 @@ function getEvalOrder(manager) {
     return (manager._evalOrder = order);
 }
 
+/**
+ * check whether a recognizer is currently active (began or changed without a pending timer)
+ * @param {Recognizer} recognizer
+ * @returns {boolean}
+ */
 function isActiveRecognizer(recognizer) {
     return !recognizer._timer && !!(recognizer.state & (STATE_BEGAN | STATE_CHANGED));
 }
 
+/**
+ * check whether another recognizer in the evaluation list blocks recognition during this cycle
+ * @param {Recognizer} other
+ * @param {number} idx
+ * @param {number} processedCount
+ * @returns {boolean}
+ */
 function isBlockingRecognizer(other, idx, processedCount) {
     return isActiveRecognizer(other) || (idx < processedCount && !!(other.state & STATE_ENDED));
 }
 
+/**
+ * check whether any non-simultaneous recognizer on the manager blocks the given recognizer
+ * @param {Manager} manager
+ * @param {Recognizer} recognizer
+ * @param {Recognizer[]} order
+ * @param {number} processedCount
+ * @returns {boolean}
+ */
 function isBlocked(manager, recognizer, order, processedCount) {
     for (var i = 0; i < order.length; i++) {
         var other = order[i];
@@ -415,7 +452,7 @@ function detachRecognizerLinks(recognizer) {
 /**
  * add/remove the css properties as defined in manager.options.cssProps
  * @param {Manager} manager
- * @param {Boolean} add
+ * @param {boolean} add
  */
 function toggleCssProps(manager, add) {
     var element = manager.element;
@@ -453,6 +490,7 @@ function toggleCssProps(manager, add) {
     }
 }
 
+/** @type {EventInit} */
 var DOM_EVENT_INIT = {
     bubbles: true,
     cancelable: true,
@@ -461,12 +499,13 @@ var DOM_EVENT_INIT = {
 
 /**
  * trigger dom event
- * @param {String} event
- * @param {Object} data
+ * @param {string} event
+ * @param {HammerInput} data
  */
 function triggerDomEvent(event, data) {
     var target = data.target;
     var win = getWindowForElement(target);
+    /** @type {HammerDomEvent} */
     var gestureEvent;
     if (typeof win.Event === TYPE_FUNCTION) {
         gestureEvent = new win.Event(event, DOM_EVENT_INIT);
