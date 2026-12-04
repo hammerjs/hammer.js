@@ -45,7 +45,7 @@ inherit(TapRecognizer, Recognizer, {
         var reqPointers = options.pointers;
 
         var validPointers = reqPointers === 0
-            ? (input.changedPointers ? input.pointers.length === input.changedPointers.length : input.isFinal !== false)
+            ? input.isFinal
             : (input.pointers.length === reqPointers && input.maxPointers === reqPointers);
         var validMovement = input.distance < options.threshold;
         var validTouchTime = input.deltaTime < options.time;
@@ -65,8 +65,7 @@ inherit(TapRecognizer, Recognizer, {
         // we only allow little movement
         // and we've reached an end event, so a tap is possible
         if (input.eventType === INPUT_END && validMovement && validTouchTime && validPointers) {
-            var elapsed = this.pTime !== null ? (input.timeStamp - this.pTime) : 0;
-            var validInterval = this.pTime === null || (elapsed >= 0 && elapsed < options.interval);
+            var validInterval = this.pTime === null || (input.timeStamp - this.pTime) < options.interval;
             var validMultiTap = !this.pCenter || getDistance(this.pCenter, input.center) < options.posThreshold;
 
             this.pTime = input.timeStamp;

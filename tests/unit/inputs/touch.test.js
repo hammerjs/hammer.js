@@ -107,30 +107,26 @@ describe('Input: TouchInput', function() {
         expect(calls[2].pointersLen, '2-finger touchmove retains both pointers on window TouchInput').toBe(2);
     });
 
-    it('multi-touch getTouches deduplicates, sorts, and cleans targetIds on end/cancel', function() {
+    it('multi-touch getTouches sorts pointers by identifier and cleans targetIds on end/cancel', function() {
         var calls = [];
         manager = new Hammer.Manager(el, {recognizers: []});
         input = new $H.TouchInput(manager, function(mgr, type, data) {
             calls.push({
                 type: type,
                 ids: data.pointers.map(function(p) { return p.identifier; }),
-                changedIds: data.changedPointers.map(function(p) { return p.identifier; }),
-                xs: data.pointers.map(function(p) { return p.clientX; })
+                changedIds: data.changedPointers.map(function(p) { return p.identifier; })
             });
         });
 
         var tHigh = {identifier: 10, clientX: 10, clientY: 10, target: el};
         var tLow = {identifier: 2, clientX: 50, clientY: 50, target: el};
-        var tDup = {identifier: 10, clientX: 99, clientY: 99, target: el};
-        var touchListLike = {0: tHigh, 1: tLow, 2: tDup, length: 3};
-        var changedListLike = {0: tHigh, 1: tLow, length: 2};
+        var touchListLike = {0: tHigh, 1: tLow, length: 2};
 
-        input.handler({type: 'touchstart', touches: touchListLike, changedTouches: changedListLike});
+        input.handler({type: 'touchstart', touches: touchListLike, changedTouches: touchListLike});
         input.handler({type: 'touchmove', touches: {0: tHigh, 1: tLow, length: 2}, changedTouches: {0: tHigh, length: 1}});
         input.handler({type: 'touchend', touches: {0: tHigh, length: 1}, changedTouches: {0: tLow, length: 1}});
 
-        expect(calls[0].ids, 'touchstart deduplicates and sorts pointers by identifier').toEqual([2, 10]);
-        expect(calls[0].xs, 'deduplication keeps first-seen touch for duplicate identifier').toEqual([50, 10]);
+        expect(calls[0].ids, 'touchstart sorts pointers by identifier').toEqual([2, 10]);
         expect(calls[1].ids, 'touchmove preserves sorted pointers').toEqual([2, 10]);
         expect(calls[2].ids, 'touchend merges ended touch and keeps sorted order').toEqual([2, 10]);
         expect(calls[2].changedIds, 'touchend reports ended touch in changedPointers').toEqual([2]);

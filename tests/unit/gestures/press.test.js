@@ -4,9 +4,12 @@ import { utils } from '../../helpers/utils.js';
 var el, manager;
 
 function makePressInput(overrides) {
+    var eventType = (overrides && overrides.eventType) || $H.INPUT_START;
     return $H.assign({
-        eventType: $H.INPUT_START,
+        eventType: eventType,
         pointers: [{}],
+        isFirst: eventType === $H.INPUT_START,
+        isFinal: !!(eventType & ($H.INPUT_END | $H.INPUT_CANCEL)),
         distance: 0,
         deltaTime: 0,
         timeStamp: Date.now(),

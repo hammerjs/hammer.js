@@ -17,7 +17,7 @@ var VELOCITY_MIN_COALESCED_INTERVAL_MS = 4;
 var VELOCITY_MIN_SAMPLE_INTERVAL_MS = 1;
 
 function compareTouchIdentifier(a, b) {
-    return a.identifier > b.identifier ? 1 : a.identifier < b.identifier ? -1 : 0;
+    return a.identifier - b.identifier;
 }
 
 var INPUT_START = 1;
@@ -166,15 +166,12 @@ function emitInput(input, eventType, pointers, changedPointers, pointerType, src
  * classify window-level blur / visibilitychange / dragstart cancellation events
  * @returns {Number} 0 if unrelated, -1 if ignored, 1 if active gesture should cancel
  */
-function checkWindowCancel(input, ev) {
+function checkWindowCancel(ev) {
     var type = ev.type;
     if (type !== 'blur' && type !== 'visibilitychange' && type !== 'dragstart') {
         return 0;
     }
-    var visTarget = (ev.target && ev.target.visibilityState !== undefined)
-        ? ev.target
-        : (input._evWinTarget && input._evWinTarget.document);
-    if ((type === 'visibilitychange' && (!visTarget || visTarget.visibilityState !== 'hidden')) ||
+    if ((type === 'visibilitychange' && ev.target.visibilityState !== 'hidden') ||
         (type === 'dragstart' && ev.defaultPrevented)) {
         return -1;
     }
@@ -277,9 +274,6 @@ function isAllowedPointerType(manager, pointerType) {
  * @param {Object} input
  */
 function inputHandler(manager, eventType, input) {
-    if (!isAllowedPointerType(manager, input.pointerType)) {
-        return;
-    }
     var pointersLen = input.pointers.length;
     var changedPointersLen = input.changedPointers.length;
     var isFirst = (eventType & INPUT_START && (!manager.session.prevInput || pointersLen - changedPointersLen === 0));
@@ -371,7 +365,7 @@ function computeInputData(manager, input) {
 
     input.center = isMultiEnd ? {x: prevInput.center.x, y: prevInput.center.y} : getCenter(pointers);
     input.timeStamp = timeStamp;
-    input.deltaTime = Math.max(0, timeStamp - session.startTime);
+    input.deltaTime = timeStamp - session.startTime;
 
     if (isMultiEnd) {
         input.deltaX = prevInput.deltaX;
@@ -510,7 +504,7 @@ function computeIntervalInputData(session, input) {
         if (samples.length > 0) {
             var lastSample = samples[samples.length - 1];
             var dt = timeStamp - lastSample.t;
-            if (dt > VELOCITY_ASSUME_STOPPED_MS || dt < -VELOCITY_HORIZON_MS) {
+            if (dt > VELOCITY_ASSUME_STOPPED_MS) {
                 samples.length = 0;
             } else if (dt >= VELOCITY_MIN_SAMPLE_INTERVAL_MS &&
                 (x !== lastSample.x || y !== lastSample.y) &&
@@ -591,7 +585,7 @@ function recordVelocitySample(samples, timeStamp, x, y) {
     if (samples.length > 0) {
         var lastSample = samples[samples.length - 1];
         var dt = timeStamp - lastSample.t;
-        if (dt > VELOCITY_ASSUME_STOPPED_MS || dt < -VELOCITY_HORIZON_MS) {
+        if (dt > VELOCITY_ASSUME_STOPPED_MS) {
             samples.length = 0;
         } else if (dt < 0) {
             return;

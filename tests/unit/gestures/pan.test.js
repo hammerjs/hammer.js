@@ -4,9 +4,11 @@ import { utils } from '../../helpers/utils.js';
 var el, hammer;
 
 function makePanInput(overrides) {
+    var pointers = (overrides && overrides.pointers) || [{}];
     return $H.assign({
         eventType: $H.INPUT_MOVE,
-        pointers: [{}],
+        pointers: pointers,
+        changedPointers: pointers,
         distance: 20,
         deltaX: 0,
         deltaY: 0,

@@ -20,7 +20,7 @@ describe('Pinch Gesture', function() {
         var events = utils.recordEvents(hammer, 'pinchstart pinchout pinchin pinchend pinchcancel');
         pinch.recognize({eventType: $H.INPUT_MOVE, pointers: [{}, {}], scale: 1.5, srcEvent: srcEv});
         pinch.recognize({eventType: $H.INPUT_MOVE, pointers: [{}, {}], scale: 0.6, srcEvent: srcEv});
-        pinch.recognize({eventType: $H.INPUT_END, pointers: [{}, {}], scale: 0.6, srcEvent: srcEv});
+        pinch.recognize({eventType: $H.INPUT_END, pointers: [{}, {}], changedPointers: [{}, {}], scale: 0.6, srcEvent: srcEv});
         expect(events, 'Pinch emits start, out, in, end').toEqual(['pinchstart', 'pinchout', 'pinchin', 'pinchin', 'pinchend']);
 
         events.length = 0;

@@ -482,7 +482,7 @@ function toggleCssProps(manager, add) {
         var keys = Object.keys(cssProps);
         for (i = 0; i < keys.length; i++) {
             var key = keys[i];
-            prop = key.indexOf('--') === 0 ? key : prefixed(style, key);
+            prop = prefixed(style, key);
             if (prop) {
                 if (!hasOwn.call(oldCssProps, prop)) {
                     var saved = getCssProp(style, prop);

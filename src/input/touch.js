@@ -81,8 +81,7 @@ function getTouches(ev, type) {
     }
 
     var targetTouches = [],
-        changedTargetTouches = [],
-        seenIds = {};
+        changedTargetTouches = [];
 
     // enroll newly started touches on this target only from changedTouches
     if (type === INPUT_START) {
@@ -100,9 +99,7 @@ function getTouches(ev, type) {
     // collect active target touches via tracked targetIds
     for (i = 0; i < rawTouches.length; i++) {
         touch = rawTouches[i];
-        id = touch.identifier;
-        if (targetIds[id] && !seenIds[id]) {
-            seenIds[id] = true;
+        if (targetIds[touch.identifier]) {
             targetTouches.push(touch);
         }
     }
@@ -113,11 +110,8 @@ function getTouches(ev, type) {
         id = touch.identifier;
         if (targetIds[id]) {
             changedTargetTouches.push(touch);
-            if (!seenIds[id]) {
-                seenIds[id] = true;
-                targetTouches.push(touch);
-            }
             if (type & (INPUT_END | INPUT_CANCEL)) {
+                targetTouches.push(touch);
                 delete targetIds[id];
             }
         }

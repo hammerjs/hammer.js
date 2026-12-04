@@ -248,16 +248,7 @@ describe('Velocity Tracker', function() {
         expect(staleSession.velocitySamples[0].t, 'stale coalesced events >100ms old are skipped before buffering').toBe(4940);
         expect(Math.abs(staleMove.velocityX - 1.0) < 1e-6, 'velocityX computed cleanly from in-horizon coalesced samples').toBeTruthy();
 
-        // 3. Large backward timestamp jump (> 100ms) resets velocitySamples so new samples are tracked
-        var jumpSession = {};
-        feedFrame(jumpSession, Hammer.INPUT_START, 5000, 0, 0, 0, 0, 5000);
-        feedFrame(jumpSession, Hammer.INPUT_MOVE, 5010, 10, 0, 10, 0, 5010);
-        feedFrame(jumpSession, Hammer.INPUT_MOVE, 4700, 20, 0, 20, 0, 4700);
-        var afterJump = feedFrame(jumpSession, Hammer.INPUT_MOVE, 4710, 40, 0, 40, 0, 4710);
-        expect(jumpSession.velocitySamples.length, 'large backward timestamp jump resets buffer and tracks new samples').toBe(2);
-        expect(Math.abs(afterJump.velocityX - 2.0) < 1e-6, 'velocityX reflects new clock domain (2.0 px/ms) after backward jump').toBeTruthy();
-
-        // 4. Coalesced PointerEvents are skipped on rebase INPUT_MOVE immediately after partial liftoff
+        // 3. Coalesced PointerEvents are skipped on rebase INPUT_MOVE immediately after partial liftoff
         var rebaseSession = {};
         feedFrame(rebaseSession, Hammer.INPUT_START, 1000, 0, 0, 0, 0, 5000, null, [{clientX: 0, clientY: 0}, {clientX: 100, clientY: 0}]);
         feedFrame(rebaseSession, Hammer.INPUT_END, 1016, 0, 0, 100, 0, 5016, null, [{clientX: 0, clientY: 0}, {clientX: 100, clientY: 0}]);

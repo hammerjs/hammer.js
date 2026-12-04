@@ -30,7 +30,7 @@ inherit(MouseInput, Input, {
      * @param {Object} ev
      */
     handler: function MEhandler(ev) {
-        var cancel = checkWindowCancel(this, ev);
+        var cancel = checkWindowCancel(ev);
         if (cancel) {
             if (cancel > 0) {
                 var lastEv = this.lastEv;

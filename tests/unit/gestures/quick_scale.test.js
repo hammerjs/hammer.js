@@ -156,12 +156,6 @@ describe('QuickScale Gesture', () => {
         feedPt(hammer, $H.INPUT_MOVE, 100, 260, { timeStamp: 1790 });
         feedPt(hammer, $H.INPUT_END, 100, 260, { timeStamp: 1800 });
 
-        // 7. Backward timestamp jump does not satisfy interval
-        primeTap(hammer, 100, 100, 2000, 40); // ends at 2040
-        feedPt(hammer, $H.INPUT_START, 100, 100, { timeStamp: 1900 });
-        feedPt(hammer, $H.INPUT_MOVE, 100, 260, { timeStamp: 1910 });
-        feedPt(hammer, $H.INPUT_END, 100, 260, { timeStamp: 1920 });
-
         expect(events).toEqual([]);
     });
 

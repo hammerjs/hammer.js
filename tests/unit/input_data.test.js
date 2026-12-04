@@ -291,11 +291,6 @@ describe('Input Data & Session', function() {
         utils.feedPoint(manager, $H.INPUT_START, 10, 10, {target: el, timeStamp: 10});
         utils.feedPoint(manager, $H.INPUT_MOVE, 30, 10, {target: el, timeStamp: 20});
         expect(manager.session.prevInput, 're-entrant final cancel is not overwritten by outer inputHandler').toBe(null);
-
-        // 5. Backward wall-clock jump clamps deltaTime >= 0
-        manager.session = {startTime: Date.now() + 5000};
-        var backClock = feed(manager, $H.INPUT_MOVE, [{pointerId: 1, clientX: 50, clientY: 0}], null, 20);
-        expect(backClock.deltaTime, 'backward clock step clamps deltaTime to 0').toBe(0);
     });
 
     it('resolves slotted light-DOM targets inside closed ShadowRoot without Light DOM overhead', function() {

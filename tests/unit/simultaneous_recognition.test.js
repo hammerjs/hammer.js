@@ -60,7 +60,7 @@ describe('Simultaneous recognition', function() {
                 {clientX: 40, clientY: 30, identifier: 1, target: el}
             ];
             utils.dispatchMultiTouchEvent(el, 'move', finalTouches);
-            utils.dispatchMultiTouchEvent(el, 'end', finalTouches);
+            utils.dispatchMultiTouchEvent(el, 'end', [], finalTouches);
         }
 
         // Both gestures recognized when recognizeWith is active

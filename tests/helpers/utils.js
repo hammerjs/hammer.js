@@ -248,7 +248,8 @@ export const utils = {
         if (target) {
             touch.target = target;
         }
-        event.touches = event.targetTouches = [touch];
+        const isEnd = name === 'end' || name === 'cancel';
+        event.touches = event.targetTouches = isEnd ? [] : [touch];
         event.changedTouches = [touch];
 
         return event;

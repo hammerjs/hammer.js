@@ -42,8 +42,7 @@ function TouchAction(manager, value) {
  */
 function scheduleTouchActionCommit(touchAction) {
     if (touchAction._raf === null &&
-        window.CSS && window.CSS.supports && window.CSS.supports('-webkit-touch-callout', 'none') &&
-        typeof window.requestAnimationFrame === TYPE_FUNCTION) {
+        window.CSS && window.CSS.supports && window.CSS.supports('-webkit-touch-callout', 'none')) {
         touchAction._raf = window.requestAnimationFrame(function() {
             touchAction._raf = null;
         });
@@ -145,7 +144,7 @@ TouchAction.prototype = {
      * cancel any pending commit and restore the original inline touch-action style
      */
     destroy: function() {
-        if (this._raf !== null && typeof window.cancelAnimationFrame === TYPE_FUNCTION) {
+        if (this._raf !== null) {
             window.cancelAnimationFrame(this._raf);
             this._raf = null;
         }

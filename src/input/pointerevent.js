@@ -65,7 +65,7 @@ inherit(PointerEventInput, Input, {
         var store = this.store;
         var removePointer = false;
 
-        var cancel = checkWindowCancel(this, ev);
+        var cancel = checkWindowCancel(ev);
         if (cancel) {
             if (cancel > 0 && store.length) {
                 var cancelled = store.slice();
@@ -109,14 +109,11 @@ inherit(PointerEventInput, Input, {
                     }
                 }
                 if (purged.length) {
-                    var target = this.target;
                     if (!store.length) {
                         unbindWindowEvents(this);
                     }
                     emitInput(this, INPUT_CANCEL, prevPointers, purged, pointerType, ev);
-                    if (!manager.element || this.target !== target ||
-                        !isAllowedPointerType(manager, pointerType) ||
-                        !boolOrFn(manager.options.enable, [manager])) {
+                    if (!manager.element) {
                         return;
                     }
                 }

@@ -56,9 +56,7 @@ inherit(AttrRecognizer, Recognizer, {
             if (!isRecognized) {
                 return STATE_FAILED;
             }
-            var remaining = input.changedPointers
-                ? (input.pointers.length - input.changedPointers.length)
-                : 0;
+            var remaining = input.pointers.length - input.changedPointers.length;
             return (this.options.pointers === 0 && remaining >= this._minPointers)
                 ? (STATE_BEGAN | STATE_CHANGED)
                 : STATE_ENDED;

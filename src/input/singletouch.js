@@ -74,16 +74,7 @@ function normalizeSingleTouches(ev, type) {
     var changed = Array.prototype.slice.call(ev.changedTouches);
 
     if (type & (INPUT_END | INPUT_CANCEL)) {
-        var seen = {};
-        var i;
-        for (i = 0; i < all.length; i++) {
-            seen[all[i].identifier] = true;
-        }
-        for (i = 0; i < changed.length; i++) {
-            if (!seen[changed[i].identifier]) {
-                all.push(changed[i]);
-            }
-        }
+        all = all.concat(changed);
     }
     if (all.length > 1) {
         all.sort(compareTouchIdentifier);

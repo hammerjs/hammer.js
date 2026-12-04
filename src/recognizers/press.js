@@ -32,8 +32,7 @@ inherit(PressRecognizer, Recognizer, {
         var validPointers = options.pointers === 0 || input.pointers.length === options.pointers;
         var validMovement = input.distance < options.threshold;
         var isRecognized = this.state === STATE_BEGAN;
-        var isPartialEnd = !!(input.eventType & INPUT_END) && options.pointers === 0 &&
-            input.changedPointers && (input.pointers.length - input.changedPointers.length) > 0;
+        var isPartialEnd = !!(input.eventType & INPUT_END) && options.pointers === 0 && !input.isFinal;
 
         if (!validMovement || !validPointers || (input.eventType & INPUT_CANCEL) ||
             (input.eventType & INPUT_END && !isPartialEnd && !isRecognized)) {
@@ -46,7 +45,7 @@ inherit(PressRecognizer, Recognizer, {
         if (isRecognized) {
             return STATE_BEGAN;
         }
-        if ((input.eventType & INPUT_START) && (!this._timer || input.isFirst !== false)) {
+        if ((input.eventType & INPUT_START) && (!this._timer || input.isFirst)) {
             this.reset();
             this._input = input;
             if (options.time <= 0) {
@@ -89,7 +88,7 @@ inherit(PressRecognizer, Recognizer, {
             this._input = null;
             this.state = STATE_BEGAN;
             claimRecognizer(this.manager, this);
-            var elapsed = Math.max(0, now() - pressInput.timeStamp);
+            var elapsed = now() - pressInput.timeStamp;
             pressInput.timeStamp += elapsed;
             pressInput.deltaTime += elapsed;
             this.manager.emit(this.options.event, pressInput);

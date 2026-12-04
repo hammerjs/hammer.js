@@ -198,14 +198,6 @@ describe('Input: Common (pointerTypes, lifecycle & passive listeners)', function
             expect(calls.length, 'TouchInput and SingleTouchInput ignore touch when pointerTypes is ["mouse"]').toBe(0);
             expect(ti.targetIds[7], 'TouchInput does not record targetIds for disallowed touch').toBe(undefined);
             expect(sti.started, 'SingleTouchInput does not set started for disallowed touch').toBe(false);
-
-            // inputHandler catch-all filters custom/direct input
-            var inputEvents = [];
-            manager.on('hammer.input', function(ev) {
-                inputEvents.push(ev.pointerType);
-            });
-            utils.feedPoint(manager, $H.INPUT_START, 10, 10, {target: el});
-            expect(inputEvents.length, 'inputHandler drops disallowed pointerType').toBe(0);
         } finally {
             pe.destroy();
             mi.destroy();

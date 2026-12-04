@@ -34,7 +34,7 @@ describe('Rotate Gesture', function() {
 
         rotate.recognize({eventType: $H.INPUT_MOVE, pointers: [{}, {}], rotation: 15, srcEvent: srcEv});
         rotate.recognize({eventType: $H.INPUT_MOVE, pointers: [{}, {}], rotation: 25, srcEvent: srcEv});
-        rotate.recognize({eventType: $H.INPUT_END, pointers: [{}, {}], rotation: 25, srcEvent: srcEv});
+        rotate.recognize({eventType: $H.INPUT_END, pointers: [{}, {}], changedPointers: [{}, {}], rotation: 25, srcEvent: srcEv});
         expect(events, 'Rotate emits start, move, end above threshold').toEqual(['rotatestart', 'rotatemove', 'rotateend']);
 
         events.length = 0;

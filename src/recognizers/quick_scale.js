@@ -125,7 +125,6 @@ inherit(QuickScaleRecognizer, Recognizer, {
             if (isSinglePointer &&
                 tap &&
                 input.pointerType === tap.p &&
-                input.timeStamp >= tap.t &&
                 input.timeStamp - tap.t < options.interval &&
                 getDistance(center, tap.c, PROPS_XY) < options.posThreshold) {
                 this._armed = true;

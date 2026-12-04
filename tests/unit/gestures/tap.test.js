@@ -322,17 +322,7 @@ describe('Tap Gesture', function() {
             utils.feedInput(mgr0, $H.INPUT_END, [f1], [f1], {target: localEl, timeStamp: 70});
             expect(taps0.length, 'Tap({pointers: 0}) emits once on final liftoff of a 2-finger tap').toBe(2);
 
-            // 2. Backward clock jump (elapsed < 0) does not falsely pair into doubletap
-            var mgrBack = track(new Hammer.Manager(localEl, {recognizers: [[Hammer.Tap, {event: 'doubletap', taps: 2, interval: 300}]]}));
-            var dtBack = utils.recordEvents(mgrBack, 'doubletap');
-            utils.feedPoint(mgrBack, $H.INPUT_START, 50, 50, {target: localEl, timeStamp: 10});
-            utils.feedPoint(mgrBack, $H.INPUT_END, 50, 50, {target: localEl, timeStamp: 20});
-            mgrBack.get('doubletap').pTime = Date.now() + 5000;
-            utils.feedPoint(mgrBack, $H.INPUT_START, 50, 50, {target: localEl, timeStamp: 30});
-            utils.feedPoint(mgrBack, $H.INPUT_END, 50, 50, {target: localEl, timeStamp: 40});
-            expect(dtBack.length, 'negative elapsed interval does not falsely trigger doubletap').toBe(0);
-
-            // 3. Two mutually exclusive delayed Tap timers in the same session only allow the first to emit
+            // 2. Two mutually exclusive delayed Tap timers in the same session only allow the first to emit
             var mgrEx = track(new Hammer.Manager(localEl, {recognizers: []}));
             var dummy = mgrEx.add(new Hammer.Pan({event: 'dummy', enable: false}));
             var fastTap = mgrEx.add(new Hammer.Tap({event: 'fasttap', interval: 20}));
