@@ -60,11 +60,14 @@ mc.on('tap', (ev) => {
 Requires **Node.js >= 22**.
 
 ```bash
-npm install
-npm run dist   # builds hammer.js, hammer.min.js, and sourcemaps
-npm run lint   # runs ESLint on built bundles, src, and tests
-npm test       # builds dist, runs ESLint, SSR checks, and the headless Chrome QUnit suite
-npm run build  # alias for npm test
+npm ci
+npx playwright install chromium   # or: chromium firefox webkit
+npm run dist           # builds hammer.js, hammer.min.js, and sourcemaps
+npm run lint           # runs ESLint (including ES5 syntax checks on src and dist)
+npm test               # builds dist, runs ESLint, publint, and Vitest (node, pointer, legacy touch, E2E, fuzz)
+npm run test:coverage  # verifies Chromium V8 coverage mapped back to src/
+npm run test:browsers  # runs browser suites across Chromium, Firefox, and WebKit
+npm run build          # alias for npm test
 ```
 
 ## Contributing

@@ -6,7 +6,7 @@ Distribution artifacts (`hammer.js`, `hammer.min.js`, `hammer.min.js.map`) are *
 
 ## Prerequisites
 
-- **Node.js >= 22** (Node 24 is used in CI; required for ESLint and running the headless Chrome QUnit suite via Puppeteer)
+- **Node.js >= 22** (Node 24 is used in CI; required for ESLint and running the Vitest Browser Mode suite via Playwright)
 - Maintain/release access to `hammerjs/hammer.js` on GitHub
 - One-time setup of **npm Trusted Publishing (OIDC)** on [`hammerjs` package settings](https://www.npmjs.com/package/hammerjs/access) (no long-lived `NPM_TOKEN` secret required):
   - **Publisher:** GitHub Actions
@@ -20,7 +20,7 @@ Distribution artifacts (`hammer.js`, `hammer.min.js`, `hammer.min.js.map`) are *
 `hammerjs` has millions of weekly installs running against the `2.x` API and UMD distribution bundles:
 
 - **Minor & patch releases (`2.x`)** must be strictly backwards-compatible: no breaking API changes, no behavioral regressions in recognizer semantics, no new runtime `dependencies`, and ES5 output in `hammer.js` / `hammer.min.js`.
-- The published npm tarball ships `hammer.js`, `hammer.min.js`, `hammer.min.js.map`, and `src/` (built automatically via `"prepack": "grunt dist"`).
+- The published npm tarball ships `hammer.js`, `hammer.min.js`, `hammer.min.js.map`, and `src/` (built automatically via `"prepack": "npm run dist"`).
 
 ---
 
@@ -33,18 +33,17 @@ git checkout master
 git pull origin master
 git status # must be clean
 
-rm -rf node_modules
-npm install
+npm ci
 npm audit      # verify 0 vulnerabilities
-npm run build  # builds dist files, runs ESLint, SSR check, and headless Chrome QUnit
-npm pack --dry-run
+npm run build  # builds dist files, runs ESLint, publint, and Vitest (node + browser + legacy touch)
+npm pack --dry-run --ignore-scripts
 ```
 
 ---
 
 ## 2. Bump Version and Update Changelog
 
-1. Update the version in `package.json` without creating a git tag yet (replace `X.Y.Z`, e.g. `2.0.9`):
+1. Update the version in `package.json` and `package-lock.json` without creating a git tag yet (replace `X.Y.Z`, e.g. `2.0.9`):
    ```bash
    npm version X.Y.Z --no-git-tag-version
    ```
@@ -52,7 +51,7 @@ npm pack --dry-run
 3. *(Optional)* Update version references in `README.md` if needed.
 4. Commit and push to `master` (or merge via a release PR):
    ```bash
-   git add package.json CHANGELOG.md
+   git add package.json package-lock.json CHANGELOG.md
    # Include README.md if updated
    git commit -m "chore(release): vX.Y.Z"
    git push origin master
@@ -74,9 +73,9 @@ Open https://github.com/hammerjs/hammer.js/releases/new:
 Click **Publish release**. GitHub Actions ([`release.yml`](.github/workflows/release.yml)) will automatically:
 
 1. Verify `vX.Y.Z` matches `package.json`'s `"version"`.
-2. Run `npm install`, `npm audit --audit-level=moderate`, and `npm run build` (build, ESLint, SSR test, headless Chrome QUnit).
-3. Verify `hammer.js`, `hammer.min.js`, `hammer.min.js.map`, embedded `Hammer.VERSION`, and `npm pack --dry-run`.
-4. Upload `hammer.js`, `hammer.min.js`, and `hammer.min.js.map` directly to the GitHub Release as downloadable assets.
+2. Run `npm ci`, `npm audit --audit-level=moderate`, install Playwright browsers, and run `npm run build` across Chromium, Firefox, and WebKit.
+3. Verify `hammer.js`, `hammer.min.js`, `hammer.min.js.map`, version banners, embedded `Hammer.VERSION`, SHA-256 artifact digest, and `npm pack --dry-run`.
+4. Re-verify the downloaded artifact SHA-256 digest in the `publish` job and upload `hammer.js`, `hammer.min.js`, and `hammer.min.js.map` directly to the GitHub Release as downloadable assets.
 5. Publish `hammerjs@X.Y.Z` to npm with `--provenance` via OIDC Trusted Publishing (`latest`, or `next` for prereleases).
 
 Confirm the live release after the workflow finishes:

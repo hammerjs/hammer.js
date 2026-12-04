@@ -19,7 +19,7 @@ jobs:
   build-and-test:
     name: Build, lint & test
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
 
     steps:
       - name: Checkout repository
@@ -31,15 +31,26 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
+          cache: npm
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: Audit dependencies
         run: npm audit --audit-level=moderate
 
-      - name: Build, lint, and run tests
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium firefox webkit
+
+      - name: Build, lint, publint, and run tests
+        env:
+          VITEST_BROWSERS: chromium,firefox,webkit
         run: npm run build
+
+      - name: Verify Chromium V8 coverage thresholds
+        env:
+          VITEST_BROWSERS: chromium
+        run: npm run test:coverage
 
       - name: Verify npm package contents
         run: npm pack --dry-run --ignore-scripts

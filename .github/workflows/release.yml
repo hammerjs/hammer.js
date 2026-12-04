@@ -14,9 +14,11 @@ jobs:
   build:
     name: Build, audit & verify release artifacts
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     permissions:
       contents: read
+    outputs:
+      dist_sha256: ${{ steps.verify.outputs.dist_sha256 }}
 
     steps:
       - name: Checkout repository
@@ -29,6 +31,7 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
+          cache: npm
 
       - name: Verify release tag format, branch ancestry, and package.json version
         env:
@@ -52,22 +55,38 @@ jobs:
           fi
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: Audit devDependencies
         run: npm audit --audit-level=moderate
 
-      - name: Build, lint, and run tests
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium firefox webkit
+
+      - name: Build, lint, publint, and run tests
+        env:
+          VITEST_BROWSERS: chromium,firefox,webkit
         run: npm run build
 
-      - name: Verify release artifacts and package contents
+      - name: Verify release artifacts, version banners, and SHA-256 digest
+        id: verify
         run: |
           PKG_VERSION="$(node -p "require('./package.json').version")"
-          test -s hammer.js
-          test -s hammer.min.js
-          test -s hammer.min.js.map
+          FILES=(
+            hammer.js
+            hammer.min.js
+            hammer.min.js.map
+          )
+          for f in "${FILES[@]}"; do
+            test -s "$f"
+          done
+          grep -Fq "/*! Hammer.JS - v${PKG_VERSION}" hammer.js
+          grep -Fq "/*! Hammer.JS - v${PKG_VERSION}" hammer.min.js
           grep -Fq "Hammer.VERSION = '${PKG_VERSION}';" hammer.js
-          ls -lh hammer.js hammer.min.js hammer.min.js.map
+          ls -lh "${FILES[@]}"
+          DIST_SHA256="$(sha256sum "${FILES[@]}" | sha256sum | awk '{print $1}')"
+          echo "dist_sha256=${DIST_SHA256}" >> "${GITHUB_OUTPUT}"
+          echo "Verified dist SHA-256: ${DIST_SHA256}"
           npm pack --dry-run --ignore-scripts
 
       - name: Upload verified build artifacts
@@ -122,13 +141,27 @@ jobs:
         with:
           name: release-dist
 
-      - name: Re-verify downloaded artifacts match package.json version
+      - name: Re-verify downloaded artifacts SHA-256 digest and version
+        env:
+          EXPECTED_SHA256: ${{ needs.build.outputs.dist_sha256 }}
         run: |
           PKG_VERSION="$(node -p "require('./package.json').version")"
-          test -s hammer.js
-          test -s hammer.min.js
-          test -s hammer.min.js.map
+          FILES=(
+            hammer.js
+            hammer.min.js
+            hammer.min.js.map
+          )
+          for f in "${FILES[@]}"; do
+            test -s "$f"
+          done
           grep -Fq "Hammer.VERSION = '${PKG_VERSION}';" hammer.js
+          ACTUAL_SHA256="$(sha256sum "${FILES[@]}" | sha256sum | awk '{print $1}')"
+          echo "Expected SHA-256: ${EXPECTED_SHA256}"
+          echo "Actual SHA-256:   ${ACTUAL_SHA256}"
+          if [ "${ACTUAL_SHA256}" != "${EXPECTED_SHA256}" ]; then
+            echo "::error::Downloaded release artifact SHA-256 digest mismatch!"
+            exit 1
+          fi
 
       - name: Upload build assets to GitHub Release
         env:
