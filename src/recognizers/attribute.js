@@ -1,3 +1,5 @@
+/** @typedef {RecognizerOptions & { pointers?: number }} AttrRecognizerOptions */
+
 /**
  * This recognizer is just used as a base for the simple attribute recognizers.
  * @constructor

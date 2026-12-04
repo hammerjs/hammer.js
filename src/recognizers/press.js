@@ -1,3 +1,5 @@
+/** @typedef {RecognizerOptions & { pointers?: number, time?: number, threshold?: number }} PressOptions */
+
 /**
  * Press
  * Recognized when the pointer is down for x ms without any movement.

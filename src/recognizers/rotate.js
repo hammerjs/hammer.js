@@ -1,3 +1,5 @@
+/** @typedef {AttrRecognizerOptions & { threshold?: number }} RotateOptions */
+
 /**
  * Rotate
  * Recognized when two or more pointer are moving in a circular motion.

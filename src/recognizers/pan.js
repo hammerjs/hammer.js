@@ -1,3 +1,5 @@
+/** @typedef {AttrRecognizerOptions & { threshold?: number, direction?: Direction }} PanOptions */
+
 /**
  * Pan
  * Recognized when the pointer is down and moved in the allowed direction.

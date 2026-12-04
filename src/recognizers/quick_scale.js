@@ -1,4 +1,10 @@
-/** @typedef {{ t: number, c: Point, p: PointerType }} PrimedTap */
+/**
+ * @typedef {RecognizerOptions & {
+ *   threshold?: number, interval?: number, time?: number,
+ *   tapThreshold?: number, posThreshold?: number, sensitivity?: number
+ * }} QuickScaleOptions
+ * @typedef {{ t: number, c: Point, p: PointerType }} PrimedTap
+ */
 
 /**
  * QuickScale

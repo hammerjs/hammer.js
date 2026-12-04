@@ -1,5 +1,6 @@
 /**
- * Shared JSDoc type definitions for Hammer.js (comment-only; stripped from hammer.min.js).
+ * Shared cross-module JSDoc type definitions for Hammer.js (comment-only; stripped from hammer.min.js).
+ * File-specific option/helper typedefs (e.g. SwipeOptions, PrimedTap, RecordedTouch) live in their owning modules.
  */
 
 /* Utilities & CSS */
@@ -49,35 +50,15 @@
  * @typedef {'compute'|'auto'|'manipulation'|'none'|'pan-x'|'pan-y'|'pinch-zoom'|string} TouchActionValue
  */
 
-/* Recognizers */
+/* Recognizers & Manager */
 /**
  * @typedef {number} RecognizerState
  * @typedef {Recognizer|string} RecognizerRef
  * @typedef {boolean|((recognizer: Recognizer, input?: HammerInput) => boolean)} RecognizerEnable
  * @typedef {{ event?: string, enable?: RecognizerEnable }} RecognizerOptions
- * @typedef {RecognizerOptions & { pointers?: number }} AttrRecognizerOptions
- * @typedef {AttrRecognizerOptions & { threshold?: number, direction?: Direction }} PanOptions
- * @typedef {AttrRecognizerOptions & {
- *   threshold?: number, velocity?: number, maxVelocity?: number, direction?: Direction
- * }} SwipeOptions
- * @typedef {AttrRecognizerOptions & { threshold?: number }} PinchOptions
- * @typedef {AttrRecognizerOptions & { threshold?: number }} RotateOptions
- * @typedef {RecognizerOptions & {
- *   pointers?: number, taps?: number, interval?: number, time?: number,
- *   threshold?: number, posThreshold?: number
- * }} TapOptions
- * @typedef {RecognizerOptions & { pointers?: number, time?: number, threshold?: number }} PressOptions
- * @typedef {RecognizerOptions & {
- *   threshold?: number, interval?: number, time?: number,
- *   tapThreshold?: number, posThreshold?: number, sensitivity?: number
- * }} QuickScaleOptions
  * @typedef {RecognizerOptions|AttrRecognizerOptions|PanOptions|SwipeOptions|PinchOptions|RotateOptions|TapOptions|PressOptions|QuickScaleOptions} AnyRecognizerOptions
  * @typedef {new (options?: any) => Recognizer} RecognizerConstructor
  * @typedef {[RecognizerConstructor, (AnyRecognizerOptions|null)?, (RecognizerRef|RecognizerRef[]|null)?, (RecognizerRef|RecognizerRef[]|null)?]} RecognizerTuple
- */
-
-/* Manager & Events */
-/**
  * @typedef {boolean|((manager: Manager) => boolean)} ManagerEnable
  * @typedef {{
  *   domEvents?: boolean, touchAction?: TouchActionValue, enable?: ManagerEnable,
@@ -85,6 +66,4 @@
  *   inputClass?: InputConstructor|null, recognizers?: RecognizerTuple[],
  *   cssProps?: CssProps|false
  * }} ManagerOptions
- * @typedef {(input: HammerInput) => void} HammerListener
- * @typedef {Event & { gesture: HammerInput }} HammerDomEvent
  */
