@@ -178,21 +178,29 @@ describe('Gesture Interactions (E2E)', function() {
         var outerEvents = utils.recordEvents(outerMgr, 'panstart pandown panend');
         var innerEvents = utils.recordEvents(innerMgr, 'panstart panright panend');
 
+        function dispatchTimed(target, name, x, y, timeStamp) {
+            var ev = utils.inputMode === 'pointer'
+                ? utils.createPointerEvent(name, x, y)
+                : utils.createTouchEvent(name, x, y, undefined, target);
+            Object.defineProperty(ev, 'timeStamp', { value: timeStamp, configurable: true });
+            target.dispatchEvent(ev);
+        }
+
         // 1. Horizontal drag on inner triggers only inner horizontal pan
-        utils.dispatchTouchEvent(inner, 'start', 20, 20);
-        utils.dispatchTouchEvent(inner, 'move', 60, 22);
-        utils.dispatchTouchEvent(inner, 'end', 60, 22);
-        expect(innerEvents, 'horizontal drag triggers inner horizontal pan').toEqual(['panstart', 'panright', 'panend']);
+        dispatchTimed(inner, 'start', 20, 20, 1000);
+        dispatchTimed(inner, 'move', 60, 22, 1016);
+        dispatchTimed(inner, 'end', 60, 22, 1032);
+        expect(innerEvents, 'horizontal drag triggers inner horizontal pan').toEqual(['panstart', 'panright', 'panright', 'panend']);
         expect(outerEvents, 'horizontal drag does not trigger outer vertical pan').toEqual([]);
 
         // 2. Vertical drag on inner bubbles and triggers only outer vertical pan
         innerEvents.length = 0;
         outerEvents.length = 0;
-        utils.dispatchTouchEvent(inner, 'start', 20, 20);
-        utils.dispatchTouchEvent(inner, 'move', 22, 65);
-        utils.dispatchTouchEvent(inner, 'end', 22, 65);
+        dispatchTimed(inner, 'start', 20, 20, 2000);
+        dispatchTimed(inner, 'move', 22, 65, 2016);
+        dispatchTimed(inner, 'end', 22, 65, 2032);
         expect(innerEvents, 'vertical drag does not trigger inner horizontal pan').toEqual([]);
-        expect(outerEvents, 'vertical drag triggers outer vertical pan').toEqual(['panstart', 'pandown', 'panend']);
+        expect(outerEvents, 'vertical drag triggers outer vertical pan').toEqual(['panstart', 'pandown', 'pandown', 'panend']);
     });
 
     it('PointerEventInput end-to-end handles mouse tap and mouse pan', function() {
