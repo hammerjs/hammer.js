@@ -53,23 +53,23 @@
     "node": ">=14.0.0"
   },
   "scripts": {
-    "dist": "node scripts/build.mjs",
+    "build": "npm test",
     "build:test": "node scripts/build.mjs --test-only",
+    "dist": "node scripts/build.mjs",
     "lint": "npm run dist && eslint . && npm run typecheck",
-    "typecheck": "tsc --noEmit",
-    "test:node": "vitest run --project node",
-    "test:unit": "npm run build:test && vitest run --project browser tests/unit",
-    "test:unit:touch": "npm run build:test && vitest run --project browser-touch",
-    "test:perf": "npm run build:test && vitest run --project browser tests/unit/performance.test.js",
+    "prepack": "npm run dist",
+    "test": "node scripts/build.mjs --all && eslint . && tsc --noEmit && publint && vitest run",
+    "test:browsers": "npm run dist && npm run build:test && VITEST_BROWSERS=chromium,firefox,webkit vitest run --project browser --project browser-touch",
+    "test:coverage": "npm run build:test && vitest run --project browser --project browser-touch --coverage",
     "test:e2e": "npm run dist && npm run build:test && vitest run --project browser tests/e2e",
     "test:fuzz": "npm run build:test && FUZZ_RUNS=${FUZZ_RUNS:-600} FUZZ_CDP_RUNS=${FUZZ_CDP_RUNS:-40} vitest run --project browser tests/fuzz",
     "test:fuzz:cdp": "npm run build:test && FUZZ_CDP_RUNS=${FUZZ_CDP_RUNS:-60} vitest run --project browser tests/fuzz/cdp.fuzz.test.js",
     "test:ios": "npm run dist && vitest run --config vitest.ios.config.mjs",
-    "test:coverage": "npm run build:test && vitest run --project browser --project browser-touch --coverage",
-    "test:browsers": "npm run dist && npm run build:test && VITEST_BROWSERS=chromium,firefox,webkit vitest run --project browser --project browser-touch",
+    "test:node": "vitest run --project node",
+    "test:perf": "npm run build:test && vitest run --project browser tests/unit/performance.test.js",
+    "test:unit": "npm run build:test && vitest run --project browser tests/unit",
+    "test:unit:touch": "npm run build:test && vitest run --project browser-touch",
     "test:watch": "npm run build:test && vitest --project browser tests/unit",
-    "test": "node scripts/build.mjs --all && eslint . && tsc --noEmit && publint && vitest run",
-    "build": "npm test",
-    "prepack": "npm run dist"
+    "typecheck": "tsc --noEmit"
   }
 }
