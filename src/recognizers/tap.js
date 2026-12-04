@@ -1,15 +1,4 @@
 /**
- * @typedef {RecognizerOptions & {
- *   pointers?: number,
- *   taps?: number,
- *   interval?: number,
- *   time?: number,
- *   threshold?: number,
- *   posThreshold?: number
- * }} TapOptions
- */
-
-/**
  * A tap is recognized when the pointer is doing a small tap/click. Multiple taps are recognized if they occur
  * between the given interval and position. The delay option can be used to recognize multi-taps without firing
  * a single tap.
@@ -38,9 +27,7 @@ function TapRecognizer() {
 }
 
 inherit(TapRecognizer, Recognizer, {
-    /**
-     * @type {TapOptions}
-     */
+    /** @type {TapOptions} */
     defaults: {
         event: 'tap',
         pointers: 1,

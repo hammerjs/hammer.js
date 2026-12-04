@@ -1,8 +1,4 @@
 /**
- * @typedef {RecognizerOptions & { pointers?: number }} AttrRecognizerOptions
- */
-
-/**
  * This recognizer is just used as a base for the simple attribute recognizers.
  * @constructor
  * @extends Recognizer
@@ -13,9 +9,7 @@ function AttrRecognizer() {
 }
 
 inherit(AttrRecognizer, Recognizer, {
-    /**
-     * @type {AttrRecognizerOptions}
-     */
+    /** @type {AttrRecognizerOptions} */
     defaults: {
         /**
          * @type {number}

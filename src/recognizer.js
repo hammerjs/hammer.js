@@ -35,16 +35,6 @@ var STATE_FAILED = 32;
 var STATE_PENDING = 64;
 
 /**
- * @typedef {number} RecognizerState
- * @typedef {Recognizer|string} RecognizerRef
- * @typedef {boolean|function(Recognizer, HammerInput=): boolean} RecognizerEnable
- *
- * @typedef {Object} RecognizerOptions
- * @property {string} [event]
- * @property {RecognizerEnable} [enable=true]
- */
-
-/**
  * Recognizer
  * Every recognizer needs to extend from this class.
  * @constructor

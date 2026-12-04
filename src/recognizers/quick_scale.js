@@ -1,18 +1,4 @@
-/**
- * @typedef {RecognizerOptions & {
- *   threshold?: number,
- *   interval?: number,
- *   time?: number,
- *   tapThreshold?: number,
- *   posThreshold?: number,
- *   sensitivity?: number
- * }} QuickScaleOptions
- *
- * @typedef {Object} PrimedTap
- * @property {number} t
- * @property {Point} c
- * @property {PointerType} p
- */
+/** @typedef {{ t: number, c: Point, p: PointerType }} PrimedTap */
 
 /**
  * QuickScale
@@ -96,9 +82,7 @@ function computeQuickScale(rec, y) {
 }
 
 inherit(QuickScaleRecognizer, Recognizer, {
-    /**
-     * @type {QuickScaleOptions}
-     */
+    /** @type {QuickScaleOptions} */
     defaults: {
         event: 'quickscale',
         threshold: 10,

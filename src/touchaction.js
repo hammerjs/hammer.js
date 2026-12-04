@@ -22,10 +22,6 @@ var TOUCH_ACTION_MAP = (NATIVE_TOUCH_ACTION && !(window.CSS && window.CSS.suppor
 } : {};
 
 /**
- * @typedef {'compute'|'auto'|'manipulation'|'none'|'pan-x'|'pan-y'|'pinch-zoom'|string} TouchActionValue
- */
-
-/**
  * Touch Action
  * sets the touchAction property or uses the js alternative
  * @param {Manager} manager

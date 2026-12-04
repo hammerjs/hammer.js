@@ -1,8 +1,4 @@
 /**
- * @typedef {AttrRecognizerOptions & { threshold?: number, direction?: Direction }} PanOptions
- */
-
-/**
  * Pan
  * Recognized when the pointer is down and moved in the allowed direction.
  * @constructor
@@ -14,9 +10,7 @@ function PanRecognizer() {
 }
 
 inherit(PanRecognizer, AttrRecognizer, {
-    /**
-     * @type {PanOptions}
-     */
+    /** @type {PanOptions} */
     defaults: {
         event: 'pan',
         threshold: 10,

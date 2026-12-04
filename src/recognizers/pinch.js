@@ -1,8 +1,4 @@
 /**
- * @typedef {AttrRecognizerOptions & { threshold?: number }} PinchOptions
- */
-
-/**
  * Pinch
  * Recognized when two or more pointers are moving toward (zoom-in) or away from each other (zoom-out).
  * @constructor
@@ -14,9 +10,7 @@ function PinchRecognizer() {
 }
 
 inherit(PinchRecognizer, AttrRecognizer, {
-    /**
-     * @type {PinchOptions}
-     */
+    /** @type {PinchOptions} */
     defaults: {
         event: 'pinch',
         threshold: 0,

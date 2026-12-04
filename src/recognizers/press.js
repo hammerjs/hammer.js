@@ -1,12 +1,4 @@
 /**
- * @typedef {RecognizerOptions & {
- *   pointers?: number,
- *   time?: number,
- *   threshold?: number
- * }} PressOptions
- */
-
-/**
  * Press
  * Recognized when the pointer is down for x ms without any movement.
  * @constructor
@@ -23,9 +15,7 @@ function PressRecognizer() {
 }
 
 inherit(PressRecognizer, Recognizer, {
-    /**
-     * @type {PressOptions}
-     */
+    /** @type {PressOptions} */
     defaults: {
         event: 'press',
         pointers: 1,

@@ -1,23 +1,4 @@
 /**
- * @typedef {Record<string, string>} CssProps
- * @typedef {RecognizerOptions|AttrRecognizerOptions|PanOptions|SwipeOptions|PinchOptions|RotateOptions|TapOptions|PressOptions|QuickScaleOptions} AnyRecognizerOptions
- * @typedef {new (options?: *) => Recognizer} RecognizerConstructor
- * @typedef {[RecognizerConstructor, (AnyRecognizerOptions|null)?, (RecognizerRef|RecognizerRef[]|null)?, (RecognizerRef|RecognizerRef[]|null)?]} RecognizerTuple
- * @typedef {boolean|function(Manager): boolean} ManagerEnable
- * @typedef {new (manager: Manager, callback: InputCallback) => Input} InputConstructor
- *
- * @typedef {Object} ManagerOptions
- * @property {boolean} [domEvents=false]
- * @property {TouchActionValue} [touchAction='compute']
- * @property {ManagerEnable} [enable=true]
- * @property {PointerType[]|null} [pointerTypes=null]
- * @property {EventTarget|null} [inputTarget=null]
- * @property {InputConstructor|null} [inputClass=null]
- * @property {RecognizerTuple[]} [recognizers]
- * @property {CssProps|false} [cssProps]
- */
-
-/**
  * Simple way to create a manager with a default set of recognizers.
  * @param {EventTarget} element
  * @param {ManagerOptions} [options]

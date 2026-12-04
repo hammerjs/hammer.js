@@ -1,13 +1,4 @@
 /**
- * @typedef {AttrRecognizerOptions & {
- *   threshold?: number,
- *   velocity?: number,
- *   maxVelocity?: number,
- *   direction?: Direction
- * }} SwipeOptions
- */
-
-/**
  * Swipe
  * Recognized when the pointer is moving fast (velocity), with enough distance in the allowed direction.
  * @constructor
@@ -19,9 +10,7 @@ function SwipeRecognizer() {
 }
 
 inherit(SwipeRecognizer, AttrRecognizer, {
-    /**
-     * @type {SwipeOptions}
-     */
+    /** @type {SwipeOptions} */
     defaults: {
         event: 'swipe',
         threshold: 30,

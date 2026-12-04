@@ -1,8 +1,4 @@
 /**
- * @typedef {AttrRecognizerOptions & { threshold?: number }} RotateOptions
- */
-
-/**
  * Rotate
  * Recognized when two or more pointer are moving in a circular motion.
  * @constructor
@@ -14,9 +10,7 @@ function RotateRecognizer() {
 }
 
 inherit(RotateRecognizer, AttrRecognizer, {
-    /**
-     * @type {RotateOptions}
-     */
+    /** @type {RotateOptions} */
     defaults: {
         event: 'rotate',
         threshold: 0,

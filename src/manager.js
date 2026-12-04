@@ -2,11 +2,6 @@ var STOP = 1;
 var FORCED_STOP = 2;
 
 /**
- * @typedef {function(HammerInput): void} HammerListener
- * @typedef {Event & { gesture: HammerInput }} HammerDomEvent
- */
-
-/**
  * Manager
  * @param {EventTarget} element
  * @param {ManagerOptions} [options]

@@ -60,7 +60,7 @@ function formatKb(bytes) {
 
 export function buildDist() {
     const pkg = readPkg();
-    const files = ['src/hammer.prefix.js', ...expandSrcCore(), 'src/hammer.suffix.js'];
+    const files = ['src/hammer.prefix.js', 'src/types.js', ...expandSrcCore(), 'src/hammer.suffix.js'];
     const raw = files.map(readRel).join('\n');
     const versioned = raw.replace(/\{\{PKG_VERSION\}\}/g, () => pkg.version);
     const built = `${formatBanner(pkg)}\n${versioned}`;

@@ -1,12 +1,7 @@
 var DEDUP_TIMEOUT = 2500;
 var DEDUP_DISTANCE = 25;
 
-/**
- * @typedef {Object} RecordedTouch
- * @property {number} x
- * @property {number} y
- * @property {number} t
- */
+/** @typedef {{ x: number, y: number, t: number }} RecordedTouch */
 
 /**
  * Combined touch and mouse input

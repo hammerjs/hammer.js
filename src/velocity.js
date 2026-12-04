@@ -6,13 +6,6 @@ var VELOCITY_MIN_COALESCED_INTERVAL_MS = 4;
 var VELOCITY_MIN_SAMPLE_INTERVAL_MS = 1;
 
 /**
- * @typedef {Object} VelocitySample
- * @property {number} t
- * @property {number} x
- * @property {number} y
- */
-
-/**
  * check whether any earlier sample within VELOCITY_HORIZON_MS differs in position from `ref`
  * @param {VelocitySample[]} samples
  * @param {VelocitySample} ref

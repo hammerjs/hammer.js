@@ -27,11 +27,6 @@ var PASSIVE_LISTENER_OPTIONS = SUPPORT_PASSIVE_EVENTS ? {passive: true} : false;
 var NON_PASSIVE_LISTENER_OPTIONS = SUPPORT_PASSIVE_EVENTS ? {passive: false} : false;
 
 /**
- * @typedef {boolean|AddEventListenerOptions} ListenerOptions
- * @typedef {[string, string]} CssPropBackup
- */
-
-/**
  * set a timeout with a given scope
  * @param {function(): void} fn
  * @param {number} timeout
@@ -183,8 +178,8 @@ var merge = deprecate(function merge(dest, src) {
 
 /**
  * simple class inheritance
- * @param {new (...args: *[]) => *} child
- * @param {new (...args: *[]) => *} base
+ * @param {new (...args: any[]) => any} child
+ * @param {new (...args: any[]) => any} base
  * @param {Record<string, *>} [properties]
  */
 function inherit(child, base, properties) {
