@@ -161,6 +161,17 @@ module.exports = [
         })
     },
     {
+        files: ['hammer.min.mjs'],
+        languageOptions: {
+            ecmaVersion: 2015,
+            sourceType: 'module',
+            globals: browserGlobals
+        },
+        rules: {
+            'no-undef': 'error'
+        }
+    },
+    {
         files: ['src/**/*.js'],
         languageOptions: {
             ecmaVersion: 5,

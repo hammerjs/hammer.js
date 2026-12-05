@@ -57,10 +57,11 @@ describe('Package metadata, dist artifacts, and UMD/SSR sandboxes', () => {
     let builtCode;
     let esmCode;
     let minCode;
+    let minEsmCode;
 
     beforeAll(() => {
         const newestSrc = newestSourceMtimeMs(srcDir);
-        for (const file of ['hammer.js', 'hammer.mjs', 'hammer.min.js', 'hammer.min.js.map']) {
+        for (const file of ['hammer.js', 'hammer.mjs', 'hammer.min.js', 'hammer.min.js.map', 'hammer.min.mjs', 'hammer.min.mjs.map']) {
             const fullPath = path.join(rootDir, file);
             const st = statSync(fullPath);
             expect(st.size).toBeGreaterThan(0);
@@ -71,6 +72,7 @@ describe('Package metadata, dist artifacts, and UMD/SSR sandboxes', () => {
         builtCode = readFileSync(path.join(rootDir, 'hammer.js'), 'utf8');
         esmCode = readFileSync(path.join(rootDir, 'hammer.mjs'), 'utf8');
         minCode = readFileSync(path.join(rootDir, 'hammer.min.js'), 'utf8');
+        minEsmCode = readFileSync(path.join(rootDir, 'hammer.min.mjs'), 'utf8');
     });
 
     it('preserves 2.x UMD/CommonJS entrypoints alongside hammer.mjs ESM export', () => {
@@ -92,6 +94,8 @@ describe('Package metadata, dist artifacts, and UMD/SSR sandboxes', () => {
             './hammer.min': './hammer.min.js',
             './hammer.min.js': './hammer.min.js',
             './hammer.min.js.map': './hammer.min.js.map',
+            './hammer.min.mjs': './hammer.min.mjs',
+            './hammer.min.mjs.map': './hammer.min.mjs.map',
             './package.json': './package.json',
             './src/*': './src/*',
         });
@@ -101,47 +105,63 @@ describe('Package metadata, dist artifacts, and UMD/SSR sandboxes', () => {
             'hammer.mjs',
             'hammer.min.js',
             'hammer.min.js.map',
+            'hammer.min.mjs',
+            'hammer.min.mjs.map',
             'src/',
         ]);
     });
 
-    it('emits versioned license banners, replaced VERSION, and valid sourcemap', () => {
+    it('emits versioned license banners, replaced VERSION, and valid sourcemaps', () => {
         expect(builtCode.startsWith(`/*! Hammer.JS - v${pkg.version} - `)).toBe(true);
         expect(esmCode.startsWith(`/*! Hammer.JS - v${pkg.version} - `)).toBe(true);
         expect(minCode.startsWith(`/*! Hammer.JS - v${pkg.version} - `)).toBe(true);
+        expect(minEsmCode.startsWith(`/*! Hammer.JS - v${pkg.version} - `)).toBe(true);
         expect(builtCode).toContain(`Hammer.VERSION = '${pkg.version}';`);
         expect(esmCode).toContain(`Hammer.VERSION = '${pkg.version}';`);
         expect(builtCode).not.toContain('{{PKG_VERSION}}');
         expect(esmCode).not.toContain('{{PKG_VERSION}}');
         expect(minCode).toContain('//# sourceMappingURL=hammer.min.js.map');
+        expect(minEsmCode).toContain('//# sourceMappingURL=hammer.min.mjs.map');
 
-        const map = JSON.parse(readFileSync(path.join(rootDir, 'hammer.min.js.map'), 'utf8'));
-        expect(map.version).toBe(3);
-        expect(map.file).toBe('hammer.min.js');
-        expect(map.sources).toEqual(['hammer.js']);
-        expect(typeof map.mappings).toBe('string');
-        expect(map.mappings.length).toBeGreaterThan(100);
+        for (const [mapFile, outFile, srcFile] of [
+            ['hammer.min.js.map', 'hammer.min.js', 'hammer.js'],
+            ['hammer.min.mjs.map', 'hammer.min.mjs', 'hammer.mjs'],
+        ]) {
+            const map = JSON.parse(readFileSync(path.join(rootDir, mapFile), 'utf8'));
+            expect(map.version).toBe(3);
+            expect(map.file).toBe(outFile);
+            expect(map.sources).toEqual([srcFile]);
+            expect(typeof map.mappings).toBe('string');
+            expect(map.mappings.length).toBeGreaterThan(100);
+        }
     });
 
-    it('loads hammer.mjs in native Node ESM with default export and every static named export', async () => {
-        const esmMod = await import(new URL('../../hammer.mjs', import.meta.url).href);
-        const Hammer = esmMod.default;
-        expect(typeof Hammer).toBe('function');
-        expect(Hammer.VERSION).toBe(pkg.version);
-        expect(esmMod.VERSION).toBe(pkg.version);
-        expect(esmMod.STATE_PENDING).toBe(64);
-        expect(typeof esmMod.Manager).toBe('function');
-        expect(typeof esmMod.Pan).toBe('function');
-        expect(typeof esmMod.QuickScale).toBe('function');
+    it('loads hammer.mjs and hammer.min.mjs in native Node ESM with default and every static named export', async () => {
+        for (const rel of ['../../hammer.mjs', '../../hammer.min.mjs']) {
+            const esmMod = await import(new URL(rel, import.meta.url).href);
+            const Hammer = esmMod.default;
+            expect(typeof Hammer).toBe('function');
+            expect(Hammer.VERSION).toBe(pkg.version);
+            expect(esmMod.VERSION).toBe(pkg.version);
+            expect(esmMod.STATE_PENDING).toBe(64);
+            expect(typeof esmMod.Manager).toBe('function');
+            expect(typeof esmMod.Pan).toBe('function');
+            expect(typeof esmMod.QuickScale).toBe('function');
 
-        for (const key of Object.keys(Hammer)) {
-            expect(esmMod[key], `named export ${key} matches Hammer.${key}`).toBe(Hammer[key]);
+            for (const key of Object.keys(Hammer)) {
+                expect(esmMod[key], `${rel}: named export ${key} matches Hammer.${key}`).toBe(Hammer[key]);
+            }
         }
 
-        // Package self-reference resolves via exports["."].import
+        // Package self-references resolve via exports
         const selfMod = await import('hammerjs');
-        expect(selfMod.default).toBe(Hammer);
-        expect(selfMod.Pan).toBe(Hammer.Pan);
+        const directMod = await import(new URL('../../hammer.mjs', import.meta.url).href);
+        expect(selfMod.default).toBe(directMod.default);
+        expect(selfMod.Pan).toBe(directMod.default.Pan);
+
+        const selfMinMod = await import('hammerjs/hammer.min.mjs');
+        const directMinMod = await import(new URL('../../hammer.min.mjs', import.meta.url).href);
+        expect(selfMinMod.default).toBe(directMinMod.default);
     });
 
     it('loads hammer.js and hammer.min.js in CommonJS SSR, strict mode, and bare runtimes', () => {
@@ -192,6 +212,8 @@ describe('Package metadata, dist artifacts, and UMD/SSR sandboxes', () => {
         expect(paths).toContain('hammer.mjs');
         expect(paths).toContain('hammer.min.js');
         expect(paths).toContain('hammer.min.js.map');
+        expect(paths).toContain('hammer.min.mjs');
+        expect(paths).toContain('hammer.min.mjs.map');
         expect(paths).toContain('src/hammer.js');
         expect(paths.some((p) => p.startsWith('tests/') || p.startsWith('scripts/'))).toBe(false);
     });

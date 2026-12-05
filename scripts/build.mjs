@@ -76,6 +76,40 @@ function extractExposeKeys() {
     return ['VERSION', 'defaults', ...keys];
 }
 
+function minifyBundle(srcName, srcCode, outName, isModule) {
+    const mapName = `${outName}.map`;
+    const result = UglifyJS.minify(
+        { [srcName]: srcCode },
+        {
+            ...(isModule ? { module: true } : {}),
+            compress: {
+                arrows: false,
+                directives: false,
+                passes: 2,
+            },
+            output: {
+                comments: /^!/,
+            },
+            sourceMap: {
+                filename: outName,
+                url: mapName,
+            },
+        },
+    );
+
+    if (result.error) {
+        throw result.error;
+    }
+
+    writeFileSync(path.join(rootDir, outName), result.code, 'utf8');
+    writeFileSync(path.join(rootDir, mapName), result.map, 'utf8');
+
+    const minBytes = Buffer.byteLength(result.code, 'utf8');
+    const gzBytes = gzipSync(result.code).length;
+    const brBytes = brotliCompressSync(result.code).length;
+    return `${outName} (${formatKb(minBytes)}, gzip ${formatKb(gzBytes)}, brotli ${formatKb(brBytes)})`;
+}
+
 export function buildDist() {
     const pkg = readPkg();
     const banner = formatBanner(pkg);
@@ -106,39 +140,13 @@ export function buildDist() {
     ].join('\n');
     writeFileSync(path.join(rootDir, 'hammer.mjs'), esmBuilt, 'utf8');
 
-    const result = UglifyJS.minify(
-        { 'hammer.js': built },
-        {
-            compress: {
-                arrows: false,
-                directives: false,
-                passes: 2,
-            },
-            output: {
-                comments: /^!/,
-            },
-            sourceMap: {
-                filename: 'hammer.min.js',
-                url: 'hammer.min.js.map',
-            },
-        },
-    );
-
-    if (result.error) {
-        throw result.error;
-    }
-
-    writeFileSync(path.join(rootDir, 'hammer.min.js'), result.code, 'utf8');
-    writeFileSync(path.join(rootDir, 'hammer.min.js.map'), result.map, 'utf8');
+    const minSummary = minifyBundle('hammer.js', built, 'hammer.min.js', false);
+    const minEsmSummary = minifyBundle('hammer.mjs', esmBuilt, 'hammer.min.mjs', true);
 
     const rawBytes = Buffer.byteLength(built, 'utf8');
     const esmBytes = Buffer.byteLength(esmBuilt, 'utf8');
-    const minBytes = Buffer.byteLength(result.code, 'utf8');
-    const gzBytes = gzipSync(result.code).length;
-    const brBytes = brotliCompressSync(result.code).length;
-    console.log(
-        `Built hammer.js (${formatKb(rawBytes)}), hammer.mjs (${formatKb(esmBytes)}) -> hammer.min.js (${formatKb(minBytes)}, gzip ${formatKb(gzBytes)}, brotli ${formatKb(brBytes)})`,
-    );
+    console.log(`Built hammer.js (${formatKb(rawBytes)}) -> ${minSummary}`);
+    console.log(`Built hammer.mjs (${formatKb(esmBytes)}) -> ${minEsmSummary}`);
 }
 
 export function buildTestBundle() {

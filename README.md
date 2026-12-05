@@ -19,7 +19,7 @@ Or download the pre-built bundle from [GitHub Releases](https://github.com/hamme
 <script src="https://cdn.jsdelivr.net/npm/hammerjs@2.1.0/hammer.min.js" crossorigin="anonymous"></script>
 <!-- Or as an ES module (supports default and named exports): -->
 <script type="module">
-  import Hammer, { Pan, QuickScale } from 'https://cdn.jsdelivr.net/npm/hammerjs@2.1.0/hammer.mjs';
+  import Hammer, { Pan, QuickScale } from 'https://cdn.jsdelivr.net/npm/hammerjs@2.1.0/hammer.min.mjs';
 </script>
 ```
 
@@ -66,7 +66,7 @@ Requires **Node.js >= 22**.
 ```bash
 npm ci --ignore-scripts
 npx playwright install chromium   # or: chromium firefox webkit
-npm run dist           # builds hammer.js, hammer.mjs, hammer.min.js, and sourcemaps
+npm run dist           # builds hammer.js, hammer.mjs, hammer.min.js, hammer.min.mjs, and sourcemaps
 npm run lint           # builds dist, runs ESLint (ES5 checks on src and dist), and runs tsc --noEmit
 npm run typecheck      # runs TypeScript JSDoc type-checking (tsc --noEmit) across src/
 npm test               # builds dist/test bundles, runs ESLint, tsc --noEmit, publint, and Vitest (node, pointer, legacy touch, E2E, fuzz)

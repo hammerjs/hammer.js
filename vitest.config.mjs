@@ -112,6 +112,8 @@ function manualTestServerPlugin() {
                             esm: getFileSize('hammer.mjs'),
                             min: getFileSize('hammer.min.js'),
                             map: getFileSize('hammer.min.js.map'),
+                            'esm-min': getFileSize('hammer.min.mjs'),
+                            esmMap: getFileSize('hammer.min.mjs.map'),
                         },
                         pages,
                     });
@@ -126,6 +128,8 @@ function manualTestServerPlugin() {
                     pathname === '/hammer.mjs' ||
                     pathname === '/hammer.min.js' ||
                     pathname === '/hammer.min.js.map' ||
+                    pathname === '/hammer.min.mjs' ||
+                    pathname === '/hammer.min.mjs.map' ||
                     pathname.startsWith('/tests/manual/')
                 ) {
                     res.setHeader('Cache-Control', 'no-store');

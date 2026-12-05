@@ -3,8 +3,9 @@
 
     var BUNDLES = {
         dev: { label: 'hammer.js', src: '../../hammer.js' },
+        min: { label: 'hammer.min.js', src: '../../hammer.min.js' },
         esm: { label: 'hammer.mjs', src: '../../hammer.mjs', isModule: true },
-        min: { label: 'hammer.min.js', src: '../../hammer.min.js' }
+        'esm-min': { label: 'hammer.min.mjs', src: '../../hammer.min.mjs', isModule: true }
     };
 
     var DRIVERS = [

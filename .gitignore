@@ -25,6 +25,8 @@ ios-artifacts
 /hammer.mjs
 /hammer.min.js
 /hammer.min.js.map
+/hammer.min.mjs
+/hammer.min.mjs.map
 
 npm-debug.log
 node_modules

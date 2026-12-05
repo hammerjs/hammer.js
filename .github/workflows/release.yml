@@ -77,6 +77,8 @@ jobs:
             hammer.mjs
             hammer.min.js
             hammer.min.js.map
+            hammer.min.mjs
+            hammer.min.mjs.map
           )
           for f in "${FILES[@]}"; do
             test -s "$f"
@@ -84,6 +86,7 @@ jobs:
           grep -Fq "/*! Hammer.JS - v${PKG_VERSION}" hammer.js
           grep -Fq "/*! Hammer.JS - v${PKG_VERSION}" hammer.mjs
           grep -Fq "/*! Hammer.JS - v${PKG_VERSION}" hammer.min.js
+          grep -Fq "/*! Hammer.JS - v${PKG_VERSION}" hammer.min.mjs
           grep -Fq "Hammer.VERSION = '${PKG_VERSION}';" hammer.js
           grep -Fq "Hammer.VERSION = '${PKG_VERSION}';" hammer.mjs
           ls -lh "${FILES[@]}"
@@ -101,6 +104,8 @@ jobs:
             hammer.mjs
             hammer.min.js
             hammer.min.js.map
+            hammer.min.mjs
+            hammer.min.mjs.map
           if-no-files-found: error
           retention-days: 1
 
@@ -155,6 +160,8 @@ jobs:
             hammer.mjs
             hammer.min.js
             hammer.min.js.map
+            hammer.min.mjs
+            hammer.min.mjs.map
           )
           for f in "${FILES[@]}"; do
             test -s "$f"
@@ -179,6 +186,8 @@ jobs:
             hammer.mjs \
             hammer.min.js \
             hammer.min.js.map \
+            hammer.min.mjs \
+            hammer.min.mjs.map \
             --clobber
 
       - name: Publish to npm via OIDC Trusted Publishing
