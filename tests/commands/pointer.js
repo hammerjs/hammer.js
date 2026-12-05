@@ -344,9 +344,21 @@ export const runMinifiedDriverE2e = async (ctx, mode) => {
             pageErrors.push(err.message);
         });
 
-        const touchStart = (points) => cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points });
-        const touchMove = (points) => cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points });
-        const touchEnd = (remaining = []) => cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: remaining });
+        const touchStart = (points, timestamp) => cdp.send('Input.dispatchTouchEvent', {
+            type: 'touchStart',
+            touchPoints: points,
+            ...(timestamp !== undefined ? { timestamp } : {}),
+        });
+        const touchMove = (points, timestamp) => cdp.send('Input.dispatchTouchEvent', {
+            type: 'touchMove',
+            touchPoints: points,
+            ...(timestamp !== undefined ? { timestamp } : {}),
+        });
+        const touchEnd = (remaining = [], timestamp) => cdp.send('Input.dispatchTouchEvent', {
+            type: 'touchEnd',
+            touchPoints: remaining,
+            ...(timestamp !== undefined ? { timestamp } : {}),
+        });
 
         await page.setContent(
             '<!doctype html><html><head><style>' +
@@ -471,16 +483,14 @@ export const runMinifiedDriverE2e = async (ctx, mode) => {
         await sleep(30);
         const pan = await getEvents();
 
-        // 5. Fast swipe right
+        // 5. Fast swipe right (explicit CDP timestamps keep inter-sample dt below 40ms under headless load)
         await clearEvents();
-        await touchStart([{ x: 60, y: 200, id: 1 }]);
-        await sleep(10);
-        await touchMove([{ x: 130, y: 200, id: 1 }]);
-        await sleep(10);
-        await touchMove([{ x: 220, y: 200, id: 1 }]);
-        await sleep(10);
-        await touchEnd();
-        await sleep(30);
+        const swipeT0 = Date.now() / 1000;
+        await touchStart([{ x: 60, y: 200, id: 1 }], swipeT0);
+        await touchMove([{ x: 130, y: 200, id: 1 }], swipeT0 + 0.012);
+        await touchMove([{ x: 220, y: 200, id: 1 }], swipeT0 + 0.024);
+        await touchEnd([], swipeT0 + 0.032);
+        await sleep(50);
         const swipe = await getEvents();
 
         // 6. 2-finger pinch out

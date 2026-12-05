@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { utils } from '../../helpers/utils.js';
 
 var el, manager, input;
@@ -219,7 +219,9 @@ describe('Input: PointerEventInput', function() {
     });
 
     it('blur cancels active Pan and pending Press without NaN coordinates, and fresh primary pointerdown resets leaked Pan', function() {
-        return new Promise(function(done) {
+        vi.useFakeTimers();
+        vi.setSystemTime(10_000);
+        try {
             var events = [];
             var pressCount = 0;
             manager = new Hammer.Manager(el, {
@@ -264,11 +266,11 @@ describe('Input: PointerEventInput', function() {
             manager.input.handler(pe('pointerdown', 2, 10, 20, {isPrimary: true, target: el}));
             manager.input.handler({type: 'blur', target: window});
 
-            setTimeout(function() {
-                expect(pressCount, 'blur cancelled pending press timer').toBe(0);
-                done();
-            }, 60);
-        });
+            vi.advanceTimersByTime(60);
+            expect(pressCount, 'blur cancelled pending press timer').toBe(0);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('preserves coords on zeroed iOS pointercancel and cancels on visibilitychange, dragstart, and detached lostpointercapture', function() {

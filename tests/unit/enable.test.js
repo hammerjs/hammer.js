@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { utils } from '../helpers/utils.js';
 
 var el, hammer, managers;
@@ -93,9 +93,10 @@ describe('Test recognizer enable', function() {
     });
 
     it('disabling manager mid-gesture cancels pending timers and resets active recognizers', function() {
-        return new Promise(function(done) {
-            expect.assertions(3);
-
+        expect.assertions(3);
+        vi.useFakeTimers();
+        vi.setSystemTime(10_000);
+        try {
             hammer.add([
                 new Hammer.Pan({threshold: 5}),
                 new Hammer.Press({time: 30})
@@ -108,26 +109,26 @@ describe('Test recognizer enable', function() {
             hammer.set({enable: false});
 
             // 2. Re-enable, begin a pan, disable mid-pan (swallowing touchend), then re-enable and pan again
-            setTimeout(function() {
-                expect(pressEvents.length, 'pending press timer cancelled when manager is disabled via set({enable: false})').toBe(0);
+            vi.advanceTimersByTime(60);
+            expect(pressEvents.length, 'pending press timer cancelled when manager is disabled via set({enable: false})').toBe(0);
 
-                hammer.set({enable: true});
-                utils.dispatchTouchEvent(el, 'start', 10, 10);
-                utils.dispatchTouchEvent(el, 'move', 30, 10);
-                expect(panEvents, 'first pan starts normally').toEqual(['panstart']);
+            hammer.set({enable: true});
+            utils.dispatchTouchEvent(el, 'start', 10, 10);
+            utils.dispatchTouchEvent(el, 'move', 30, 10);
+            expect(panEvents, 'first pan starts normally').toEqual(['panstart']);
 
-                hammer.set({enable: false});
-                utils.dispatchTouchEvent(el, 'end', 30, 10);
+            hammer.set({enable: false});
+            utils.dispatchTouchEvent(el, 'end', 30, 10);
 
-                panEvents.length = 0;
-                hammer.set({enable: true});
-                utils.dispatchTouchEvent(el, 'start', 10, 10);
-                utils.dispatchTouchEvent(el, 'move', 30, 10);
-                utils.dispatchTouchEvent(el, 'end', 30, 10);
-                expect(panEvents, 'pan recognizer resets cleanly so next gesture emits panstart').toEqual(['panstart', 'panend']);
-                done();
-            }, 60);
-        });
+            panEvents.length = 0;
+            hammer.set({enable: true});
+            utils.dispatchTouchEvent(el, 'start', 10, 10);
+            utils.dispatchTouchEvent(el, 'move', 30, 10);
+            utils.dispatchTouchEvent(el, 'end', 30, 10);
+            expect(panEvents, 'pan recognizer resets cleanly so next gesture emits panstart').toEqual(['panstart', 'panend']);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('statically disabled recognizer exits without reading or cloning inputData properties', function() {
@@ -152,9 +153,10 @@ describe('Test recognizer enable', function() {
     });
 
     it('dynamic enable: () => false and manager.stop(true) cancel Press/Tap timers and prevent TouchInput mid-gesture resume', function() {
-        return new Promise(function(done) {
-            expect.assertions(4);
-
+        expect.assertions(4);
+        vi.useFakeTimers();
+        vi.setSystemTime(10_000);
+        try {
             // 1. Dynamic enable flipping false cancels pending Press timer
             var enabled = true;
             var mgr1 = track(new Hammer.Manager(el, {
@@ -211,13 +213,13 @@ describe('Test recognizer enable', function() {
 
             expect(panEvents, 'TouchInput does not resume mid-gesture after reset by dynamic enable').toEqual([]);
 
-            setTimeout(function() {
-                expect(pressEvents.length, 'dynamic enable: () => false prevents pending Press timer from firing').toBe(0);
-                expect(stopPressEvents.length, 'manager.stop(true) cancels pending Press timer').toBe(0);
-                expect(stopTapEvents.length, 'manager.stop(true) cancels pending delayed Tap timer').toBe(0);
-                done();
-            }, 60);
-        });
+            vi.advanceTimersByTime(60);
+            expect(pressEvents.length, 'dynamic enable: () => false prevents pending Press timer from firing').toBe(0);
+            expect(stopPressEvents.length, 'manager.stop(true) cancels pending Press timer').toBe(0);
+            expect(stopTapEvents.length, 'manager.stop(true) cancels pending delayed Tap timer').toBe(0);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('Input.domHandler resets only once while disabled, prevents ghost taps, and clears store on static disable', function() {

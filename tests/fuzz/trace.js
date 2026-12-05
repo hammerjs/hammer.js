@@ -152,7 +152,7 @@ export function runSyntheticTrace(el, actions, opts) {
                 if (action.coalesced?.length) {
                     coalescedEvents = action.coalesced.map((c) => {
                         const cpt = transformPoint(c.x, c.y, opts);
-                        return makeSyntheticPointerEvent('pointermove', cpt.x, cpt.y, action.id, pointerType, Math.max(0, ts - c.leadMs), {
+                        return makeSyntheticPointerEvent('pointermove', cpt.x, cpt.y, action.id, pointerType, Math.max(1, ts - c.leadMs), {
                             isPrimary,
                             button: -1,
                             buttons,
@@ -564,7 +564,7 @@ export function runSyntheticTouchTrace(el, actions, opts = {}) {
     let activeMouse = null;
     let timeOffset = opts.timeOffsetMs ?? 0;
 
-    const nowTs = () => Math.max(0, performance.now() + timeOffset);
+    const nowTs = () => Math.max(1, performance.now() + 1 + timeOffset);
     const makeTouch = (id, x, y) => ({
         identifier: id,
         target: el,

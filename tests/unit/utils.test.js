@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { utils } from '../helpers/utils.js';
 
 describe('utils', function() {
@@ -256,11 +256,13 @@ describe('utils', function() {
     });
 
     it('setTimeoutContext binds context and returns clearable timer id', function() {
-        return new Promise(function(done) {
-            expect.assertions(2);
-
+        expect.assertions(2);
+        vi.useFakeTimers();
+        vi.setSystemTime(10_000);
+        try {
             var ctx = {marker: 'bound'};
             var cancelledCalled = false;
+            var boundThis = null;
 
             var cancelledId = $H.setTimeoutContext(function() {
                 cancelledCalled = true;
@@ -268,11 +270,15 @@ describe('utils', function() {
             clearTimeout(cancelledId);
 
             $H.setTimeoutContext(function() {
-                expect(this, 'callback executes with bound context').toBe(ctx);
-                expect(cancelledCalled, 'returned timer id can be cancelled with clearTimeout').toBe(false);
-                done();
+                boundThis = this;
             }, 25, ctx);
-        });
+
+            vi.advanceTimersByTime(25);
+            expect(boundThis, 'callback executes with bound context').toBe(ctx);
+            expect(cancelledCalled, 'returned timer id can be cancelled with clearTimeout').toBe(false);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('invokeArrayArg dispatches method per item only for arrays', function() {

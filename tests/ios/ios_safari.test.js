@@ -35,6 +35,16 @@ const SIMULATOR_UDID = process.env.IOS_UDID || '';
 const ARTIFACT_DIR = process.env.IOS_ARTIFACT_DIR || '';
 const FUZZ_RUNS = Number(process.env.IOS_FUZZ_RUNS) || 12;
 const CHAOTIC_RUNS = Number(process.env.IOS_CHAOTIC_RUNS) || 6;
+const FUZZ_SEED = (() => {
+    if (process.env.FUZZ_SEED === undefined || process.env.FUZZ_SEED === '') {
+        return null;
+    }
+    const parsed = Number(process.env.FUZZ_SEED);
+    if (!Number.isFinite(parsed)) {
+        throw new Error(`Invalid FUZZ_SEED="${process.env.FUZZ_SEED}". Expected a finite integer.`);
+    }
+    return Math.trunc(parsed);
+})();
 /**
  * Separate XCUITest `POST /actions` segments incur ~600–950ms IPC round-trip on CI macOS runners.
  * Multi-segment touch sequences (double-tap) use an expanded interval so real iOS IPC gaps stay
@@ -811,7 +821,7 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
                 const res = await collectEvents(scenario.kind === 'quickscale' ? IOS_INTER_SEGMENT_INTERVAL + 500 : 420);
                 expect(res.violations).toEqual([]);
             }),
-            { numRuns: FUZZ_RUNS },
+            { numRuns: FUZZ_RUNS, ...(FUZZ_SEED !== null ? { seed: FUZZ_SEED } : {}) },
         );
 
         const chaoticStage = await harness.call('setupStage', {
@@ -856,7 +866,7 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
                     expect(sentinel.events.some((e) => e.type === 'tap')).toBe(true);
                 },
             ),
-            { numRuns: CHAOTIC_RUNS },
+            { numRuns: CHAOTIC_RUNS, ...(FUZZ_SEED !== null ? { seed: FUZZ_SEED + 1 } : {}) },
         );
     }, 600_000);
 });

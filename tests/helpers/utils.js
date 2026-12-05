@@ -56,7 +56,7 @@ function computeRingPoints([cx, cy], elements, count, radius = 100, rotationDeg 
 }
 
 function triggerSyntheticPoints(points, type, ids) {
-    const fakeNow = vi.isFakeTimers() ? performance.now() : undefined;
+    const fakeNow = vi.isFakeTimers() ? Math.max(1, performance.now() + 1) : undefined;
     if (utils.inputMode === 'touch' || typeof window.PointerEvent !== 'function') {
         const touchList = points.map((pt, i) => ({
             identifier: ids[i],

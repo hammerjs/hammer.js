@@ -27,6 +27,8 @@ describe('Gesture recognition', () => {
     }
 
     beforeEach(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(10_000);
         el = utils.createHitArea();
         hammer = new Hammer(el);
         hammer.get('pinch').set({ enable: true, threshold: 0.1 });

@@ -46,11 +46,16 @@ export default defineConfig({
         __PKG_VERSION__: JSON.stringify(pkg.version),
         __FUZZ_RUNS__: JSON.stringify(Number(process.env.FUZZ_RUNS) || 0),
         __FUZZ_CDP_RUNS__: JSON.stringify(Number(process.env.FUZZ_CDP_RUNS) || 0),
-        __FUZZ_SEED__: JSON.stringify(
-            process.env.FUZZ_SEED !== undefined && process.env.FUZZ_SEED !== ''
-                ? Number(process.env.FUZZ_SEED)
-                : null,
-        ),
+        __FUZZ_SEED__: JSON.stringify((() => {
+            if (process.env.FUZZ_SEED === undefined || process.env.FUZZ_SEED === '') {
+                return null;
+            }
+            const parsed = Number(process.env.FUZZ_SEED);
+            if (!Number.isFinite(parsed)) {
+                throw new Error(`Invalid FUZZ_SEED="${process.env.FUZZ_SEED}". Expected a finite integer.`);
+            }
+            return Math.trunc(parsed);
+        })()),
     },
     test: {
         coverage: {

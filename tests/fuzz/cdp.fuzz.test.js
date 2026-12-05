@@ -227,7 +227,7 @@ describe.runIf(isChromium())('Fuzz (Tier 2): Real Chromium CDP Multi-Touch, Pen/
         );
     }, cdpTimeout(6));
 
-    it('preserves native touch-action scrolling on allowed axis and recognizes Hammer Pan on orthogonal axis under randomized drags', async () => {
+    it('preserves native touch-action scrolling on allowed axis under randomized drags', async () => {
         const scroller = document.createElement('div');
         scroller.style.cssText = 'width:320px;height:240px;overflow:auto;margin:16px;border:1px solid #999;';
         const content = document.createElement('div');

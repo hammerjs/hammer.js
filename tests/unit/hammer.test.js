@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { utils } from '../helpers/utils.js';
 
 var el, el2,
@@ -234,9 +234,10 @@ describe('Tests', function() {
     });
 
     it('Manager.remove and Manager.destroy reset pending timers, halt active recognition, and guard touchAction', function() {
-        return new Promise(function(done) {
-            expect.assertions(5);
-
+        expect.assertions(5);
+        vi.useFakeTimers();
+        vi.setSystemTime(10_000);
+        try {
             hammer = new Hammer.Manager(el, {
                 domEvents: true,
                 recognizers: [
@@ -286,14 +287,14 @@ describe('Tests', function() {
             }));
             expect(pan2Events.length, 'recognize() after destroy() is ignored').toBe(0);
 
-            setTimeout(function() {
-                expect(pressFired, 'pending press timers were cancelled by remove() and destroy()').toBe(0);
-                done();
-            }, 60);
-        });
+            vi.advanceTimersByTime(60);
+            expect(pressFired, 'pending press timers were cancelled by remove() and destroy()').toBe(0);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
-    it('Manager.remove clears session.curRecognizer when removing active recognizer mid-gesture', function() {
+    it('Manager.remove unblocks sibling recognizers when removing an active recognizer mid-gesture', function() {
         expect.assertions(3);
 
         hammer = new Hammer.Manager(el, {
@@ -430,8 +431,8 @@ describe('Tests', function() {
         expect(seen, 'FORCED_STOP prevents subsequent pan/panright emits').toEqual(['panstart-1', 'panstart-2']);
     });
 
-    it('Manager.recognize updates curRecognizer across STATE_FAILED, mid-loop cancel, simultaneous cancel, and listener throws', function() {
-        // 1. curRecognizer cleared when transitioning to STATE_FAILED
+    it('Manager.recognize updates blocking across STATE_FAILED, mid-loop cancel, simultaneous cancel, and listener throws', function() {
+        // 1. Blocking clears when transitioning to STATE_FAILED
         var pan1Enabled = true;
         hammer = new Hammer.Manager(el, {
             recognizers: [

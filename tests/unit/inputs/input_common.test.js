@@ -323,7 +323,11 @@ describe('Input: Common (pointerTypes, lifecycle & passive listeners)', function
             winSpy.restore();
             elSpy.restore();
             if (map) {
-                map.none = origNone;
+                if (origNone === undefined) {
+                    delete map.none;
+                } else {
+                    map.none = origNone;
+                }
             }
         }
     });

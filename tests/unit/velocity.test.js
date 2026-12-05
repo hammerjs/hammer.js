@@ -186,7 +186,7 @@ describe('Velocity Tracker', function() {
         expect(highHzEnd.velocityX > 2.0, '1-frame flick after >= 2 stationary high-Hz samples still computes positive velocity').toBeTruthy();
     });
 
-    it('1000Hz coalesced PointerEvents preserve full 100ms velocity horizon and skip malformed/non-finite entries', function() {
+    it('1000Hz coalesced PointerEvents preserve full 100ms velocity horizon under decimation', function() {
         var session = {};
         var t0 = 3000;
         var domT0 = 7000;

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { utils } from '../helpers/utils.js';
 
 var el, managers;
@@ -141,9 +141,10 @@ describe('Gesture Interactions (E2E)', function() {
     });
 
     it('long press followed by drag (press-and-drag reorder pattern) emits press then pan without pressup', function() {
-        return new Promise(function(done) {
-            expect.assertions(1);
-
+        expect.assertions(1);
+        vi.useFakeTimers();
+        vi.setSystemTime(10_000);
+        try {
             var hammer = track(new Hammer.Manager(el, {
                 recognizers: [
                     [Hammer.Press, {time: 30, threshold: 9}],
@@ -153,14 +154,14 @@ describe('Gesture Interactions (E2E)', function() {
             var events = utils.recordEvents(hammer, 'press pressup panstart panend');
 
             utils.dispatchTouchEvent(el, 'start', 30, 30);
-            setTimeout(function() {
-                utils.dispatchTouchEvent(el, 'move', 50, 30);
-                utils.dispatchTouchEvent(el, 'move', 90, 30);
-                utils.dispatchTouchEvent(el, 'end', 90, 30);
-                expect(events, 'press followed by drag emits press then pan without pressup').toEqual(['press', 'panstart', 'panend']);
-                done();
-            }, 55);
-        });
+            vi.advanceTimersByTime(55);
+            utils.dispatchTouchEvent(el, 'move', 50, 30);
+            utils.dispatchTouchEvent(el, 'move', 90, 30);
+            utils.dispatchTouchEvent(el, 'end', 90, 30);
+            expect(events, 'press followed by drag emits press then pan without pressup').toEqual(['press', 'panstart', 'panend']);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('nested orthogonal containers isolate horizontal pan from vertical pan', function() {
@@ -299,9 +300,10 @@ describe('Gesture Interactions (E2E)', function() {
     });
 
     it('mid-drag manager.stop() and OS touchcancel interrupt active gestures and recover cleanly', function() {
-        return new Promise(function(done) {
-            expect.assertions(5);
-
+        expect.assertions(5);
+        vi.useFakeTimers();
+        vi.setSystemTime(10_000);
+        try {
             var hammer = track(new Hammer.Manager(el, {
                 recognizers: [
                     [Hammer.Pan, {threshold: 5}],
@@ -347,16 +349,16 @@ describe('Gesture Interactions (E2E)', function() {
             utils.dispatchTouchEvent(el, 'start', 20, 20);
             utils.dispatchTouchEvent(el, 'cancel', 20, 20);
 
-            setTimeout(function() {
-                expect(events, 'touchcancel aborts pending press timer').toEqual([]);
+            vi.advanceTimersByTime(60);
+            expect(events, 'touchcancel aborts pending press timer').toEqual([]);
 
-                utils.dispatchTap(el, 20, 20);
-                utils.dispatchTouchEvent(el, 'start', 20, 20);
-                utils.dispatchTouchEvent(el, 'move', 60, 20);
-                utils.dispatchTouchEvent(el, 'end', 60, 20);
-                expect(events, 'subsequent tap and pan recover cleanly after touchcancel').toEqual(['tap', 'panstart', 'panend']);
-                done();
-            }, 60);
-        });
+            utils.dispatchTap(el, 20, 20);
+            utils.dispatchTouchEvent(el, 'start', 20, 20);
+            utils.dispatchTouchEvent(el, 'move', 60, 20);
+            utils.dispatchTouchEvent(el, 'end', 60, 20);
+            expect(events, 'subsequent tap and pan recover cleanly after touchcancel').toEqual(['tap', 'panstart', 'panend']);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });

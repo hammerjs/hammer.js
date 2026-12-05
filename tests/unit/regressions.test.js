@@ -1,0 +1,929 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { utils } from '../helpers/utils.js';
+
+var el, managers, extraNodes;
+
+function track(mgr) {
+    managers.push(mgr);
+    return mgr;
+}
+
+function trackNode(node) {
+    extraNodes.push(node);
+    return node;
+}
+
+function makeTouch(id, x, y, target) {
+    return {identifier: id, clientX: x, clientY: y, target: target || el};
+}
+
+function sendTouch(input, type, touches, changed, target) {
+    var ev = {
+        type: type,
+        touches: touches,
+        changedTouches: changed || touches,
+        target: target || el,
+        cancelable: true,
+        defaultPrevented: false,
+        preventDefault: function() {
+            this.defaultPrevented = true;
+        }
+    };
+    input.domHandler(ev);
+    return ev;
+}
+
+function pe(type, id, x, y, extra) {
+    var isUp = type === 'pointerup' || type === 'pointercancel';
+    var ev = {
+        type: type,
+        pointerId: id,
+        pointerType: 'touch',
+        button: 0,
+        buttons: isUp ? 0 : 1,
+        isPrimary: true,
+        clientX: x,
+        clientY: y,
+        target: el,
+        cancelable: true,
+        defaultPrevented: false,
+        preventDefault: function() {
+            this.defaultPrevented = true;
+        }
+    };
+    if (extra) {
+        $H.assign(ev, extra);
+    }
+    return ev;
+}
+
+describe('Hardening regressions & boundary conditions', function() {
+    beforeEach(function() {
+        el = utils.createHitArea();
+        managers = [];
+        extraNodes = [];
+    });
+
+    afterEach(function() {
+        while (managers.length) {
+            managers.pop().destroy();
+        }
+        while (extraNodes.length) {
+            var node = extraNodes.pop();
+            Element.prototype.remove.call(node);
+        }
+        vi.useRealTimers();
+    });
+
+    it('C1: QuickScale on non-native document target defers passive downgrade and handles cancel, distant tap, press, null anchor, and zero sensitivity', function() {
+        vi.useFakeTimers();
+        vi.setSystemTime(10_000);
+
+        var mc = track(new Hammer.Manager(document, {
+            inputClass: Hammer.TouchInput,
+            recognizers: [
+                [Hammer.QuickScale, {enable: true, interval: 300, threshold: 5, sensitivity: 100}],
+                [Hammer.Press, {time: 50}, [], ['quickscale']],
+                [Hammer.Tap, {event: 'tap'}]
+            ]
+        }));
+        var qs = mc.get('quickscale');
+        var events = utils.recordEvents(mc, 'quickscalestart quickscalemove quickscalecancel press tap');
+
+        // 1. Prime with a quick single tap on document (no .style -> appliedNative === false)
+        var t1 = makeTouch(1, 50, 50, document);
+        sendTouch(mc.input, 'touchstart', [t1], [t1], document);
+        vi.advanceTimersByTime(20);
+        sendTouch(mc.input, 'touchend', [], [t1], document);
+        expect(mc.touchAction.actions, 'priming QuickScale requests touch-action: none').toBe('none');
+        expect(mc.input._touchOpts.passive, 'non-native QuickScale priming binds non-passive touch listeners').toBe(false);
+
+        // 2. Start 2nd tap close by, drag to activate QuickScale, then add 2nd finger -> quickscalecancel without throwing
+        vi.advanceTimersByTime(50);
+        var t2 = makeTouch(2, 52, 50, document);
+        var t2Drag = makeTouch(2, 52, 80, document);
+        var t3 = makeTouch(3, 120, 50, document);
+        sendTouch(mc.input, 'touchstart', [t2], [t2], document);
+        vi.advanceTimersByTime(16);
+        sendTouch(mc.input, 'touchmove', [t2Drag], [t2Drag], document);
+        vi.advanceTimersByTime(16);
+        sendTouch(mc.input, 'touchstart', [t2Drag, t3], [t3], document);
+
+        expect(events, '2nd finger cancels active QuickScale cleanly').toContain('quickscalecancel');
+        expect(mc.input._pendingTouchSync, 'passive downgrade deferred while session stays active').toBe(true);
+        expect(mc.input._touchOpts.passive, 'touch listeners stay non-passive until session ends').toBe(false);
+
+        // Ending all fingers flushes deferred downgrade back to passive
+        sendTouch(mc.input, 'touchend', [], [t2Drag, t3], document);
+        expect(mc.input._pendingTouchSync, 'deferred sync flushed on isFinal').toBe(false);
+        expect(mc.input._touchOpts.passive, 'listeners downgraded back to passive after session ends').toBe(true);
+
+        // 3. Distant 2nd tap must NOT be swallowed by deferred downgrade
+        events.length = 0;
+        var pA = makeTouch(10, 40, 40, document);
+        sendTouch(mc.input, 'touchstart', [pA], [pA], document);
+        vi.advanceTimersByTime(15);
+        sendTouch(mc.input, 'touchend', [], [pA], document);
+        vi.advanceTimersByTime(50);
+        var pFar = makeTouch(11, 250, 250, document);
+        sendTouch(mc.input, 'touchstart', [pFar], [pFar], document);
+        vi.advanceTimersByTime(15);
+        sendTouch(mc.input, 'touchend', [], [pFar], document);
+        expect(events, 'both initial tap and distant 2nd tap fire').toEqual(['tap', 'tap']);
+
+        // 4. Press with requireFailure(quickscale) fires on distant hold after priming
+        events.length = 0;
+        var pB = makeTouch(12, 40, 40, document);
+        sendTouch(mc.input, 'touchstart', [pB], [pB], document);
+        vi.advanceTimersByTime(15);
+        sendTouch(mc.input, 'touchend', [], [pB], document);
+        vi.advanceTimersByTime(50);
+        var pHold = makeTouch(13, 250, 250, document);
+        sendTouch(mc.input, 'touchstart', [pHold], [pHold], document);
+        vi.advanceTimersByTime(60);
+        expect(events, 'Press is not swallowed when QuickScale disarms on distant touchstart').toEqual(['tap', 'press']);
+        sendTouch(mc.input, 'touchend', [], [pHold], document);
+
+        // 5. Direct emit() with null _anchor is a safe no-op
+        qs._anchor = null;
+        qs.state = $H.STATE_BEGAN;
+        expect(function() {
+            qs.emit(utils.createInputData({target: document, center: {x: 0, y: 0}}));
+        }).not.toThrow();
+
+        // 6. sensitivity: 0 returns finite scale 1 instead of NaN / Infinity
+        var mcZero = track(new Hammer.Manager(el, {
+            recognizers: [[Hammer.QuickScale, {enable: true, sensitivity: 0, threshold: 5}]]
+        }));
+        var scales = [];
+        mcZero.on('quickscalestart quickscalemove', function(ev) {
+            scales.push(ev.scale);
+        });
+        utils.feedPoint(mcZero, $H.INPUT_START, 50, 50, {target: el, timeStamp: 100});
+        utils.feedPoint(mcZero, $H.INPUT_END, 50, 50, {target: el, timeStamp: 110});
+        utils.feedPoint(mcZero, $H.INPUT_START, 50, 50, {target: el, timeStamp: 150});
+        utils.feedPoint(mcZero, $H.INPUT_MOVE, 50, 90, {target: el, timeStamp: 180});
+        expect(scales, 'sensitivity: 0 yields scale 1').toEqual([1]);
+    });
+
+    it('C2: unattached string requireFailure/recognizeWith/drop calls ignore unresolved names and orphan dropRequireFailure works', function() {
+        var tap = new Hammer.Tap();
+        var other = new Hammer.Tap({event: 'other'});
+
+        tap.requireFailure('missing');
+        tap.recognizeWith('missing');
+        tap.dropRequireFailure('missing');
+        tap.dropRecognizeWith('missing');
+        expect(tap.requireFail, 'unresolved string not pushed to requireFail').toEqual([]);
+        expect(Object.keys(tap.simultaneous), 'unresolved string not added to simultaneous').toEqual([]);
+
+        // Orphan direct-instance requireFailure + dropRequireFailure (covers !this.manager branch)
+        tap.requireFailure(other);
+        expect(tap.requireFail).toEqual([other]);
+        expect(other._requiredBy).toEqual([tap]);
+        tap.dropRequireFailure(other);
+        expect(tap.requireFail).toEqual([]);
+        expect(other._requiredBy).toEqual([]);
+
+        var mc = track(new Hammer.Manager(el, {recognizers: []}));
+        mc.add(tap);
+        expect(function() {
+            mc.destroy();
+        }).not.toThrow();
+    });
+
+    it('R1: DOM clobbering on form/document does not break hasParent or getWindowForElement, and iframe/slot paths hold', function() {
+        var form = trackNode(document.createElement('form'));
+        var inParent = document.createElement('input');
+        inParent.name = 'parentNode';
+        var inSlot = document.createElement('input');
+        inSlot.name = 'assignedSlot';
+        var inDoc = document.createElement('input');
+        inDoc.name = 'ownerDocument';
+        form.appendChild(inParent);
+        form.appendChild(inSlot);
+        form.appendChild(inDoc);
+        el.appendChild(form);
+
+        var img = trackNode(document.createElement('img'));
+        img.name = 'parentNode';
+        document.body.appendChild(img);
+
+        expect($H.hasParent(form, el), 'clobbered form still resolves real parentNode').toBe(true);
+        expect($H.hasParent(inParent, el), 'child of clobbered form resolves real ancestor').toBe(true);
+        expect($H.hasParent(form, document), 'clobbered form reaches document without looping').toBe(true);
+        expect($H.getWindowForElement(form), 'clobbered form resolves real ownerDocument.defaultView').toBe(window);
+        expect($H.getWindowForElement(document), 'clobbered document resolves window').toBe(window);
+
+        // Slotted Text node in Shadow DOM
+        if (el.attachShadow) {
+            var host = trackNode(document.createElement('div'));
+            var shadow = host.attachShadow({mode: 'open'});
+            var slot = document.createElement('slot');
+            shadow.appendChild(slot);
+            var textNode = document.createTextNode('slotted');
+            host.appendChild(textNode);
+            el.appendChild(host);
+            expect($H.hasParent(textNode, shadow), 'slotted text node traverses assignedSlot safely').toBe(true);
+            expect($H.hasParent(textNode, el), 'slotted text node traverses shadow host to outer container').toBe(true);
+        }
+
+        // Same-origin iframe preserves its own Window realm
+        var iframe = trackNode(document.createElement('iframe'));
+        document.body.appendChild(iframe);
+        var frameDoc = iframe.contentDocument;
+        var frameEl = frameDoc.createElement('div');
+        frameDoc.body.appendChild(frameEl);
+        expect($H.getWindowForElement(frameEl), 'same-origin iframe element resolves iframe window').toBe(iframe.contentWindow);
+    });
+
+    it('R2: null-prototype handler/cssProp maps and prefixed() resist Object.prototype key names', function() {
+        var mc = track(new Hammer.Manager(el, {recognizers: []}));
+        var keys = ['constructor', 'toString', 'hasOwnProperty', '__proto__', 'valueOf'];
+        var fired = [];
+
+        expect(Object.getPrototypeOf(mc.handlers), 'handlers uses null prototype').toBe(null);
+        expect(Object.getPrototypeOf(mc.oldCssProps), 'oldCssProps uses null prototype').toBe(null);
+
+        keys.forEach(function(key) {
+            var fn = function() {
+                fired.push(key);
+            };
+            mc.on(key, fn);
+            mc.emit(key, {type: key, target: el});
+            mc.off(key, fn);
+            mc.emit(key, {type: key, target: el});
+        });
+        expect(fired, 'all Object.prototype key names bind, emit, and unbind cleanly').toEqual(keys);
+
+        // Own __proto__ key in cssProps from JSON.parse does not pollute Object.prototype
+        var parsedCss = JSON.parse('{"__proto__":"none","userSelect":"none"}');
+        var mc2 = track(new Hammer.Manager(el, {recognizers: [], cssProps: parsedCss}));
+        expect(({}).polluted, 'Object.prototype untouched').toBe(undefined);
+        mc2.destroy();
+
+        expect($H.prefixed({}, ''), 'empty prop rejected').toBe(undefined);
+        expect($H.prefixed({}, 'toString'), 'inherited toString rejected').toBe(undefined);
+        expect($H.prefixed({}, 'constructor'), 'inherited constructor rejected').toBe(undefined);
+        expect($H.prefixed({}, '__proto__'), '__proto__ rejected').toBe(undefined);
+    });
+
+    it('R3: TouchMouseInput cancel listeners destroying or disabling manager abort safely on both switch paths', function() {
+        // 1. Touch interrupting active mouse -> destroy inside pancancel
+        var mc1 = track(new Hammer.Manager(el, {
+            inputClass: Hammer.TouchMouseInput,
+            recognizers: [[Hammer.Pan, {threshold: 5}]]
+        }));
+        var cancelled1 = 0;
+        mc1.on('pancancel', function() {
+            cancelled1++;
+            mc1.destroy();
+        });
+        mc1.input.mouse.domHandler({type: 'mousedown', button: 0, clientX: 10, clientY: 10, target: el});
+        mc1.input.mouse.domHandler({type: 'mousemove', button: 0, buttons: 1, clientX: 40, clientY: 10, target: el});
+        var t1 = makeTouch(1, 10, 10);
+        expect(function() {
+            sendTouch(mc1.input.touch, 'touchstart', [t1], [t1]);
+        }).not.toThrow();
+        expect(cancelled1, 'mouse pan cancelled before destroy').toBe(1);
+        expect(mc1.element, 'manager destroyed').toBe(null);
+
+        // 2. Non-synthetic mouse interrupting active touch -> set({enable: false}) inside pancancel
+        vi.useFakeTimers();
+        vi.setSystemTime(10_000);
+        var mc2 = track(new Hammer.Manager(el, {
+            inputClass: Hammer.TouchMouseInput,
+            recognizers: [[Hammer.Pan, {threshold: 5}]]
+        }));
+        var events2 = [];
+        mc2.on('panstart pancancel', function(ev) {
+            events2.push(ev.type);
+            if (ev.type === 'pancancel') {
+                mc2.set({enable: false});
+            }
+        });
+        var tA = makeTouch(1, 10, 10);
+        var tB = makeTouch(1, 40, 10);
+        sendTouch(mc2.input.touch, 'touchstart', [tA], [tA]);
+        sendTouch(mc2.input.touch, 'touchmove', [tB], [tB]);
+        vi.advanceTimersByTime(3000);
+        expect(function() {
+            mc2.input.mouse.domHandler({type: 'mousedown', button: 0, clientX: 200, clientY: 200, target: el});
+            mc2.input.mouse.domHandler({type: 'mousemove', button: 0, buttons: 1, clientX: 240, clientY: 200, target: el});
+        }).not.toThrow();
+        expect(events2, 'mouse input stops after cancel listener disables manager').toEqual(['panstart', 'pancancel']);
+    });
+
+    it('R4: PointerEventInput primary-pointer purge stops safely when cancel listener destroys or disables manager', function() {
+        // 1. destroy() inside purge cancel
+        var mc1 = track(new Hammer.Manager(el, {
+            inputClass: Hammer.PointerEventInput,
+            recognizers: [[Hammer.Pan, {threshold: 5}]]
+        }));
+        var input1 = mc1.input;
+        var seen1 = [];
+        mc1.on('hammer.input', function(ev) {
+            seen1.push(ev.eventType);
+        });
+        mc1.on('pancancel', function() {
+            mc1.destroy();
+        });
+        input1.handler(pe('pointerdown', 1, 10, 10));
+        input1.handler(pe('pointermove', 1, 40, 10));
+        seen1.length = 0;
+        expect(function() {
+            input1.handler(pe('pointerdown', 2, 10, 10));
+        }).not.toThrow();
+        expect(seen1, 'no new INPUT_START emitted after destroy during purge').toEqual([$H.INPUT_CANCEL]);
+        expect(input1.store.length, 'store stays empty after purge + destroy').toBe(0);
+        expect(input1._evWinTarget, 'window listeners unbound').toBe(null);
+
+        // 2. set({enable: false}) inside purge cancel
+        var mc2 = track(new Hammer.Manager(el, {
+            inputClass: Hammer.PointerEventInput,
+            recognizers: [[Hammer.Pan, {threshold: 5}]]
+        }));
+        var seen2 = [];
+        mc2.on('hammer.input', function(ev) {
+            seen2.push(ev.eventType);
+        });
+        mc2.on('pancancel', function() {
+            mc2.set({enable: false});
+        });
+        mc2.input.handler(pe('pointerdown', 10, 10, 10));
+        mc2.input.handler(pe('pointermove', 10, 40, 10));
+        seen2.length = 0;
+        mc2.input.handler(pe('pointerdown', 11, 10, 10));
+        expect(seen2, 'no new INPUT_START emitted after disable during purge').toEqual([$H.INPUT_CANCEL]);
+        expect(mc2.input.store.length, 'store empty after purge + disable').toBe(0);
+        expect(mc2.input._evWinTarget, 'window listeners unbound').toBe(null);
+    });
+
+    it('R5: self-linking requireFailure or recognizeWith by name or instance is ignored', function() {
+        var mc = track(new Hammer.Manager(el, {recognizers: [[Hammer.Tap]]}));
+        var tap = mc.get('tap');
+        var taps = utils.recordEvents(mc, 'tap');
+
+        tap.requireFailure('tap');
+        tap.requireFailure(tap);
+        tap.recognizeWith('tap');
+        tap.recognizeWith(tap);
+
+        expect(tap.requireFail, 'requireFail rejects self').toEqual([]);
+        expect(tap._requiredBy, '_requiredBy rejects self').toEqual([]);
+        expect(Object.keys(tap.simultaneous), 'simultaneous rejects self').toEqual([]);
+
+        utils.dispatchTap(el, 25, 25);
+        expect(taps, 'tap still recognizes cleanly').toEqual(['tap']);
+    });
+
+    it('R6: re-entrant blur inside panstart or swiperight suppresses stale secondary emits', function() {
+        var mcPan = track(new Hammer.Manager(el, {
+            inputClass: Hammer.PointerEventInput,
+            recognizers: [[Hammer.Pan, {threshold: 5}]]
+        }));
+        var panEvents = [];
+        mcPan.on('panstart pan panright pancancel', function(ev) {
+            panEvents.push(ev.type + ':' + ev.eventType);
+            if (ev.type === 'panstart') {
+                mcPan.input.handler({type: 'blur', target: window});
+            }
+        });
+        mcPan.input.handler(pe('pointerdown', 1, 10, 10));
+        mcPan.input.handler(pe('pointermove', 1, 40, 10));
+        expect(panEvents, 'blur in panstart suppresses stale move pan/panright after cancel').toEqual([
+            'panstart:' + $H.INPUT_MOVE,
+            'pan:' + $H.INPUT_CANCEL,
+            'panright:' + $H.INPUT_CANCEL,
+            'pancancel:' + $H.INPUT_CANCEL
+        ]);
+
+        var mcSwipe = track(new Hammer.Manager(el, {
+            inputClass: Hammer.PointerEventInput,
+            recognizers: [[Hammer.Swipe, {threshold: 10, velocity: 0.1}]]
+        }));
+        var swipeEvents = [];
+        mcSwipe.on('swiperight swipe', function(ev) {
+            swipeEvents.push(ev.type);
+            if (ev.type === 'swiperight') {
+                mcSwipe.stop(true);
+            }
+        });
+        utils.feedPoint(mcSwipe, $H.INPUT_START, 10, 10, {target: el, timeStamp: 100});
+        utils.feedPoint(mcSwipe, $H.INPUT_MOVE, 60, 10, {target: el, timeStamp: 115});
+        utils.feedPoint(mcSwipe, $H.INPUT_END, 120, 10, {target: el, timeStamp: 130});
+        expect(swipeEvents, 'stop(true) in swiperight suppresses trailing swipe').toEqual(['swiperight']);
+    });
+
+    it('R7: winning recognizer cancels active continuous requireFailure dependents (same & cross-manager) and snapshots _requiredBy', function() {
+        // 1. Same manager: pan.recognizeWith(pinch) + pan.requireFailure(pinch)
+        var mc = track(new Hammer.Manager(el, {recognizers: []}));
+        var pinch = mc.add(new Hammer.Pinch({enable: true, threshold: 0.1}));
+        var pan = mc.add(new Hammer.Pan({pointers: 0, threshold: 5}));
+        pan.recognizeWith(pinch);
+        pan.requireFailure(pinch);
+
+        var log = [];
+        var cancelEv = null;
+        mc.on('panstart pancancel pinchstart', function(ev) {
+            log.push(ev.type);
+            if (ev.type === 'pancancel') {
+                cancelEv = {isFirst: ev.isFirst, isFinal: ev.isFinal, additionalEvent: ev.additionalEvent};
+                // Mutating _requiredBy inside cancel listener must not skip sibling dependents
+                pan.dropRequireFailure(pinch);
+            }
+        });
+        var pan2 = mc.add(new Hammer.Pan({event: 'pan2', pointers: 0, threshold: 5}));
+        pan2.recognizeWith([pan, pinch]);
+        pan2.requireFailure(pinch);
+        mc.on('pan2start pan2cancel', function(ev) {
+            log.push(ev.type);
+        });
+
+        utils.feedInput(mc, $H.INPUT_START, [{clientX: 10, clientY: 10}, {clientX: 30, clientY: 10}], null, {target: el, timeStamp: 10});
+        // Translate both pointers equally -> pan & pan2 begin, pinch scale stays 1
+        utils.feedInput(mc, $H.INPUT_MOVE, [{clientX: 40, clientY: 10}, {clientX: 60, clientY: 10}], null, {target: el, timeStamp: 20});
+        // Spread pointers -> pinch begins and cancels both pan and pan2; only pan (which dropped requireFailure) may re-start
+        utils.feedInput(mc, $H.INPUT_MOVE, [{clientX: 40, clientY: 10}, {clientX: 140, clientY: 10}], null, {target: el, timeStamp: 30});
+
+        expect(log, 'both active continuous dependents emit cancel before pinchstart; pan2 stays blocked').toEqual([
+            'panstart', 'pan2start', 'pancancel', 'pan2cancel', 'pinchstart', 'panstart'
+        ]);
+        expect(cancelEv, 'synthetic cancel clears isFirst/isFinal and does not inherit pinchout').toEqual({
+            isFirst: false,
+            isFinal: false,
+            additionalEvent: 'panright'
+        });
+
+        // 2. Cross-manager: outerPan.requireFailure(innerPan)
+        var inner = utils.createHitArea(el);
+        var outerMc = track(new Hammer.Manager(el, {recognizers: [[Hammer.Pan, {event: 'outerpan', threshold: 5}]]}));
+        var innerMc = track(new Hammer.Manager(inner, {recognizers: [[Hammer.Pan, {event: 'innerpan', threshold: 25}]]}));
+        outerMc.get('outerpan').requireFailure(innerMc.get('innerpan'));
+
+        var crossLog = [];
+        outerMc.on('outerpanstart outerpancancel', function(ev) { crossLog.push(ev.type); });
+        innerMc.on('innerpanstart', function(ev) { crossLog.push(ev.type); });
+
+        utils.feedPoint(innerMc, $H.INPUT_START, 0, 0, {target: inner, timeStamp: 100});
+        utils.feedPoint(outerMc, $H.INPUT_START, 0, 0, {target: inner, timeStamp: 100});
+        utils.feedPoint(innerMc, $H.INPUT_MOVE, 12, 0, {target: inner, timeStamp: 116});
+        utils.feedPoint(outerMc, $H.INPUT_MOVE, 12, 0, {target: inner, timeStamp: 116});
+        utils.feedPoint(innerMc, $H.INPUT_MOVE, 40, 0, {target: inner, timeStamp: 132});
+
+        expect(crossLog, 'inner pan winning cancels already-active outer pan').toEqual(['outerpanstart', 'outerpancancel', 'innerpanstart']);
+    });
+
+    it('R8: throwing listener on isFinal (hammer.input or tap) still resets unvisited Press timers and QuickScale locks', function() {
+        vi.useFakeTimers();
+        vi.setSystemTime(10_000);
+
+        // 1. Throw inside tap listener -> unvisited Press timer still cancelled
+        var mc1 = track(new Hammer.Manager(el, {
+            recognizers: [
+                [Hammer.Tap],
+                [Hammer.Press, {time: 40}, ['tap']],
+                [Hammer.QuickScale, {enable: true, interval: 300}]
+            ]
+        }));
+        var pressCount1 = 0;
+        mc1.on('press', function() { pressCount1++; });
+        mc1.on('tap', function() { throw new Error('tap boom'); });
+
+        utils.feedPoint(mc1, $H.INPUT_START, 20, 20, {target: el, timeStamp: 10000});
+        expect(function() {
+            utils.feedPoint(mc1, $H.INPUT_END, 20, 20, {target: el, timeStamp: 10010});
+        }).toThrow('tap boom');
+        vi.advanceTimersByTime(100);
+        expect(pressCount1, 'no ghost press after tap listener throw on INPUT_END').toBe(0);
+        expect(mc1.get('quickscale')._primeTimer, 'QuickScale prime timer cleared after throw').toBe(null);
+
+        // 2. Throw inside hammer.input on isFinal -> Press timer still cancelled
+        var mc2 = track(new Hammer.Manager(el, {
+            recognizers: [[Hammer.Press, {time: 40}]]
+        }));
+        var pressCount2 = 0;
+        mc2.on('press', function() { pressCount2++; });
+        mc2.on('hammer.input', function(ev) {
+            if (ev.isFinal) {
+                throw new Error('input boom');
+            }
+        });
+        utils.feedPoint(mc2, $H.INPUT_START, 20, 20, {target: el, timeStamp: 10000});
+        expect(function() {
+            utils.feedPoint(mc2, $H.INPUT_END, 20, 20, {target: el, timeStamp: 10010});
+        }).toThrow('input boom');
+        vi.advanceTimersByTime(100);
+        expect(pressCount2, 'no ghost press after hammer.input throw on isFinal').toBe(0);
+    });
+
+    it('R9 & R11: undefined handlers, post-destroy methods, re-entrant destroy in set(), and non-EventTarget domEvents are safe', function() {
+        var mc = track(new Hammer.Manager(el, {domEvents: true, recognizers: [[Hammer.Tap]]}));
+        var called = 0;
+
+        // R11: undefined args to on/off no-op
+        expect(mc.on(undefined, function() { called++; })).toBe(mc);
+        expect(mc.on('tap', undefined)).toBe(mc);
+        expect(mc.off(undefined)).toBe(mc);
+        mc.emit('tap', {type: 'tap', target: el});
+        expect(called).toBe(0);
+
+        // Missing target.dispatchEvent does not throw under domEvents: true
+        expect(function() {
+            mc.emit('tap', {type: 'tap', target: {}});
+        }).not.toThrow();
+
+        // Post-destroy set/add/on/emit no-op
+        mc.destroy();
+        expect(function() {
+            mc.set({touchAction: 'none', enable: true, cssProps: {userSelect: 'all'}});
+            mc.add(new Hammer.Pan());
+            mc.on('tap', function() { called++; });
+            mc.emit('tap', {type: 'tap', target: el});
+            mc.emit('tap', {type: 'tap'});
+        }).not.toThrow();
+        expect(mc.recognizers.length).toBe(0);
+        expect(called).toBe(0);
+
+        // Re-entrant destroy inside set({enable: fn}) and set({inputTarget})
+        var mc2 = track(new Hammer.Manager(el, {recognizers: [[Hammer.Tap]]}));
+        var el2 = utils.createHitArea();
+        expect(function() {
+            mc2.set({
+                enable: function() {
+                    mc2.destroy();
+                    return false;
+                },
+                inputTarget: el2,
+                touchAction: 'none'
+            });
+        }).not.toThrow();
+        expect(mc2.element).toBe(null);
+    });
+
+    it('R10: re-entrant destroy inside enable callback (sync recognize & async delayed Tap timer) does not throw', function() {
+        vi.useFakeTimers();
+        vi.setSystemTime(10_000);
+
+        // 1. Sync recognize()
+        var destroyNow = false;
+        var mc1 = track(new Hammer.Manager(el, {recognizers: []}));
+        mc1.add(new Hammer.Tap({
+            enable: function() {
+                if (destroyNow) {
+                    mc1.destroy();
+                    return true;
+                }
+                return true;
+            }
+        }));
+        destroyNow = true;
+        expect(function() {
+            utils.dispatchTap(el, 20, 20);
+        }).not.toThrow();
+        expect(mc1.element).toBe(null);
+
+        // 2. Async delayed Tap timer
+        var destroyOnTimer = false;
+        var mc2 = track(new Hammer.Manager(el, {
+            recognizers: [
+                [Hammer.Tap, {event: 'doubletap', taps: 2, interval: 40}],
+                [Hammer.Tap, {
+                    event: 'tap',
+                    interval: 40,
+                    enable: function() {
+                        if (destroyOnTimer) {
+                            mc2.destroy();
+                            return true;
+                        }
+                        return true;
+                    }
+                }, ['doubletap'], ['doubletap']]
+            ]
+        }));
+        utils.dispatchTap(el, 20, 20);
+        destroyOnTimer = true;
+        expect(function() {
+            vi.advanceTimersByTime(60);
+        }).not.toThrow();
+        expect(mc2.element).toBe(null);
+    });
+
+    it('R12: large backward timeStamp jump resets velocity buffer and wall-clock clamps stay non-negative', function() {
+        var session = {};
+        function feed(type, x, t) {
+            var input = {
+                eventType: type,
+                deltaTime: 0,
+                deltaX: x,
+                deltaY: 0,
+                timeStamp: t,
+                center: {x: x, y: 0},
+                pointers: [{clientX: x, clientY: 0}],
+                srcEvent: {timeStamp: t, target: el}
+            };
+            $H.computeIntervalInputData(session, input);
+            session.prevInput = input;
+            return input;
+        }
+
+        // Backward jump from 5000 -> 100 (> 100ms back) clears buffer and computes fresh velocity
+        feed($H.INPUT_START, 0, 5000);
+        feed($H.INPUT_MOVE, 0, 100);
+        feed($H.INPUT_MOVE, 16, 116);
+        var moved = feed($H.INPUT_MOVE, 32, 132);
+        expect(Math.abs(moved.velocityX - 1.0) < 1e-6, 'recovers real velocity after backward jump').toBe(true);
+
+        // Backward jump < -100ms on INPUT_END zeroes stale velocity
+        var ended = feed($H.INPUT_END, 32, 10);
+        expect(ended.velocityX, 'backward jump on INPUT_END clears velocity').toBe(0);
+
+        // INPUT_CANCEL with null session.prevInput sets DIRECTION_NONE (velocity.js:41)
+        var emptySession = {};
+        var cancelIn = {
+            eventType: $H.INPUT_CANCEL,
+            deltaTime: 0,
+            deltaX: 0,
+            deltaY: 0,
+            timeStamp: 100,
+            center: {x: 0, y: 0},
+            pointers: [{clientX: 0, clientY: 0}],
+            srcEvent: {timeStamp: 100, target: el}
+        };
+        $H.computeIntervalInputData(emptySession, cancelIn);
+        expect(cancelIn.direction, 'INPUT_CANCEL with null prevInput defaults direction to DIRECTION_NONE').toBe($H.DIRECTION_NONE);
+
+        // Backward wall-clock clamp on computeInputData deltaTime & Press emit
+        vi.useFakeTimers();
+        vi.setSystemTime(10_000);
+        var mc = track(new Hammer.Manager(el, {recognizers: [[Hammer.Press, {time: 50}]]}));
+        var pressDelta = null;
+        mc.on('press', function(ev) {
+            pressDelta = ev.deltaTime;
+        });
+        utils.feedPoint(mc, $H.INPUT_START, 10, 10, {target: el});
+        vi.setSystemTime(9_000);
+        var backMove = {
+            eventType: $H.INPUT_MOVE,
+            pointers: [{clientX: 11, clientY: 10}],
+            changedPointers: [{clientX: 11, clientY: 10}],
+            pointerType: 'touch',
+            srcEvent: utils.createSrcEvent({target: el})
+        };
+        $H.computeInputData(mc, backMove);
+        expect(backMove.deltaTime, 'deltaTime clamped to >= 0 on backward wall clock').toBe(0);
+        vi.advanceTimersByTime(60);
+        expect(pressDelta, 'Press deltaTime clamped to >= 0 on backward wall clock').toBe(0);
+
+        // Backward timeStamp on QuickScale 2nd tap must NOT arm
+        vi.setSystemTime(10_500);
+        var mcQs = track(new Hammer.Manager(el, {recognizers: [[Hammer.QuickScale, {enable: true, interval: 300}]]}));
+        utils.feedPoint(mcQs, $H.INPUT_START, 20, 20, {target: el});
+        vi.setSystemTime(10_510);
+        utils.feedPoint(mcQs, $H.INPUT_END, 20, 20, {target: el});
+        vi.setSystemTime(10_400);
+        utils.feedPoint(mcQs, $H.INPUT_START, 20, 20, {target: el});
+        expect(mcQs.get('quickscale').state, 'QuickScale rejects backward 2nd-tap timeStamp').toBe($H.STATE_FAILED);
+    });
+
+    it('R13: PointerEventInput attaches auxiliary non-passive touchmove fallback when SUPPORT_TOUCH && !appliedNative && _flags', function() {
+        var mc = track(new Hammer.Manager(document, {
+            inputClass: Hammer.PointerEventInput,
+            touchAction: 'none',
+            recognizers: [[Hammer.Pan]]
+        }));
+
+        if ($H.SUPPORT_TOUCH) {
+            expect(typeof mc.input._touchFallback, 'touchmove fallback attached on document').toBe('function');
+
+            var evIdle = new Event('touchmove', {bubbles: true, cancelable: true});
+            document.dispatchEvent(evIdle);
+            expect(evIdle.defaultPrevented, 'does not preventDefault when session.prevented is falsy').toBe(false);
+
+            mc.session.prevented = true;
+            var evBlocked = new Event('touchmove', {bubbles: true, cancelable: true});
+            document.dispatchEvent(evBlocked);
+            expect(evBlocked.defaultPrevented, 'calls preventDefault on touchmove when session.prevented is true').toBe(true);
+
+            mc.set({touchAction: 'auto'});
+            expect(mc.input._touchFallback, 'detaches fallback when touchAction becomes auto').toBe(null);
+
+            mc.set({touchAction: 'pan-y'});
+            expect(typeof mc.input._touchFallback, 're-attaches fallback when flags become non-zero').toBe('function');
+            var inputRef = mc.input;
+            mc.destroy();
+            expect(inputRef._touchFallback, 'detaches fallback on destroy()').toBe(null);
+        } else {
+            expect(mc.input._touchFallback, 'no touchmove fallback when SUPPORT_TOUCH is false').toBeFalsy();
+        }
+    });
+
+    it('R14 & R15: cleanTouchActions prioritizes pinch-zoom over pan-x/pan-y even without native support, and supportsTouchAction rejects proto keys', function() {
+        var origSupports = window.CSS && window.CSS.supports;
+        try {
+            if (window.CSS) {
+                window.CSS.supports = function(prop, val) {
+                    if (val && val.indexOf('pinch-zoom') > -1) {
+                        return false;
+                    }
+                    return origSupports ? origSupports.call(window.CSS, prop, val) : false;
+                };
+            }
+            expect($H.cleanTouchActions('pan-y pinch-zoom'), 'pinch-zoom wins over pan-y when unsupported natively').toBe('pinch-zoom');
+            expect($H.cleanTouchActions('pan-x pinch-zoom'), 'pinch-zoom wins over pan-x when unsupported natively').toBe('pinch-zoom');
+            expect($H.supportsTouchAction('constructor'), 'rejects constructor key').toBe(false);
+            expect($H.supportsTouchAction('__proto__'), 'rejects __proto__ key').toBe(false);
+        } finally {
+            if (window.CSS) {
+                window.CSS.supports = origSupports;
+            }
+        }
+    });
+
+    it('R17: iOS WebKit rAF touch-action commit fires on owning iframe window, clears state, cancels on destroy, and skips when rAF absent', function() {
+        var iframe = trackNode(document.createElement('iframe'));
+        document.body.appendChild(iframe);
+        var frameWin = iframe.contentWindow;
+        var frameEl = iframe.contentDocument.createElement('div');
+        iframe.contentDocument.body.appendChild(frameEl);
+
+        var queued = [];
+        var cancelled = [];
+        frameWin.CSS = {
+            supports: function(prop) {
+                return prop === '-webkit-touch-callout' || prop === 'touch-action';
+            }
+        };
+        frameWin.requestAnimationFrame = function(cb) {
+            queued.push(cb);
+            return queued.length;
+        };
+        frameWin.cancelAnimationFrame = function(id) {
+            cancelled.push(id);
+        };
+
+        var mc = track(new Hammer.Manager(frameEl, {touchAction: 'pan-y', recognizers: [[Hammer.Tap]]}));
+        // Trigger dynamic touch-action change after input is bound
+        mc.set({touchAction: 'none'});
+        expect(queued.length, 'scheduled rAF on iframe window').toBe(1);
+        expect(mc.touchAction._rafWin, 'recorded owning iframe window').toBe(frameWin);
+
+        // Execute callback -> clears _raf and _rafWin
+        queued.shift()();
+        expect(mc.touchAction._raf, 'callback cleared _raf').toBe(null);
+        expect(mc.touchAction._rafWin, 'callback cleared _rafWin').toBe(null);
+
+        // Schedule again and destroy before firing -> cancels on iframe window
+        mc.set({touchAction: 'pan-y'});
+        expect(queued.length).toBe(1);
+        var pendingId = mc.touchAction._raf;
+        mc.destroy();
+        expect(cancelled, 'destroy cancels pending rAF on owning window').toEqual([pendingId]);
+
+        // Missing requestAnimationFrame skips cleanly
+        frameWin.requestAnimationFrame = undefined;
+        var mc2 = track(new Hammer.Manager(frameEl, {touchAction: 'pan-y', recognizers: [[Hammer.Tap]]}));
+        expect(function() {
+            mc2.set({touchAction: 'none'});
+        }).not.toThrow();
+        expect(mc2.touchAction._raf).toBe(null);
+    });
+
+    it('R18 & uncovered branches: preset[0..7] order, removing trailing recognizer mid-loop, and Swipe DIRECTION_NONE emit', function() {
+        var preset = Hammer.defaults.preset;
+        expect(preset[0][0]).toBe(Hammer.Rotate);
+        expect(preset[1][0]).toBe(Hammer.Pinch);
+        expect(preset[2][0]).toBe(Hammer.Swipe);
+        expect(preset[3][0]).toBe(Hammer.Pan);
+        expect(preset[4][0]).toBe(Hammer.Tap);
+        expect(preset[4].length).toBe(1);
+        expect(preset[5][0]).toBe(Hammer.Tap);
+        expect(preset[5][1].event).toBe('doubletap');
+        expect(preset[6][0]).toBe(Hammer.Press);
+        expect(preset[7][0]).toBe(Hammer.QuickScale);
+        expect(preset[7][1].enable).toBe(false);
+
+        // Removing a trailing recognizer inside an earlier recognizer's listener skips it cleanly (manager.js:170)
+        var mc = track(new Hammer.Manager(el, {
+            recognizers: [
+                [Hammer.Pan, {event: 'pan1', threshold: 5}],
+                [Hammer.Pan, {event: 'pan2', threshold: 5}, ['pan1']]
+            ]
+        }));
+        var pan2Fired = 0;
+        mc.on('pan1start', function() {
+            mc.remove('pan2');
+        });
+        mc.on('pan2start', function() {
+            pan2Fired++;
+        });
+        utils.feedPoint(mc, $H.INPUT_START, 0, 0, {target: el, timeStamp: 10});
+        utils.feedPoint(mc, $H.INPUT_MOVE, 20, 0, {target: el, timeStamp: 20});
+        expect(pan2Fired, 'removed trailing recognizer skipped').toBe(0);
+
+        // Swipe.emit with DIRECTION_NONE emits only base swipe event (swipe.js:95)
+        var mcSwipe = track(new Hammer.Manager(el, {recognizers: [[Hammer.Swipe]]}));
+        var swipeTypes = utils.recordEvents(mcSwipe, 'swipe swipeleft swiperight swipeup swipedown');
+        var swipe = mcSwipe.get('swipe');
+        swipe.state = $H.STATE_RECOGNIZED;
+        swipe.emit(utils.createInputData({offsetDirection: $H.DIRECTION_NONE, target: el}));
+        expect(swipeTypes).toEqual(['swipe']);
+    });
+
+    it('Exact boundary & pen tests killing sample mutants M1-M4 and M6', function() {
+        vi.useFakeTimers();
+        vi.setSystemTime(10_000);
+
+        // M1: velocity.js VELOCITY_ASSUME_STOPPED_MS (40ms): dt === 40 preserves velocity, dt === 41 zeroes it
+        function endVelocityAfterPause(pauseMs) {
+            var session = {};
+            var frames = [
+                {type: $H.INPUT_START, x: 0, t: 1000},
+                {type: $H.INPUT_MOVE, x: 20, t: 1010},
+                {type: $H.INPUT_MOVE, x: 40, t: 1020},
+                {type: $H.INPUT_END, x: 40, t: 1020 + pauseMs}
+            ];
+            var last;
+            frames.forEach(function(f) {
+                last = {
+                    eventType: f.type,
+                    deltaTime: f.t - 1000,
+                    deltaX: f.x,
+                    deltaY: 0,
+                    timeStamp: f.t,
+                    center: {x: f.x, y: 0},
+                    pointers: [{clientX: f.x, clientY: 0}],
+                    srcEvent: {timeStamp: f.t, target: el}
+                };
+                $H.computeIntervalInputData(session, last);
+                session.prevInput = last;
+            });
+            return last.velocityX;
+        }
+        expect(endVelocityAfterPause(40) > 1.0, 'M1: dt === 40ms preserves velocity').toBe(true);
+        expect(endVelocityAfterPause(41), 'M1: dt === 41ms zeroes velocity').toBe(0);
+
+        // M2: quick_scale.js interval strict `<`: dt === 299 arms, dt === 300 fails
+        function quickScaleArmState(gapMs) {
+            vi.setSystemTime(20_000);
+            var mc = track(new Hammer.Manager(el, {recognizers: [[Hammer.QuickScale, {enable: true, interval: 300}]]}));
+            utils.feedPoint(mc, $H.INPUT_START, 50, 50, {target: el});
+            vi.advanceTimersByTime(10);
+            utils.feedPoint(mc, $H.INPUT_END, 50, 50, {target: el});
+            vi.advanceTimersByTime(gapMs);
+            utils.feedPoint(mc, $H.INPUT_START, 50, 50, {target: el});
+            return mc.get('quickscale').state;
+        }
+        expect(quickScaleArmState(299), 'M2: dt === 299ms arms QuickScale').toBe($H.STATE_PENDING);
+        expect(quickScaleArmState(300), 'M2: dt === 300ms fails QuickScale').toBe($H.STATE_FAILED);
+
+        // M3: touchaction.js tap exemption strict `< 2`: distance === 1.9 skips preventDefault, distance === 2 prevents
+        var mcTa = track(new Hammer.Manager(document, {touchAction: 'none', recognizers: []}));
+        function didPrevent(distance) {
+            var prevented = false;
+            mcTa.session.prevented = false;
+            mcTa.touchAction.preventDefaults({
+                pointers: [{}],
+                distance: distance,
+                deltaTime: 10,
+                srcEvent: {
+                    cancelable: true,
+                    preventDefault: function() { prevented = true; }
+                }
+            });
+            return prevented;
+        }
+        expect(didPrevent(1.9), 'M3: distance 1.9 skips preventDefault').toBe(false);
+        expect(didPrevent(2), 'M3: distance === 2 calls preventDefault').toBe(true);
+
+        // M4: touchmouse.js DEDUP_DISTANCE inclusive `<= 25`: dx === 25 deduped, dx === 26 allowed
+        var mcTm = track(new Hammer.Manager(el, {
+            inputClass: Hammer.TouchMouseInput,
+            recognizers: []
+        }));
+        var mouseTypes = [];
+        mcTm.on('hammer.input', function(ev) {
+            if (ev.pointerType === 'mouse') {
+                mouseTypes.push(ev.eventType);
+            }
+        });
+        var tStart = makeTouch(1, 100, 100);
+        sendTouch(mcTm.input.touch, 'touchstart', [tStart], [tStart]);
+        sendTouch(mcTm.input.touch, 'touchend', [], [tStart]);
+        mcTm.input.mouse.domHandler({type: 'mousedown', button: 0, clientX: 125, clientY: 100, target: el});
+        mcTm.input.mouse.domHandler({type: 'mouseup', button: 0, clientX: 125, clientY: 100, target: el});
+        expect(mouseTypes, 'M4: dx === 25 is deduped').toEqual([]);
+        mcTm.input.mouse.domHandler({type: 'mousedown', button: 0, clientX: 126, clientY: 100, target: el});
+        mcTm.input.mouse.domHandler({type: 'mouseup', button: 0, clientX: 126, clientY: 100, target: el});
+        expect(mouseTypes, 'M4: dx === 26 is allowed').toEqual([$H.INPUT_START, $H.INPUT_END]);
+
+        // M6: quick_scale.js pointerType === 'pen' arms _primeTimer and locks touch-action: none (!== 'mouse')
+        var mcPen = track(new Hammer.Manager(el, {
+            recognizers: [[Hammer.QuickScale, {enable: true, interval: 300}]]
+        }));
+        utils.feedPoint(mcPen, $H.INPUT_START, 50, 50, {target: el, pointerType: 'pen', timeStamp: 1000});
+        utils.feedPoint(mcPen, $H.INPUT_END, 50, 50, {target: el, pointerType: 'pen', timeStamp: 1010});
+        expect(mcPen.get('quickscale')._primeTimer !== null, 'M6: pen tap arms _primeTimer').toBe(true);
+        expect(mcPen.touchAction.actions, 'M6: pen tap temporarily locks touch-action: none').toBe('none');
+    });
+});

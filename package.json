@@ -17,7 +17,9 @@
     "tap",
     "rotate",
     "press",
-    "mobile"
+    "mobile",
+    "quickscale",
+    "zoom"
   ],
   "repository": {
     "type": "git",
@@ -60,7 +62,7 @@
     "prepack": "npm run dist",
     "test": "node scripts/build.mjs --all && eslint . && tsc --noEmit && publint && vitest run",
     "test:browsers": "npm run dist && npm run build:test && VITEST_BROWSERS=chromium,firefox,webkit vitest run --project browser --project browser-touch",
-    "test:coverage": "npm run build:test && vitest run --project browser --project browser-touch --coverage",
+    "test:coverage": "npm run build:test && FUZZ_SEED=${FUZZ_SEED:-20261204} vitest run --project browser --project browser-touch --coverage",
     "test:e2e": "npm run dist && npm run build:test && vitest run --project browser tests/e2e",
     "test:fuzz": "npm run build:test && FUZZ_RUNS=${FUZZ_RUNS:-600} FUZZ_CDP_RUNS=${FUZZ_CDP_RUNS:-40} vitest run --project browser tests/fuzz",
     "test:fuzz:cdp": "npm run build:test && FUZZ_CDP_RUNS=${FUZZ_CDP_RUNS:-60} vitest run --project browser tests/fuzz/cdp.fuzz.test.js",

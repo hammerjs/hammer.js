@@ -56,7 +56,7 @@ describe('Pinch Gesture', function() {
             ), 'normal scale calculation preserved').toBe(2);
     });
 
-    it('cancelling 1-finger Pan on 2nd pointer releases curRecognizer so Pinch can recognize', function() {
+    it('cancelling 1-finger Pan on 2nd pointer stops blocking so Pinch can recognize', function() {
         hammer.add(new Hammer.Pan({threshold: 5}));
         hammer.add(new Hammer.Pinch({enable: true, threshold: 0.1}));
         var events = utils.recordEvents(hammer, 'panstart pancancel pinchstart pinchout pinchend');

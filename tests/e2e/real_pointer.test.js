@@ -220,51 +220,57 @@ describe('Real browser-trusted Pointer & Touch E2E', () => {
         expect(box.style.touchAction).toBe('');
     });
 
-    it('runs built hammer.min.js (minified UMD) cleanly across real gestures', async () => {
-        const box = document.createElement('div');
-        box.style.cssText = 'width:240px;height:240px;background:#eee;margin:16px;';
-        root.appendChild(box);
+    it('runs built hammer.js and hammer.min.js (UMD) cleanly across real gestures', async () => {
+        for (const bundle of ['../../hammer.js', '../../hammer.min.js']) {
+            const box = document.createElement('div');
+            box.style.cssText = 'width:240px;height:240px;background:#eee;margin:16px;touch-action:pan-x;';
+            root.appendChild(box);
 
-        const prevHammer = window.Hammer;
-        const script = document.createElement('script');
-        script.src = new URL('../../hammer.min.js', import.meta.url).href;
-        await new Promise((resolve, reject) => {
-            script.addEventListener('load', () => resolve(), { once: true });
-            script.addEventListener('error', () => reject(new Error('Failed to load hammer.min.js')), { once: true });
-            document.head.appendChild(script);
-        });
+            const prevHammer = window.Hammer;
+            const script = document.createElement('script');
+            script.src = new URL(bundle, import.meta.url).href;
+            await new Promise((resolve, reject) => {
+                script.addEventListener('load', () => resolve(), { once: true });
+                script.addEventListener('error', () => reject(new Error(`Failed to load ${bundle}`)), { once: true });
+                document.head.appendChild(script);
+            });
 
-        try {
-            const GlobalHammer = window.Hammer;
-            expect(typeof GlobalHammer).toBe('function');
-            expect(GlobalHammer).not.toBe(prevHammer);
-            expect(GlobalHammer.VERSION).toBe(__PKG_VERSION__);
-
-            const mc = new GlobalHammer(box);
             try {
-                mc.get('pan').set({ direction: GlobalHammer.DIRECTION_ALL });
-                mc.get('quickscale').set({ enable: true });
-                mc.get('tap').requireFailure('doubletap');
-                const events = [];
-                mc.on('tap panend quickscalestart quickscaleend', (ev) => events.push(summarize(ev)));
+                const GlobalHammer = window.Hammer;
+                expect(typeof GlobalHammer).toBe('function');
+                expect(GlobalHammer).not.toBe(prevHammer);
+                expect(GlobalHammer.VERSION).toBe(__PKG_VERSION__);
+                expect(GlobalHammer.Pan.prototype._super).toBe(GlobalHammer.AttrRecognizer.prototype);
 
-                await realTap(box, 100, 100);
-                await sleep(340);
-                await realMouseDrag(box, { from: [40, 120], to: [190, 120], steps: 8, settleMs: 30 });
-                await realMouseQuickScale(box, { at: [120, 60], deltaY: 150, steps: 8, settleMs: 30 });
+                const mc = new GlobalHammer(box);
+                try {
+                    expect(typeof mc.input.domHandler).toBe('function');
+                    mc.get('pan').set({ direction: GlobalHammer.DIRECTION_ALL });
+                    mc.get('quickscale').set({ enable: true });
+                    mc.get('tap').requireFailure('doubletap');
+                    const events = [];
+                    mc.on('tap panend quickscalestart quickscaleend', (ev) => events.push(summarize(ev)));
 
-                expect(events.some((e) => e.type === 'tap' && e.isTrusted)).toBe(true);
-                expect(events.some((e) => e.type === 'panend' && e.isTrusted && e.deltaX >= 100)).toBe(true);
-                const qsEnd = events.find((e) => e.type === 'quickscaleend');
-                expect(events.some((e) => e.type === 'quickscalestart' && e.isTrusted)).toBe(true);
-                expect(qsEnd?.isTrusted).toBe(true);
-                expect(qsEnd?.scale).toBeGreaterThan(1.5);
+                    await realTap(box, 100, 100);
+                    await sleep(340);
+                    await realMouseDrag(box, { from: [40, 120], to: [190, 120], steps: 8, settleMs: 30 });
+                    await realMouseQuickScale(box, { at: [120, 60], deltaY: 150, steps: 8, settleMs: 30 });
+
+                    expect(events.some((e) => e.type === 'tap' && e.isTrusted)).toBe(true);
+                    expect(events.some((e) => e.type === 'panend' && e.isTrusted && e.deltaX >= 100)).toBe(true);
+                    const qsEnd = events.find((e) => e.type === 'quickscaleend');
+                    expect(events.some((e) => e.type === 'quickscalestart' && e.isTrusted)).toBe(true);
+                    expect(qsEnd?.isTrusted).toBe(true);
+                    expect(qsEnd?.scale).toBeGreaterThan(1.5);
+                } finally {
+                    mc.destroy();
+                }
+                expect(box.style.touchAction).toBe('pan-x');
             } finally {
-                mc.destroy();
+                script.remove();
+                box.remove();
+                window.Hammer = prevHammer;
             }
-        } finally {
-            script.remove();
-            window.Hammer = prevHammer;
         }
     });
 
@@ -414,9 +420,6 @@ describe('Real browser-trusted Pointer & Touch E2E', () => {
 
             dragEvents.length = 0;
             await realMouseClick(dragHost, 250, 100);
-            if (!dragEvents.includes('tap')) {
-                await realMouseClick(dragHost, 250, 100);
-            }
             expect(dragEvents).toContain('tap');
             expect(activeLifecycles.size).toBe(0);
         }

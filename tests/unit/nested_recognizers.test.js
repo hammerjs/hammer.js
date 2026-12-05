@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { simulateGesture, utils } from '../helpers/utils.js';
 
 describe('Nested gesture recognizers', () => {
@@ -21,6 +21,8 @@ describe('Nested gesture recognizers', () => {
     }
 
     beforeEach(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(10_000);
         managers = [];
     });
 
@@ -28,6 +30,7 @@ describe('Nested gesture recognizers', () => {
         while (managers.length) {
             managers.pop().destroy();
         }
+        vi.useRealTimers();
     });
 
     it('Tap Child + Pan/Swipe Parent: tap fires only on child; pan/swipe fires only on parent', async () => {
@@ -74,7 +77,7 @@ describe('Nested gesture recognizers', () => {
         utils.dispatchTouchEvent(pressOnly.child, 'start', 0, 10, 10);
         utils.dispatchTouchEvent(pressAndPan.child, 'start', 0, 10, 20);
 
-        await new Promise((resolve) => setTimeout(resolve, period + 30));
+        vi.advanceTimersByTime(period + 30);
 
         utils.dispatchTouchEvent(pressAndPan.child, 'move', 10, 10, 20);
         utils.dispatchTouchEvent(pressAndPan.child, 'move', 20, 10, 20);

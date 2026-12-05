@@ -153,4 +153,52 @@ describe('Package metadata, dist artifacts, and UMD/SSR sandboxes', () => {
         expect(paths).toContain('src/hammer.js');
         expect(paths.some((p) => p.startsWith('tests/') || p.startsWith('scripts/'))).toBe(false);
     });
+
+    it('keeps package-lock.json version, engines, and devDependencies in sync with package.json', () => {
+        const lock = JSON.parse(readFileSync(path.join(rootDir, 'package-lock.json'), 'utf8'));
+        expect(lock.version).toBe(pkg.version);
+        expect(lock.packages[''].version).toBe(pkg.version);
+        expect(lock.packages[''].devDependencies).toEqual(pkg.devDependencies);
+        expect(lock.packages[''].engines).toEqual(pkg.engines);
+    });
+
+    it('preserves unmangled 2.x properties (_super, _timer, domHandler, handlers, requireFail, _minPointers) in hammer.min.js', () => {
+        const H = assertCjsExports(minCode);
+        const noop = () => {};
+        const el = {
+            style: { getPropertyValue: () => '', getPropertyPriority: () => '', setProperty: noop, removeProperty: noop },
+            addEventListener: noop,
+            removeEventListener: noop,
+        };
+        const mc = new H.Manager(el, { inputClass: H.MouseInput });
+        const tap = new H.Tap();
+        const press = new H.Press();
+        mc.add([tap, press]);
+
+        expect(typeof mc.input.domHandler).toBe('function');
+        expect(typeof mc.handlers).toBe('object');
+        expect(typeof mc.oldCssProps).toBe('object');
+        expect(typeof mc.touchAction.appliedNative).toBe('boolean');
+        expect(typeof tap.id).toBe('number');
+        expect(Array.isArray(tap.requireFail)).toBe(true);
+        expect(typeof tap.simultaneous).toBe('object');
+        expect(press._timer).toBeNull();
+        expect(H.Pan.prototype._super).toBe(H.AttrRecognizer.prototype);
+        expect(typeof H.AttrRecognizer.prototype._minPointers).toBe('number');
+        expect(H.defaults.preset[3][0]).toBe(H.Pan);
+        expect(H.defaults.preset[7][0]).toBe(H.QuickScale);
+        mc.destroy();
+    });
+
+    it('loads safely with frozen window, null window/document, and missing navigator', () => {
+        for (const code of [builtCode, minCode]) {
+            const frozenWin = Object.freeze({});
+            assertCjsExports(code, { window: frozenWin, document: null });
+
+            const touchWin = { ontouchstart: null };
+            touchWin.window = touchWin;
+            runInSandbox(code, { window: touchWin, document: {} });
+            expect(touchWin.Hammer.VERSION).toBe(pkg.version);
+        }
+    });
 });
