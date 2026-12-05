@@ -1,122 +1,218 @@
 <!DOCTYPE html>
-<html>
-<head lang="en">
-    <meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1, maximum-scale=1">
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <link rel="stylesheet" href="assets/style.css">
-    <title>Hammer.js</title>
+    <title>Synthetic Gesture Simulator</title>
+    <style>
+        #hit {
+            height: 240px;
+            position: relative;
+            background: var(--purple-soft);
+            border: 2px solid var(--purple);
+            border-radius: var(--radius);
+            display: grid;
+            place-items: center;
+            overflow: hidden;
+        }
+    </style>
 </head>
 <body>
+    <main class="container">
+        <p class="page-lead">
+            Drives synthetic events via <code>assets/simulator.js</code>. Use <strong>Play / Pause / Step</strong> or tap any single gesture button to inspect how the active bundle responds.
+        </p>
 
-<div class="container">
+        <section class="card">
+            <div class="row between" style="margin-bottom: 10px;">
+                <div class="row">
+                    <button class="btn primary sm" type="button" id="btnToggle">Pause</button>
+                    <button class="btn sm" type="button" id="btnStep">Step Once</button>
+                    <select class="mh-select" id="simType" aria-label="Simulator event type">
+                        <option value="pointer">Sim: pointer</option>
+                        <option value="touch">Sim: touch</option>
+                        <option value="mouse">Sim: mouse</option>
+                    </select>
+                </div>
+                <span class="pill purple" id="statusPill">idle</span>
+            </div>
 
-    <div id="hit" class="bg4" style="padding: 30px; height: 300px; position: relative;">
-    </div>
+            <div class="slider-row" style="margin-bottom: 10px;">
+                <label for="slDelay">Delay (ms)</label>
+                <input id="slDelay" type="range" min="200" max="2000" step="100" value="800">
+                <output id="outDelay">800</output>
+            </div>
 
-    <pre id="debug" style="overflow:hidden; background: #eee; padding: 15px;"></pre>
+            <div class="row" style="margin-bottom: 10px;" id="singleBtns">
+                <button class="btn sm" type="button" data-g="tap">tap</button>
+                <button class="btn sm" type="button" data-g="doubleTap">doubleTap</button>
+                <button class="btn sm" type="button" data-g="press">press</button>
+                <button class="btn sm" type="button" data-g="pan">pan</button>
+                <button class="btn sm" type="button" data-g="swipe">swipe</button>
+                <button class="btn sm" type="button" data-g="pinch">pinch</button>
+                <button class="btn sm" type="button" data-g="rotate">rotate</button>
+                <button class="btn sm" type="button" data-g="pinchRotate">pinchRotate</button>
+            </div>
 
-    <pre id="log" style="overflow:hidden;"></pre>
+            <div id="hit">
+                <div id="debug" class="mono" style="font-size: 13px; font-weight: 700; text-align: center; padding: 12px; pointer-events: none;">Ready</div>
+            </div>
+        </section>
 
-</div>
+        <div class="grid-2">
+            <section class="card">
+                <div class="row between" style="margin-bottom: 8px;">
+                    <h2 style="margin: 0;">Observed Events</h2>
+                    <button class="btn sm" type="button" id="clearBtn">Clear</button>
+                </div>
+                <div class="event-stream" id="stream"></div>
+            </section>
+            <section class="card">
+                <h2 style="margin-bottom: 8px;">Latest Payload</h2>
+                <pre id="log">Waiting…</pre>
+            </section>
+        </div>
+    </main>
 
-<script src="assets/simulator.js"></script>
-<script src="../../hammer.js"></script>
-<script>
+    <script src="assets/simulator.js"></script>
+    <script src="assets/manual_common.js"></script>
+    <script>
+        var PROGRAM = ['pan', 'pinch', 'tap', 'swipe', 'press', 'rotate', 'doubleTap', 'pinchRotate'];
 
-    var program = [
-        ['pan', ['deltaX','deltaY']],
-        ['pinch', ['scale']],
-        ['tap', ['pos']],
-        ['swipe', ['deltaX','deltaY']],
-        ['pinch', ['pos','scale']],
-        ['pan', ['pos']],
-        ['rotate', ['pos','rotation']],
-        ['doubleTap', ['pos']],
-        ['pinchRotate', ['pos','scale','rotation']],
-    ];
+        ManualHarness.ready({ title: 'Synthetic Gesture Simulator' }, function(Hammer, ctx) {
+            var h = ManualHarness.h;
+            var el = document.getElementById('hit');
+            var debug = document.getElementById('debug');
+            var log = document.getElementById('log');
+            var stream = document.getElementById('stream');
+            var statusPill = document.getElementById('statusPill');
+            var btnToggle = document.getElementById('btnToggle');
+            var simType = document.getElementById('simType');
+            var slDelay = document.getElementById('slDelay');
+            var outDelay = document.getElementById('outDelay');
+            var overlay = ManualHarness.attachPointerOverlay(el);
 
-    function randomRange(min, max) {
-        return Math.random() * (max - min) + min;
-    }
+            var defaultSim = (window.PointerEvent && Simulator.events.pointer) ? 'pointer' :
+                (('ontouchstart' in window && Simulator.events.touch) ? 'touch' : 'mouse');
+            simType.value = defaultSim;
+            Simulator.setType(defaultSim);
 
-    function randomRangeInt(min, max) {
-        return Math.round(randomRange(min, max));
-    }
+            var mc = ctx.createHammer(el, { touchAction: 'none' });
+            mc.get('pan').set({ direction: Hammer.DIRECTION_ALL });
+            mc.get('swipe').set({ direction: Hammer.DIRECTION_ALL });
+            mc.get('pinch').set({ enable: true, threshold: 0.1 });
+            mc.get('rotate').set({ enable: true });
 
-    function gestureOption(name) {
-        var max = el.offsetWidth * .9;
-        switch(name) {
-            case 'deltaY':
-            case 'deltaX':
-                return randomRangeInt(10, max * .5);
-            case 'pos':
-                return [randomRangeInt(10, max), randomRangeInt(10, max)];
-            case 'scale':
-                return randomRange(.2, 2);
-            case 'rotation':
-                return randomRange(-180, 180);
-        }
-    }
-
-    function walkProgram(done) {
-        var clone = [].concat(program);
-        (function next() {
-            if(clone.length) {
-                var entry = clone.shift();
-                var options = {};
-                for(var i=0; i<entry[1].length; i++) {
-                    options[entry[1][i]] = gestureOption(entry[1][i]);
+            mc.on('hammer.input', function(ev) {
+                if (ev.isFinal) {
+                    overlay.clear();
+                } else {
+                    overlay.draw({ pointers: ev.pointers, center: ev.center });
                 }
-                setTimeout(function() {
-                    log.replaceChildren();
-                    Simulator.gestures[entry[0]](el, options, next);
-                }, 1000);
-            } else {
-                done();
-            }
-        }());
-    }
+            });
 
-    function startSimulator() {
-        walkProgram(startSimulator);
-    }
-
-
-    if (window.PointerEvent && Simulator.events.pointer) {
-        Simulator.setType('pointer');
-    }
-
-    var el = document.querySelector('#hit');
-    var log = document.querySelector('#log');
-    var debug = document.querySelector('#debug');
-
-    var mc = new Hammer(el);
-    mc.get('pinch').set({ enable: true, threshold: 0.1 });
-    mc.get('rotate').set({ enable: true });
-    mc.on('swipe pan multipan press pinch rotate tap doubletap', logGesture);
-
-    function logGesture(ev) {
-        log.textContent = toDirString(ev);
-    }
-
-    function toDirString(obj) {
-        var output = [];
-        for (var key in obj) {
-            if (Object.prototype.hasOwnProperty.call(obj, key)) {
-                var value = obj[key];
-                if (Array.isArray(value)) {
-                    value = 'Array(' + value.length + '):' + value;
-                } else if (value instanceof HTMLElement) {
-                    value = value + ' (' + value.outerHTML.substring(0, 50) + '...)';
+            var observedForStep = [];
+            mc.on('swipe panstart panend press pressup pinchstart pinchend rotatestart rotateend tap doubletap', function(ev) {
+                observedForStep.push(ev.type);
+                log.textContent = JSON.stringify(ctx.serializeEvent(ev), null, 2);
+                var row = h('div', { className: 'event-row' }, [
+                    h('span', { className: 'event-tag ' + ManualHarness.tagClass(ev.type), text: ev.type }),
+                    h('span', { className: 'event-meta', text: 'ptr=' + ev.pointerType + ' s=' + ev.scale.toFixed(2) + ' r=' + Math.round(ev.rotation) + '°' }),
+                    h('span', { className: 'event-time', text: Math.round(ev.deltaTime) + 'ms' })
+                ]);
+                stream.insertBefore(row, stream.firstChild);
+                while (stream.children.length > 60) {
+                    stream.removeChild(stream.lastChild);
                 }
-                output.push(key + ': ' + value);
+            });
+
+            function rand(min, max) { return Math.random() * (max - min) + min; }
+            function buildOpts(name) {
+                var w = Math.max(120, el.offsetWidth);
+                var hh = Math.max(120, el.offsetHeight);
+                var pos = [Math.round(rand(w * 0.25, w * 0.7)), Math.round(rand(hh * 0.25, hh * 0.7))];
+                switch (name) {
+                    case 'pan': return { pos: pos, deltaX: Math.round(rand(40, 100)), deltaY: Math.round(rand(-40, 40)), duration: 220 };
+                    case 'swipe': return { pos: [Math.round(w * 0.2), Math.round(hh * 0.5)], deltaX: Math.round(w * 0.55), deltaY: 0, duration: 80 };
+                    case 'pinch': return { pos: pos, scale: Number(rand(0.4, 2.2).toFixed(2)) };
+                    case 'rotate': return { pos: pos, rotation: Math.round(rand(-160, 160)) };
+                    case 'pinchRotate': return { pos: pos, scale: Number(rand(0.5, 2.0).toFixed(2)), rotation: Math.round(rand(-150, 150)) };
+                    case 'press': return { pos: pos, duration: 320 };
+                    default: return { pos: pos };
+                }
             }
-        }
-        return output.join('\n');
-    }
 
-    startSimulator();
+            var playing = true;
+            var busy = false;
+            var stepIdx = 0;
+            var timer = null;
 
-</script>
+            function runGesture(name, done) {
+                if (busy || !Simulator.gestures[name]) { return; }
+                busy = true;
+                observedForStep = [];
+                var opts = buildOpts(name);
+                statusPill.textContent = 'running: ' + name;
+                debug.textContent = 'Simulating ' + name + ' (' + simType.value + ')\n' + JSON.stringify(opts);
+                Simulator.gestures[name](el, opts, function() {
+                    busy = false;
+                    statusPill.textContent = playing ? 'waiting…' : 'paused';
+                    debug.textContent = 'Finished ' + name + ' → [' + (observedForStep.join(', ') || 'none') + ']';
+                    if (done) { done(); }
+                });
+            }
 
+            function scheduleNext() {
+                clearTimeout(timer);
+                if (!playing) { return; }
+                timer = setTimeout(function() {
+                    if (!playing) { return; }
+                    var name = PROGRAM[stepIdx % PROGRAM.length];
+                    stepIdx++;
+                    runGesture(name, scheduleNext);
+                }, Number(slDelay.value));
+            }
+
+            btnToggle.addEventListener('click', function() {
+                playing = !playing;
+                btnToggle.textContent = playing ? 'Pause' : 'Play';
+                btnToggle.classList.toggle('primary', playing);
+                statusPill.textContent = playing ? 'playing' : 'paused';
+                if (playing && !busy) { scheduleNext(); } else { clearTimeout(timer); }
+            });
+
+            document.getElementById('btnStep').addEventListener('click', function() {
+                clearTimeout(timer);
+                var name = PROGRAM[stepIdx % PROGRAM.length];
+                stepIdx++;
+                runGesture(name, playing ? scheduleNext : null);
+            });
+
+            document.getElementById('singleBtns').addEventListener('click', function(e) {
+                var btn = e.target.closest('button[data-g]');
+                if (!btn) { return; }
+                clearTimeout(timer);
+                runGesture(btn.getAttribute('data-g'), playing ? scheduleNext : null);
+            });
+
+            simType.addEventListener('change', function() {
+                if (Simulator.events[simType.value]) {
+                    Simulator.setType(simType.value);
+                }
+            });
+
+            slDelay.addEventListener('input', function() {
+                outDelay.textContent = slDelay.value;
+            });
+
+            document.getElementById('clearBtn').addEventListener('click', function() {
+                stream.replaceChildren();
+                log.textContent = 'Cleared.';
+            });
+
+            scheduleNext();
+        });
+    </script>
 </body>
 </html>

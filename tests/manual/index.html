@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <link rel="stylesheet" href="assets/style.css">
+    <title>Hammer.js Manual Tests</title>
+    <style>
+        .checklist {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .check-item {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            padding: 8px 10px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            background: var(--surface-subtle);
+            font-size: 13.5px;
+            cursor: pointer;
+        }
+        .check-item input {
+            width: 18px;
+            height: 18px;
+            margin-top: 2px;
+            flex-shrink: 0;
+            accent-color: var(--green);
+        }
+        .check-item.done span {
+            text-decoration: line-through;
+            color: var(--text-muted);
+        }
+        .caps-row {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+            margin-top: 8px;
+        }
+    </style>
+</head>
+<body>
+    <main class="container" id="app"></main>
+    <script src="assets/manual_common.js"></script>
+    <script>
+        var STORAGE_KEY = 'hammer_manual_checklist_v2_1';
+        var CHECKLIST_ITEMS = [
+            { id: 'visual_all', label: 'Visual Sandbox: pan, swipe, pinch, rotate, QuickScale, tap, doubletap, press/pressup' },
+            { id: 'qs_scroll', label: 'QuickScale: normal 1-finger vertical scroll works; tap-then-drag locks touch-action: none and zooms around crosshair' },
+            { id: 'qs_cancel', label: 'QuickScale: 2nd finger mid-scale emits quickscalecancel; distant 2nd tap is not swallowed' },
+            { id: 'qs_doc', label: 'QuickScale (document target): C1 deferred passive downgrade works cleanly with TouchInput' },
+            { id: 'vel_pause', label: 'Velocity Lab: fast flick triggers swipe; drag-then-pause (>40 ms) does NOT emit phantom swipe' },
+            { id: 'vel_reverse', label: 'Velocity Lab: drag right then reverse left emits NO false swiperight' },
+            { id: 'mt_unwrap', label: 'Multi-Touch: rotate smoothly past ±180° / ±360° with no snap or sign flip' },
+            { id: 'mt_liftoff', label: 'Multi-Touch: 3→2 partial liftoff stays continuous; 2→1 hands off to 1-finger pan' },
+            { id: 'ta_matrix', label: 'Touch-Action: pan-y scrolls vertically, pan-x scrolls horizontally, pan-y pinch-zoom allows page pinch' },
+            { id: 'ta_ios_raf', label: 'Touch-Action: dynamic manipulation ↔ none toggle takes effect immediately on iOS Safari' },
+            { id: 'nested_r7', label: 'Nested Carousels: inner→outer and outer→inner (R7 active cancel) work smoothly' },
+            { id: 'edge_self', label: 'Edge Cases: one-tap 2.1.0 self-checks ALL PASS on both hammer.js and hammer.min.js' },
+            { id: 'edge_os', label: 'Edge Cases: app switch / notification shade mid-drag emits *cancel and next tap recovers' },
+            { id: 'edge_shadow', label: 'Edge Cases: open & closed Shadow DOM, slotted child, SVG, and iframe all recognize taps/pans' },
+            { id: 'dual_zone', label: 'Dual-Zone: two simultaneous thumbs / cross-pad drag stay isolated' }
+        ];
+
+        ManualHarness.ready({ title: 'Hammer.js Manual Tests', isHub: true }, function(Hammer, ctx) {
+            var h = ManualHarness.h;
+            var app = document.getElementById('app');
+
+            // Detect default auto driver
+            var probeEl = document.createElement('div');
+            var probeMc = new Hammer.Manager(probeEl, { recognizers: [] });
+            var autoDriver = ctx.driverName(probeMc);
+            probeMc.destroy();
+
+            var activeDriver = ctx.driver === 'auto' ? autoDriver + ' (auto)' : ctx.driver + ' (override)';
+            var supportsCoalesced = typeof PointerEvent !== 'undefined' && typeof PointerEvent.prototype.getCoalescedEvents === 'function';
+            var isIosWebKit = Boolean(window.CSS && CSS.supports && CSS.supports('-webkit-touch-callout', 'none'));
+
+            var serverInfoPill = h('span', { className: 'pill', text: 'Static server' });
+            var bundleSizeVal = h('span', { className: 'val', text: ctx.bundle === 'min' ? 'hammer.min.js' : 'hammer.js' });
+
+            var metricsEl = h('div', { className: 'metrics' }, [
+                h('div', { className: 'metric' }, [
+                    h('span', { className: 'label', text: 'Bundle' }),
+                    bundleSizeVal
+                ]),
+                h('div', { className: 'metric' }, [
+                    h('span', { className: 'label', text: 'Active Driver' }),
+                    h('span', { className: 'val', text: activeDriver })
+                ]),
+                h('div', { className: 'metric' }, [
+                    h('span', { className: 'label', text: 'Touch Points' }),
+                    h('span', { className: 'val', text: String(navigator.maxTouchPoints || 0) })
+                ]),
+                h('div', { className: 'metric' }, [
+                    h('span', { className: 'label', text: 'Viewport / DPR' }),
+                    h('span', { className: 'val', id: 'vpVal', text: window.innerWidth + '×' + window.innerHeight + ' @' + (window.devicePixelRatio || 1) + 'x' })
+                ])
+            ]);
+
+            var taTokens = ['auto', 'manipulation', 'pan-x', 'pan-y', 'pinch-zoom', 'pan-y pinch-zoom', 'pan-x pinch-zoom', 'none'];
+            var capPills = [
+                h('span', { className: 'pill ' + (window.PointerEvent ? 'ok' : 'warn'), text: 'PointerEvent: ' + Boolean(window.PointerEvent) }),
+                h('span', { className: 'pill ' + ('ontouchstart' in window ? 'ok' : 'warn'), text: 'ontouchstart: ' + ('ontouchstart' in window) }),
+                h('span', { className: 'pill ' + (supportsCoalesced ? 'ok' : 'warn'), text: 'getCoalescedEvents: ' + supportsCoalesced }),
+                h('span', { className: 'pill ' + (isIosWebKit ? 'info' : ''), text: 'iOS WebKit rAF: ' + isIosWebKit })
+            ];
+            taTokens.forEach(function(tok) {
+                var ok = Boolean(window.CSS && CSS.supports && CSS.supports('touch-action', tok));
+                capPills.push(h('span', { className: 'pill ' + (ok ? 'ok' : 'bad'), text: 'ta:' + tok }));
+            });
+
+            var uaEl = h('p', {
+                className: 'hint mono',
+                style: { fontSize: '11px', marginTop: '8px', marginBottom: '0', wordBreak: 'break-all' },
+                text: navigator.userAgent
+            });
+
+            var envCard = h('section', { className: 'card' }, [
+                h('div', { className: 'row between' }, [
+                    h('h2', { text: 'Device & Runtime' }),
+                    serverInfoPill
+                ]),
+                metricsEl,
+                h('div', { className: 'caps-row' }, capPills),
+                uaEl
+            ]);
+
+            app.appendChild(envCard);
+
+            // Live Vite info if available
+            fetch('/api/manual-info', { cache: 'no-store' })
+                .then(function(r) { return r.ok ? r.json() : null; })
+                .then(function(info) {
+                    if (!info) { return; }
+                    var time = info.builtAt ? new Date(info.builtAt).toLocaleTimeString() : '';
+                    serverInfoPill.className = 'pill ok';
+                    serverInfoPill.textContent = 'Vite live reload · built ' + time;
+                    var size = ctx.bundle === 'min' ? info.bundles.min : info.bundles.dev;
+                    bundleSizeVal.textContent = (ctx.bundle === 'min' ? 'min ' : 'dev ') + ManualHarness.formatBytes(size);
+                })
+                .catch(function() {});
+
+            window.addEventListener('resize', function() {
+                var el = document.getElementById('vpVal');
+                if (el) {
+                    el.textContent = window.innerWidth + '×' + window.innerHeight + ' @' + (window.devicePixelRatio || 1) + 'x';
+                }
+            });
+
+            // Group test cards
+            var groupOrder = ['2.1.0 Features & Scroll', 'Core & Interactive', 'Edge Cases & Lifecycle', 'Diagnostics'];
+            groupOrder.forEach(function(group) {
+                var items = ManualHarness.PAGES.filter(function(p) { return p.group === group; });
+                if (!items.length) { return; }
+                app.appendChild(h('h2', { className: 'section-title', text: group }));
+                var grid = h('div', { className: 'grid-2' }, items.map(function(page) {
+                    var badgeClass = page.badge === 'New' ? 'pill ok' : 'pill info';
+                    return h('a', {
+                        className: 'test-card',
+                        href: page.file + ctx.query
+                    }, [
+                        h('div', { className: 'card-head' }, [
+                            h('span', { text: page.title }),
+                            h('span', { className: badgeClass, text: page.badge })
+                        ]),
+                        h('div', { className: 'card-desc', text: page.desc }),
+                        h('div', { className: 'card-tags' }, page.tags.map(function(t) {
+                            return h('span', { className: 'pill', text: t });
+                        }))
+                    ]);
+                }));
+                app.appendChild(grid);
+            });
+
+            // Persisted iOS / Android QA checklist
+            var saved = {};
+            try {
+                saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') || {};
+            } catch (err) {
+                saved = {};
+            }
+
+            var progressPill = h('span', { className: 'pill' });
+            function updateProgress() {
+                var done = CHECKLIST_ITEMS.filter(function(item) { return saved[item.id]; }).length;
+                progressPill.textContent = done + ' / ' + CHECKLIST_ITEMS.length + ' checked';
+                progressPill.className = done === CHECKLIST_ITEMS.length ? 'pill ok' : 'pill info';
+            }
+
+            function persist() {
+                try {
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+                } catch (err) {}
+                updateProgress();
+            }
+
+            var listEl = h('div', { className: 'checklist' });
+            function renderChecklist() {
+                listEl.replaceChildren();
+                CHECKLIST_ITEMS.forEach(function(item) {
+                    var cb = h('input', {
+                        type: 'checkbox',
+                        checked: Boolean(saved[item.id]),
+                        onChange: function() {
+                            saved[item.id] = cb.checked;
+                            label.classList.toggle('done', cb.checked);
+                            persist();
+                        }
+                    });
+                    var label = h('label', { className: 'check-item' + (saved[item.id] ? ' done' : '') }, [
+                        cb,
+                        h('span', { text: item.label })
+                    ]);
+                    listEl.appendChild(label);
+                });
+                updateProgress();
+            }
+            renderChecklist();
+
+            var checkCard = h('section', { className: 'card', style: { marginTop: '18px' } }, [
+                h('div', { className: 'row between', style: { marginBottom: '10px' } }, [
+                    h('div', { className: 'row' }, [
+                        h('h2', { style: { margin: 0 }, text: 'Mobile QA Checklist' }),
+                        progressPill
+                    ]),
+                    h('div', { className: 'row' }, [
+                        h('button', {
+                            className: 'btn sm',
+                            type: 'button',
+                            text: 'Copy Report',
+                            onClick: function() {
+                                var lines = [
+                                    'Hammer.js v' + Hammer.VERSION + ' (' + ctx.bundle + ', ' + activeDriver + ')',
+                                    'UA: ' + navigator.userAgent,
+                                    'Viewport: ' + window.innerWidth + 'x' + window.innerHeight + ' @' + (window.devicePixelRatio || 1) + 'x',
+                                    ''
+                                ];
+                                CHECKLIST_ITEMS.forEach(function(item) {
+                                    lines.push((saved[item.id] ? '[x] ' : '[ ] ') + item.label);
+                                });
+                                ManualHarness.copyText(lines.join('\n'), 'QA report');
+                            }
+                        }),
+                        h('button', {
+                            className: 'btn sm danger',
+                            type: 'button',
+                            text: 'Reset',
+                            onClick: function() {
+                                saved = {};
+                                persist();
+                                renderChecklist();
+                            }
+                        })
+                    ])
+                ]),
+                listEl
+            ]);
+            app.appendChild(checkCard);
+        });
+    </script>
+</body>
+</html>

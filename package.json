@@ -67,6 +67,7 @@
     "test:fuzz": "npm run build:test && FUZZ_RUNS=${FUZZ_RUNS:-600} FUZZ_CDP_RUNS=${FUZZ_CDP_RUNS:-40} vitest run --project browser tests/fuzz",
     "test:fuzz:cdp": "npm run build:test && FUZZ_CDP_RUNS=${FUZZ_CDP_RUNS:-60} vitest run --project browser tests/fuzz/cdp.fuzz.test.js",
     "test:ios": "npm run dist && vitest run --config vitest.ios.config.mjs",
+    "test:manual": "vite --config vitest.config.mjs --host",
     "test:node": "vitest run --project node",
     "test:perf": "npm run build:test && vitest run --project browser tests/unit/performance.test.js",
     "test:unit": "npm run build:test && vitest run --project browser tests/unit",

@@ -140,12 +140,15 @@ export function buildTestBundle() {
     writeFileSync(path.join(rootDir, 'tests', 'build.js.map'), map.toString(), 'utf8');
 }
 
-const args = new Set(process.argv.slice(2));
-if (args.has('--test-only')) {
-    buildTestBundle();
-} else if (args.has('--all') || args.has('--test')) {
-    buildDist();
-    buildTestBundle();
-} else {
-    buildDist();
+const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isDirectRun) {
+    const args = new Set(process.argv.slice(2));
+    if (args.has('--test-only')) {
+        buildTestBundle();
+    } else if (args.has('--all') || args.has('--test')) {
+        buildDist();
+        buildTestBundle();
+    } else {
+        buildDist();
+    }
 }

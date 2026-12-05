@@ -187,12 +187,16 @@ module.exports = [
         })
     },
     {
-        files: ['tests/manual/assets/simulator.js', 'tests/ios/harness_client.js'],
+        files: ['tests/manual/assets/*.js', 'tests/ios/harness_client.js'],
         languageOptions: {
             ecmaVersion: 2022,
             sourceType: 'script',
             globals: Object.assign({}, browserGlobals, {
-                Hammer: 'readonly'
+                Hammer: 'readonly',
+                URLSearchParams: 'readonly',
+                localStorage: 'readonly',
+                ResizeObserver: 'readonly',
+                devicePixelRatio: 'readonly'
             })
         },
         rules: Object.assign({}, commonRules, {

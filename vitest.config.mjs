@@ -1,9 +1,139 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { networkInterfaces } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { playwright } from '@vitest/browser-playwright';
 import { defineConfig } from 'vitest/config';
+import { buildDist } from './scripts/build.mjs';
 import { pointerCommands } from './tests/commands/pointer.js';
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
+const isVitest = Boolean(process.env.VITEST);
+
+function getLanAddresses() {
+    const addrs = [];
+    for (const entries of Object.values(networkInterfaces())) {
+        for (const info of entries || []) {
+            if (info.family === 'IPv4' && !info.internal) {
+                addrs.push(info.address);
+            }
+        }
+    }
+    return addrs;
+}
+
+function getFileSize(relPath) {
+    const abs = path.join(__dirname, relPath);
+    return existsSync(abs) ? statSync(abs).size : 0;
+}
+
+function manualTestServerPlugin() {
+    const srcDir = path.join(__dirname, 'src') + path.sep;
+    const manualDir = path.join(__dirname, 'tests', 'manual');
+    let builtAt = null;
+    let rebuildTimer = null;
+
+    function rebuild() {
+        buildDist();
+        builtAt = new Date().toISOString();
+    }
+
+    return {
+        name: 'hammer-manual-test-server',
+        apply: 'serve',
+        configureServer(server) {
+            rebuild();
+
+            const scheduleRebuild = (file) => {
+                if (!path.resolve(file).startsWith(srcDir)) {
+                    return;
+                }
+                clearTimeout(rebuildTimer);
+                rebuildTimer = setTimeout(() => {
+                    try {
+                        rebuild();
+                        server.ws.send({ type: 'full-reload', path: '*' });
+                    } catch (err) {
+                        server.config.logger.error(`[hammer] rebuild failed: ${err.message}`);
+                    }
+                }, 80);
+            };
+
+            server.watcher.on('change', scheduleRebuild);
+            server.watcher.on('add', scheduleRebuild);
+            server.watcher.on('unlink', scheduleRebuild);
+
+            server.httpServer?.once('close', () => {
+                clearTimeout(rebuildTimer);
+            });
+
+            server.httpServer?.once('listening', () => {
+                const addr = server.httpServer.address();
+                if (addr && typeof addr === 'object') {
+                    const port = addr.port;
+                    const lines = [`  ➜  Manual tests (local):   http://localhost:${port}/tests/manual/`];
+                    for (const ip of getLanAddresses()) {
+                        lines.push(`  ➜  Manual tests (mobile):  http://${ip}:${port}/tests/manual/`);
+                    }
+                    server.config.logger.info(`\n${lines.join('\n')}\n`);
+                }
+            });
+
+            server.middlewares.use((req, res, next) => {
+                const rawUrl = req.url || '/';
+                const qIndex = rawUrl.indexOf('?');
+                const pathname = qIndex === -1 ? rawUrl : rawUrl.slice(0, qIndex);
+                const search = qIndex === -1 ? '' : rawUrl.slice(qIndex);
+
+                if (pathname === '/favicon.ico') {
+                    res.statusCode = 204;
+                    res.end();
+                    return;
+                }
+
+                if (pathname === '/' || pathname === '/manual' || pathname === '/manual/' || pathname === '/tests/manual') {
+                    res.statusCode = 302;
+                    res.setHeader('Location', `/tests/manual/${search}`);
+                    res.end();
+                    return;
+                }
+
+                if (pathname === '/api/manual-info') {
+                    const pages = readdirSync(manualDir)
+                        .filter((name) => name.endsWith('.html') && name !== 'index.html')
+                        .sort();
+                    const payload = JSON.stringify({
+                        name: pkg.name,
+                        version: pkg.version,
+                        builtAt,
+                        bundles: {
+                            dev: getFileSize('hammer.js'),
+                            min: getFileSize('hammer.min.js'),
+                            map: getFileSize('hammer.min.js.map'),
+                        },
+                        pages,
+                    });
+                    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+                    res.setHeader('Cache-Control', 'no-store');
+                    res.end(payload);
+                    return;
+                }
+
+                if (
+                    pathname === '/hammer.js' ||
+                    pathname === '/hammer.min.js' ||
+                    pathname === '/hammer.min.js.map' ||
+                    pathname.startsWith('/tests/manual/')
+                ) {
+                    res.setHeader('Cache-Control', 'no-store');
+                }
+
+                next();
+            });
+        },
+    };
+}
 
 const defaultBrowsers = process.env.CI ? 'chromium,firefox,webkit' : 'chromium';
 const rawBrowsers = process.env.VITEST_BROWSERS || defaultBrowsers;
@@ -39,6 +169,16 @@ function makeBrowserInstances() {
 }
 
 export default defineConfig({
+    ...(!isVitest
+        ? {
+            plugins: [manualTestServerPlugin()],
+            server: {
+                host: true,
+                port: Number(process.env.PORT) || 5173,
+                strictPort: false,
+            },
+        }
+        : {}),
     optimizeDeps: {
         include: ['fast-check'],
     },

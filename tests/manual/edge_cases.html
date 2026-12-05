@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <link rel="stylesheet" href="assets/style.css">
+    <title>Edge Cases, Shadow DOM &amp; Self-Check</title>
+    <style>
+        .check-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 6px;
+            margin-top: 8px;
+        }
+        .check-pill {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 7px 10px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            background: var(--surface-subtle);
+            font-size: 12px;
+        }
+        .check-pill.pass { border-color: var(--green); background: var(--green-soft); }
+        .check-pill.fail { border-color: var(--red); background: var(--red-soft); }
+        .drag-items {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            padding: 12px;
+        }
+        .drag-chip {
+            padding: 16px 18px;
+            border-radius: var(--radius-sm);
+            background: var(--accent);
+            color: #fff;
+            font-weight: 700;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .drag-chip:hover { text-decoration: none; }
+        .transformed-wrap {
+            padding: 28px;
+            display: grid;
+            place-items: center;
+            overflow: hidden;
+        }
+        .transformed-box {
+            width: 190px;
+            height: 110px;
+            border-radius: var(--radius);
+            background: var(--purple);
+            color: #fff;
+            display: grid;
+            place-items: center;
+            font-weight: 700;
+            transform: rotate(-8deg) scale(1.1);
+            text-align: center;
+            padding: 8px;
+        }
+        .rtl-strip {
+            overflow-x: auto;
+            white-space: nowrap;
+            padding: 12px;
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            background: var(--surface-subtle);
+            overscroll-behavior-x: contain;
+        }
+        .rtl-item {
+            display: inline-grid;
+            place-items: center;
+            width: 110px;
+            height: 76px;
+            margin-inline-end: 8px;
+            border-radius: var(--radius-sm);
+            background: var(--cyan-soft);
+            border: 1px solid var(--cyan);
+            font-weight: 700;
+        }
+        iframe.embed-frame {
+            width: 100%;
+            height: 140px;
+            border: 2px solid var(--border);
+            border-radius: var(--radius-sm);
+            background: var(--surface-subtle);
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <main class="container">
+        <p class="page-lead">
+            End-to-end verification of <code>2.1.0</code> hardening on real devices: unmangled <code>2.x</code> properties, OS cancellations,
+            native <code>dragstart</code>, mid-drag DOM detachment, open &amp; closed Shadow DOM, SVG, iframe boundaries, CSS transforms, RTL scroll, and <code>!important</code> style restoration.
+        </p>
+
+        <!-- 1. Automated On-Device Self-Checks -->
+        <section class="card">
+            <div class="row between">
+                <div>
+                    <h2>1. On-Device 2.1.0 Hardening Self-Check</h2>
+                    <p class="hint" style="margin-bottom: 0;">Runs live against the currently selected bundle (<code>hammer.js</code> or <code>hammer.min.js</code>).</p>
+                </div>
+                <div class="row">
+                    <span class="pill" id="selfSummary">Ready</span>
+                    <button class="btn primary sm" type="button" id="runChecksBtn">Run Checks</button>
+                </div>
+            </div>
+            <div class="check-grid" id="checkResults"></div>
+        </section>
+
+        <!-- 2. OS Cancel, Zeroed iOS pointercancel & Mid-Drag Detach -->
+        <section class="card">
+            <h2>2. OS Interruption, iOS Zeroed <code>pointercancel</code> &amp; Detach</h2>
+            <p class="hint">
+                Start dragging inside the pad, then: swipe down Notification Shade / Control Center, switch apps (<code>visibilitychange</code> / <code>blur</code>),
+                or enable auto-detach to yank the element mid-drag (tests <code>lostpointercapture</code> &amp; cleanup). Then tap to confirm clean recovery!
+            </p>
+            <div class="row" style="margin-bottom: 8px;">
+                <label class="chip"><input type="checkbox" id="optAutoDetach"> Auto-detach target after 50 px drag (re-attaches in 800 ms)</label>
+                <button class="btn sm" type="button" id="btnStopSoft">mc.stop()</button>
+                <button class="btn sm danger" type="button" id="btnStopForce">mc.stop(true)</button>
+                <button class="btn sm" type="button" id="btnFakeIosCancel">Simulate iOS (0,0) cancel</button>
+            </div>
+            <div id="cancelSlot">
+                <div class="hit-pad" id="cancelPad" style="min-height: 140px; display: grid; place-items: center; padding: 12px; text-align: center;">
+                    <div>
+                        <div id="cancelStatus" style="font-weight: 700;">Drag here, interrupt, then tap to verify recovery</div>
+                        <div id="cancelCoords" class="mono" style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">active=0 · last cancel: none</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. Native Drag & Pointer Types / Dynamic Enable -->
+        <section class="card">
+            <h2>3. Native <code>dragstart</code> &amp; <code>pointerTypes</code> / Dynamic <code>enable</code></h2>
+            <div class="row" style="margin-bottom: 8px;">
+                <label class="chip"><input type="checkbox" id="optPreventDrag"> Call <code>preventDefault()</code> on <code>dragstart</code> (keeps Pan active)</label>
+                <label class="chip"><input type="checkbox" id="optEnabled" checked> Manager enabled</label>
+                <label class="chip"><input type="checkbox" id="ptTouch" checked> touch</label>
+                <label class="chip"><input type="checkbox" id="ptPen" checked> pen</label>
+                <label class="chip"><input type="checkbox" id="ptMouse" checked> mouse</label>
+            </div>
+            <div class="hit-pad" id="dragHost" style="min-height: 120px;">
+                <div class="drag-items">
+                    <div class="drag-chip" draggable="true">draggable="true"</div>
+                    <a class="drag-chip" href="#drag-test" id="dragLink" style="background: var(--purple);">Link &lt;a href&gt;</a>
+                    <img class="drag-chip" alt="1x1" style="background: var(--green); width: 96px; height: 54px; padding: 6px;" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='40'%3E%3Ctext x='8' y='26' fill='white' font-size='14' font-family='sans-serif'%3E%26lt;img%26gt;%3C/text%3E%3C/svg%3E">
+                </div>
+                <div id="dragStatus" class="mono" style="padding: 0 12px 10px; font-size: 12px; color: var(--text-muted);">Drag an item above, then tap empty space to confirm recovery</div>
+            </div>
+        </section>
+
+        <!-- 4. Shadow DOM (Open & Closed), Slotted & SVG -->
+        <section class="card">
+            <h2>4. Shadow DOM (Open &amp; Closed), Slotted Light DOM &amp; SVG</h2>
+            <p class="hint">Verifies <code>composedPath()</code> retargeting, slotted text/element <code>hasParent()</code>, SVG targets, and <code>composed: true</code> DOM events (<code>domEvents: true</code>).</p>
+            <div class="grid-3">
+                <div id="openShadowHost"><span id="openSlotted" style="padding: 6px 10px; border-radius: 6px; background: #2563eb; color: #fff; font-weight: 700;">Slotted Span</span> plain text</div>
+                <div id="closedShadowHost"><span id="closedSlotted" style="padding: 6px 10px; border-radius: 6px; background: #8b5cf6; color: #fff; font-weight: 700;">Closed Slotted</span></div>
+                <div style="border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px; text-align: center; background: var(--surface-subtle);">
+                    <svg id="svgTarget" width="140" height="86" viewBox="0 0 140 86" style="display:block; margin: 0 auto;">
+                        <rect x="4" y="4" width="132" height="78" rx="12" fill="#0891b2" fill-opacity="0.2" stroke="#0891b2" stroke-width="2"></rect>
+                        <circle id="svgCircle" cx="70" cy="43" r="24" fill="#0891b2"></circle>
+                        <text x="70" y="48" text-anchor="middle" fill="#fff" font-size="12" font-weight="bold">SVG</text>
+                    </svg>
+                </div>
+            </div>
+            <div id="shadowStatus" class="mono" style="margin-top: 8px; font-size: 12px; color: var(--text-muted);">Tap or pan any box above…</div>
+        </section>
+
+        <!-- 5. Same-Origin Iframe, CSS Transform & RTL Scroll -->
+        <section class="card">
+            <h2>5. Same-Origin <code>&lt;iframe&gt;</code>, CSS Transform &amp; RTL Scroll</h2>
+            <div class="grid-2">
+                <div>
+                    <p class="hint">Drag inside the iframe, or drag out of it across the border (also verifies cross-realm <code>getWindowForElement</code> &amp; rAF commit):</p>
+                    <iframe class="embed-frame" id="testFrame" title="Same-origin iframe gesture test"></iframe>
+                    <div id="frameStatus" class="mono" style="margin-top: 6px; font-size: 12px; color: var(--text-muted);">iframe events: —</div>
+                </div>
+                <div>
+                    <p class="hint">Rotated + scaled CSS-transformed element:</p>
+                    <div class="transformed-wrap">
+                        <div class="transformed-box" id="txBox">rotate(-8deg) scale(1.1)<br><span id="txOut" class="mono" style="font-size: 11px;">tap / drag</span></div>
+                    </div>
+                </div>
+            </div>
+            <p class="hint" style="margin-top: 12px;">RTL horizontal scroll container (<code>dir="rtl"</code>) with vertical Hammer Pan (<code>pan-x pinch-zoom</code>):</p>
+            <div class="rtl-strip" id="rtlStrip" dir="rtl"></div>
+            <div id="rtlStatus" class="mono" style="margin-top: 4px; font-size: 12px; color: var(--text-muted);">scrollLeft=0 · vertical pan: —</div>
+        </section>
+
+        <!-- 6. Document _touchFallback & !important inline restore -->
+        <section class="card">
+            <h2>6. <code>!important</code> Style Restore &amp; <code>document</code> Fallback Probe</h2>
+            <div class="row" style="margin-bottom: 8px;">
+                <button class="btn sm" type="button" id="btnToggleImp">Attach / Destroy on !important element</button>
+                <button class="btn sm" type="button" id="btnDocFallback">Toggle document Manager (R13)</button>
+            </div>
+            <div id="impBox" style="padding: 12px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--surface-subtle); font: 12px/1.4 var(--mono);"></div>
+            <div id="docStatus" class="mono" style="margin-top: 6px; font-size: 12px; color: var(--text-muted);">document Manager: off</div>
+        </section>
+
+        <section class="card">
+            <div class="row between" style="margin-bottom: 8px;">
+                <h2 style="margin: 0;">Event Log</h2>
+                <button class="btn sm" type="button" id="clearLog">Clear</button>
+            </div>
+            <div class="event-stream" id="logStream"></div>
+        </section>
+    </main>
+
+    <script src="assets/manual_common.js"></script>
+    <script>
+        ManualHarness.ready({ title: 'Edge Cases & Self-Check' }, function(Hammer, ctx) {
+            var h = ManualHarness.h;
+            var logStream = document.getElementById('logStream');
+
+            function pushLog(type, meta) {
+                var row = h('div', { className: 'event-row' }, [
+                    h('span', { className: 'event-tag ' + ManualHarness.tagClass(type), text: type }),
+                    h('span', { className: 'event-meta', text: meta }),
+                    h('span', { className: 'event-time', text: Math.round(performance.now()) + 'ms' })
+                ]);
+                logStream.insertBefore(row, logStream.firstChild);
+                while (logStream.children.length > 80) {
+                    logStream.removeChild(logStream.lastChild);
+                }
+            }
+
+            // 1. Automated on-device 2.1.0 hardening self-checks
+            function runSelfChecks() {
+                var results = [];
+                function check(name, fn) {
+                    try {
+                        var ok = fn();
+                        results.push({ name: name, pass: Boolean(ok), err: ok ? '' : 'returned false' });
+                    } catch (e) {
+                        results.push({ name: name, pass: false, err: e.message });
+                    }
+                }
+
+                check('C3: unmangled 2.x properties', function() {
+                    var d = document.createElement('div');
+                    var m = new Hammer(d);
+                    var tap = m.get('tap');
+                    var ok = Boolean(tap._super) &&
+                        typeof m.input.domHandler === 'function' &&
+                        Boolean(m.handlers) &&
+                        Boolean(m.oldCssProps) &&
+                        Array.isArray(tap.requireFail) &&
+                        typeof tap.simultaneous === 'object' &&
+                        typeof tap.id === 'number' &&
+                        typeof m.touchAction.appliedNative === 'boolean';
+                    m.destroy();
+                    return ok;
+                });
+
+                check('R18: preset[0..6] intact, [7]=QuickScale', function() {
+                    var p = Hammer.defaults.preset;
+                    return p[0][0] === Hammer.Rotate &&
+                        p[1][0] === Hammer.Pinch &&
+                        p[2][0] === Hammer.Swipe &&
+                        p[3][0] === Hammer.Pan &&
+                        p[4][0] === Hammer.Tap &&
+                        p[5][0] === Hammer.Tap &&
+                        p[6][0] === Hammer.Press &&
+                        p[7][0] === Hammer.QuickScale &&
+                        p[7][1].enable === false;
+                });
+
+                check('R2: null-proto handlers & oldCssProps', function() {
+                    var d = document.createElement('div');
+                    var m = new Hammer.Manager(d, { recognizers: [] });
+                    var fired = 0;
+                    var fn = function() { fired++; };
+                    m.on('constructor toString __proto__', fn);
+                    m.emit('constructor', { type: 'constructor', target: d });
+                    m.emit('toString', { type: 'toString', target: d });
+                    m.emit('__proto__', { type: '__proto__', target: d });
+                    var ok = Object.getPrototypeOf(m.handlers) === null &&
+                        Object.getPrototypeOf(m.oldCssProps) === null &&
+                        fired === 3 &&
+                        Hammer.prefixed({}, 'toString') === undefined &&
+                        Hammer.prefixed({}, '') === undefined;
+                    m.destroy();
+                    return ok;
+                });
+
+                check('C2: unattached string requireFailure', function() {
+                    var t = new Hammer.Tap();
+                    t.requireFailure('missing');
+                    t.recognizeWith('missing');
+                    var d = document.createElement('div');
+                    var m = new Hammer.Manager(d, { recognizers: [] });
+                    m.add(t);
+                    var ok = t.requireFail.length === 0 && Object.keys(t.simultaneous).length === 0;
+                    m.destroy();
+                    return ok;
+                });
+
+                check('R5: self-link rejected', function() {
+                    var d = document.createElement('div');
+                    var m = new Hammer.Manager(d, { recognizers: [[Hammer.Tap]] });
+                    var t = m.get('tap');
+                    t.requireFailure('tap');
+                    t.recognizeWith('tap');
+                    var ok = t.requireFail.length === 0 && Object.keys(t.simultaneous).length === 0;
+                    m.destroy();
+                    return ok;
+                });
+
+                check('R1: DOM-clobbered <form> safe', function() {
+                    var host = document.createElement('div');
+                    var form = document.createElement('form');
+                    ['parentNode', 'assignedSlot', 'ownerDocument'].forEach(function(n) {
+                        var inp = document.createElement('input');
+                        inp.name = n;
+                        form.appendChild(inp);
+                    });
+                    host.appendChild(form);
+                    document.body.appendChild(host);
+                    var m = new Hammer(form);
+                    m.destroy();
+                    Element.prototype.remove.call(host);
+                    return true;
+                });
+
+                check('R9/R11: undefined args & post-destroy', function() {
+                    var d = document.createElement('div');
+                    var m = new Hammer.Manager(d, { domEvents: true, recognizers: [[Hammer.Tap]] });
+                    m.on(undefined, function() {});
+                    m.on('tap', undefined);
+                    m.off(undefined);
+                    m.emit('tap', { type: 'tap', target: {} });
+                    m.destroy();
+                    m.set({ touchAction: 'none', enable: true });
+                    m.add(new Hammer.Pan());
+                    m.on('tap', function() {});
+                    m.emit('tap', { type: 'tap' });
+                    return m.element === null && m.recognizers.length === 0;
+                });
+
+                check('!important inline CSS restored', function() {
+                    var d = document.createElement('div');
+                    d.style.setProperty('touch-action', 'pan-x', 'important');
+                    d.style.setProperty('user-select', 'text', 'important');
+                    var m = new Hammer(d, { touchAction: 'none' });
+                    m.destroy();
+                    return d.style.getPropertyValue('touch-action') === 'pan-x' &&
+                        d.style.getPropertyPriority('touch-action') === 'important' &&
+                        d.style.getPropertyValue('user-select') === 'text' &&
+                        d.style.getPropertyPriority('user-select') === 'important';
+                });
+
+                check('STATE_PENDING exported (64)', function() {
+                    return Hammer.STATE_PENDING === 64 && typeof Hammer.QuickScale === 'function';
+                });
+
+                var grid = document.getElementById('checkResults');
+                grid.replaceChildren();
+                var passed = 0;
+                results.forEach(function(r) {
+                    if (r.pass) { passed++; }
+                    grid.appendChild(h('div', { className: 'check-pill ' + (r.pass ? 'pass' : 'fail') }, [
+                        h('span', { text: r.name + (r.err ? ' (' + r.err + ')' : '') }),
+                        h('strong', { className: 'mono', text: r.pass ? 'PASS' : 'FAIL' })
+                    ]));
+                });
+                var sum = document.getElementById('selfSummary');
+                sum.textContent = passed + '/' + results.length + ' PASS';
+                sum.className = 'pill ' + (passed === results.length ? 'ok' : 'bad');
+            }
+            document.getElementById('runChecksBtn').addEventListener('click', runSelfChecks);
+            runSelfChecks();
+
+            // 2. OS cancel, zeroed iOS pointercancel & mid-drag detach
+            var cancelSlot = document.getElementById('cancelSlot');
+            var cancelPad = document.getElementById('cancelPad');
+            var cancelStatus = document.getElementById('cancelStatus');
+            var cancelCoords = document.getElementById('cancelCoords');
+            var optAutoDetach = document.getElementById('optAutoDetach');
+
+            var cancelMc = ctx.createManager(cancelPad, {
+                touchAction: 'none',
+                recognizers: [
+                    [Hammer.Pan, { direction: Hammer.DIRECTION_ALL, threshold: 5 }],
+                    [Hammer.Press, { time: 400 }],
+                    [Hammer.Tap]
+                ]
+            });
+            var detachedOnce = false;
+            var lastCancelText = 'none';
+
+            cancelMc.on('panstart panmove panend pancancel press tap', function(ev) {
+                var storeLen = cancelMc.input.store ? cancelMc.input.store.length : (cancelMc.input.targetIds ? Object.keys(cancelMc.input.targetIds).length : 0);
+                cancelStatus.textContent = 'Last: ' + ev.type + ' (src: ' + ev.srcEvent.type + ')';
+                if (ev.type === 'pancancel') {
+                    lastCancelText = ev.srcEvent.type + ' @(' + Math.round(ev.center.x) + ',' + Math.round(ev.center.y) + ')';
+                }
+                cancelCoords.textContent = 'store=' + storeLen + ' · center=(' + Math.round(ev.center.x) + ',' + Math.round(ev.center.y) + ') · last cancel: ' + lastCancelText;
+                if (ev.type !== 'panmove') {
+                    pushLog('cancel-pad:' + ev.type, 'src=' + ev.srcEvent.type + ' center=(' + Math.round(ev.center.x) + ',' + Math.round(ev.center.y) + ')');
+                }
+                if (optAutoDetach.checked && ev.type === 'panmove' && ev.distance >= 50 && !detachedOnce) {
+                    detachedOnce = true;
+                    cancelPad.remove();
+                    pushLog('detach', 'removed #cancelPad mid-drag — re-attaching in 800ms');
+                    setTimeout(function() {
+                        cancelSlot.appendChild(cancelPad);
+                        detachedOnce = false;
+                        pushLog('reattach', '#cancelPad restored — tap to verify recovery');
+                    }, 800);
+                }
+            });
+
+            document.getElementById('btnStopSoft').addEventListener('click', function() {
+                cancelMc.stop();
+                pushLog('stop', 'mc.stop()');
+            });
+            document.getElementById('btnStopForce').addEventListener('click', function() {
+                cancelMc.stop(true);
+                pushLog('stop', 'mc.stop(true)');
+            });
+            document.getElementById('btnFakeIosCancel').addEventListener('click', function() {
+                if (!(cancelMc.input instanceof Hammer.PointerEventInput)) {
+                    ManualHarness.toast('Requires PointerEventInput');
+                    return;
+                }
+                var rect = cancelPad.getBoundingClientRect();
+                var x = Math.round(rect.left + 80);
+                var y = Math.round(rect.top + 60);
+                cancelMc.input.handler({ type: 'pointerdown', pointerId: 901, pointerType: 'touch', isPrimary: true, button: 0, buttons: 1, clientX: x, clientY: y, target: cancelPad });
+                cancelMc.input.handler({ type: 'pointermove', pointerId: 901, pointerType: 'touch', isPrimary: true, button: 0, buttons: 1, clientX: x + 45, clientY: y + 10, target: cancelPad });
+                cancelMc.input.handler({ type: 'pointercancel', pointerId: 901, pointerType: 'touch', isPrimary: true, button: 0, buttons: 0, clientX: 0, clientY: 0, target: cancelPad });
+                ManualHarness.toast('Simulated iOS (0,0) pointercancel');
+            });
+
+            // 3. Native dragstart & pointerTypes / enable
+            var dragHost = document.getElementById('dragHost');
+            var dragStatus = document.getElementById('dragStatus');
+            var optPreventDrag = document.getElementById('optPreventDrag');
+            var optEnabled = document.getElementById('optEnabled');
+            var ptTouch = document.getElementById('ptTouch');
+            var ptPen = document.getElementById('ptPen');
+            var ptMouse = document.getElementById('ptMouse');
+
+            document.getElementById('dragLink').addEventListener('click', function(e) { e.preventDefault(); });
+            dragHost.addEventListener('dragstart', function(e) {
+                if (optPreventDrag.checked) {
+                    e.preventDefault();
+                    pushLog('dragstart', 'defaultPrevented=true (pan should continue)');
+                } else {
+                    pushLog('dragstart', 'native drag started (pan should cancel)');
+                }
+            });
+            dragHost.addEventListener('dragover', function(e) { e.preventDefault(); });
+            dragHost.addEventListener('drop', function(e) { e.preventDefault(); });
+
+            var dragMc = ctx.createHammer(dragHost);
+            dragMc.get('pan').set({ direction: Hammer.DIRECTION_ALL });
+            dragMc.on('panstart panend pancancel tap', function(ev) {
+                dragStatus.textContent = ev.type + ' · pointerType=' + ev.pointerType + ' · target=' + ev.target.tagName.toLowerCase();
+                pushLog('drag:' + ev.type, 'ptr=' + ev.pointerType);
+            });
+
+            function syncDragFilter() {
+                var types = [];
+                if (ptTouch.checked) { types.push('touch'); }
+                if (ptPen.checked) { types.push('pen'); }
+                if (ptMouse.checked) { types.push('mouse'); }
+                dragMc.set({ enable: optEnabled.checked, pointerTypes: types });
+            }
+            [optEnabled, ptTouch, ptPen, ptMouse].forEach(function(el) { el.addEventListener('change', syncDragFilter); });
+
+            // 4. Open & Closed Shadow DOM + SVG
+            var shadowStatus = document.getElementById('shadowStatus');
+            function setupShadow(hostId, mode, bg) {
+                var host = document.getElementById(hostId);
+                var root = host.attachShadow({ mode: mode });
+                var style = document.createElement('style');
+                style.textContent = '.inner{padding:18px 10px;border-radius:8px;border:2px solid ' + bg + ';text-align:center;font:600 13px/1.6 sans-serif;}';
+                var inner = document.createElement('div');
+                inner.className = 'inner';
+                inner.id = mode + 'Inner';
+                inner.appendChild(document.createTextNode(mode + ' shadow · '));
+                inner.appendChild(document.createElement('slot'));
+                root.append(style, inner);
+
+                var composedSeen = 0;
+                host.addEventListener('tap', function(e) {
+                    if (e.composed) { composedSeen++; }
+                });
+                var smc = ctx.createHammer(inner, { domEvents: true });
+                smc.on('tap panstart panend', function(ev) {
+                    var tName = ev.target && ev.target.id ? '#' + ev.target.id : (ev.target && ev.target.tagName ? ev.target.tagName : String(ev.target));
+                    shadowStatus.textContent = mode + ' shadow: ' + ev.type + ' target=' + tName + ' composedDomTaps=' + composedSeen;
+                    pushLog(mode + ':' + ev.type, 'target=' + tName + ' composed=' + composedSeen);
+                });
+            }
+            setupShadow('openShadowHost', 'open', '#2563eb');
+            setupShadow('closedShadowHost', 'closed', '#8b5cf6');
+
+            var svgMc = ctx.createHammer(document.getElementById('svgTarget'));
+            svgMc.on('tap panstart panend', function(ev) {
+                var tName = ev.target.id || ev.target.tagName;
+                shadowStatus.textContent = 'SVG: ' + ev.type + ' target=' + tName;
+                pushLog('svg:' + ev.type, 'target=' + tName);
+            });
+
+            // 5. Same-origin iframe, CSS transform, RTL scroll
+            var frame = document.getElementById('testFrame');
+            var frameStatus = document.getElementById('frameStatus');
+            frame.addEventListener('load', function() {
+                var fDoc = frame.contentDocument;
+                if (!fDoc) { return; }
+                fDoc.body.style.cssText = 'margin:0;height:100vh;display:grid;place-items:center;font:700 14px sans-serif;background:#e0e7ff;color:#1e1b4b;';
+                var fBox = fDoc.createElement('div');
+                fBox.textContent = 'Tap or drag inside same-origin <iframe>';
+                fBox.style.cssText = 'padding:18px;border-radius:10px;border:2px dashed #4f46e5;text-align:center;';
+                fDoc.body.appendChild(fBox);
+                var fMc = ctx.createHammer(fDoc.body);
+                fMc.get('pan').set({ direction: Hammer.DIRECTION_ALL });
+                fMc.on('tap panstart panend pancancel', function(ev) {
+                    frameStatus.textContent = 'iframe: ' + ev.type + ' d=(' + Math.round(ev.deltaX) + ',' + Math.round(ev.deltaY) + ')';
+                    pushLog('iframe:' + ev.type, 'ptr=' + ev.pointerType);
+                });
+            });
+            frame.src = 'about:blank';
+
+            var txBox = document.getElementById('txBox');
+            var txOut = document.getElementById('txOut');
+            var txMc = ctx.createHammer(txBox);
+            txMc.get('pan').set({ direction: Hammer.DIRECTION_ALL });
+            txMc.on('tap panstart panmove panend', function(ev) {
+                txOut.textContent = ev.type + ' (' + Math.round(ev.deltaX) + ',' + Math.round(ev.deltaY) + ')';
+                if (ev.type !== 'panmove') { pushLog('tx:' + ev.type, 'd=(' + Math.round(ev.deltaX) + ',' + Math.round(ev.deltaY) + ')'); }
+            });
+
+            var rtlStrip = document.getElementById('rtlStrip');
+            var rtlStatus = document.getElementById('rtlStatus');
+            for (var i = 1; i <= 14; i++) {
+                rtlStrip.appendChild(h('div', { className: 'rtl-item', text: 'RTL #' + i }));
+            }
+            var rtlMc = ctx.createManager(rtlStrip, {
+                recognizers: [[Hammer.Pan, { direction: Hammer.DIRECTION_VERTICAL }]]
+            });
+            var lastRtlPan = '—';
+            function updateRtl() {
+                rtlStatus.textContent = 'scrollLeft=' + Math.round(rtlStrip.scrollLeft) + ' · ta=' + rtlMc.touchAction.actions + ' · vertical pan: ' + lastRtlPan;
+            }
+            rtlStrip.addEventListener('scroll', updateRtl, { passive: true });
+            rtlMc.on('panstart panup pandown panend', function(ev) {
+                lastRtlPan = ev.type + ' dy=' + Math.round(ev.deltaY);
+                updateRtl();
+            });
+            updateRtl();
+
+            // 6. !important restore & document fallback
+            var impBox = document.getElementById('impBox');
+            impBox.style.setProperty('touch-action', 'pan-x', 'important');
+            impBox.style.setProperty('user-select', 'text', 'important');
+            var impMc = null;
+            function renderImp() {
+                impBox.textContent = 'state: ' + (impMc ? 'ATTACHED (touchAction: none)' : 'DESTROYED') +
+                    ' | touch-action="' + impBox.style.getPropertyValue('touch-action') + '" priority="' + impBox.style.getPropertyPriority('touch-action') + '"' +
+                    ' | user-select="' + impBox.style.getPropertyValue('user-select') + '" priority="' + impBox.style.getPropertyPriority('user-select') + '"';
+            }
+            renderImp();
+            document.getElementById('btnToggleImp').addEventListener('click', function() {
+                if (impMc) {
+                    impMc.destroy();
+                    impMc = null;
+                } else {
+                    impMc = ctx.createHammer(impBox, { touchAction: 'none' });
+                }
+                renderImp();
+            });
+
+            var docMc = null;
+            var docStatus = document.getElementById('docStatus');
+            document.getElementById('btnDocFallback').addEventListener('click', function() {
+                if (docMc) {
+                    docMc.destroy();
+                    docMc = null;
+                    docStatus.textContent = 'document Manager: off';
+                } else {
+                    docMc = ctx.createManager(document, {
+                        touchAction: 'pan-y',
+                        recognizers: [[Hammer.Pan, { direction: Hammer.DIRECTION_HORIZONTAL }]]
+                    });
+                    var info = ctx.touchActionInfo(docMc);
+                    docStatus.textContent = 'document Manager: ON · driver=' + ctx.driverName(docMc) +
+                        ' · appliedNative=' + info.appliedNative + ' · flags=' + info.flags +
+                        ' · _touchFallback=' + info.fallback + ' · touchOpts=' + info.passive;
+                }
+            });
+
+            document.getElementById('clearLog').addEventListener('click', function() { logStream.replaceChildren(); });
+        });
+    </script>
+</body>
+</html>

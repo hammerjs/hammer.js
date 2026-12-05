@@ -1,18 +1,210 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <meta name="viewport" content="width=device-width, user-scalable=no">
-    <title></title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <link rel="stylesheet" href="assets/style.css">
+    <title>TouchAction Composer &amp; CSS.supports</title>
+    <style>
+        .preview-box {
+            min-height: 110px;
+            display: grid;
+            place-items: center;
+            text-align: center;
+            padding: 14px;
+            margin-top: 10px;
+        }
+    </style>
 </head>
 <body>
-    Open the inspector and play a bit with the touchAction property.
-    <script src="../../hammer.min.js"></script>
-    <script>
-        var mc = new Hammer(document.body);
-        mc.add(new Hammer.Swipe({ direction: Hammer.DIRECTION_HORIZONTAL }));
-        mc.add(new Hammer.Pan({ direction: Hammer.DIRECTION_HORIZONTAL }));
+    <main class="container">
+        <p class="page-lead">
+            Interactive on-device replacement for the old console-only test. Toggle recognizers and directions to inspect
+            Hammer's computed <code>touch-action</code>, <code>appliedNative</code>, polyfill <code>_flags</code>, listener passive-ness, and <code>_touchFallback</code>.
+        </p>
 
-        console.log(document.body.style.touchAction)
+        <section class="card">
+            <h2>Live TouchAction Composer</h2>
+            <div class="row" style="margin-bottom: 10px;">
+                <label class="chip"><input type="checkbox" id="rPan" checked> Pan</label>
+                <select class="mh-select" id="dPan" aria-label="Pan direction">
+                    <option value="HORIZONTAL" selected>Pan: HORIZONTAL</option>
+                    <option value="VERTICAL">Pan: VERTICAL</option>
+                    <option value="ALL">Pan: ALL</option>
+                </select>
+                <label class="chip"><input type="checkbox" id="rSwipe" checked> Swipe</label>
+                <select class="mh-select" id="dSwipe" aria-label="Swipe direction">
+                    <option value="HORIZONTAL" selected>Swipe: HORIZONTAL</option>
+                    <option value="VERTICAL">Swipe: VERTICAL</option>
+                    <option value="ALL">Swipe: ALL</option>
+                </select>
+            </div>
+            <div class="row" style="margin-bottom: 10px;">
+                <label class="chip"><input type="checkbox" id="rPinch"> Pinch</label>
+                <label class="chip"><input type="checkbox" id="rRotate"> Rotate</label>
+                <label class="chip"><input type="checkbox" id="rQs"> QuickScale</label>
+                <label class="chip"><input type="checkbox" id="rTap" checked> Tap</label>
+                <label class="chip"><input type="checkbox" id="rPress" checked> Press</label>
+                <label class="chip"><input type="checkbox" id="rDoc"> Target <code>document</code> (no <code>.style</code>)</label>
+            </div>
+            <div class="row" style="margin-bottom: 8px;">
+                <label for="optTa" style="font-size: 13px; font-weight: 600;">touchAction option:</label>
+                <select class="mh-select" id="optTa">
+                    <option value="compute" selected>compute</option>
+                    <option value="auto">auto</option>
+                    <option value="manipulation">manipulation</option>
+                    <option value="pan-x">pan-x</option>
+                    <option value="pan-y">pan-y</option>
+                    <option value="pan-x pan-y">pan-x pan-y</option>
+                    <option value="pinch-zoom">pinch-zoom</option>
+                    <option value="pan-x pinch-zoom">pan-x pinch-zoom</option>
+                    <option value="pan-y pinch-zoom">pan-y pinch-zoom</option>
+                    <option value="none">none</option>
+                </select>
+                <label class="chip"><input type="checkbox" id="rEnabled" checked> Manager enabled</label>
+            </div>
+
+            <div class="metrics">
+                <div class="metric"><span class="label">actions</span><span class="val" id="oActions">—</span></div>
+                <div class="metric"><span class="label">inline style</span><span class="val" id="oInline">—</span></div>
+                <div class="metric"><span class="label">appliedNative</span><span class="val" id="oNative">—</span></div>
+                <div class="metric"><span class="label">polyfill _flags</span><span class="val" id="oFlags">0</span></div>
+                <div class="metric"><span class="label">touch listeners</span><span class="val" id="oPassive">—</span></div>
+                <div class="metric"><span class="label">_touchFallback</span><span class="val" id="oFallback">false</span></div>
+            </div>
+
+            <pre id="oRaw"></pre>
+
+            <div class="hit-pad preview-box" id="preview">
+                <div>
+                    <div id="previewLabel" style="font-weight: 700;">Try gesturing on this composed target</div>
+                    <div id="previewEv" class="mono" style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">last event: —</div>
+                </div>
+            </div>
+        </section>
+
+        <section class="card">
+            <h2>Browser <code>CSS.supports('touch-action', …)</code> Matrix</h2>
+            <div class="data-table-wrap">
+                <table class="data-table" id="supTable">
+                    <thead>
+                        <tr><th>Value</th><th>CSS.supports</th><th>Notes</th></tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <script src="assets/manual_common.js"></script>
+    <script>
+        var SUPPORT_LIST = [
+            ['auto', 'Default browser handling'],
+            ['none', 'Disable all browser touch gestures'],
+            ['manipulation', 'Pan & pinch-zoom; disable double-tap zoom'],
+            ['pan-x', 'Horizontal scroll only'],
+            ['pan-y', 'Vertical scroll only'],
+            ['pan-left', 'Single-edge directional token'],
+            ['pan-right', 'Single-edge directional token'],
+            ['pan-up', 'Single-edge directional token'],
+            ['pan-down', 'Single-edge directional token'],
+            ['pan-x pan-y', 'Both scroll axes, no pinch-zoom'],
+            ['pinch-zoom', '2-finger zoom only (no scroll)'],
+            ['pan-x pinch-zoom', 'Horizontal scroll + pinch-zoom (2.1.0)'],
+            ['pan-y pinch-zoom', 'Vertical scroll + pinch-zoom (2.1.0 default preset)'],
+            ['constructor', 'Object.prototype key — must be false (R15)'],
+            ['__proto__', 'Object.prototype key — must be false (R15)']
+        ];
+
+        ManualHarness.ready({ title: 'TouchAction Composer' }, function(Hammer, ctx) {
+            var h = ManualHarness.h;
+            var preview = document.getElementById('preview');
+            var previewEv = document.getElementById('previewEv');
+            var mc = null;
+
+            function dirVal(name) {
+                return Hammer['DIRECTION_' + name];
+            }
+
+            function rebuild() {
+                if (mc) {
+                    mc.destroy();
+                    mc = null;
+                }
+                var useDoc = document.getElementById('rDoc').checked;
+                var target = useDoc ? document : preview;
+                var recognizers = [];
+
+                if (document.getElementById('rPan').checked) {
+                    recognizers.push([Hammer.Pan, { direction: dirVal(document.getElementById('dPan').value) }]);
+                }
+                if (document.getElementById('rSwipe').checked) {
+                    recognizers.push([Hammer.Swipe, { direction: dirVal(document.getElementById('dSwipe').value) }]);
+                }
+                if (document.getElementById('rPinch').checked) {
+                    recognizers.push([Hammer.Pinch, { enable: true }]);
+                }
+                if (document.getElementById('rRotate').checked) {
+                    recognizers.push([Hammer.Rotate, { enable: true }]);
+                }
+                if (document.getElementById('rQs').checked) {
+                    recognizers.push([Hammer.QuickScale, { enable: true }]);
+                }
+                if (document.getElementById('rTap').checked) {
+                    recognizers.push([Hammer.Tap]);
+                }
+                if (document.getElementById('rPress').checked) {
+                    recognizers.push([Hammer.Press]);
+                }
+
+                mc = ctx.createManager(target, {
+                    touchAction: document.getElementById('optTa').value,
+                    enable: document.getElementById('rEnabled').checked,
+                    recognizers: recognizers
+                });
+
+                var perRec = mc.recognizers.map(function(r) {
+                    return r.options.event + ' → [' + (r.getTouchAction() || []).join(', ') + ']';
+                });
+
+                function refresh() {
+                    var info = ctx.touchActionInfo(mc);
+                    document.getElementById('oActions').textContent = info.actions || '""';
+                    document.getElementById('oInline').textContent = info.inlineValue || '""';
+                    document.getElementById('oNative').textContent = String(info.appliedNative);
+                    document.getElementById('oFlags').textContent = info.flags + ' (0b' + info.flags.toString(2).padStart(4, '0') + ')';
+                    document.getElementById('oPassive').textContent = info.passive;
+                    document.getElementById('oFallback').textContent = String(info.fallback);
+                    document.getElementById('oRaw').textContent =
+                        'driver: ' + ctx.driverName(mc) +
+                        ' | target: ' + (useDoc ? 'document' : 'div#preview') +
+                        ' | pendingSync: ' + info.pendingSync + '\n' +
+                        'recognizer getTouchAction():\n  ' + (perRec.length ? perRec.join('\n  ') : '(none)');
+                }
+
+                mc.on('panstart panend swipe pinchstart rotatestart quickscalestart quickscaleend tap press', function(ev) {
+                    previewEv.textContent = 'last event: ' + ev.type + ' (ta=' + mc.touchAction.actions + ')';
+                    refresh();
+                });
+                refresh();
+            }
+
+            ['rPan', 'dPan', 'rSwipe', 'dSwipe', 'rPinch', 'rRotate', 'rQs', 'rTap', 'rPress', 'rDoc', 'optTa', 'rEnabled'].forEach(function(id) {
+                document.getElementById(id).addEventListener('change', rebuild);
+            });
+            rebuild();
+
+            var tbody = document.querySelector('#supTable tbody');
+            SUPPORT_LIST.forEach(function(entry) {
+                var val = entry[0];
+                var ok = Boolean(window.CSS && CSS.supports && CSS.supports('touch-action', val));
+                tbody.appendChild(h('tr', {}, [
+                    h('td', { className: 'mono', text: val }),
+                    h('td', {}, [h('span', { className: 'pill ' + (ok ? 'ok' : 'warn'), text: String(ok) })]),
+                    h('td', { style: { color: 'var(--text-muted)' }, text: entry[1] })
+                ]));
+            });
+        });
     </script>
 </body>
 </html>

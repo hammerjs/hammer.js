@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <link rel="stylesheet" href="assets/style.css">
+    <title>Multi-Touch &amp; ±180° Unwrap</title>
+    <style>
+        .dial-pad {
+            height: min(48dvh, 360px);
+            display: grid;
+            place-items: center;
+        }
+        .dial {
+            width: 170px;
+            height: 170px;
+            border-radius: 50%;
+            border: 5px solid var(--accent);
+            background: conic-gradient(from 0deg, var(--accent-soft), var(--green-soft), var(--purple-soft), var(--accent-soft));
+            display: grid;
+            place-items: center;
+            position: relative;
+            pointer-events: none;
+            box-shadow: var(--shadow);
+        }
+        .dial::before {
+            content: '';
+            position: absolute;
+            top: 6px;
+            left: 50%;
+            width: 10px;
+            height: 28px;
+            transform: translateX(-50%);
+            border-radius: 999px;
+            background: var(--red);
+        }
+        .dial-label {
+            text-align: center;
+            font-weight: 700;
+        }
+        .tap-pad {
+            min-height: 120px;
+            display: grid;
+            place-items: center;
+            text-align: center;
+            padding: 16px;
+        }
+    </style>
+</head>
+<body>
+    <main class="container">
+        <p class="page-lead">
+            Verify <strong>continuous rotation past ±180° / ±360°</strong> (no sign flip), <strong><code>pointers: 0</code> (<code>_minPointers: 2</code>) 3→2 partial liftoff continuity</strong>,
+            <strong>2→1 handoff to 1-finger pan</strong>, staggered multi-finger tap, and rapid 1/2/3-tap directed <code>requireFailure()</code>.
+        </p>
+
+        <section class="card">
+            <div class="row between" style="margin-bottom: 8px;">
+                <div class="row">
+                    <label class="chip"><input type="checkbox" id="optPtrsZero" checked> <code>pointers: 0</code> (Pinch/Rotate/Pan)</label>
+                    <label class="chip"><input type="checkbox" id="optHandoff"> 1-finger Pan handoff (<code>pan.pointers: 1</code>)</label>
+                </div>
+                <button class="btn sm" type="button" id="resetDial">Reset</button>
+            </div>
+
+            <div class="hit-pad dial-pad" id="dialPad">
+                <div class="dial" id="dial">
+                    <div class="dial-label">
+                        <div class="mono" id="dialDeg" style="font-size: 22px;">0°</div>
+                        <div class="mono" id="dialScale" style="font-size: 13px; color: var(--text-muted);">1.00×</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="metrics">
+                <div class="metric"><span class="label">Pointers</span><span class="val" id="mPtrs">0 (max 0)</span></div>
+                <div class="metric"><span class="label">ev.rotation</span><span class="val" id="mRot">0.0°</span></div>
+                <div class="metric"><span class="label">Min / Max Rot</span><span class="val" id="mRotRange">0° / 0°</span></div>
+                <div class="metric"><span class="label">ev.scale</span><span class="val" id="mScale">1.000</span></div>
+                <div class="metric"><span class="label">Max Δrot/frame</span><span class="val" id="mJumpRot">0.0°</span></div>
+                <div class="metric"><span class="label">Max Δscale/frame</span><span class="val" id="mJumpScale">0.000</span></div>
+            </div>
+            <div class="row" style="margin-top: 6px;">
+                <span class="pill" id="pUnwrap">±180° unwrap: spin past 180°</span>
+                <span class="pill" id="pLiftoff">3→2 liftoff: put 3 fingers, lift 1</span>
+                <span class="pill" id="pFinite">finite scale/rot: OK</span>
+            </div>
+        </section>
+
+        <section class="card">
+            <h2>Staggered Multi-Finger Tap, Rapid 1/2/3-Tap &amp; <code>pointers: 0</code> Press</h2>
+            <p class="hint">
+                Directed <code>requireFailure()</code> chain: <code>tap → doubletap → tripletap</code> (verify rapid 3+ taps keep firing),
+                plus <code>twofingertap</code>, <code>threefingertap</code>, and <code>press</code> (hold with 2 fingers, lift 1 — should NOT emit a second <code>press</code>!).
+            </p>
+            <div class="hit-pad tap-pad" id="tapPad">
+                <div>
+                    <div id="tapLast" style="font-size: 20px; font-weight: 700;">Tap / Double / Triple / 2-Finger / 3-Finger / Hold</div>
+                    <div id="tapSub" class="mono" style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">Waiting…</div>
+                </div>
+            </div>
+            <div class="metrics" id="tapCounts">
+                <div class="metric"><span class="label">tap</span><span class="val" id="cTap">0</span></div>
+                <div class="metric"><span class="label">doubletap</span><span class="val" id="cDbl">0</span></div>
+                <div class="metric"><span class="label">tripletap</span><span class="val" id="cTrp">0</span></div>
+                <div class="metric"><span class="label">2-finger</span><span class="val" id="c2f">0</span></div>
+                <div class="metric"><span class="label">3-finger</span><span class="val" id="c3f">0</span></div>
+                <div class="metric"><span class="label">press / up</span><span class="val" id="cPress">0 / 0</span></div>
+            </div>
+        </section>
+
+        <section class="card">
+            <div class="row between" style="margin-bottom: 8px;">
+                <h2 style="margin: 0;">Lifecycle Stream</h2>
+                <button class="btn sm" type="button" id="clearLog">Clear</button>
+            </div>
+            <div class="event-stream" id="logStream"></div>
+        </section>
+    </main>
+
+    <script src="assets/manual_common.js"></script>
+    <script>
+        ManualHarness.ready({ title: 'Multi-Touch & ±180° Unwrap' }, function(Hammer, ctx) {
+            var h = ManualHarness.h;
+            var dialPad = document.getElementById('dialPad');
+            var dial = document.getElementById('dial');
+            var dialDeg = document.getElementById('dialDeg');
+            var dialScale = document.getElementById('dialScale');
+            var tapPad = document.getElementById('tapPad');
+            var logStream = document.getElementById('logStream');
+            var overlay = ManualHarness.attachPointerOverlay(dialPad);
+
+            var optPtrsZero = document.getElementById('optPtrsZero');
+            var optHandoff = document.getElementById('optHandoff');
+
+            var mPtrs = document.getElementById('mPtrs');
+            var mRot = document.getElementById('mRot');
+            var mRotRange = document.getElementById('mRotRange');
+            var mScale = document.getElementById('mScale');
+            var mJumpRot = document.getElementById('mJumpRot');
+            var mJumpScale = document.getElementById('mJumpScale');
+            var pUnwrap = document.getElementById('pUnwrap');
+            var pLiftoff = document.getElementById('pLiftoff');
+            var pFinite = document.getElementById('pFinite');
+
+            var dialMc = null;
+            var baseX = 0, baseY = 0, baseRot = 0, baseScale = 1;
+            var curX = 0, curY = 0, curRot = 0, curScale = 1;
+            var minRot = 0, maxRot = 0;
+            var prevRot = null, prevScale = null, prevPtrCount = 0;
+            var maxJumpRot = 0, maxJumpScale = 0;
+            var pinchActive = false;
+
+            function pushLog(type, meta) {
+                var row = h('div', { className: 'event-row' }, [
+                    h('span', { className: 'event-tag ' + ManualHarness.tagClass(type), text: type }),
+                    h('span', { className: 'event-meta', text: meta }),
+                    h('span', { className: 'event-time', text: Math.round(performance.now()) + 'ms' })
+                ]);
+                logStream.insertBefore(row, logStream.firstChild);
+                while (logStream.children.length > 80) {
+                    logStream.removeChild(logStream.lastChild);
+                }
+            }
+
+            function renderDial() {
+                dial.style.transform = 'translate3d(' + curX.toFixed(1) + 'px,' + curY.toFixed(1) + 'px,0) rotate(' + curRot.toFixed(1) + 'deg) scale(' + curScale.toFixed(3) + ')';
+                dialDeg.textContent = Math.round(curRot) + '°';
+                dialScale.textContent = curScale.toFixed(2) + '×';
+            }
+
+            function resetDial() {
+                baseX = baseY = curX = curY = 0;
+                baseRot = curRot = minRot = maxRot = 0;
+                baseScale = curScale = 1;
+                maxJumpRot = 0;
+                maxJumpScale = 0;
+                prevRot = prevScale = null;
+                pUnwrap.className = 'pill';
+                pUnwrap.textContent = '±180° unwrap: spin past 180°';
+                pLiftoff.className = 'pill';
+                pLiftoff.textContent = '3→2 liftoff: put 3 fingers, lift 1';
+                pFinite.className = 'pill ok';
+                pFinite.textContent = 'finite scale/rot: OK';
+                mRot.textContent = '0.0°';
+                mRotRange.textContent = '0° / 0°';
+                mScale.textContent = '1.000';
+                mJumpRot.textContent = '0.0°';
+                mJumpScale.textContent = '0.000';
+                renderDial();
+            }
+
+            function mountDial() {
+                if (dialMc) { dialMc.destroy(); }
+                var multiPtrs = optPtrsZero.checked ? 0 : 2;
+                var panPtrs = optHandoff.checked ? 1 : 0;
+
+                dialMc = ctx.createManager(dialPad, { touchAction: 'none' });
+                var pan = dialMc.add(new Hammer.Pan({ pointers: panPtrs, threshold: 4 }));
+                var pinch = dialMc.add(new Hammer.Pinch({ pointers: multiPtrs, threshold: 0 }));
+                var rotate = dialMc.add(new Hammer.Rotate({ pointers: multiPtrs, threshold: 0 }));
+                if (optHandoff.checked) {
+                    pinch.recognizeWith(rotate);
+                } else {
+                    pan.recognizeWith([pinch, rotate]);
+                    pinch.recognizeWith(rotate);
+                }
+
+                dialMc.on('hammer.input', function(ev) {
+                    var count = ev.pointers.length;
+                    var remaining = (ev.eventType & (Hammer.INPUT_END | Hammer.INPUT_CANCEL))
+                        ? count - ev.changedPointers.length : count;
+                    mPtrs.textContent = remaining + ' (max ' + ev.maxPointers + ')';
+
+                    if (!isFinite(ev.scale) || !isFinite(ev.rotation) || !isFinite(ev.deltaX) || !isFinite(ev.deltaY)) {
+                        pFinite.className = 'pill bad';
+                        pFinite.textContent = 'NON-FINITE DETECTED!';
+                    }
+
+                    if (pinchActive && prevPtrCount >= 3 && remaining === 2 && (ev.eventType & Hammer.INPUT_END)) {
+                        pLiftoff.className = 'pill ok';
+                        pLiftoff.textContent = '3→2 liftoff: stayed active!';
+                        pushLog('liftoff', '3→2 partial liftoff while pinch remained active');
+                    }
+                    prevPtrCount = remaining;
+
+                    if (ev.isFinal) {
+                        prevRot = prevScale = null;
+                        pinchActive = false;
+                        overlay.clear();
+                    } else {
+                        overlay.draw({ pointers: ev.pointers, center: ev.center });
+                    }
+                });
+
+                dialMc.on('panstart panmove panend pancancel', function(ev) {
+                    if (ev.type === 'panstart') {
+                        baseX = curX;
+                        baseY = curY;
+                        pushLog(ev.type, 'ptrs=' + ev.pointers.length);
+                    } else if (ev.type === 'panmove') {
+                        curX = baseX + ev.deltaX;
+                        curY = baseY + ev.deltaY;
+                        renderDial();
+                    } else {
+                        pushLog(ev.type, 'd=(' + Math.round(ev.deltaX) + ',' + Math.round(ev.deltaY) + ')');
+                    }
+                });
+
+                dialMc.on('pinchstart pinchmove pinchend pinchcancel', function(ev) {
+                    if (ev.type === 'pinchstart') {
+                        pinchActive = true;
+                        baseScale = curScale;
+                        prevScale = ev.scale;
+                        pushLog(ev.type, 'ptrs=' + ev.pointers.length);
+                    } else if (ev.type === 'pinchmove') {
+                        if (prevScale !== null) {
+                            var ds = Math.abs(ev.scale - prevScale);
+                            if (ds > maxJumpScale) {
+                                maxJumpScale = ds;
+                                mJumpScale.textContent = maxJumpScale.toFixed(3);
+                            }
+                        }
+                        prevScale = ev.scale;
+                        curScale = Math.max(0.3, Math.min(4, baseScale * ev.scale));
+                        mScale.textContent = ev.scale.toFixed(3);
+                        renderDial();
+                    } else {
+                        pinchActive = false;
+                        prevScale = null;
+                        pushLog(ev.type, 'scale=' + ev.scale.toFixed(3));
+                    }
+                });
+
+                dialMc.on('rotatestart rotatemove rotateend rotatecancel', function(ev) {
+                    if (ev.type === 'rotatestart') {
+                        baseRot = curRot;
+                        prevRot = ev.rotation;
+                        pushLog(ev.type, 'ptrs=' + ev.pointers.length);
+                    } else if (ev.type === 'rotatemove') {
+                        if (prevRot !== null) {
+                            var dr = Math.abs(ev.rotation - prevRot);
+                            if (dr > maxJumpRot) {
+                                maxJumpRot = dr;
+                                mJumpRot.textContent = maxJumpRot.toFixed(1) + '°';
+                            }
+                        }
+                        prevRot = ev.rotation;
+                        if (ev.rotation < minRot) { minRot = ev.rotation; }
+                        if (ev.rotation > maxRot) { maxRot = ev.rotation; }
+                        if (Math.abs(ev.rotation) > 185) {
+                            pUnwrap.className = 'pill ok';
+                            pUnwrap.textContent = '±180° unwrap: ' + Math.round(ev.rotation) + '° OK';
+                        }
+                        curRot = baseRot + ev.rotation;
+                        mRot.textContent = ev.rotation.toFixed(1) + '°';
+                        mRotRange.textContent = Math.round(minRot) + '° / ' + Math.round(maxRot) + '°';
+                        renderDial();
+                    } else {
+                        prevRot = null;
+                        pushLog(ev.type, 'rot=' + ev.rotation.toFixed(1) + '°');
+                    }
+                });
+            }
+
+            // Multi-tap & pointers:0 Press pad
+            var tapMc = ctx.createManager(tapPad, { touchAction: 'manipulation' });
+            var triple = tapMc.add(new Hammer.Tap({ event: 'tripletap', taps: 3, posThreshold: 30 }));
+            var dbl = tapMc.add(new Hammer.Tap({ event: 'doubletap', taps: 2, posThreshold: 30 }));
+            var single = tapMc.add(new Hammer.Tap({ event: 'tap', posThreshold: 30 }));
+            var twoF = tapMc.add(new Hammer.Tap({ event: 'twofingertap', pointers: 2, posThreshold: 40 }));
+            var threeF = tapMc.add(new Hammer.Tap({ event: 'threefingertap', pointers: 3, posThreshold: 50 }));
+            var press = tapMc.add(new Hammer.Press({ pointers: 0, time: 350, threshold: 15 }));
+
+            triple.recognizeWith([dbl, single]);
+            dbl.recognizeWith(single);
+            dbl.requireFailure(triple);
+            single.requireFailure([triple, dbl]);
+            // Keep 2f/3f tap mutually independent of 1f tap
+            threeF.recognizeWith([twoF, press]);
+            twoF.requireFailure(threeF);
+
+            var counts = { tap: 0, doubletap: 0, tripletap: 0, twofingertap: 0, threefingertap: 0, press: 0, pressup: 0 };
+            tapMc.on('tap doubletap tripletap twofingertap threefingertap press pressup', function(ev) {
+                counts[ev.type]++;
+                document.getElementById('cTap').textContent = counts.tap;
+                document.getElementById('cDbl').textContent = counts.doubletap;
+                document.getElementById('cTrp').textContent = counts.tripletap;
+                document.getElementById('c2f').textContent = counts.twofingertap;
+                document.getElementById('c3f').textContent = counts.threefingertap;
+                document.getElementById('cPress').textContent = counts.press + ' / ' + counts.pressup;
+                document.getElementById('tapLast').textContent = ev.type;
+                document.getElementById('tapSub').textContent = 'maxPointers=' + ev.maxPointers + ' tapCount=' + (ev.tapCount || '-') + ' dt=' + Math.round(ev.deltaTime) + 'ms';
+                pushLog(ev.type, 'maxPtrs=' + ev.maxPointers + ' tapCount=' + (ev.tapCount || '-'));
+            });
+
+            optPtrsZero.addEventListener('change', mountDial);
+            optHandoff.addEventListener('change', mountDial);
+            document.getElementById('resetDial').addEventListener('click', resetDial);
+            document.getElementById('clearLog').addEventListener('click', function() { logStream.replaceChildren(); });
+
+            resetDial();
+            mountDial();
+        });
+    </script>
+</body>
+</html>

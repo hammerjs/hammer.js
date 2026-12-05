@@ -1,213 +1,369 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1, maximum-scale=1">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <link rel="stylesheet" href="assets/style.css">
-    <title>Hammer.js</title>
-
+    <title>Visual Transform Sandbox</title>
     <style>
-
-        html, body {
+        .stage-wrap {
+            position: relative;
+            flex: 1;
+            min-height: 0;
             overflow: hidden;
-            margin: 0;
+            perspective: 500px;
+            background:
+                radial-gradient(circle at 1px 1px, var(--border) 1px, transparent 0) 0 0 / 28px 28px,
+                var(--bg);
+            touch-action: none;
+            -webkit-user-select: none;
+            user-select: none;
+            -webkit-touch-callout: none;
         }
-
-        body {
-            -webkit-perspective: 500;
-            -moz-perspective: 500;
-            perspective: 500;
-        }
-
-        .animate {
-            -webkit-transition: all .3s;
-            -moz-transition: all .3s;
-            transition: all .3s;
-        }
-
         #hit {
-            padding: 10px;
-        }
-
-        #log {
             position: absolute;
-            padding: 10px;
+            top: 0;
+            left: 0;
+            width: 170px;
+            height: 170px;
+            padding: 12px;
+            border-radius: 18px;
+            background: linear-gradient(135deg, #10b981, #059669);
+            color: #fff;
+            font: 700 12px/1.4 var(--mono);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            box-shadow: 0 12px 30px rgba(16, 185, 129, 0.35);
+            will-change: transform;
         }
-
+        #hit.pressed {
+            background: linear-gradient(135deg, #8b5cf6, #6d28d9);
+            box-shadow: 0 0 0 6px rgba(139, 92, 246, 0.35), 0 14px 34px rgba(109, 40, 217, 0.4);
+        }
+        #hit.animate {
+            transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s ease;
+        }
+        .hud {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            right: 10px;
+            display: flex;
+            justify-content: space-between;
+            gap: 8px;
+            pointer-events: none;
+            z-index: 20;
+        }
+        .hud-box {
+            background: color-mix(in srgb, var(--surface) 88%, transparent);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 6px 10px;
+            font: 600 11.5px/1.45 var(--mono);
+            max-width: 58%;
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+        }
+        .hud-log {
+            max-height: 112px;
+            overflow: hidden;
+            text-align: right;
+            color: var(--text-muted);
+        }
+        .subbar {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            padding: 6px 12px calc(6px + env(safe-area-inset-bottom));
+            background: var(--surface);
+            border-top: 1px solid var(--border);
+            touch-action: manipulation;
+        }
     </style>
 </head>
-<body>
+<body class="full-viewport">
+    <div class="stage-wrap" id="stage">
+        <div class="hud">
+            <div class="hud-box" id="hudStats">Ready</div>
+            <div class="hud-box hud-log" id="log"></div>
+        </div>
+        <div id="hit">
+            <span id="hitGesture" style="font-size: 15px;">Drag / Pinch / Tap</span>
+            <span id="hitMeta" style="opacity: 0.92;"></span>
+        </div>
+    </div>
+    <div class="subbar">
+        <label class="chip"><input type="checkbox" id="optSnap" checked> Snap back on release</label>
+        <label class="chip"><input type="checkbox" id="optWholeStage"> Target full stage</label>
+        <button class="btn sm" type="button" id="resetBtn">Recenter</button>
+        <button class="btn sm" type="button" id="clearBtn">Clear log</button>
+    </div>
 
-<div id="log"></div>
-<div id="hit" style="background: #42d692; width: 150px; height: 150px;"></div>
+    <script src="assets/manual_common.js"></script>
+    <script>
+        ManualHarness.ready({ title: 'Visual Transform Sandbox' }, function(Hammer, ctx) {
+            var stage = document.getElementById('stage');
+            var el = document.getElementById('hit');
+            var hitGesture = document.getElementById('hitGesture');
+            var hitMeta = document.getElementById('hitMeta');
+            var hudStats = document.getElementById('hudStats');
+            var logEl = document.getElementById('log');
+            var optSnap = document.getElementById('optSnap');
+            var optWholeStage = document.getElementById('optWholeStage');
 
+            var overlay = ManualHarness.attachPointerOverlay(stage);
+            var startX = 0;
+            var startY = 0;
+            var baseX = 0;
+            var baseY = 0;
+            var baseScale = 1;
+            var baseAngle = 0;
+            var ticking = false;
+            var timer = null;
+            var mc = null;
+            var anchor = null;
+            var logLines = [];
+            var transform = { x: 0, y: 0, scale: 1, angle: 0, rx: 0, ry: 0, rz: 0 };
 
-<script src="../../hammer.js"></script>
-<script>
+            function computeCenter() {
+                startX = Math.round((stage.clientWidth - el.offsetWidth) / 2);
+                startY = Math.round((stage.clientHeight - el.offsetHeight) / 2);
+            }
 
-    var reqAnimationFrame = (function () {
-        return window[Hammer.prefixed(window, 'requestAnimationFrame')] || function (callback) {
-            window.setTimeout(callback, 1000 / 60);
-        };
-    })();
+            function logEvent(str) {
+                if (logLines[0] === str) { return; }
+                logLines.unshift(str);
+                if (logLines.length > 7) { logLines.length = 7; }
+                logEl.textContent = logLines.join('\n');
+            }
 
-    var log = document.querySelector("#log");
-    var el = document.querySelector("#hit");
+            function updateElementTransform() {
+                var value = [
+                    'translate3d(' + transform.x.toFixed(1) + 'px, ' + transform.y.toFixed(1) + 'px, 0)',
+                    'scale(' + transform.scale.toFixed(3) + ')',
+                    'rotate3d(' + transform.rx + ',' + transform.ry + ',' + transform.rz + ',' + transform.angle.toFixed(1) + 'deg)'
+                ].join(' ');
+                el.style.transform = value;
+                hitMeta.textContent =
+                    'xy: ' + Math.round(transform.x - startX) + ',' + Math.round(transform.y - startY) + '\n' +
+                    'scale: ' + transform.scale.toFixed(2) + 'x\n' +
+                    'rot: ' + Math.round(transform.angle) + '°';
+                ticking = false;
+            }
 
-    var START_X = Math.round((window.innerWidth - el.offsetWidth) / 2);
-    var START_Y = Math.round((window.innerHeight - el.offsetHeight) / 2);
+            function requestElementUpdate() {
+                if (!ticking) {
+                    requestAnimationFrame(updateElementTransform);
+                    ticking = true;
+                }
+            }
 
-    var ticking = false;
-    var transform;
-    var timer;
+            function resetElement() {
+                clearTimeout(timer);
+                el.classList.remove('pressed');
+                el.classList.add('animate');
+                transform = { x: startX, y: startY, scale: 1, angle: 0, rx: 0, ry: 0, rz: 0 };
+                baseX = startX;
+                baseY = startY;
+                baseScale = 1;
+                baseAngle = 0;
+                hitGesture.textContent = 'Drag / Pinch / Tap';
+                requestElementUpdate();
+            }
 
-    var mc = new Hammer.Manager(el);
+            function mount() {
+                if (mc) { mc.destroy(); }
+                var target = optWholeStage.checked ? stage : el;
+                mc = ctx.createManager(target, { touchAction: 'none' });
 
-    var qs = mc.add(new Hammer.QuickScale());
-    mc.add(new Hammer.Pan({ threshold: 0, pointers: 0 })).requireFailure(qs);
+                var qs = mc.add(new Hammer.QuickScale({ enable: true }));
+                var pan = mc.add(new Hammer.Pan({ threshold: 0, pointers: 0 }));
+                var swipe = mc.add(new Hammer.Swipe());
+                var rotate = mc.add(new Hammer.Rotate({ threshold: 0, pointers: 0 }));
+                var pinch = mc.add(new Hammer.Pinch({ threshold: 0, pointers: 0 }));
+                var dbl = mc.add(new Hammer.Tap({ event: 'doubletap', taps: 2 }));
+                var tap = mc.add(new Hammer.Tap());
+                var press = mc.add(new Hammer.Press({ time: 350 }));
 
-    mc.add(new Hammer.Swipe()).recognizeWith(mc.get('pan'));
-    mc.add(new Hammer.Rotate({ threshold: 0 })).recognizeWith(mc.get('pan'));
-    mc.add(new Hammer.Pinch({ threshold: 0 })).recognizeWith([mc.get('pan'), mc.get('rotate')]);
+                pan.requireFailure(qs);
+                press.requireFailure(qs);
+                swipe.recognizeWith(pan);
+                rotate.recognizeWith(pan);
+                pinch.recognizeWith([pan, rotate]);
+                dbl.recognizeWith(tap);
 
-    mc.add(new Hammer.Tap({ event: 'doubletap', taps: 2 }));
-    mc.add(new Hammer.Tap());
+                var pendingAnim = false;
 
-    mc.on("panstart panmove", onPan);
-    mc.on("rotatestart rotatemove", onRotate);
-    mc.on("pinchstart pinchmove", onPinch);
-    mc.on("quickscalestart quickscalemove", onPinch);
-    mc.on("swipe", onSwipe);
-    mc.on("tap", onTap);
-    mc.on("doubletap", onDoubleTap);
+                mc.on('hammer.input', function(ev) {
+                    var info = ctx.touchActionInfo(mc);
+                    hudStats.textContent =
+                        ctx.driverName(mc) + ' · ' + (ev.pointerType || '—') + '\n' +
+                        'ptrs: ' + ev.pointers.length + ' (max ' + ev.maxPointers + ') · ta: ' + info.actions + '\n' +
+                        'v: ' + ev.velocityX.toFixed(2) + ', ' + ev.velocityY.toFixed(2);
 
-    mc.on("hammer.input", function(ev) {
-        if(ev.isFinal) {
+                    if (ev.isFirst) {
+                        clearTimeout(timer);
+                        pendingAnim = false;
+                        el.classList.remove('animate');
+                    }
+
+                    if (ev.isFinal) {
+                        anchor = null;
+                        overlay.clear();
+                        el.classList.remove('pressed');
+                        if (optSnap.checked) {
+                            setTimeout(function() {
+                                if (!pendingAnim) { resetElement(); }
+                            }, 0);
+                        } else {
+                            baseX = transform.x;
+                            baseY = transform.y;
+                            baseScale = transform.scale;
+                            baseAngle = transform.angle;
+                        }
+                    } else {
+                        overlay.draw({
+                            pointers: ev.pointers,
+                            center: ev.center,
+                            vx: ev.velocityX,
+                            vy: ev.velocityY,
+                            anchor: anchor
+                        });
+                    }
+                });
+
+                mc.on('panstart panmove', function(ev) {
+                    if (ev.type === 'panstart') {
+                        baseX = transform.x;
+                        baseY = transform.y;
+                    }
+                    el.classList.remove('animate');
+                    transform.x = baseX + ev.deltaX;
+                    transform.y = baseY + ev.deltaY;
+                    hitGesture.textContent = ev.type;
+                    requestElementUpdate();
+                    logEvent(ev.type);
+                });
+
+                mc.on('pinchstart pinchmove quickscalestart quickscalemove quickscalecancel', function(ev) {
+                    if (ev.type === 'quickscalecancel') {
+                        anchor = null;
+                        logEvent('quickscalecancel');
+                        return;
+                    }
+                    if (ev.type === 'pinchstart' || ev.type === 'quickscalestart') {
+                        baseScale = transform.scale || 1;
+                        if (ev.type === 'quickscalestart') {
+                            anchor = { x: ev.center.x, y: ev.center.y };
+                        }
+                    }
+                    el.classList.remove('animate');
+                    transform.scale = Math.max(0.25, Math.min(5, baseScale * ev.scale));
+                    hitGesture.textContent = ev.type;
+                    requestElementUpdate();
+                    logEvent(ev.type + ' ' + ev.scale.toFixed(2) + 'x');
+                });
+
+                mc.on('rotatestart rotatemove', function(ev) {
+                    if (ev.type === 'rotatestart') {
+                        baseAngle = transform.angle || 0;
+                    }
+                    el.classList.remove('animate');
+                    transform.rx = 0;
+                    transform.ry = 0;
+                    transform.rz = 1;
+                    transform.angle = baseAngle + ev.rotation;
+                    hitGesture.textContent = 'rotate ' + Math.round(ev.rotation) + '°';
+                    requestElementUpdate();
+                    logEvent(ev.type);
+                });
+
+                mc.on('press pressup', function(ev) {
+                    el.classList.toggle('pressed', ev.type === 'press');
+                    hitGesture.textContent = ev.type;
+                    logEvent(ev.type);
+                });
+
+                mc.on('swipe', function(ev) {
+                    pendingAnim = true;
+                    el.classList.add('animate');
+                    var angle = 48;
+                    transform.ry = (ev.direction & Hammer.DIRECTION_HORIZONTAL) ? 1 : 0;
+                    transform.rx = (ev.direction & Hammer.DIRECTION_VERTICAL) ? 1 : 0;
+                    transform.rz = 0;
+                    transform.angle = (ev.direction & (Hammer.DIRECTION_RIGHT | Hammer.DIRECTION_UP)) ? angle : -angle;
+                    hitGesture.textContent = 'swipe ' + ctx.formatDir(ev.direction);
+                    clearTimeout(timer);
+                    timer = setTimeout(function() {
+                        pendingAnim = false;
+                        if (optSnap.checked) {
+                            resetElement();
+                        } else {
+                            transform.rx = transform.ry = 0;
+                            transform.rz = 1;
+                            transform.angle = baseAngle;
+                            requestElementUpdate();
+                        }
+                    }, 340);
+                    requestElementUpdate();
+                    logEvent('swipe ' + ctx.formatDir(ev.direction));
+                });
+
+                mc.on('tap doubletap', function(ev) {
+                    pendingAnim = true;
+                    el.classList.add('animate');
+                    transform.rx = 1;
+                    transform.ry = 0;
+                    transform.rz = 0;
+                    transform.angle = ev.type === 'doubletap' ? 70 : 25;
+                    hitGesture.textContent = ev.type + (ev.tapCount ? ' (' + ev.tapCount + ')' : '');
+                    clearTimeout(timer);
+                    timer = setTimeout(function() {
+                        pendingAnim = false;
+                        if (optSnap.checked) {
+                            resetElement();
+                        } else {
+                            transform.rx = 0;
+                            transform.rz = 1;
+                            transform.angle = baseAngle;
+                            requestElementUpdate();
+                        }
+                    }, ev.type === 'doubletap' ? 420 : 220);
+                    requestElementUpdate();
+                    logEvent(ev.type);
+                });
+
+                hudStats.textContent = ctx.driverName(mc) + ' · target: ' + (optWholeStage.checked ? 'stage' : '#hit');
+            }
+
+            computeCenter();
             resetElement();
-        }
-    });
+            mount();
 
+            window.addEventListener('resize', function() {
+                var prevX = startX;
+                var prevY = startY;
+                computeCenter();
+                if (optSnap.checked) {
+                    resetElement();
+                } else {
+                    transform.x += startX - prevX;
+                    transform.y += startY - prevY;
+                    baseX = transform.x;
+                    baseY = transform.y;
+                    requestElementUpdate();
+                }
+            });
 
-    function resetElement() {
-        el.className = 'animate';
-        transform = {
-            translate: { x: START_X, y: START_Y },
-            scale: 1,
-            angle: 0,
-            rx: 0,
-            ry: 0,
-            rz: 0
-        };
-
-        requestElementUpdate();
-
-        if (log.textContent.length > 2000) {
-            log.textContent = log.textContent.substring(0, 2000) + "...";
-        }
-    }
-
-    function updateElementTransform() {
-        var value = [
-                    'translate3d(' + transform.translate.x + 'px, ' + transform.translate.y + 'px, 0)',
-                    'scale(' + transform.scale + ', ' + transform.scale + ')',
-                    'rotate3d('+ transform.rx +','+ transform.ry +','+ transform.rz +','+  transform.angle + 'deg)'
-        ];
-
-        value = value.join(" ");
-        el.textContent = value;
-        el.style.webkitTransform = value;
-        el.style.mozTransform = value;
-        el.style.transform = value;
-        ticking = false;
-    }
-
-    function requestElementUpdate() {
-        if(!ticking) {
-            reqAnimationFrame(updateElementTransform);
-            ticking = true;
-        }
-    }
-
-    function logEvent(str) {
-        //log.insertBefore(document.createTextNode(str +"\n"), log.firstChild);
-    }
-
-    function onPan(ev) {
-        el.className = '';
-        transform.translate = {
-            x: START_X + ev.deltaX,
-            y: START_Y + ev.deltaY
-        };
-
-        requestElementUpdate();
-        logEvent(ev.type);
-    }
-
-    var initScale = 1;
-    function onPinch(ev) {
-        if(ev.type == 'pinchstart' || ev.type == 'quickscalestart') {
-            initScale = transform.scale || 1;
-        }
-
-        el.className = '';
-        transform.scale = initScale * ev.scale;
-
-        requestElementUpdate();
-        logEvent(ev.type);
-    }
-
-    var initAngle = 0;
-    function onRotate(ev) {
-        if(ev.type == 'rotatestart') {
-            initAngle = transform.angle || 0;
-        }
-
-        el.className = '';
-        transform.rz = 1;
-        transform.angle = initAngle + ev.rotation;
-        requestElementUpdate();
-        logEvent(ev.type);
-    }
-
-    function onSwipe(ev) {
-        var angle = 50;
-        transform.ry = (ev.direction & Hammer.DIRECTION_HORIZONTAL) ? 1 : 0;
-        transform.rx = (ev.direction & Hammer.DIRECTION_VERTICAL) ? 1 : 0;
-        transform.angle = (ev.direction & (Hammer.DIRECTION_RIGHT | Hammer.DIRECTION_UP)) ? angle : -angle;
-
-        clearTimeout(timer);
-        timer = setTimeout(function () {
-            resetElement();
-        }, 300);
-        requestElementUpdate();
-        logEvent(ev.type);
-    }
-
-    function onTap(ev) {
-        transform.rx = 1;
-        transform.angle = 25;
-
-        clearTimeout(timer);
-        timer = setTimeout(function () {
-            resetElement();
-        }, 200);
-        requestElementUpdate();
-        logEvent(ev.type);
-    }
-
-    function onDoubleTap(ev) {
-        transform.rx = 1;
-        transform.angle = 80;
-
-        clearTimeout(timer);
-        timer = setTimeout(function () {
-            resetElement();
-        }, 500);
-        requestElementUpdate();
-        logEvent(ev.type);
-    }
-
-    resetElement();
-
-</script>
+            optWholeStage.addEventListener('change', mount);
+            document.getElementById('resetBtn').addEventListener('click', resetElement);
+            document.getElementById('clearBtn').addEventListener('click', function() {
+                logLines = [];
+                logEl.textContent = '';
+            });
+        });
+    </script>
 </body>
 </html>

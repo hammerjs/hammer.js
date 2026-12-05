@@ -1,34 +1,183 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1, maximum-scale=1">
-    <meta name="msapplication-tap-highlight" content="no"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <link rel="stylesheet" href="assets/style.css">
-    <title>Hammer.js</title>
+    <title>Raw Input &amp; Stylus Inspector</title>
+    <style>
+        #hit {
+            height: min(44dvh, 320px);
+            display: grid;
+            place-items: center;
+            text-align: center;
+        }
+    </style>
 </head>
 <body>
-    <div class="container">
-        <div id="hit" class="bg1" style="padding: 30px; height: 200px;">
-        </div>
+    <main class="container">
+        <p class="page-lead">
+            Inspect raw <code>hammer.input</code> frames, multi-touch pointer IDs, Apple Pencil / S Pen <code>pressure</code> &amp; <code>tiltX/Y</code>,
+            barrel button chord <code>buttons</code> bitmasks, <code>getCoalescedEvents()</code> dots (amber), and velocity vectors (purple).
+        </p>
 
-        <pre id="debug" style="overflow:hidden; background: #eee; padding: 15px;"></pre>
+        <section class="card">
+            <div class="row between" style="margin-bottom: 8px;">
+                <div class="row">
+                    <label class="chip"><input type="checkbox" id="ptTouch" checked> touch</label>
+                    <label class="chip"><input type="checkbox" id="ptPen" checked> pen</label>
+                    <label class="chip"><input type="checkbox" id="ptMouse" checked> mouse</label>
+                    <label class="chip"><input type="checkbox" id="optPause"> Pause log</label>
+                </div>
+                <div class="row">
+                    <button class="btn sm" type="button" id="copyBtn">Copy JSON</button>
+                    <button class="btn sm" type="button" id="clearBtn">Clear</button>
+                </div>
+            </div>
 
-        <pre id="log" style="overflow:hidden;"></pre>
-    </div>
-    <script src="../../hammer.js"></script>
+            <div id="hit" class="hit-pad">
+                <div style="pointer-events: none; color: var(--text-muted); font-weight: 600;">
+                    Touch, multi-touch, mouse, or stylus here
+                </div>
+            </div>
+
+            <div class="metrics">
+                <div class="metric"><span class="label">srcEvent</span><span class="val" id="mSrc">—</span></div>
+                <div class="metric"><span class="label">pointerType</span><span class="val" id="mPtrType">—</span></div>
+                <div class="metric"><span class="label">ptrs / max</span><span class="val" id="mPtrs">0 / 0</span></div>
+                <div class="metric"><span class="label">delta (x, y)</span><span class="val" id="mDelta">0, 0</span></div>
+                <div class="metric"><span class="label">scale / rot</span><span class="val" id="mSr">1.00 / 0°</span></div>
+                <div class="metric"><span class="label">pressure / tilt</span><span class="val" id="mPen">—</span></div>
+            </div>
+
+            <pre id="debug" style="margin-top: 8px;">Waiting for hammer.input…</pre>
+        </section>
+
+        <section class="card">
+            <h2 style="margin-bottom: 8px;">Raw Frame Timeline (latest 100)</h2>
+            <div class="event-stream" id="log"></div>
+        </section>
+    </main>
+
+    <script src="assets/manual_common.js"></script>
     <script>
-        var el = document.querySelector('#hit');
-        var log = document.querySelector("#log");
-        var debug = document.querySelector("#debug");
+        ManualHarness.ready({ title: 'Raw Input & Stylus Inspector' }, function(Hammer, ctx) {
+            var h = ManualHarness.h;
+            var el = document.getElementById('hit');
+            var log = document.getElementById('log');
+            var debug = document.getElementById('debug');
+            var overlay = ManualHarness.attachPointerOverlay(el);
 
-        var mc = new Hammer(el);
-        mc.get('pinch').set({ enable: true });
+            var ptTouch = document.getElementById('ptTouch');
+            var ptPen = document.getElementById('ptPen');
+            var ptMouse = document.getElementById('ptMouse');
+            var optPause = document.getElementById('optPause');
 
-        mc.on("hammer.input", function(ev) {
-            debug.textContent = [ev.srcEvent.type, ev.pointers.length, ev.isFinal, ev.deltaX, ev.deltaY].join('\n');
+            var history = [];
+            var mc = ctx.createManager(el, {
+                touchAction: 'none',
+                recognizers: [
+                    [Hammer.Pan, { direction: Hammer.DIRECTION_ALL, pointers: 0 }],
+                    [Hammer.Pinch, { enable: true, pointers: 0 }, ['pan']],
+                    [Hammer.Rotate, { enable: true, pointers: 0 }, ['pan', 'pinch']]
+                ]
+            });
+
+            function syncFilter() {
+                var types = [];
+                if (ptTouch.checked) { types.push('touch'); }
+                if (ptPen.checked) { types.push('pen'); }
+                if (ptMouse.checked) { types.push('mouse'); }
+                mc.set({ pointerTypes: types });
+            }
+            [ptTouch, ptPen, ptMouse].forEach(function(cb) { cb.addEventListener('change', syncFilter); });
+
+            mc.on('hammer.input', function(ev) {
+                var src = ev.srcEvent || {};
+                var coal = [];
+                var coalCount = 0;
+                if (typeof src.getCoalescedEvents === 'function') {
+                    var list = src.getCoalescedEvents();
+                    coalCount = list ? list.length : 0;
+                    for (var i = 0; i < coalCount; i++) {
+                        coal.push({ x: list[i].clientX, y: list[i].clientY });
+                    }
+                }
+
+                if (ev.isFinal) {
+                    overlay.clear();
+                } else {
+                    overlay.draw({
+                        pointers: ev.pointers,
+                        center: ev.center,
+                        vx: ev.velocityX,
+                        vy: ev.velocityY,
+                        coalesced: coal
+                    });
+                }
+
+                var primary = ev.pointers[0] || src;
+                var pressure = typeof primary.pressure === 'number' ? primary.pressure.toFixed(2) : (typeof primary.force === 'number' ? primary.force.toFixed(2) : '—');
+                var tilt = (typeof primary.tiltX === 'number') ? (primary.tiltX + '°,' + primary.tiltY + '°') : '—';
+
+                document.getElementById('mSrc').textContent = src.type || '—';
+                document.getElementById('mPtrType').textContent = ev.pointerType + (src.buttons !== undefined ? ' b=' + src.buttons : '');
+                document.getElementById('mPtrs').textContent = ev.pointers.length + ' / ' + ev.maxPointers;
+                document.getElementById('mDelta').textContent = Math.round(ev.deltaX) + ', ' + Math.round(ev.deltaY);
+                document.getElementById('mSr').textContent = ev.scale.toFixed(2) + ' / ' + Math.round(ev.rotation) + '°';
+                document.getElementById('mPen').textContent = pressure + ' / ' + tilt;
+
+                var ptrSummary = ev.pointers.map(function(p) {
+                    var id = p.pointerId !== undefined ? p.pointerId : p.identifier;
+                    return '#' + id + '(' + Math.round(p.clientX) + ',' + Math.round(p.clientY) +
+                        (p.isPrimary ? ' primary' : '') + ')';
+                }).join('  ');
+
+                debug.textContent =
+                    'driver: ' + ctx.driverName(mc) + ' | eventType: ' + ctx.formatEventType(ev.eventType) +
+                    ' | isFirst: ' + ev.isFirst + ' | isFinal: ' + ev.isFinal + ' | trusted: ' + Boolean(src.isTrusted) + '\n' +
+                    'center: (' + ev.center.x.toFixed(1) + ', ' + ev.center.y.toFixed(1) + ') | dist: ' + ev.distance.toFixed(1) +
+                    ' | angle: ' + ev.angle.toFixed(1) + '° | dt: ' + Math.round(ev.deltaTime) + 'ms | hwTs: ' + (src.timeStamp ? src.timeStamp.toFixed(1) : '0') + '\n' +
+                    'vel: (' + ev.velocityX.toFixed(2) + ', ' + ev.velocityY.toFixed(2) + ') | overall: ' + ev.overallVelocity.toFixed(2) +
+                    ' | coalesced: ' + coalCount + ' | cancelable: ' + src.cancelable + ' | defaultPrevented: ' + src.defaultPrevented + '\n' +
+                    'pointers: ' + (ptrSummary || '(none)');
+
+                if (optPause.checked) { return; }
+
+                var serialized = ctx.serializeEvent(ev);
+                serialized.coalescedCount = coalCount;
+                history.unshift(serialized);
+                if (history.length > 100) { history.length = 100; }
+
+                var etName = ctx.formatEventType(ev.eventType);
+                var row = h('div', { className: 'event-row' }, [
+                    h('span', { className: 'event-tag ' + (etName === 'CANCEL' ? 'tag-cancel' : 'tag-pan'), text: etName + ' ' + (src.type || '') }),
+                    h('span', {
+                        className: 'event-meta',
+                        text: ev.pointerType + ' p=' + ev.pointers.length + ' d=(' + Math.round(ev.deltaX) + ',' + Math.round(ev.deltaY) + ') v=(' + ev.velocityX.toFixed(2) + ',' + ev.velocityY.toFixed(2) + ')' + (coalCount > 1 ? ' c=' + coalCount : '')
+                    }),
+                    h('span', { className: 'event-time', text: Math.round(ev.deltaTime) + 'ms' })
+                ]);
+                log.insertBefore(row, log.firstChild);
+                while (log.children.length > 100) {
+                    log.removeChild(log.lastChild);
+                }
+            });
+
+            document.getElementById('clearBtn').addEventListener('click', function() {
+                history = [];
+                log.replaceChildren();
+            });
+            document.getElementById('copyBtn').addEventListener('click', function() {
+                ManualHarness.copyText(JSON.stringify({
+                    version: Hammer.VERSION,
+                    bundle: ctx.bundle,
+                    driver: ctx.driverName(mc),
+                    userAgent: navigator.userAgent,
+                    frames: history
+                }, null, 2), 'Raw input JSON');
+            });
         });
-
     </script>
 </body>
 </html>

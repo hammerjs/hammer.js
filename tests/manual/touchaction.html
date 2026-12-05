@@ -1,91 +1,221 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <meta name="viewport" content="width=device-width">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <link rel="stylesheet" href="assets/style.css">
-    <title>Hammer.js</title>
-
+    <title>Touch-Action &amp; Scroll Matrix</title>
     <style>
-        .tester {
-            margin: 20px 0;
-            padding: 10px;
-            height: 200px;
+        .ta-scroller {
+            height: 150px;
+            overflow: auto;
+            border: 2px solid var(--border);
+            border-radius: var(--radius-sm);
+            background: var(--surface-subtle);
+            overscroll-behavior: contain;
+        }
+        .ta-inner {
+            width: 1400px;
+            height: 460px;
+            padding: 12px;
+            background:
+                repeating-linear-gradient(90deg, transparent 0, transparent 78px, rgba(37, 99, 235, 0.12) 78px, rgba(37, 99, 235, 0.12) 80px),
+                repeating-linear-gradient(0deg, transparent 0, transparent 58px, rgba(16, 185, 129, 0.12) 58px, rgba(16, 185, 129, 0.12) 60px);
+        }
+        .ta-sticky {
+            position: sticky;
+            top: 8px;
+            left: 8px;
+            max-width: calc(100vw - 88px);
+            display: inline-flex;
+            flex-direction: column;
+            gap: 4px;
+            padding: 8px 10px;
+            border-radius: var(--radius-sm);
+            background: color-mix(in srgb, var(--surface) 92%, transparent);
+            border: 1px solid var(--border);
+            font: 600 12px/1.35 var(--mono);
+            pointer-events: none;
+        }
+        .ta-events {
+            color: var(--accent);
+            white-space: nowrap;
             overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 280px;
         }
-
-        .scroll-space {
-            height: 9000px;
+        .page-ruler {
+            margin-top: 16px;
         }
-
-        #native, #no-native {
-            color: #fff;
-            font-weight: bold;
-            font-size: 1.1em;
-            padding: 10px 20px;
-            display: none;
-            margin: 25px 0;
+        .page-ruler-row {
+            padding: 20px 14px;
+            margin: 8px 0;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            background: var(--surface);
+            font: 600 12.5px var(--mono);
+            color: var(--text-muted);
         }
-
-        .show {
-            display: block !important;
-        }
-
     </style>
 </head>
 <body>
+    <main class="container">
+        <p class="page-lead">
+            Compare native CSS <code>touch-action</code> vs JS fallback across all 2.1.0 tokens. Each box overflows <strong>both horizontally and vertically</strong>
+            so you can test X-scroll, Y-scroll, 2-finger pinch-zoom, and Hammer gestures directly on iOS &amp; Android.
+        </p>
 
-    <div class="container">
-        <p>Hammer provides a <a href="../../src/touchaction.js">kind of polyfill</a>
-            for the browsers that don't support the <a href="https://www.w3.org/TR/pointerevents/#the-touch-action-css-property">touch-action</a> property.</p>
+        <section class="card" id="supportBanner"></section>
 
-        <div id="native" class="green">Your browser has support for the touch-action property!</div>
-        <div id="no-native" class="red">Your browser doesn't support the touch-action property,
-            so we use the polyfill.</div>
+        <!-- Dynamic iOS WebKit rAF toggle -->
+        <section class="card">
+            <div class="row between" style="margin-bottom: 6px;">
+                <h2 style="margin: 0;">Dynamic Runtime Toggle (iOS WebKit rAF Flush)</h2>
+                <span class="pill info" id="dynMeta">manipulation</span>
+            </div>
+            <p class="hint">
+                Switch <code>touchAction</code> live and immediately try dragging inside the box (without tapping elsewhere first).
+                Verifies the <code>requestAnimationFrame</code> event-region flush on iOS Safari.
+            </p>
+            <div class="row" style="margin-bottom: 8px;" id="dynBtns">
+                <button class="btn sm active" type="button" data-ta="manipulation">manipulation</button>
+                <button class="btn sm" type="button" data-ta="pan-y pinch-zoom">pan-y pinch-zoom</button>
+                <button class="btn sm" type="button" data-ta="pan-x pinch-zoom">pan-x pinch-zoom</button>
+                <button class="btn sm" type="button" data-ta="none">none</button>
+                <button class="btn sm" type="button" data-ta="auto">auto</button>
+            </div>
+            <div class="ta-scroller" id="dynBox">
+                <div class="ta-inner">
+                    <div class="ta-sticky">
+                        <span id="dynScroll">scroll: (0, 0)</span>
+                        <span class="ta-events" id="dynEv">events: —</span>
+                    </div>
+                </div>
+            </div>
+        </section>
 
-        <h2>touch-action: auto</h2>
-        <p>Should prevent nothing.</p>
-        <div class="tester azure" id="auto"></div>
+        <div id="matrix"></div>
 
-        <h2>touch-action: pan-y</h2>
-        <p>Should prevent scrolling on horizontal movement. This is set by default when creating a Hammer instance.</p>
-        <div class="tester azure" id="pan-y"></div>
+        <div class="page-ruler" id="pageRuler"></div>
+    </main>
 
-        <h2>touch-action: pan-x</h2>
-        <p>Should prevent scrolling on vertical movement.</p>
-        <div class="tester azure" id="pan-x"></div>
-
-        <h2>touch-action: pan-x pan-y</h2>
-        <p>Should <strong>not</strong> prevent any scrolling on any movement. Horizontal and vertical scrolling handled by the browser directly.</p>
-        <div class="tester azure" id="pan-x-pan-y"></div>
-
-        <h2>touch-action: none</h2>
-        <p>Should prevent all.</p>
-        <div class="tester azure" id="none"></div>
-    </div>
-    <script src="../../hammer.js"></script>
+    <script src="assets/manual_common.js"></script>
     <script>
-        var support = Hammer.prefixed(document.body.style, 'touchAction');
-        document.getElementById(support ? 'native' : 'no-native').className += ' show';
+        var CASES = [
+            { ta: 'auto', desc: 'Browser handles X scroll, Y scroll, and pinch-zoom freely.' },
+            { ta: 'manipulation', desc: 'Allows panning & pinch-zoom; suppresses double-tap-to-zoom delay.' },
+            { ta: 'compute', desc: 'Default Hammer computed value (horizontal Pan/Swipe → pan-y pinch-zoom when supported).' },
+            { ta: 'pan-y', desc: 'Allows vertical scroll; Hammer owns horizontal pan.' },
+            { ta: 'pan-y pinch-zoom', desc: 'Allows vertical scroll AND native 2-finger pinch-zoom; Hammer owns horizontal pan.' },
+            { ta: 'pan-x', desc: 'Allows horizontal scroll; Hammer owns vertical pan.' },
+            { ta: 'pan-x pinch-zoom', desc: 'Allows horizontal scroll AND native 2-finger pinch-zoom; Hammer owns vertical pan.' },
+            { ta: 'pan-x pan-y', desc: 'Allows both X and Y scroll natively; disables double-tap zoom & pinch.' },
+            { ta: 'pinch-zoom', desc: 'Blocks 1-finger scrolling (Hammer owns pan); preserves native 2-finger pinch-zoom (2.1.0 R14).' },
+            { ta: 'none', desc: 'Blocks all native scrolling & zooming; Hammer handles every gesture.' }
+        ];
 
-        var touchActions = ['auto', 'pan-y', 'pan-x', 'pan-x pan-y', 'none'];
-        Hammer.each(touchActions, function(touchAction) {
-            var el = document.getElementById(touchAction.replace(" ", "-"));
+        ManualHarness.ready({ title: 'Touch-Action & Scroll Matrix' }, function(Hammer, ctx) {
+            var h = ManualHarness.h;
+            var nativeProp = Hammer.prefixed(document.body.style, 'touchAction');
+            var banner = document.getElementById('supportBanner');
+            banner.appendChild(h('div', { className: 'row between' }, [
+                h('div', {}, [
+                    h('h2', { text: nativeProp ? 'Native CSS touch-action supported (' + nativeProp + ')' : 'No native touch-action — JS polyfill active' }),
+                    h('p', { className: 'hint', style: { marginBottom: 0 }, text: 'See per-box pills below for exact CSS.supports(), appliedNative, listener passive-ness, and _touchFallback state.' })
+                ]),
+                h('span', { className: 'pill ' + (nativeProp ? 'ok' : 'warn'), text: nativeProp ? 'NATIVE' : 'POLYFILL' })
+            ]));
 
-            var mc = Hammer(el, {
-                touchAction: touchAction
+            // Dynamic toggle box
+            var dynBox = document.getElementById('dynBox');
+            var dynMeta = document.getElementById('dynMeta');
+            var dynScroll = document.getElementById('dynScroll');
+            var dynEv = document.getElementById('dynEv');
+            var dynLog = [];
+            var dynMc = ctx.createHammer(dynBox, { touchAction: 'manipulation' });
+            dynMc.get('pan').set({ direction: Hammer.DIRECTION_ALL });
+            dynMc.get('pinch').set({ enable: true });
+
+            function updateDynMeta() {
+                var info = ctx.touchActionInfo(dynMc);
+                dynMeta.textContent = info.actions + ' · ' + (info.appliedNative ? 'native' : 'polyfill') + ' · ' + info.passive + (info.fallback ? ' +fb' : '');
+            }
+            updateDynMeta();
+
+            dynBox.addEventListener('scroll', function() {
+                dynScroll.textContent = 'scroll: (' + Math.round(dynBox.scrollLeft) + ', ' + Math.round(dynBox.scrollTop) + ')';
+            }, { passive: true });
+            dynMc.on('panstart panend pancancel swipe pinchstart tap doubletap press', function(ev) {
+                dynLog.unshift(ev.type);
+                if (dynLog.length > 5) { dynLog.length = 5; }
+                dynEv.textContent = 'events: ' + dynLog.join(' · ');
             });
-            mc.get('pan').set({ direction: Hammer.DIRECTION_ALL });
-            mc.get('pinch').set({ enable: true });
-            mc.get('rotate').set({ enable: true });
 
-            mc.on("pan swipe rotate pinch tap doubletap press", function(ev) {
-                el.textContent = ev.type +" "+ el.textContent;
+            document.getElementById('dynBtns').addEventListener('click', function(e) {
+                var btn = e.target.closest('button[data-ta]');
+                if (!btn) { return; }
+                var val = btn.getAttribute('data-ta');
+                dynMc.set({ touchAction: val });
+                Array.prototype.forEach.call(document.querySelectorAll('#dynBtns button'), function(b) {
+                    b.classList.toggle('active', b === btn);
+                });
+                updateDynMeta();
             });
+
+            // Matrix cards
+            var matrix = document.getElementById('matrix');
+            CASES.forEach(function(item) {
+                var scrollLabel = h('span', { text: 'scroll: (0, 0)' });
+                var evLabel = h('span', { className: 'ta-events', text: 'events: —' });
+                var box = h('div', { className: 'ta-scroller' }, [
+                    h('div', { className: 'ta-inner' }, [
+                        h('div', { className: 'ta-sticky' }, [scrollLabel, evLabel])
+                    ])
+                ]);
+
+                var mc = ctx.createHammer(box, { touchAction: item.ta });
+                if (item.ta !== 'compute') {
+                    mc.get('pan').set({ direction: Hammer.DIRECTION_ALL });
+                    mc.get('pinch').set({ enable: true });
+                    mc.get('rotate').set({ enable: true });
+                }
+
+                var info = ctx.touchActionInfo(mc);
+                var cssOk = item.ta === 'compute'
+                    ? Boolean(window.CSS && CSS.supports && CSS.supports('touch-action', info.actions))
+                    : Boolean(window.CSS && CSS.supports && CSS.supports('touch-action', item.ta));
+
+                var recent = [];
+                mc.on('panstart panend pancancel swipe rotatestart pinchstart tap doubletap press', function(ev) {
+                    recent.unshift(ev.type);
+                    if (recent.length > 5) { recent.length = 5; }
+                    evLabel.textContent = 'events: ' + recent.join(' · ');
+                });
+
+                box.addEventListener('scroll', function() {
+                    scrollLabel.textContent = 'scroll: (' + Math.round(box.scrollLeft) + ', ' + Math.round(box.scrollTop) + ')';
+                }, { passive: true });
+
+                matrix.appendChild(h('section', { className: 'card' }, [
+                    h('div', { className: 'row between', style: { marginBottom: '4px' } }, [
+                        h('h2', { style: { margin: 0 }, text: 'touch-action: ' + item.ta }),
+                        h('div', { className: 'row' }, [
+                            h('span', { className: 'pill ' + (cssOk ? 'ok' : 'warn'), text: 'CSS.supports: ' + cssOk }),
+                            h('span', { className: 'pill ' + (info.appliedNative ? 'info' : 'warn'), text: (info.appliedNative ? 'native' : 'polyfill') + ': ' + info.actions }),
+                            h('span', { className: 'pill', text: info.passive + (info.fallback ? ' +fb' : '') })
+                        ])
+                    ]),
+                    h('p', { className: 'hint', text: item.desc }),
+                    box
+                ]));
+            });
+
+            // Page vertical scroll tail
+            var ruler = document.getElementById('pageRuler');
+            for (var i = 1; i <= 10; i++) {
+                ruler.appendChild(h('div', { className: 'page-ruler-row', text: 'Document scroll space — ' + (i * 100) + 'px' }));
+            }
         });
     </script>
-
-    <div class="scroll-space"></div>
-    <p>hi.</p>
-
 </body>
 </html>

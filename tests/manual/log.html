@@ -1,60 +1,184 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1, maximum-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <link rel="stylesheet" href="assets/style.css">
-    <title>Hammer.js</title>
+    <title>Recognizer Event Stream</title>
+    <style>
+        #hit {
+            padding: 24px;
+            min-height: 170px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            justify-content: center;
+        }
+        #target {
+            display: grid;
+            place-items: center;
+            height: 92px;
+            border-radius: var(--radius-sm);
+            border: 2px solid var(--cyan);
+            background: var(--cyan-soft);
+            font-weight: 700;
+        }
+    </style>
 </head>
 <body>
-    <div class="container">
+    <main class="container">
+        <p class="page-lead">
+            Full recognizer event stream across outer <code>#hit</code> and nested child <code>span#target</code>.
+            Tap any row in the stream to inspect its serialized <code>HammerInput</code> payload.
+        </p>
 
-        <div id="hit" class="bg1" style="padding: 30px;">
-            <span id="target" class="bg5" style="display: block; height: 100px;"></span>
+        <section class="card">
+            <div class="row" style="margin-bottom: 8px;">
+                <label class="chip"><input type="checkbox" id="optQs" checked> QuickScale</label>
+                <label class="chip"><input type="checkbox" id="optPinch" checked> Pinch &amp; Rotate</label>
+                <label class="chip"><input type="checkbox" id="optReqDbl"> <code>tap.requireFailure('doubletap')</code></label>
+                <label class="chip"><input type="checkbox" id="optDom"> <code>domEvents: true</code></label>
+                <label class="chip"><input type="checkbox" id="optMove"> Include <code>*move</code></label>
+                <label class="chip"><input type="checkbox" id="optPause"> Pause</label>
+            </div>
+
+            <div id="hit" class="hit-pad">
+                <div style="font-size: 12px; color: var(--text-muted); font-weight: 600;">div#hit (Manager element)</div>
+                <span id="target">span#target (inner child)</span>
+            </div>
+
+            <div class="row between" style="margin-top: 10px;">
+                <span class="pill info" id="metaPill">—</span>
+                <div class="row">
+                    <button class="btn sm" type="button" id="copyBtn">Copy Log</button>
+                    <button class="btn sm" type="button" id="clearBtn">Clear</button>
+                </div>
+            </div>
+        </section>
+
+        <div class="grid-2">
+            <section class="card">
+                <h2 style="margin-bottom: 8px;">Event Stream (latest 120)</h2>
+                <div class="event-stream" id="stream" style="max-height: 360px;"></div>
+            </section>
+            <section class="card">
+                <h2 style="margin-bottom: 8px;">Selected Payload</h2>
+                <pre id="payload" style="max-height: 360px;">Tap or drag on #hit…</pre>
+            </section>
         </div>
+    </main>
 
-        <pre id="debug" style="overflow:hidden; background: #eee; padding: 15px;"></pre>
-
-        <pre id="log" style="overflow:hidden;"></pre>
-
-    </div>
-    <script src="../../hammer.min.js"></script>
+    <script src="assets/manual_common.js"></script>
     <script>
+        var ALL_EVENTS = [
+            'tap', 'doubletap', 'press', 'pressup',
+            'panstart', 'panmove', 'panend', 'pancancel', 'panleft', 'panright', 'panup', 'pandown',
+            'swipe', 'swipeleft', 'swiperight', 'swipeup', 'swipedown',
+            'pinchstart', 'pinchmove', 'pinchend', 'pinchcancel', 'pinchin', 'pinchout',
+            'rotatestart', 'rotatemove', 'rotateend', 'rotatecancel',
+            'quickscalestart', 'quickscalemove', 'quickscaleend', 'quickscalecancel'
+        ].join(' ');
 
-        function toDirString(obj) {
-            var output = [];
-            for (var key in obj) {
-                if (Object.prototype.hasOwnProperty.call(obj, key)) {
-                    var value = obj[key];
-                    if (Array.isArray(value)) {
-                        value = 'Array(' + value.length + '):' + value;
-                    } else if (value instanceof HTMLElement) {
-                        value = value + ' (' + value.outerHTML.substring(0, 50) + '...)';
-                    }
-                    output.push(key + ': ' + value);
+        ManualHarness.ready({ title: 'Recognizer Event Stream' }, function(Hammer, ctx) {
+            var h = ManualHarness.h;
+            var el = document.getElementById('hit');
+            var stream = document.getElementById('stream');
+            var payload = document.getElementById('payload');
+            var metaPill = document.getElementById('metaPill');
+
+            var optQs = document.getElementById('optQs');
+            var optPinch = document.getElementById('optPinch');
+            var optReqDbl = document.getElementById('optReqDbl');
+            var optDom = document.getElementById('optDom');
+            var optMove = document.getElementById('optMove');
+            var optPause = document.getElementById('optPause');
+
+            var mc = null;
+            var records = [];
+            var selectedRow = null;
+            var domBubbleCount = 0;
+
+            el.addEventListener('tap', function(e) {
+                if (e.detail || e.gesture) {
+                    domBubbleCount++;
+                    updateMeta();
                 }
+            });
+
+            function updateMeta() {
+                if (!mc) { return; }
+                metaPill.textContent = ctx.driverName(mc) + ' · ta=' + mc.touchAction.actions + ' · events=' + records.length + (optDom.checked ? ' · domTap=' + domBubbleCount : '');
             }
-            return output.join('\n');
-        }
 
-        var el = document.querySelector('#hit');
-        var log = document.querySelector('#log');
-        var debug = document.querySelector('#debug');
+            function selectRecord(row, rec) {
+                if (selectedRow) { selectedRow.classList.remove('selected'); }
+                selectedRow = row;
+                row.classList.add('selected');
+                payload.textContent = JSON.stringify(rec, null, 2);
+            }
 
-        var mc = new Hammer(el);
-        mc.get('pinch').set({ enable: true });
-        mc.get('rotate').set({ enable: true });
-        mc.on('swipe pan panstart panmove panend pancancel multipan press pressup pinch rotate tap doubletap',
-                logGesture);
+            function mount() {
+                if (mc) { mc.destroy(); }
+                mc = ctx.createHammer(el, { domEvents: optDom.checked });
+                mc.get('pan').set({ direction: Hammer.DIRECTION_ALL });
+                mc.get('swipe').set({ direction: Hammer.DIRECTION_ALL });
+                mc.get('pinch').set({ enable: optPinch.checked });
+                mc.get('rotate').set({ enable: optPinch.checked });
+                mc.get('quickscale').set({ enable: optQs.checked });
+                if (optReqDbl.checked) {
+                    mc.get('tap').requireFailure('doubletap');
+                }
 
-        function DEBUG(str) {
-            debug.textContent = str;
-        }
-        function logGesture(ev) {
-            console.log(ev.timeStamp, ev.type, ev);
-            log.textContent = toDirString(ev);
-        }
+                mc.on(ALL_EVENTS, function(ev) {
+                    if (optPause.checked) { return; }
+                    if (!optMove.checked && (
+                        ev.type === 'panmove' || ev.type === 'pinchmove' || ev.type === 'rotatemove' ||
+                        ev.type === 'quickscalemove' || ev.type === 'panleft' || ev.type === 'panright' ||
+                        ev.type === 'panup' || ev.type === 'pandown' || ev.type === 'pinchin' || ev.type === 'pinchout'
+                    )) {
+                        return;
+                    }
+                    var rec = ctx.serializeEvent(ev);
+                    records.unshift(rec);
+                    if (records.length > 120) { records.length = 120; }
 
+                    var row = h('div', {
+                        className: 'event-row clickable',
+                        onClick: function() { selectRecord(row, rec); }
+                    }, [
+                        h('span', { className: 'event-tag ' + ManualHarness.tagClass(ev.type), text: ev.type }),
+                        h('span', {
+                            className: 'event-meta',
+                            text: rec.target + ' · ' + rec.pointerType + ' p=' + rec.pointers + ' s=' + rec.scale + ' r=' + rec.rotation + '°'
+                        }),
+                        h('span', { className: 'event-time', text: Math.round(ev.deltaTime) + 'ms' })
+                    ]);
+                    stream.insertBefore(row, stream.firstChild);
+                    while (stream.children.length > 120) {
+                        stream.removeChild(stream.lastChild);
+                    }
+                    selectRecord(row, rec);
+                    updateMeta();
+                });
+
+                updateMeta();
+            }
+
+            [optQs, optPinch, optReqDbl, optDom].forEach(function(cb) { cb.addEventListener('change', mount); });
+            document.getElementById('clearBtn').addEventListener('click', function() {
+                records = [];
+                domBubbleCount = 0;
+                selectedRow = null;
+                stream.replaceChildren();
+                payload.textContent = 'Cleared.';
+                updateMeta();
+            });
+            document.getElementById('copyBtn').addEventListener('click', function() {
+                ManualHarness.copyText(JSON.stringify(records, null, 2), 'Event log');
+            });
+
+            mount();
+        });
     </script>
 </body>
 </html>

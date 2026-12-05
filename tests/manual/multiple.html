@@ -1,72 +1,230 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1, maximum-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <link rel="stylesheet" href="assets/style.css">
-    <title>Hammer.js</title>
+    <title>Dual-Zone / Multi-User Pads</title>
     <style>
-
-        #right,
-        #left {
-            display: block;
-            width: 50%;
-            height: 500px;
-            overflow: hidden;
+        .dual-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
         }
-
-        #left { float: left; }
-        #right { float: right; }
-
+        .dual-grid.stacked {
+            grid-template-columns: 1fr;
+        }
+        .zone {
+            position: relative;
+            height: min(46dvh, 340px);
+            border-radius: var(--radius);
+            border: 2px solid var(--border);
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+        .zone-a { background: var(--green-soft); border-color: var(--green); }
+        .zone-b { background: var(--cyan-soft); border-color: var(--cyan); }
+        .zone-c { background: var(--purple-soft); border-color: var(--purple); height: 150px; }
+        .zone-puck {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            width: 58px;
+            height: 58px;
+            margin: -29px 0 0 -29px;
+            border-radius: 50%;
+            opacity: 0.85;
+            pointer-events: none;
+            transition: transform 0.2s ease;
+        }
+        .zone-puck.active { transition: none; }
+        .zone-a .zone-puck { background: var(--green); }
+        .zone-b .zone-puck { background: var(--cyan); }
+        .zone-info {
+            position: relative;
+            z-index: 2;
+            font: 600 12px/1.4 var(--mono);
+            pointer-events: none;
+        }
     </style>
 </head>
 <body>
-    <div class="container">
-        <pre id="left" class="bg1"></pre>
-        <pre id="right" class="bg5"></pre>
+    <main class="container">
+        <p class="page-lead">
+            Independent <code>Hammer</code> instances side-by-side (use two thumbs simultaneously, or two 2-finger pinches on a tablet!).
+            Also test <strong>cross-zone drag isolation</strong>: start dragging in Pad A, slide onto Pad B, and release outside — Pad B must stay idle.
+        </p>
 
-        <div class="clear"></div>
+        <div class="row between" style="margin-bottom: 10px;">
+            <div class="row">
+                <label class="chip"><input type="checkbox" id="optStack"> Stack vertically</label>
+                <label class="chip"><input type="checkbox" id="optLink"> Cross-pad link: <code>Pad B pan.requireFailure(Pad A pan)</code></label>
+            </div>
+            <button class="btn sm" type="button" id="resetBtn">Reset counters</button>
+        </div>
 
-        <h1>Multiple instances the same time</h1>
-        <p>You can run multiple instances of Hammer on your page and they will recognize each completely isolated
-            from each other. This makes it possible to build multi-user interfaces.</p>
+        <div class="dual-grid" id="dualGrid">
+            <div class="zone zone-a" id="left">
+                <div class="zone-puck" id="puckA"></div>
+                <div class="zone-info row between">
+                    <strong>Pad A (Left)</strong>
+                    <span class="pill" id="ptrA">0 ptrs</span>
+                </div>
+                <div class="zone-info" id="outA">Waiting…</div>
+            </div>
+            <div class="zone zone-b" id="right">
+                <div class="zone-puck" id="puckB"></div>
+                <div class="zone-info row between">
+                    <strong>Pad B (Right)</strong>
+                    <span class="pill" id="ptrB">0 ptrs</span>
+                </div>
+                <div class="zone-info" id="outB">Waiting…</div>
+            </div>
+        </div>
 
-    </div>
-    <script src="../../hammer.min.js"></script>
+        <section class="card" style="margin-top: 12px;">
+            <div class="row between" style="margin-bottom: 6px;">
+                <h2 style="margin: 0;">Shared Alternate <code>inputTarget</code> Check</h2>
+                <span class="pill" id="targetState">inputTarget: #zoneC</span>
+            </div>
+            <p class="hint">Tests <code>mc.set({ inputTarget })</code> rebinding without leaks: switch Pad C's <code>inputTarget</code> to the button bar or reset to <code>null</code> (restores element).</p>
+            <div class="row" style="margin-bottom: 8px;">
+                <button class="btn sm active" type="button" id="btnTargetSelf">inputTarget: null (#zoneC)</button>
+                <button class="btn sm" type="button" id="btnTargetProxy">inputTarget: #proxyPad</button>
+            </div>
+            <div class="grid-2">
+                <div class="zone zone-c" id="zoneC">
+                    <div class="zone-info"><strong>Pad C (Manager element)</strong></div>
+                    <div class="zone-info" id="outC">Waiting…</div>
+                </div>
+                <div class="hit-pad" id="proxyPad" style="min-height: 150px; display: grid; place-items: center; text-align: center; padding: 12px;">
+                    <span style="font-weight: 600; color: var(--text-muted);">#proxyPad (alternate inputTarget)</span>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script src="assets/manual_common.js"></script>
     <script>
+        ManualHarness.ready({ title: 'Dual-Zone / Multi-User Pads' }, function(Hammer, ctx) {
+            var dualGrid = document.getElementById('dualGrid');
+            var optStack = document.getElementById('optStack');
+            var optLink = document.getElementById('optLink');
 
-        function toDirString(obj) {
-            var output = [];
-            for (var key in obj) {
-                if (Object.prototype.hasOwnProperty.call(obj, key)) {
-                    var value = obj[key];
-                    if (Array.isArray(value)) {
-                        value = 'Array(' + value.length + '):' + value;
-                    } else if (value instanceof HTMLElement) {
-                        value = value + ' (' + value.outerHTML.substring(0, 50) + '...)';
-                    }
-                    output.push(key + ': ' + value);
+            function setupZone(elId, puckId, ptrId, outId) {
+                var el = document.getElementById(elId);
+                var puck = document.getElementById(puckId);
+                var ptrPill = document.getElementById(ptrId);
+                var out = document.getElementById(outId);
+                var overlay = ManualHarness.attachPointerOverlay(el);
+                var counts = { tap: 0, pan: 0, pinch: 0, rotate: 0, swipe: 0, cancel: 0 };
+
+                var mc = ctx.createHammer(el, { touchAction: 'none' });
+                mc.get('pan').set({ direction: Hammer.DIRECTION_ALL, pointers: 0 });
+                mc.get('swipe').set({ direction: Hammer.DIRECTION_ALL });
+                mc.get('pinch').set({ enable: true, pointers: 0 });
+                mc.get('rotate').set({ enable: true, pointers: 0 });
+                mc.get('pan').recognizeWith([mc.get('pinch'), mc.get('rotate')]);
+                mc.get('pinch').recognizeWith(mc.get('rotate'));
+
+                function renderText(last) {
+                    out.textContent =
+                        'last: ' + last + '\n' +
+                        'tap:' + counts.tap + ' pan:' + counts.pan + ' swipe:' + counts.swipe +
+                        ' pinch:' + counts.pinch + ' rot:' + counts.rotate + ' cancel:' + counts.cancel;
                 }
+
+                mc.on('hammer.input', function(ev) {
+                    var rem = (ev.eventType & (Hammer.INPUT_END | Hammer.INPUT_CANCEL))
+                        ? ev.pointers.length - ev.changedPointers.length : ev.pointers.length;
+                    ptrPill.textContent = rem + ' ptr' + (rem === 1 ? '' : 's');
+                    ptrPill.className = 'pill ' + (rem > 0 ? 'ok' : '');
+                    if (ev.isFinal) {
+                        puck.classList.remove('active');
+                        puck.style.transform = 'translate3d(0,0,0) scale(1) rotate(0deg)';
+                        overlay.clear();
+                    } else {
+                        puck.classList.add('active');
+                        puck.style.transform =
+                            'translate3d(' + (ev.deltaX * 0.5).toFixed(1) + 'px,' + (ev.deltaY * 0.5).toFixed(1) + 'px,0) ' +
+                            'scale(' + Math.max(0.4, Math.min(2.4, ev.scale)).toFixed(2) + ') ' +
+                            'rotate(' + ev.rotation.toFixed(1) + 'deg)';
+                        overlay.draw({ pointers: ev.pointers, center: ev.center });
+                    }
+                });
+
+                mc.on('tap doubletap press swipe panstart pancancel pinchstart rotatestart', function(ev) {
+                    if (ev.type === 'tap' || ev.type === 'doubletap') { counts.tap++; }
+                    if (ev.type === 'panstart') { counts.pan++; }
+                    if (ev.type === 'swipe') { counts.swipe++; }
+                    if (ev.type === 'pinchstart') { counts.pinch++; }
+                    if (ev.type === 'rotatestart') { counts.rotate++; }
+                    if (ev.type === 'pancancel') { counts.cancel++; }
+                    renderText(ev.type + ' (' + ev.pointerType + ')');
+                });
+
+                renderText('—');
+                return {
+                    mc: mc,
+                    reset: function() {
+                        Object.keys(counts).forEach(function(k) { counts[k] = 0; });
+                        renderText('—');
+                    }
+                };
             }
-            return output.join('\n');
-        }
 
-        function addHammer(el) {
-            var mc = new Hammer(el, { multiUser: true });
-            mc.get('pan').set({ direction: Hammer.DIRECTION_ALL });
-            mc.get('swipe').set({ direction: Hammer.DIRECTION_ALL });
-            mc.get('pinch').set({ enable: true });
-            mc.get('rotate').set({ enable: true });
+            var zoneA = setupZone('left', 'puckA', 'ptrA', 'outA');
+            var zoneB = setupZone('right', 'puckB', 'ptrB', 'outB');
 
-            mc.on('swipe pan press pinch rotate tap doubletap', function(ev) {
-                ev.preventDefault();
-                el.innerText = toDirString(ev);
+            optStack.addEventListener('change', function() {
+                dualGrid.classList.toggle('stacked', optStack.checked);
             });
-        }
+            optLink.addEventListener('change', function() {
+                if (optLink.checked) {
+                    zoneB.mc.get('pan').requireFailure(zoneA.mc.get('pan'));
+                } else {
+                    zoneB.mc.get('pan').dropRequireFailure(zoneA.mc.get('pan'));
+                }
+            });
+            document.getElementById('resetBtn').addEventListener('click', function() {
+                zoneA.reset();
+                zoneB.reset();
+            });
 
-        addHammer(document.querySelector("#left"));
-        addHammer(document.querySelector("#right"));
+            // Alternate inputTarget test
+            var zoneC = document.getElementById('zoneC');
+            var proxyPad = document.getElementById('proxyPad');
+            var outC = document.getElementById('outC');
+            var targetState = document.getElementById('targetState');
+            var btnSelf = document.getElementById('btnTargetSelf');
+            var btnProxy = document.getElementById('btnTargetProxy');
 
+            var mcC = ctx.createHammer(zoneC, { touchAction: 'none' });
+            var cCount = 0;
+            mcC.on('tap panstart panend', function(ev) {
+                cCount++;
+                outC.textContent = '#' + cCount + ' ' + ev.type + ' (src target=' + (ev.srcEvent.target.id || ev.srcEvent.target.tagName) + ')';
+            });
+
+            btnSelf.addEventListener('click', function() {
+                mcC.set({ inputTarget: null });
+                btnSelf.classList.add('active');
+                btnProxy.classList.remove('active');
+                targetState.textContent = 'inputTarget: #zoneC (restored)';
+            });
+            btnProxy.addEventListener('click', function() {
+                mcC.set({ inputTarget: proxyPad });
+                btnProxy.classList.add('active');
+                btnSelf.classList.remove('active');
+                targetState.textContent = 'inputTarget: #proxyPad';
+            });
+        });
     </script>
 </body>
 </html>

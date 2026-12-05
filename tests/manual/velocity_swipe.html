@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <link rel="stylesheet" href="assets/style.css">
+    <title>Velocity &amp; Swipe Lab (LSQ1)</title>
+    <style>
+        .swipe-stage {
+            height: 220px;
+            display: grid;
+            place-items: center;
+        }
+        .swipe-card {
+            width: min(240px, 76%);
+            padding: 20px;
+            border-radius: var(--radius);
+            background: var(--accent);
+            color: #fff;
+            text-align: center;
+            font-weight: 700;
+            box-shadow: 0 8px 24px rgba(37, 99, 235, 0.25);
+            transition: transform 0.22s ease, background 0.18s ease;
+            pointer-events: none;
+        }
+        .swipe-card.dragging {
+            transition: none;
+        }
+        .swipe-card.swiped {
+            background: var(--green);
+        }
+        .graph-canvas {
+            width: 100%;
+            height: 140px;
+            display: block;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            background: var(--surface-subtle);
+        }
+        .trial-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+            gap: 8px;
+        }
+        .trial {
+            padding: 8px 10px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            background: var(--surface-subtle);
+            font-size: 12.5px;
+        }
+        .trial.hit {
+            border-color: var(--green);
+            background: var(--green-soft);
+        }
+        .trial strong { display: block; margin-bottom: 2px; }
+    </style>
+</head>
+<body>
+    <main class="container">
+        <p class="page-lead">
+            Tests the 2.1.0 recency-weighted <strong>LSQ1 velocity tracker</strong>, <code>PointerEvent.getCoalescedEvents()</code> sub-frame sampling,
+            40 ms release pause cutoff, reverse-flick rejection, and <code>SwipeRecognizer</code> defaults (<code>threshold: 30</code>, <code>velocity: 0.3</code>, <code>maxVelocity: 80</code>).
+        </p>
+
+        <section class="card">
+            <div class="hit-pad swipe-stage" id="pad">
+                <div class="swipe-card" id="card">
+                    <div id="cardTitle" style="font-size: 18px;">Flick or Drag</div>
+                    <div id="cardSub" class="mono" style="font-size: 12px; opacity: 0.9; margin-top: 4px;">all directions</div>
+                </div>
+            </div>
+
+            <div class="metrics">
+                <div class="metric"><span class="label">velocityX</span><span class="val" id="mVx">0.00</span></div>
+                <div class="metric"><span class="label">velocityY</span><span class="val" id="mVy">0.00</span></div>
+                <div class="metric"><span class="label">overallVel</span><span class="val" id="mOv">0.00</span></div>
+                <div class="metric"><span class="label">Peak |v|</span><span class="val" id="mPeak">0.00</span></div>
+                <div class="metric"><span class="label">dir / offset</span><span class="val" id="mDir">—</span></div>
+                <div class="metric"><span class="label">Coalesced / Hz</span><span class="val" id="mCoal">0 / —</span></div>
+            </div>
+
+            <canvas class="graph-canvas" id="graph" aria-label="Live velocity waveform"></canvas>
+            <p class="hint" style="margin: 6px 0 0; font-size: 11.5px;">
+                Blue = <code>velocityX</code> · Green = <code>velocityY</code> · Dashed lines = ±swipe <code>velocity</code> threshold.
+            </p>
+        </section>
+
+        <section class="card">
+            <div class="row between" style="margin-bottom: 8px;">
+                <h2 style="margin: 0;">Interactive Feel Trials</h2>
+                <button class="btn sm" type="button" id="resetTrials">Reset</button>
+            </div>
+            <div class="trial-grid">
+                <div class="trial" id="tFlick"><strong>1. Fast Flick</strong>Triggers swipe + matching directional event</div>
+                <div class="trial" id="tPause"><strong>2. Drag → Pause (&gt;40 ms) → Lift</strong>Emits panend, zero phantom swipe</div>
+                <div class="trial" id="tReverse"><strong>3. Mid-Drag Reverse</strong>Drag ≥60 px then reverse back — no false forward swipe</div>
+                <div class="trial" id="tSlow"><strong>4. Slow Drag</strong>Distance ≥60 px at &lt;0.3 px/ms — pan only</div>
+                <div class="trial" id="tDirMatch"><strong>5. dir === offsetDirection</strong>Verified on every emitted swipe</div>
+            </div>
+        </section>
+
+        <section class="card">
+            <h2>Swipe Recognizer Options</h2>
+            <div class="slider-row">
+                <label for="slThresh">threshold (px)</label>
+                <input id="slThresh" type="range" min="5" max="120" step="5" value="30">
+                <output id="outThresh">30</output>
+            </div>
+            <div class="slider-row">
+                <label for="slVel">velocity (px/ms)</label>
+                <input id="slVel" type="range" min="0.05" max="2" step="0.05" value="0.3">
+                <output id="outVel">0.30</output>
+            </div>
+            <div class="slider-row">
+                <label for="slMaxVel">maxVelocity</label>
+                <input id="slMaxVel" type="range" min="2" max="120" step="2" value="80">
+                <output id="outMaxVel">80</output>
+            </div>
+        </section>
+
+        <section class="card">
+            <div class="row between" style="margin-bottom: 8px;">
+                <h2 style="margin: 0;">Recent Swipes &amp; Releases</h2>
+                <button class="btn sm" type="button" id="clearLog">Clear</button>
+            </div>
+            <div class="event-stream" id="logStream"></div>
+        </section>
+    </main>
+
+    <script src="assets/manual_common.js"></script>
+    <script>
+        ManualHarness.ready({ title: 'Velocity & Swipe Lab (LSQ1)' }, function(Hammer, ctx) {
+            var h = ManualHarness.h;
+            var pad = document.getElementById('pad');
+            var card = document.getElementById('card');
+            var cardTitle = document.getElementById('cardTitle');
+            var cardSub = document.getElementById('cardSub');
+            var graph = document.getElementById('graph');
+            var gCtx = graph.getContext('2d');
+            var logStream = document.getElementById('logStream');
+            var overlay = ManualHarness.attachPointerOverlay(pad);
+
+            var mVx = document.getElementById('mVx');
+            var mVy = document.getElementById('mVy');
+            var mOv = document.getElementById('mOv');
+            var mPeak = document.getElementById('mPeak');
+            var mDir = document.getElementById('mDir');
+            var mCoal = document.getElementById('mCoal');
+
+            var slThresh = document.getElementById('slThresh');
+            var slVel = document.getElementById('slVel');
+            var slMaxVel = document.getElementById('slMaxVel');
+
+            var mc = ctx.createManager(pad, {
+                touchAction: 'none',
+                recognizers: [
+                    [Hammer.Pan, { direction: Hammer.DIRECTION_ALL, threshold: 5 }],
+                    [Hammer.Swipe, { direction: Hammer.DIRECTION_ALL, threshold: 30, velocity: 0.3, maxVelocity: 80 }, ['pan']]
+                ]
+            });
+
+            var samples = [];
+            var peakVel = 0;
+            var coalTotal = 0;
+            var gestureStartTs = 0;
+            var moveTsList = [];
+            var gestureSwiped = false;
+            var gestureSwipeDir = 0;
+            var lastMoveTs = 0;
+            var maxAbsX = 0;
+            var maxSignX = 0;
+            var snapTimer = null;
+
+            function resizeGraph() {
+                var rect = graph.getBoundingClientRect();
+                var dpr = Math.min(window.devicePixelRatio || 1, 3);
+                graph.width = Math.max(1, Math.round(rect.width * dpr));
+                graph.height = Math.max(1, Math.round(rect.height * dpr));
+                gCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                drawGraph();
+            }
+
+            function drawGraph() {
+                var w = graph.getBoundingClientRect().width;
+                var hh = graph.getBoundingClientRect().height;
+                gCtx.clearRect(0, 0, w, hh);
+                var mid = hh / 2;
+                var range = Math.max(2.5, peakVel * 1.15);
+                var yOf = function(v) { return mid - (v / range) * (mid - 10); };
+
+                // Zero axis
+                gCtx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+                gCtx.lineWidth = 1;
+                gCtx.beginPath();
+                gCtx.moveTo(0, mid);
+                gCtx.lineTo(w, mid);
+                gCtx.stroke();
+
+                // Swipe threshold bands
+                var vThresh = Number(slVel.value);
+                gCtx.strokeStyle = 'rgba(139, 92, 246, 0.55)';
+                gCtx.setLineDash([4, 4]);
+                gCtx.beginPath();
+                gCtx.moveTo(0, yOf(vThresh));
+                gCtx.lineTo(w, yOf(vThresh));
+                gCtx.moveTo(0, yOf(-vThresh));
+                gCtx.lineTo(w, yOf(-vThresh));
+                gCtx.stroke();
+                gCtx.setLineDash([]);
+
+                if (samples.length < 2) { return; }
+                var plot = function(key, color) {
+                    gCtx.strokeStyle = color;
+                    gCtx.lineWidth = 2;
+                    gCtx.beginPath();
+                    for (var i = 0; i < samples.length; i++) {
+                        var x = (i / Math.max(1, samples.length - 1)) * (w - 8) + 4;
+                        var y = yOf(samples[i][key]);
+                        if (i === 0) { gCtx.moveTo(x, y); } else { gCtx.lineTo(x, y); }
+                    }
+                    gCtx.stroke();
+                };
+                plot('vx', '#2563eb');
+                plot('vy', '#10b981');
+            }
+
+            resizeGraph();
+            window.addEventListener('resize', resizeGraph);
+
+            function pushLog(type, meta) {
+                var row = h('div', { className: 'event-row' }, [
+                    h('span', { className: 'event-tag ' + ManualHarness.tagClass(type), text: type }),
+                    h('span', { className: 'event-meta', text: meta }),
+                    h('span', { className: 'event-time', text: Math.round(performance.now()) + 'ms' })
+                ]);
+                logStream.insertBefore(row, logStream.firstChild);
+                while (logStream.children.length > 60) {
+                    logStream.removeChild(logStream.lastChild);
+                }
+            }
+
+            mc.on('hammer.input', function(ev) {
+                var src = ev.srcEvent;
+                var ts = (src && src.timeStamp > 0) ? src.timeStamp : ev.timeStamp;
+                var coalPts = [];
+                if (ev.isFirst) {
+                    clearTimeout(snapTimer);
+                    samples = [];
+                    peakVel = 0;
+                    coalTotal = 0;
+                    gestureStartTs = ts;
+                    moveTsList = [];
+                    gestureSwiped = false;
+                    gestureSwipeDir = 0;
+                    lastMoveTs = ts;
+                    maxAbsX = 0;
+                    maxSignX = 0;
+                    card.className = 'swipe-card dragging';
+                }
+
+                if (ev.eventType === Hammer.INPUT_MOVE) {
+                    lastMoveTs = ts;
+                    if (Math.abs(ev.deltaX) > maxAbsX) {
+                        maxAbsX = Math.abs(ev.deltaX);
+                        maxSignX = Math.sign(ev.deltaX);
+                    }
+                    if (src && typeof src.getCoalescedEvents === 'function') {
+                        var ce = src.getCoalescedEvents();
+                        if (ce && ce.length) {
+                            coalTotal += ce.length;
+                            for (var i = 0; i < ce.length; i++) {
+                                coalPts.push({ x: ce[i].clientX, y: ce[i].clientY });
+                                if (ce[i].timeStamp > 0) {
+                                    moveTsList.push(ce[i].timeStamp);
+                                }
+                            }
+                        }
+                    } else {
+                        moveTsList.push(ts);
+                    }
+                }
+
+                var mag = Math.max(Math.abs(ev.velocityX), Math.abs(ev.velocityY));
+                if (mag > peakVel) { peakVel = mag; }
+                samples.push({ vx: ev.velocityX, vy: ev.velocityY });
+                if (samples.length > 160) { samples.shift(); }
+
+                mVx.textContent = ev.velocityX.toFixed(2);
+                mVy.textContent = ev.velocityY.toFixed(2);
+                mOv.textContent = ev.overallVelocity.toFixed(2);
+                mPeak.textContent = peakVel.toFixed(2);
+                mDir.textContent = ctx.formatDir(ev.direction) + '/' + ctx.formatDir(ev.offsetDirection);
+
+                var span = ts - gestureStartTs;
+                var hz = (span > 20 && moveTsList.length > 2) ? Math.round((moveTsList.length / span) * 1000) + 'Hz' : '—';
+                mCoal.textContent = coalTotal + ' / ' + hz;
+                drawGraph();
+
+                if (ev.isFinal) {
+                    var pauseMs = Math.max(0, ts - lastMoveTs);
+                    overlay.clear();
+                    setTimeout(function() {
+                        if (!gestureSwiped && ev.distance >= 40 && pauseMs > 40 && peakVel > Number(slVel.value)) {
+                            document.getElementById('tPause').classList.add('hit');
+                        }
+                        if (!gestureSwiped && maxAbsX >= 60 && Math.abs(ev.deltaX) <= maxAbsX - 40) {
+                            document.getElementById('tReverse').classList.add('hit');
+                        }
+                        if (!gestureSwiped && ev.distance >= 60 && peakVel < Number(slVel.value)) {
+                            document.getElementById('tSlow').classList.add('hit');
+                        }
+                        if (!gestureSwiped) {
+                            card.className = 'swipe-card';
+                            card.style.transform = 'translate3d(0,0,0)';
+                            cardTitle.textContent = pauseMs > 40 ? 'Paused (' + Math.round(pauseMs) + 'ms)' : 'Pan only';
+                            cardSub.textContent = 'end |v|=' + mag.toFixed(2) + ' dist=' + Math.round(ev.distance) + 'px';
+                            pushLog('release', 'no swipe · pause=' + Math.round(pauseMs) + 'ms v=(' + ev.velocityX.toFixed(2) + ',' + ev.velocityY.toFixed(2) + ') peak=' + peakVel.toFixed(2));
+                        }
+                    }, 0);
+                } else {
+                    overlay.draw({
+                        pointers: ev.pointers,
+                        center: ev.center,
+                        vx: ev.velocityX,
+                        vy: ev.velocityY,
+                        coalesced: coalPts
+                    });
+                }
+            });
+
+            mc.on('panmove', function(ev) {
+                var rot = Math.max(-18, Math.min(18, ev.deltaX * 0.08));
+                card.style.transform = 'translate3d(' + ev.deltaX.toFixed(1) + 'px,' + (ev.deltaY * 0.5).toFixed(1) + 'px,0) rotate(' + rot.toFixed(1) + 'deg)';
+                cardTitle.textContent = ctx.formatDir(ev.direction);
+                cardSub.textContent = 'v=' + ev.velocity.toFixed(2) + ' px/ms · d=' + Math.round(ev.distance) + 'px';
+            });
+
+            mc.on('swipe', function(ev) {
+                gestureSwiped = true;
+                gestureSwipeDir = ev.direction;
+                var dirName = ctx.formatDir(ev.direction);
+                var matched = ev.direction === ev.offsetDirection;
+                document.getElementById('tFlick').classList.add('hit');
+                if (matched) {
+                    document.getElementById('tDirMatch').classList.add('hit');
+                }
+                if (maxAbsX >= 60 && ((maxSignX > 0 && ev.direction === Hammer.DIRECTION_LEFT) || (maxSignX < 0 && ev.direction === Hammer.DIRECTION_RIGHT))) {
+                    document.getElementById('tReverse').classList.add('hit');
+                }
+
+                card.className = 'swipe-card swiped';
+                var flyX = (ev.direction & Hammer.DIRECTION_RIGHT) ? 160 : (ev.direction & Hammer.DIRECTION_LEFT) ? -160 : 0;
+                var flyY = (ev.direction & Hammer.DIRECTION_DOWN) ? 70 : (ev.direction & Hammer.DIRECTION_UP) ? -70 : 0;
+                card.style.transform = 'translate3d(' + flyX + 'px,' + flyY + 'px,0) scale(1.04)';
+                cardTitle.textContent = 'SWIPE ' + dirName;
+                cardSub.textContent = 'v=(' + ev.velocityX.toFixed(2) + ',' + ev.velocityY.toFixed(2) + ') dist=' + Math.round(ev.distance) + 'px';
+
+                pushLog('swipe' + dirName.toLowerCase(), 'v=(' + ev.velocityX.toFixed(2) + ',' + ev.velocityY.toFixed(2) + ') dist=' + Math.round(ev.distance) + 'px dir===offset:' + matched);
+
+                clearTimeout(snapTimer);
+                snapTimer = setTimeout(function() {
+                    card.className = 'swipe-card';
+                    card.style.transform = 'translate3d(0,0,0)';
+                }, 420);
+            });
+
+            function syncOptions() {
+                document.getElementById('outThresh').textContent = slThresh.value;
+                document.getElementById('outVel').textContent = Number(slVel.value).toFixed(2);
+                document.getElementById('outMaxVel').textContent = slMaxVel.value;
+                mc.get('swipe').set({
+                    threshold: Number(slThresh.value),
+                    velocity: Number(slVel.value),
+                    maxVelocity: Number(slMaxVel.value)
+                });
+                drawGraph();
+            }
+            [slThresh, slVel, slMaxVel].forEach(function(sl) { sl.addEventListener('input', syncOptions); });
+
+            document.getElementById('resetTrials').addEventListener('click', function() {
+                Array.prototype.forEach.call(document.querySelectorAll('.trial'), function(el) { el.classList.remove('hit'); });
+            });
+            document.getElementById('clearLog').addEventListener('click', function() {
+                logStream.replaceChildren();
+            });
+        });
+    </script>
+</body>
+</html>

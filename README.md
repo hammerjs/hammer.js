@@ -68,6 +68,7 @@ npm run typecheck      # runs TypeScript JSDoc type-checking (tsc --noEmit) acro
 npm test               # builds dist/test bundles, runs ESLint, tsc --noEmit, publint, and Vitest (node, pointer, legacy touch, E2E, fuzz)
 npm run test:coverage  # verifies Chromium V8 coverage mapped back to src/ (seeded via FUZZ_SEED, default 20261204)
 npm run test:browsers  # runs browser suites across Chromium, Firefox, and WebKit
+npm run test:manual    # builds dist on watch and serves tests/manual/ on localhost + LAN for iOS/Android
 npm run build          # alias for npm test
 ```
 

@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <link rel="stylesheet" href="assets/style.css">
+    <title>QuickScale &amp; Scroll Handoff</title>
+    <style>
+        .qs-viewport {
+            position: relative;
+            height: min(52dvh, 420px);
+            border-radius: var(--radius);
+            border: 2px solid var(--border);
+            overflow: hidden;
+            background: var(--surface-subtle);
+            -webkit-user-select: none;
+            user-select: none;
+            -webkit-touch-callout: none;
+        }
+        .qs-viewport.scrollable {
+            overflow-y: auto;
+            overscroll-behavior: contain;
+        }
+        .qs-viewport.primed {
+            border-color: var(--amber);
+        }
+        .qs-viewport.scaling {
+            border-color: var(--green);
+        }
+        .qs-map {
+            position: absolute;
+            inset: 0;
+            transform-origin: 0 0;
+            background:
+                linear-gradient(to right, rgba(37, 99, 235, 0.14) 1px, transparent 1px) 0 0 / 32px 32px,
+                linear-gradient(to bottom, rgba(37, 99, 235, 0.14) 1px, transparent 1px) 0 0 / 32px 32px,
+                radial-gradient(circle at 50% 50%, rgba(16, 185, 129, 0.25), transparent 60%);
+            display: grid;
+            place-items: center;
+            pointer-events: none;
+        }
+        .qs-map-badge {
+            padding: 14px 20px;
+            border-radius: var(--radius);
+            background: var(--surface);
+            border: 2px solid var(--accent);
+            text-align: center;
+            font-weight: 700;
+            box-shadow: var(--shadow);
+        }
+        .qs-scroll-spacer {
+            display: none;
+            padding: 16px;
+        }
+        .qs-viewport.scrollable .qs-map {
+            position: sticky;
+            top: 0;
+            height: 220px;
+            margin: 12px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            pointer-events: auto;
+        }
+        .qs-viewport.scrollable .qs-scroll-spacer {
+            display: block;
+        }
+        .ruler-row {
+            padding: 18px 12px;
+            margin: 8px 0;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            background: var(--surface);
+            font: 600 12.5px/1.3 var(--mono);
+            color: var(--text-muted);
+        }
+        .prime-bar-track {
+            height: 8px;
+            border-radius: 999px;
+            background: var(--surface-muted);
+            overflow: hidden;
+            margin: 6px 0 10px;
+        }
+        .prime-bar-fill {
+            height: 100%;
+            width: 0%;
+            background: var(--amber);
+            transition: none;
+        }
+    </style>
+</head>
+<body>
+    <main class="container">
+        <p class="page-lead">
+            <strong>Tap once, then immediately touch &amp; drag down (zoom in) or up (zoom out)</strong> with one finger.
+            Also test: 2nd finger mid-scale (<code>quickscalecancel</code>), distant 2nd tap (not swallowed), hold for <code>press</code>, and iOS/Android scroll handoff.
+        </p>
+
+        <section class="card">
+            <div class="row between" style="margin-bottom: 8px;">
+                <div class="row" id="modeButtons">
+                    <button class="btn sm active" type="button" data-mode="canvas">Preset Canvas</button>
+                    <button class="btn sm" type="button" data-mode="scroll">Scrollable Container</button>
+                    <button class="btn sm" type="button" data-mode="document">document Target (C1)</button>
+                </div>
+                <button class="btn sm" type="button" id="resetBtn">Reset Zoom</button>
+            </div>
+
+            <div class="row" style="margin-bottom: 6px;">
+                <span class="pill" id="statePill">STATE: POSSIBLE</span>
+                <span class="pill" id="taPill">touch-action: —</span>
+                <span class="pill" id="passivePill">listeners: —</span>
+                <span class="pill" id="pendingPill">pendingSync: false</span>
+            </div>
+
+            <div class="prime-bar-track" aria-label="Priming window countdown">
+                <div class="prime-bar-fill" id="primeFill"></div>
+            </div>
+
+            <div class="qs-viewport" id="viewport">
+                <div class="qs-map" id="mapLayer">
+                    <div class="qs-map-badge">
+                        <div id="mapScaleLabel" class="mono" style="font-size: 22px;">1.00×</div>
+                        <div style="font-size: 12px; color: var(--text-muted);">Tap + tap-drag vertically</div>
+                    </div>
+                </div>
+                <div class="qs-scroll-spacer" id="scrollSpacer"></div>
+            </div>
+
+            <div class="metrics">
+                <div class="metric"><span class="label">Total Scale</span><span class="val" id="mScale">1.00×</span></div>
+                <div class="metric"><span class="label">Gesture Scale</span><span class="val" id="mEvScale">1.00×</span></div>
+                <div class="metric"><span class="label">Anchor (locked)</span><span class="val" id="mAnchor">—</span></div>
+                <div class="metric"><span class="label">deltaY</span><span class="val" id="mDeltaY">0 px</span></div>
+                <div class="metric"><span class="label">ScrollTop</span><span class="val" id="mScroll">0 px</span></div>
+                <div class="metric"><span class="label">Taps / Press</span><span class="val" id="mCounts">0 / 0</span></div>
+            </div>
+        </section>
+
+        <section class="card">
+            <h2>QuickScale Options</h2>
+            <div class="row" style="margin-bottom: 8px;">
+                <label class="chip"><input type="checkbox" id="optStandalone"> Standalone (<code>manipulation</code> base instead of preset <code>pan-y pinch-zoom</code>)</label>
+                <label class="chip"><input type="checkbox" id="optRequireDbl"> <code>tap.requireFailure('doubletap')</code></label>
+            </div>
+            <div class="slider-row">
+                <label for="slSens">sensitivity (px/2×)</label>
+                <input id="slSens" type="range" min="0" max="320" step="10" value="150">
+                <output id="outSens">150</output>
+            </div>
+            <div class="slider-row">
+                <label for="slInt">interval (ms)</label>
+                <input id="slInt" type="range" min="150" max="600" step="25" value="300">
+                <output id="outInt">300</output>
+            </div>
+            <div class="slider-row">
+                <label for="slThresh">threshold (px)</label>
+                <input id="slThresh" type="range" min="0" max="30" step="1" value="5">
+                <output id="outThresh">5</output>
+            </div>
+            <div class="slider-row">
+                <label for="slPos">posThreshold (px)</label>
+                <input id="slPos" type="range" min="10" max="100" step="5" value="35">
+                <output id="outPos">35</output>
+            </div>
+            <p class="hint" style="margin-bottom: 0;">Tip: drag <code>sensitivity</code> to <code>0</code> to verify the 2.1.0 hardening guard (scale stays finite <code>1.00×</code>, no <code>NaN</code>/<code>Infinity</code>).</p>
+        </section>
+
+        <section class="card">
+            <div class="row between" style="margin-bottom: 8px;">
+                <h2 style="margin: 0;">Event Log</h2>
+                <button class="btn sm" type="button" id="clearBtn">Clear</button>
+            </div>
+            <div class="event-stream" id="logStream"></div>
+        </section>
+    </main>
+
+    <script src="assets/manual_common.js"></script>
+    <script>
+        ManualHarness.ready({ title: 'QuickScale & Scroll Handoff' }, function(Hammer, ctx) {
+            var h = ManualHarness.h;
+            var viewport = document.getElementById('viewport');
+            var mapLayer = document.getElementById('mapLayer');
+            var mapScaleLabel = document.getElementById('mapScaleLabel');
+            var scrollSpacer = document.getElementById('scrollSpacer');
+            var logStream = document.getElementById('logStream');
+            var primeFill = document.getElementById('primeFill');
+
+            for (var r = 1; r <= 18; r++) {
+                scrollSpacer.appendChild(h('div', {
+                    className: 'ruler-row',
+                    text: 'Scroll block #' + r + ' — 1-finger drag should scroll normally unless QuickScale is primed'
+                }));
+            }
+
+            var overlay = ManualHarness.attachPointerOverlay(viewport);
+            var mode = 'canvas';
+            var mc = null;
+            var totalScale = 1;
+            var startScale = 1;
+            var tx = 0;
+            var ty = 0;
+            var startTx = 0;
+            var startTy = 0;
+            var anchor = null;
+            var tapCount = 0;
+            var pressCount = 0;
+            var primeStart = 0;
+            var primeDur = 300;
+            var rafId = null;
+
+            var statePill = document.getElementById('statePill');
+            var taPill = document.getElementById('taPill');
+            var passivePill = document.getElementById('passivePill');
+            var pendingPill = document.getElementById('pendingPill');
+            var mScale = document.getElementById('mScale');
+            var mEvScale = document.getElementById('mEvScale');
+            var mAnchor = document.getElementById('mAnchor');
+            var mDeltaY = document.getElementById('mDeltaY');
+            var mScroll = document.getElementById('mScroll');
+            var mCounts = document.getElementById('mCounts');
+
+            var slSens = document.getElementById('slSens');
+            var slInt = document.getElementById('slInt');
+            var slThresh = document.getElementById('slThresh');
+            var slPos = document.getElementById('slPos');
+            var optStandalone = document.getElementById('optStandalone');
+            var optRequireDbl = document.getElementById('optRequireDbl');
+
+            function pushLog(type, meta) {
+                var row = h('div', { className: 'event-row' }, [
+                    h('span', { className: 'event-tag ' + ManualHarness.tagClass(type), text: type }),
+                    h('span', { className: 'event-meta', text: meta }),
+                    h('span', { className: 'event-time', text: Math.round(performance.now()) + 'ms' })
+                ]);
+                logStream.insertBefore(row, logStream.firstChild);
+                while (logStream.children.length > 80) {
+                    logStream.removeChild(logStream.lastChild);
+                }
+            }
+
+            function applyTransform() {
+                if (mode === 'scroll') {
+                    mapLayer.style.transform = 'scale(' + totalScale.toFixed(3) + ')';
+                    mapLayer.style.transformOrigin = '50% 50%';
+                } else {
+                    mapLayer.style.transformOrigin = '0 0';
+                    mapLayer.style.transform = 'translate3d(' + tx.toFixed(1) + 'px,' + ty.toFixed(1) + 'px,0) scale(' + totalScale.toFixed(3) + ')';
+                }
+                mapScaleLabel.textContent = totalScale.toFixed(2) + '×';
+                mScale.textContent = totalScale.toFixed(2) + '×';
+            }
+
+            function resetZoom() {
+                totalScale = 1;
+                startScale = 1;
+                tx = 0;
+                ty = 0;
+                anchor = null;
+                applyTransform();
+                overlay.clear();
+                mEvScale.textContent = '1.00×';
+                mAnchor.textContent = '—';
+                mDeltaY.textContent = '0 px';
+            }
+
+            function updateStatus() {
+                if (!mc) { return; }
+                var qs = mc.get('quickscale');
+                var info = ctx.touchActionInfo(mc);
+                var st = ctx.formatState(qs.state);
+                var isPrimed = Boolean(qs._primeTimer);
+                statePill.textContent = 'QS: ' + st + (isPrimed ? ' (primed)' : '');
+                statePill.className = 'pill ' + (
+                    (qs.state & (Hammer.STATE_BEGAN | Hammer.STATE_CHANGED)) ? 'ok' :
+                    (qs.state === Hammer.STATE_PENDING || isPrimed) ? 'warn' :
+                    qs.state === Hammer.STATE_CANCELLED ? 'bad' : ''
+                );
+
+                taPill.textContent = 'ta: ' + (info.actions || '""') + (info.appliedNative ? ' (native)' : ' (polyfill)');
+                taPill.className = 'pill ' + (info.actions === 'none' ? 'warn' : 'info');
+
+                passivePill.textContent = 'touch: ' + info.passive + (info.fallback ? ' +fallback' : '');
+                pendingPill.textContent = 'pendingSync: ' + info.pendingSync;
+                pendingPill.className = 'pill ' + (info.pendingSync ? 'warn' : '');
+
+                viewport.classList.toggle('primed', isPrimed || qs.state === Hammer.STATE_PENDING);
+                viewport.classList.toggle('scaling', Boolean(qs.state & (Hammer.STATE_BEGAN | Hammer.STATE_CHANGED)));
+            }
+
+            function tickPrimeBar() {
+                rafId = null;
+                if (!mc) { return; }
+                var qs = mc.get('quickscale');
+                if (qs._primeTimer) {
+                    var rem = Math.max(0, 1 - (performance.now() - primeStart) / primeDur);
+                    primeFill.style.width = (rem * 100).toFixed(1) + '%';
+                    if (rem > 0) {
+                        rafId = requestAnimationFrame(tickPrimeBar);
+                    }
+                } else {
+                    primeFill.style.width = '0%';
+                }
+                updateStatus();
+            }
+
+            function getQsOpts() {
+                return {
+                    enable: true,
+                    sensitivity: Number(slSens.value),
+                    interval: Number(slInt.value),
+                    threshold: Number(slThresh.value),
+                    posThreshold: Number(slPos.value)
+                };
+            }
+
+            function mount() {
+                if (mc) {
+                    mc.destroy();
+                    mc = null;
+                }
+                viewport.classList.toggle('scrollable', mode === 'scroll');
+                var target = mode === 'document' ? document : viewport;
+                var opts = getQsOpts();
+
+                if (optStandalone.checked || mode === 'scroll' || mode === 'document') {
+                    mc = ctx.createManager(target, {
+                        recognizers: [
+                            [Hammer.QuickScale, opts],
+                            [Hammer.Tap, { event: 'doubletap', taps: 2 }],
+                            [Hammer.Tap, { event: 'tap' }],
+                            [Hammer.Press, { time: 350 }, [], ['quickscale']]
+                        ]
+                    });
+                    mc.get('doubletap').recognizeWith('tap');
+                } else {
+                    mc = ctx.createHammer(target);
+                    mc.get('quickscale').set(opts);
+                }
+
+                if (optRequireDbl.checked) {
+                    mc.get('tap').requireFailure('doubletap');
+                }
+
+                mc.on('hammer.input', function(ev) {
+                    if (mode === 'document' && ev.srcEvent && ev.srcEvent.target &&
+                        ev.srcEvent.target.closest && ev.srcEvent.target.closest('header, button, input, select, label')) {
+                        return;
+                    }
+                    if (ev.isFinal) {
+                        anchor = null;
+                        overlay.clear();
+                    } else {
+                        overlay.draw({ pointers: ev.pointers, center: ev.center, anchor: anchor });
+                    }
+                    updateStatus();
+                    setTimeout(function() {
+                        if (!mc) { return; }
+                        var qsAfter = mc.get('quickscale');
+                        if (qsAfter && qsAfter._primeTimer && !rafId) {
+                            primeStart = performance.now();
+                            primeDur = qsAfter.options.interval;
+                            rafId = requestAnimationFrame(tickPrimeBar);
+                        }
+                        updateStatus();
+                    }, 0);
+                });
+
+                mc.on('quickscalestart quickscalemove quickscaleend quickscalecancel', function(ev) {
+                    if (ev.type === 'quickscalestart') {
+                        startScale = totalScale;
+                        startTx = tx;
+                        startTy = ty;
+                        anchor = { x: ev.center.x, y: ev.center.y };
+                        pushLog(ev.type, 'anchor=(' + Math.round(ev.center.x) + ',' + Math.round(ev.center.y) + ') ptr=' + ev.pointerType);
+                    }
+                    if (ev.type === 'quickscalestart' || ev.type === 'quickscalemove') {
+                        var next = Math.max(0.25, Math.min(8, startScale * ev.scale));
+                        if (mode !== 'scroll' && anchor) {
+                            var rect = viewport.getBoundingClientRect();
+                            var ax = anchor.x - rect.left;
+                            var ay = anchor.y - rect.top;
+                            var ratio = next / startScale;
+                            tx = ax - (ax - startTx) * ratio;
+                            ty = ay - (ay - startTy) * ratio;
+                        }
+                        totalScale = next;
+                        applyTransform();
+                    } else {
+                        pushLog(ev.type, 'scale=' + ev.scale.toFixed(3) + ' total=' + totalScale.toFixed(2) + 'x ptrs=' + ev.pointers.length);
+                        anchor = null;
+                    }
+                    mEvScale.textContent = ev.scale.toFixed(3) + '×';
+                    mAnchor.textContent = Math.round(ev.center.x) + ',' + Math.round(ev.center.y);
+                    mDeltaY.textContent = Math.round(ev.deltaY) + ' px';
+                    updateStatus();
+                });
+
+                mc.on('tap doubletap press pressup panstart panend pancancel pinchstart pinchend', function(ev) {
+                    if (ev.type === 'tap') { tapCount++; }
+                    if (ev.type === 'press') { pressCount++; }
+                    mCounts.textContent = tapCount + ' / ' + pressCount;
+                    pushLog(ev.type, 'ptr=' + ev.pointerType + ' d=(' + Math.round(ev.deltaX) + ',' + Math.round(ev.deltaY) + ')');
+                    setTimeout(updateStatus, 0);
+                });
+
+                pushLog('mount', 'mode=' + mode + ' driver=' + ctx.driverName(mc) + ' ta=' + mc.touchAction.actions);
+                resetZoom();
+                updateStatus();
+            }
+
+            viewport.addEventListener('scroll', function() {
+                mScroll.textContent = Math.round(viewport.scrollTop) + ' px';
+            }, { passive: true });
+
+            document.getElementById('modeButtons').addEventListener('click', function(e) {
+                var btn = e.target.closest('button[data-mode]');
+                if (!btn) { return; }
+                mode = btn.getAttribute('data-mode');
+                Array.prototype.forEach.call(document.querySelectorAll('#modeButtons button'), function(b) {
+                    b.classList.toggle('active', b === btn);
+                });
+                mount();
+            });
+
+            function syncSliders() {
+                document.getElementById('outSens').textContent = slSens.value;
+                document.getElementById('outInt').textContent = slInt.value;
+                document.getElementById('outThresh').textContent = slThresh.value;
+                document.getElementById('outPos').textContent = slPos.value;
+                if (mc && mc.get('quickscale')) {
+                    mc.get('quickscale').set(getQsOpts());
+                }
+            }
+            [slSens, slInt, slThresh, slPos].forEach(function(sl) {
+                sl.addEventListener('input', syncSliders);
+            });
+            optStandalone.addEventListener('change', mount);
+            optRequireDbl.addEventListener('change', mount);
+            document.getElementById('resetBtn').addEventListener('click', resetZoom);
+            document.getElementById('clearBtn').addEventListener('click', function() {
+                logStream.replaceChildren();
+                tapCount = 0;
+                pressCount = 0;
+                mCounts.textContent = '0 / 0';
+            });
+
+            mount();
+        });
+    </script>
+</body>
+</html>
