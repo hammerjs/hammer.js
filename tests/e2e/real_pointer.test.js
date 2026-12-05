@@ -419,7 +419,20 @@ describe('Real browser-trusted Pointer & Touch E2E', () => {
             expect(activeLifecycles.size).toBe(0);
 
             dragEvents.length = 0;
-            await realMouseClick(dragHost, 250, 100);
+            let sawPointerDown = false;
+            const onDown = () => { sawPointerDown = true; };
+            dragHost.addEventListener('pointerdown', onDown, true);
+            try {
+                await realMouseClick(dragHost, 250, 100);
+                // Linux WebKit ends HTML5 dragend without pointerup, omitting native pointerdown
+                // on the first subsequent click (only mousedown + pointerup fire); resync once.
+                if (server.browser === 'webkit' && !sawPointerDown) {
+                    await realMouseClick(dragHost, 250, 100);
+                }
+            } finally {
+                dragHost.removeEventListener('pointerdown', onDown, true);
+            }
+            expect(sawPointerDown).toBe(true);
             expect(dragEvents).toContain('tap');
             expect(activeLifecycles.size).toBe(0);
         }
