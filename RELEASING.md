@@ -2,7 +2,7 @@
 
 This guide documents how to cut and publish a release of `hammerjs` from `master` or a version release branch (`<X>.<Y>` / `<X>.<Y>.<Z>`, e.g. `2.1.0`) safely.
 
-Distribution artifacts (`hammer.js`, `hammer.mjs`, `hammer.min.js`, `hammer.min.js.map`, `hammer.min.mjs`, `hammer.min.mjs.map`) are **not** committed to git. Instead, publishing a GitHub Release automatically triggers [`.github/workflows/release.yml`](.github/workflows/release.yml), which builds, verifies, attaches the distribution files as GitHub Release assets, and publishes the package to npm with provenance via OIDC Trusted Publishing.
+Distribution artifacts (`hammer.js`, `hammer.mjs`, `hammer.node.mjs`, `hammer.min.js`, `hammer.min.js.map`, `hammer.min.mjs`, `hammer.min.mjs.map`) are **not** committed to git. Instead, publishing a GitHub Release automatically triggers [`.github/workflows/release.yml`](.github/workflows/release.yml), which builds, verifies, attaches the distribution files as GitHub Release assets, and publishes the package to npm with provenance via OIDC Trusted Publishing.
 
 ## Prerequisites
 
@@ -19,8 +19,8 @@ Distribution artifacts (`hammer.js`, `hammer.mjs`, `hammer.min.js`, `hammer.min.
 
 `hammerjs` has millions of weekly installs running against the `2.x` API and UMD distribution bundles:
 
-- **Minor & patch releases (`2.x`)** must keep the public `2.x` API and observable instance properties backwards-compatible (do not `_`-prefix existing `2.x` properties or enable UglifyJS `mangle.properties` on `2.x`), add no new runtime `dependencies`, and emit strictly ES5 output in `hammer.js` / `hammer.min.js` (with an ES2015 module wrapper in `hammer.mjs` / `hammer.min.mjs`). Any deliberate minor-release default or internal behavioral changes (such as `2.1.0`'s LSQ1 velocity tracker, `Swipe` defaults, directed `requireFailure()`, or pairwise blocking replacing `session.curRecognizer`) must be explicitly highlighted under `CHANGELOG.md` migration notes.
-- The published npm tarball ships `CHANGELOG.md`, `hammer.js`, `hammer.mjs`, `hammer.min.js`, `hammer.min.js.map`, `hammer.min.mjs`, `hammer.min.mjs.map`, and `src/` (built automatically via `"prepack": "npm run dist"`).
+- **Minor & patch releases (`2.x`)** must keep the public `2.x` API and observable instance properties backwards-compatible (do not `_`-prefix existing `2.x` properties or enable UglifyJS `mangle.properties` on `2.x`), add no new runtime `dependencies`, and emit strictly ES5 output in `hammer.js` / `hammer.min.js` (with an ES2015 module wrapper in `hammer.mjs` / `hammer.min.mjs` / `hammer.node.mjs`). Any deliberate minor-release default or internal behavioral changes (such as `2.1.0`'s LSQ1 velocity tracker, `Swipe` defaults, directed `requireFailure()`, or pairwise blocking replacing `session.curRecognizer`) must be explicitly highlighted under `CHANGELOG.md` migration notes.
+- The published npm tarball ships `CHANGELOG.md`, `hammer.js`, `hammer.mjs`, `hammer.node.mjs`, `hammer.min.js`, `hammer.min.js.map`, `hammer.min.mjs`, `hammer.min.mjs.map`, and `src/` (built automatically via `"prepack": "npm run dist"`).
 
 ---
 
@@ -74,8 +74,8 @@ Click **Publish release**. GitHub Actions ([`release.yml`](.github/workflows/rel
 
 1. Verify `vX.Y.Z` matches `package.json`'s `"version"` and is contained on `origin/master` or a version release branch.
 2. Run `npm ci --ignore-scripts`, `npm audit --audit-level=moderate`, install Playwright browsers, and run `npm run build` (including `tsc --noEmit`) across Chromium, Firefox, and WebKit.
-3. Verify `hammer.js`, `hammer.mjs`, `hammer.min.js`, `hammer.min.js.map`, `hammer.min.mjs`, `hammer.min.mjs.map`, version banners, embedded `Hammer.VERSION`, SHA-256 artifact digest, and `npm pack --dry-run`.
-4. Re-verify the downloaded artifact SHA-256 digest in the `publish` job and upload `hammer.js`, `hammer.mjs`, `hammer.min.js`, `hammer.min.js.map`, `hammer.min.mjs`, and `hammer.min.mjs.map` directly to the GitHub Release as downloadable assets.
+3. Verify `hammer.js`, `hammer.mjs`, `hammer.node.mjs`, `hammer.min.js`, `hammer.min.js.map`, `hammer.min.mjs`, `hammer.min.mjs.map`, version banners, embedded `Hammer.VERSION`, SHA-256 artifact digest, and `npm pack --dry-run`.
+4. Re-verify the downloaded artifact SHA-256 digest in the `publish` job and upload `hammer.js`, `hammer.mjs`, `hammer.node.mjs`, `hammer.min.js`, `hammer.min.js.map`, `hammer.min.mjs`, and `hammer.min.mjs.map` directly to the GitHub Release as downloadable assets.
 5. Publish `hammerjs@X.Y.Z` to npm with `--provenance` via OIDC Trusted Publishing (`latest`, or `next` for prereleases).
 
 Confirm the live release after the workflow finishes:

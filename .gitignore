@@ -23,6 +23,7 @@ ios-artifacts
 # build artifacts
 /hammer.js
 /hammer.mjs
+/hammer.node.mjs
 /hammer.min.js
 /hammer.min.js.map
 /hammer.min.mjs

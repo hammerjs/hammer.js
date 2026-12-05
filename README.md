@@ -66,7 +66,7 @@ Requires **Node.js >= 22**.
 ```bash
 npm ci --ignore-scripts
 npx playwright install chromium   # or: chromium firefox webkit
-npm run dist           # builds hammer.js, hammer.mjs, hammer.min.js, hammer.min.mjs, and sourcemaps
+npm run dist           # builds hammer.js, hammer.mjs, hammer.node.mjs, hammer.min.js, hammer.min.mjs, and sourcemaps
 npm run lint           # builds dist, runs ESLint (ES5 checks on src and dist), and runs tsc --noEmit
 npm run typecheck      # runs TypeScript JSDoc type-checking (tsc --noEmit) across src/
 npm test               # builds dist/test bundles, runs ESLint, tsc --noEmit, publint, and Vitest (node, pointer, legacy touch, E2E, fuzz)

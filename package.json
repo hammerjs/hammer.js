@@ -23,7 +23,7 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/hammerjs/hammer.js.git"
+    "url": "git+https://github.com/hammerjs/hammer.js.git"
   },
   "bugs": {
     "url": "https://github.com/hammerjs/hammer.js/issues"
@@ -38,12 +38,18 @@
     "publint": "^0.3.25",
     "typescript": "^7.0.2",
     "uglify-js": "^3.19.3",
+    "vite": "^8.4.1",
     "vitest": "^5.1.2"
   },
+  "type": "commonjs",
   "main": "hammer.js",
   "module": "hammer.mjs",
   "exports": {
     ".": {
+      "node": {
+        "import": "./hammer.node.mjs",
+        "require": "./hammer.js"
+      },
       "import": "./hammer.mjs",
       "require": "./hammer.js",
       "default": "./hammer.js"
@@ -51,6 +57,7 @@
     "./hammer": "./hammer.js",
     "./hammer.js": "./hammer.js",
     "./hammer.mjs": "./hammer.mjs",
+    "./hammer.node.mjs": "./hammer.node.mjs",
     "./hammer.min": "./hammer.min.js",
     "./hammer.min.js": "./hammer.min.js",
     "./hammer.min.js.map": "./hammer.min.js.map",
@@ -66,6 +73,7 @@
     "CHANGELOG.md",
     "hammer.js",
     "hammer.mjs",
+    "hammer.node.mjs",
     "hammer.min.js",
     "hammer.min.js.map",
     "hammer.min.mjs",

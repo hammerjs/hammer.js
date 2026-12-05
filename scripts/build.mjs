@@ -40,11 +40,27 @@ function readRel(relPath) {
     return readFileSync(path.join(rootDir, relPath), 'utf8');
 }
 
-function formatBanner(pkg) {
-    const now = new Date();
-    const yyyy = now.getFullYear();
-    const mm = String(now.getMonth() + 1).padStart(2, '0');
-    const dd = String(now.getDate()).padStart(2, '0');
+function resolveBuildDate() {
+    const raw = process.env.SOURCE_DATE_EPOCH;
+    if (raw === undefined || raw === '') {
+        return new Date();
+    }
+    const trimmed = raw.trim();
+    if (!/^\d+$/.test(trimmed)) {
+        throw new Error(`Invalid SOURCE_DATE_EPOCH="${raw}". Expected a non-negative integer (seconds since Unix epoch).`);
+    }
+    const date = new Date(Number(trimmed) * 1000);
+    if (Number.isNaN(date.getTime())) {
+        throw new Error(`Invalid SOURCE_DATE_EPOCH="${raw}". Timestamp out of Date range.`);
+    }
+    return date;
+}
+
+export function formatBanner(pkg) {
+    const now = resolveBuildDate();
+    const yyyy = now.getUTCFullYear();
+    const mm = String(now.getUTCMonth() + 1).padStart(2, '0');
+    const dd = String(now.getUTCDate()).padStart(2, '0');
     return [
         `/*! ${pkg.title || pkg.name} - v${pkg.version} - ${yyyy}-${mm}-${dd}`,
         ` * ${pkg.homepage}`,
@@ -140,13 +156,25 @@ export function buildDist() {
     ].join('\n');
     writeFileSync(path.join(rootDir, 'hammer.mjs'), esmBuilt, 'utf8');
 
+    const nodeEsmBuilt = [
+        banner,
+        'import Hammer from \'./hammer.js\';',
+        '',
+        exportLines,
+        'export default Hammer;',
+        '',
+    ].join('\n');
+    writeFileSync(path.join(rootDir, 'hammer.node.mjs'), nodeEsmBuilt, 'utf8');
+
     const minSummary = minifyBundle('hammer.js', built, 'hammer.min.js', false);
     const minEsmSummary = minifyBundle('hammer.mjs', esmBuilt, 'hammer.min.mjs', true);
 
     const rawBytes = Buffer.byteLength(built, 'utf8');
     const esmBytes = Buffer.byteLength(esmBuilt, 'utf8');
+    const nodeEsmBytes = Buffer.byteLength(nodeEsmBuilt, 'utf8');
     console.log(`Built hammer.js (${formatKb(rawBytes)}) -> ${minSummary}`);
     console.log(`Built hammer.mjs (${formatKb(esmBytes)}) -> ${minEsmSummary}`);
+    console.log(`Built hammer.node.mjs (${formatKb(nodeEsmBytes)})`);
 }
 
 export function buildTestBundle() {

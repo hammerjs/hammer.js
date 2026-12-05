@@ -166,7 +166,6 @@
             var gestureStartTs = 0;
             var moveTsList = [];
             var gestureSwiped = false;
-            var gestureSwipeDir = 0;
             var lastMoveTs = 0;
             var maxAbsX = 0;
             var maxSignX = 0;
@@ -252,7 +251,6 @@
                     gestureStartTs = ts;
                     moveTsList = [];
                     gestureSwiped = false;
-                    gestureSwipeDir = 0;
                     lastMoveTs = ts;
                     maxAbsX = 0;
                     maxSignX = 0;
@@ -338,7 +336,6 @@
 
             mc.on('swipe', function(ev) {
                 gestureSwiped = true;
-                gestureSwipeDir = ev.direction;
                 var dirName = ctx.formatDir(ev.direction);
                 var matched = ev.direction === ev.offsetDirection;
                 document.getElementById('tFlick').classList.add('hit');

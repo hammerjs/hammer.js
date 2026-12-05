@@ -149,7 +149,7 @@ module.exports = [
         })
     },
     {
-        files: ['hammer.mjs'],
+        files: ['hammer.mjs', 'hammer.node.mjs'],
         languageOptions: {
             ecmaVersion: 2015,
             sourceType: 'module',
