@@ -79,7 +79,8 @@
             var isIosWebKit = Boolean(window.CSS && CSS.supports && CSS.supports('-webkit-touch-callout', 'none'));
 
             var serverInfoPill = h('span', { className: 'pill', text: 'Static server' });
-            var bundleSizeVal = h('span', { className: 'val', text: ctx.bundle === 'min' ? 'hammer.min.js' : 'hammer.js' });
+            var bundleLabel = (ManualHarness.BUNDLES[ctx.bundle] || ManualHarness.BUNDLES.dev).label;
+            var bundleSizeVal = h('span', { className: 'val', text: bundleLabel });
 
             var metricsEl = h('div', { className: 'metrics' }, [
                 h('div', { className: 'metric' }, [
@@ -138,8 +139,8 @@
                     var time = info.builtAt ? new Date(info.builtAt).toLocaleTimeString() : '';
                     serverInfoPill.className = 'pill ok';
                     serverInfoPill.textContent = 'Vite live reload · built ' + time;
-                    var size = ctx.bundle === 'min' ? info.bundles.min : info.bundles.dev;
-                    bundleSizeVal.textContent = (ctx.bundle === 'min' ? 'min ' : 'dev ') + ManualHarness.formatBytes(size);
+                    var size = info.bundles[ctx.bundle] || info.bundles.dev;
+                    bundleSizeVal.textContent = ctx.bundle + ' ' + ManualHarness.formatBytes(size);
                 })
                 .catch(function() {});
 

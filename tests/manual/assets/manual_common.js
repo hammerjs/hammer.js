@@ -3,6 +3,7 @@
 
     var BUNDLES = {
         dev: { label: 'hammer.js', src: '../../hammer.js' },
+        esm: { label: 'hammer.mjs', src: '../../hammer.mjs', isModule: true },
         min: { label: 'hammer.min.js', src: '../../hammer.min.js' }
     };
 
@@ -118,7 +119,8 @@
 
     function parseConfig() {
         var params = new URLSearchParams(window.location.search);
-        var bundle = params.get('bundle') === 'min' ? 'min' : 'dev';
+        var rawBundle = params.get('bundle') || 'dev';
+        var bundle = Object.prototype.hasOwnProperty.call(BUNDLES, rawBundle) ? rawBundle : 'dev';
         var rawDriver = params.get('driver') || 'auto';
         var validDriver = DRIVERS.some(function(d) { return d.id === rawDriver; }) ? rawDriver : 'auto';
         return { bundle: bundle, driver: validDriver, params: params };
@@ -419,6 +421,9 @@
     function loadHammerScript(bundleId, onLoad, onError) {
         var info = BUNDLES[bundleId] || BUNDLES.dev;
         var script = document.createElement('script');
+        if (info.isModule) {
+            script.type = 'module';
+        }
         script.src = info.src;
         script.async = false;
         script.onload = function() { onLoad(window.Hammer); };
@@ -569,7 +574,8 @@
         var header = renderHeader(options, cfg, null);
 
         loadHammerScript(cfg.bundle, function(Hammer) {
-            header.versionBadge.textContent = 'v' + Hammer.VERSION + (cfg.bundle === 'min' ? ' (min)' : '');
+            var suffix = cfg.bundle === 'dev' ? '' : ' (' + cfg.bundle + ')';
+            header.versionBadge.textContent = 'v' + Hammer.VERSION + suffix;
             var inputClass = resolveInputClass(Hammer, cfg.driver);
             var helpers = {
                 bundle: cfg.bundle,

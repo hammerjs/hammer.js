@@ -109,6 +109,7 @@ function manualTestServerPlugin() {
                         builtAt,
                         bundles: {
                             dev: getFileSize('hammer.js'),
+                            esm: getFileSize('hammer.mjs'),
                             min: getFileSize('hammer.min.js'),
                             map: getFileSize('hammer.min.js.map'),
                         },
@@ -122,6 +123,7 @@ function manualTestServerPlugin() {
 
                 if (
                     pathname === '/hammer.js' ||
+                    pathname === '/hammer.mjs' ||
                     pathname === '/hammer.min.js' ||
                     pathname === '/hammer.min.js.map' ||
                     pathname.startsWith('/tests/manual/')

@@ -74,6 +74,7 @@ jobs:
           PKG_VERSION="$(node -p "require('./package.json').version")"
           FILES=(
             hammer.js
+            hammer.mjs
             hammer.min.js
             hammer.min.js.map
           )
@@ -81,8 +82,10 @@ jobs:
             test -s "$f"
           done
           grep -Fq "/*! Hammer.JS - v${PKG_VERSION}" hammer.js
+          grep -Fq "/*! Hammer.JS - v${PKG_VERSION}" hammer.mjs
           grep -Fq "/*! Hammer.JS - v${PKG_VERSION}" hammer.min.js
           grep -Fq "Hammer.VERSION = '${PKG_VERSION}';" hammer.js
+          grep -Fq "Hammer.VERSION = '${PKG_VERSION}';" hammer.mjs
           ls -lh "${FILES[@]}"
           DIST_SHA256="$(sha256sum "${FILES[@]}" | sha256sum | awk '{print $1}')"
           echo "dist_sha256=${DIST_SHA256}" >> "${GITHUB_OUTPUT}"
@@ -95,6 +98,7 @@ jobs:
           name: release-dist
           path: |
             hammer.js
+            hammer.mjs
             hammer.min.js
             hammer.min.js.map
           if-no-files-found: error
@@ -148,6 +152,7 @@ jobs:
           PKG_VERSION="$(node -p "require('./package.json').version")"
           FILES=(
             hammer.js
+            hammer.mjs
             hammer.min.js
             hammer.min.js.map
           )
@@ -155,6 +160,7 @@ jobs:
             test -s "$f"
           done
           grep -Fq "Hammer.VERSION = '${PKG_VERSION}';" hammer.js
+          grep -Fq "Hammer.VERSION = '${PKG_VERSION}';" hammer.mjs
           ACTUAL_SHA256="$(sha256sum "${FILES[@]}" | sha256sum | awk '{print $1}')"
           echo "Expected SHA-256: ${EXPECTED_SHA256}"
           echo "Actual SHA-256:   ${ACTUAL_SHA256}"
@@ -170,6 +176,7 @@ jobs:
         run: |
           gh release upload "${RELEASE_TAG}" \
             hammer.js \
+            hammer.mjs \
             hammer.min.js \
             hammer.min.js.map \
             --clobber

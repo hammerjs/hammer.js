@@ -58,14 +58,53 @@ function formatKb(bytes) {
     return `${(bytes / 1024).toFixed(2)} kB`;
 }
 
+function extractExposeKeys() {
+    const exposeSrc = readRel('src/expose.js');
+    const match = exposeSrc.match(/assign\s*\(\s*Hammer\s*,\s*\{([\s\S]*?)\}\s*\)/);
+    if (!match) {
+        throw new Error('Could not parse public export keys from src/expose.js');
+    }
+    const keys = [];
+    const keyRe = /^\s*([A-Za-z_$][A-Za-z0-9_$]*)\s*:/gm;
+    let m;
+    while ((m = keyRe.exec(match[1])) !== null) {
+        keys.push(m[1]);
+    }
+    if (keys.length === 0) {
+        throw new Error('No public export keys found in src/expose.js');
+    }
+    return ['VERSION', 'defaults', ...keys];
+}
+
 export function buildDist() {
     const pkg = readPkg();
-    const files = ['src/hammer.prefix.js', 'src/types.js', ...expandSrcCore(), 'src/hammer.suffix.js'];
-    const raw = files.map(readRel).join('\n');
-    const versioned = raw.replace(/\{\{PKG_VERSION\}\}/g, () => pkg.version);
-    const built = `${formatBanner(pkg)}\n${versioned}`;
+    const banner = formatBanner(pkg);
+    const coreFiles = ['src/types.js', ...expandSrcCore()];
+    const core = coreFiles.map(readRel).join('\n').replace(/\{\{PKG_VERSION\}\}/g, () => pkg.version);
 
+    const built = `${banner}\n${readRel('src/hammer.prefix.js')}\n${core}\n${readRel('src/hammer.suffix.js')}`;
     writeFileSync(path.join(rootDir, 'hammer.js'), built, 'utf8');
+
+    const exportLines = extractExposeKeys()
+        .map((key) => `export const ${key} = Hammer.${key};`)
+        .join('\n');
+    const esmBuilt = [
+        banner,
+        'const Hammer = (function(window, document, exportName, undefined) {',
+        core,
+        '// Preserve 2.x side-effect global for `import \'hammerjs\'` consumers',
+        'try {',
+        '    window[exportName] = Hammer;',
+        '} catch (e) {}',
+        '',
+        'return Hammer;',
+        '})((typeof window !== \'undefined\' && window) ? window : ((typeof self !== \'undefined\' && self) ? self : {}), (typeof document !== \'undefined\' && document) ? document : {}, \'Hammer\');',
+        '',
+        exportLines,
+        'export default Hammer;',
+        '',
+    ].join('\n');
+    writeFileSync(path.join(rootDir, 'hammer.mjs'), esmBuilt, 'utf8');
 
     const result = UglifyJS.minify(
         { 'hammer.js': built },
@@ -93,11 +132,12 @@ export function buildDist() {
     writeFileSync(path.join(rootDir, 'hammer.min.js.map'), result.map, 'utf8');
 
     const rawBytes = Buffer.byteLength(built, 'utf8');
+    const esmBytes = Buffer.byteLength(esmBuilt, 'utf8');
     const minBytes = Buffer.byteLength(result.code, 'utf8');
     const gzBytes = gzipSync(result.code).length;
     const brBytes = brotliCompressSync(result.code).length;
     console.log(
-        `Built hammer.js (${formatKb(rawBytes)}) -> hammer.min.js (${formatKb(minBytes)}, gzip ${formatKb(gzBytes)}, brotli ${formatKb(brBytes)})`,
+        `Built hammer.js (${formatKb(rawBytes)}), hammer.mjs (${formatKb(esmBytes)}) -> hammer.min.js (${formatKb(minBytes)}, gzip ${formatKb(gzBytes)}, brotli ${formatKb(brBytes)})`,
     );
 }
 

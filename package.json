@@ -41,12 +41,29 @@
     "vitest": "^5.1.2"
   },
   "main": "hammer.js",
+  "module": "hammer.mjs",
+  "exports": {
+    ".": {
+      "import": "./hammer.mjs",
+      "require": "./hammer.js",
+      "default": "./hammer.js"
+    },
+    "./hammer": "./hammer.js",
+    "./hammer.js": "./hammer.js",
+    "./hammer.mjs": "./hammer.mjs",
+    "./hammer.min": "./hammer.min.js",
+    "./hammer.min.js": "./hammer.min.js",
+    "./hammer.min.js.map": "./hammer.min.js.map",
+    "./package.json": "./package.json",
+    "./src/*": "./src/*"
+  },
   "sideEffects": true,
   "jsdelivr": "hammer.min.js",
   "unpkg": "hammer.min.js",
   "files": [
     "CHANGELOG.md",
     "hammer.js",
+    "hammer.mjs",
     "hammer.min.js",
     "hammer.min.js.map",
     "src/"
