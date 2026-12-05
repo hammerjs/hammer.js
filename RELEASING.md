@@ -1,6 +1,6 @@
 # Releasing Hammer.js
 
-This guide documents how to cut and publish a release of `hammerjs` from `master` safely.
+This guide documents how to cut and publish a release of `hammerjs` from `master` or a version release branch (`<X>.<Y>` / `<X>.<Y>.<Z>`, e.g. `2.1.0`) safely.
 
 Distribution artifacts (`hammer.js`, `hammer.min.js`, `hammer.min.js.map`) are **not** committed to git. Instead, publishing a GitHub Release automatically triggers [`.github/workflows/release.yml`](.github/workflows/release.yml), which builds, verifies, attaches the distribution files as GitHub Release assets, and publishes the package to npm with provenance via OIDC Trusted Publishing.
 
@@ -19,23 +19,23 @@ Distribution artifacts (`hammer.js`, `hammer.min.js`, `hammer.min.js.map`) are *
 
 `hammerjs` has millions of weekly installs running against the `2.x` API and UMD distribution bundles:
 
-- **Minor & patch releases (`2.x`)** must be strictly backwards-compatible: no breaking API changes, no behavioral regressions in recognizer semantics, no new runtime `dependencies`, and ES5 output in `hammer.js` / `hammer.min.js`.
-- The published npm tarball ships `hammer.js`, `hammer.min.js`, `hammer.min.js.map`, and `src/` (built automatically via `"prepack": "npm run dist"`).
+- **Minor & patch releases (`2.x`)** must keep the public `2.x` API and observable instance properties backwards-compatible (do not `_`-prefix existing `2.x` properties or enable UglifyJS `mangle.properties` on `2.x`), add no new runtime `dependencies`, and emit strictly ES5 output in `hammer.js` / `hammer.min.js`. Any deliberate minor-release default or internal behavioral changes (such as `2.1.0`'s LSQ1 velocity tracker, `Swipe` defaults, directed `requireFailure()`, or pairwise blocking replacing `session.curRecognizer`) must be explicitly highlighted under `CHANGELOG.md` migration notes.
+- The published npm tarball ships `CHANGELOG.md`, `hammer.js`, `hammer.min.js`, `hammer.min.js.map`, and `src/` (built automatically via `"prepack": "npm run dist"`).
 
 ---
 
-## 1. Prepare `master`
+## 1. Prepare Release Branch
 
-Make sure all intended PRs are merged into `master` and the [GitHub Actions CI workflow](https://github.com/hammerjs/hammer.js/actions/workflows/ci.yml) is green on `master`, then sync locally and verify a clean install, build, lint, and test run:
+`release.yml` requires the tagged commit to be reachable from `origin/master` or a version release branch matching `origin/<X>.<Y>` / `origin/<X>.<Y>.<Z>` (for example, `2.1.0`). Make sure all intended PRs are merged and the [GitHub Actions CI workflow](https://github.com/hammerjs/hammer.js/actions/workflows/ci.yml) is green on the target branch, then sync locally and verify a clean install, build, lint, typecheck, and test run:
 
 ```bash
-git checkout master
-git pull origin master
+git checkout master   # or release branch, e.g. 2.1.0
+git pull origin HEAD
 git status # must be clean
 
-npm ci
+npm ci --ignore-scripts
 npm audit      # verify 0 vulnerabilities
-npm run build  # builds dist files, runs ESLint, publint, and Vitest (node + browser + legacy touch)
+npm run build  # builds dist/test bundles, runs ESLint, tsc --noEmit, publint, and Vitest (node + browser + legacy touch)
 npm pack --dry-run --ignore-scripts
 ```
 
@@ -43,20 +43,20 @@ npm pack --dry-run --ignore-scripts
 
 ## 2. Bump Version and Update Changelog
 
-1. Update the version in `package.json` and `package-lock.json` without creating a git tag yet (replace `X.Y.Z`, e.g. `2.0.9`):
+1. Update the version in `package.json` and `package-lock.json` without creating a git tag yet (replace `X.Y.Z`, e.g. `2.1.0`):
    ```bash
    npm version X.Y.Z --no-git-tag-version
    ```
 2. Add a new `### X.Y.Z, YYYY-MM-DD` section at the top of `CHANGELOG.md` summarizing the changes and linking relevant PRs/commits.
 3. *(Optional)* Update version references in `README.md` if needed.
-4. Commit and push to `master` (or merge via a release PR):
+4. Commit and push to the target release branch (or merge via a release PR):
    ```bash
    git add package.json package-lock.json CHANGELOG.md
    # Include README.md if updated
    git commit -m "chore(release): vX.Y.Z"
-   git push origin master
+   git push origin HEAD
    ```
-5. Wait for the [GitHub Actions CI workflow](https://github.com/hammerjs/hammer.js/actions/workflows/ci.yml) to pass on `master`.
+5. Wait for the [GitHub Actions CI workflow](https://github.com/hammerjs/hammer.js/actions/workflows/ci.yml) to pass on the target branch.
 
 ---
 
@@ -65,15 +65,15 @@ npm pack --dry-run --ignore-scripts
 Open https://github.com/hammerjs/hammer.js/releases/new:
 
 - **Tag:** `vX.Y.Z` (must match `"version"` in `package.json` — the release workflow verifies this and aborts on mismatch)
-- **Target:** `master`
+- **Target:** `master` (or the matching version release branch, e.g. `2.1.0`)
 - **Title:** `vX.Y.Z`
 - **Description:** Copy the `X.Y.Z` entry from `CHANGELOG.md`.
 - **Pre-release:** Check **"Set as a pre-release"** (or use a semver prerelease tag like `vX.Y.Z-rc.1`) to publish to the npm `next` dist-tag instead of `latest`.
 
 Click **Publish release**. GitHub Actions ([`release.yml`](.github/workflows/release.yml)) will automatically:
 
-1. Verify `vX.Y.Z` matches `package.json`'s `"version"`.
-2. Run `npm ci`, `npm audit --audit-level=moderate`, install Playwright browsers, and run `npm run build` across Chromium, Firefox, and WebKit.
+1. Verify `vX.Y.Z` matches `package.json`'s `"version"` and is contained on `origin/master` or a version release branch.
+2. Run `npm ci --ignore-scripts`, `npm audit --audit-level=moderate`, install Playwright browsers, and run `npm run build` (including `tsc --noEmit`) across Chromium, Firefox, and WebKit.
 3. Verify `hammer.js`, `hammer.min.js`, `hammer.min.js.map`, version banners, embedded `Hammer.VERSION`, SHA-256 artifact digest, and `npm pack --dry-run`.
 4. Re-verify the downloaded artifact SHA-256 digest in the `publish` job and upload `hammer.js`, `hammer.min.js`, and `hammer.min.js.map` directly to the GitHub Release as downloadable assets.
 5. Publish `hammerjs@X.Y.Z` to npm with `--provenance` via OIDC Trusted Publishing (`latest`, or `next` for prereleases).

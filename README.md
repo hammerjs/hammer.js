@@ -13,15 +13,15 @@ Visit [hammerjs.github.io](https://hammerjs.github.io) for detailed documentatio
 npm install hammerjs
 ```
 
-Or download the pre-built bundle from [GitHub Releases](https://github.com/hammerjs/hammer.js/releases) or load it from a CDN:
+Or download the pre-built bundle from [GitHub Releases](https://github.com/hammerjs/hammer.js/releases) or load a pinned version from a CDN (add a Subresource Integrity `integrity` hash in production):
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/hammerjs/hammer.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/hammerjs@2.1.0/hammer.min.js" crossorigin="anonymous"></script>
 ```
 
 ## Usage
 
-Create a `Hammer` instance on a DOM element to listen for the default gestures (`pan`, `swipe`, `tap`, `doubletap`, and `press`). `pinch`, `rotate`, and `quickscale` (one-handed tap-and-drag zoom, locking `ev.center` to the tap anchor and dynamically toggling `touch-action` from `'manipulation'` to `'none'` while primed/scaling) are included in the preset disabled by default (`mc.get('quickscale').set({ enable: true })`):
+Create a `Hammer` instance on a DOM element to listen for the default gestures (`pan`, `swipe`, `tap`, `doubletap`, and `press`). `pinch`, `rotate`, and `quickscale` (one-handed tap-and-drag zoom, appended at `Hammer.defaults.preset[7]`, locking `ev.center` to the tap anchor and dynamically toggling `touch-action` from `'pan-y pinch-zoom'` in the default preset — or `'manipulation'` standalone — to `'none'` while primed/scaling for non-mouse pointers) are included in the preset disabled by default (`mc.get('quickscale').set({ enable: true })`):
 
 ```js
 import Hammer from 'hammerjs';
@@ -60,12 +60,13 @@ mc.on('tap', (ev) => {
 Requires **Node.js >= 22**.
 
 ```bash
-npm ci
+npm ci --ignore-scripts
 npx playwright install chromium   # or: chromium firefox webkit
 npm run dist           # builds hammer.js, hammer.min.js, and sourcemaps
-npm run lint           # runs ESLint (including ES5 syntax checks on src and dist)
-npm test               # builds dist, runs ESLint, publint, and Vitest (node, pointer, legacy touch, E2E, fuzz)
-npm run test:coverage  # verifies Chromium V8 coverage mapped back to src/
+npm run lint           # builds dist, runs ESLint (ES5 checks on src and dist), and runs tsc --noEmit
+npm run typecheck      # runs TypeScript JSDoc type-checking (tsc --noEmit) across src/
+npm test               # builds dist/test bundles, runs ESLint, tsc --noEmit, publint, and Vitest (node, pointer, legacy touch, E2E, fuzz)
+npm run test:coverage  # verifies Chromium V8 coverage mapped back to src/ (seeded via FUZZ_SEED, default 20261204)
 npm run test:browsers  # runs browser suites across Chromium, Firefox, and WebKit
 npm run build          # alias for npm test
 ```
