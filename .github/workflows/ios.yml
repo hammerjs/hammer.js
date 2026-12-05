@@ -21,10 +21,11 @@ on:
       ios_chaotic_runs:
         description: 'Randomized iOS Safari chaotic multi-touch runs'
         default: '8'
+      fuzz_seed:
+        description: 'Optional fast-check seed for replay'
+        default: ''
 
-permissions:
-  contents: read
-  actions: read
+permissions: {}
 
 concurrency:
   group: ios-${{ github.workflow }}-${{ github.ref }}
@@ -35,6 +36,9 @@ jobs:
     name: Check for testable changes
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     outputs:
       should_run: ${{ steps.detect.outputs.should_run }}
 
@@ -102,6 +106,8 @@ jobs:
     if: needs.check-changes.outputs.should_run == 'true'
     runs-on: macos-15
     timeout-minutes: 25
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout repository
@@ -116,7 +122,7 @@ jobs:
           cache: npm
 
       - name: Install project dependencies
-        run: npm ci --no-audit --no-fund
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Select and boot newest available iPhone Simulator
         run: |
@@ -165,23 +171,35 @@ jobs:
           xcrun simctl openurl "$IOS_UDID" "about:blank" || true
 
       - name: Install Appium and XCUITest driver
+        env:
+          APPIUM_VERSION: '4.0.2'
+          XCUITEST_VERSION: '13.8.6'
+          WDA_VERSION: '17.2.1'
+          WDA_ARM64_SHA256: '712d805b3264bc16e983b02ec311ce018eca46bc09fed2cd5c0dd320b5ed76db'
         run: |
-          npm install -g appium
-          appium driver install xcuitest
-          XCUITEST_VER="$(appium driver list --installed --json | node -e 'const d = JSON.parse(require("node:fs").readFileSync(0,"utf8")); console.log(d.xcuitest?.version || "unknown");')"
-          echo "XCUITEST_VER=${XCUITEST_VER}" >> "$GITHUB_ENV"
-          echo "Installed Appium $(appium -v) with xcuitest@${XCUITEST_VER}"
+          npm install -g --no-audit --no-fund "appium@${APPIUM_VERSION}"
+          appium driver install "xcuitest@${XCUITEST_VERSION}"
+          echo "XCUITEST_VER=${XCUITEST_VERSION}" >> "$GITHUB_ENV"
+          echo "Installed Appium $(appium -v) with xcuitest@${XCUITEST_VERSION}"
 
           rm -rf "$HOME/wda-prebuilt"
-          if appium driver run xcuitest download-wda -- --outdir="$HOME/wda-prebuilt" --kind=sim --platform=ios --fallback-queue-max-len=3; then
+          if [ "$(uname -m)" = "arm64" ]; then
+            mkdir -p "$HOME/wda-prebuilt"
+            WDA_ZIP="$HOME/wda-prebuilt/WebDriverAgentRunner-Build-Sim-arm64.zip"
+            curl -fsSL --retry 3 \
+              "https://github.com/appium/appium-ios/releases/download/appium-webdriveragent%40${WDA_VERSION}/WebDriverAgentRunner-Build-Sim-arm64.zip" \
+              -o "${WDA_ZIP}"
+            echo "${WDA_ARM64_SHA256}  ${WDA_ZIP}" | shasum -a 256 -c -
+            unzip -q "${WDA_ZIP}" -d "$HOME/wda-prebuilt"
+            rm -f "${WDA_ZIP}"
             ls -la "$HOME/wda-prebuilt"
             WDA_APP="$(find "$HOME/wda-prebuilt" -maxdepth 4 -name 'WebDriverAgentRunner-Runner.app' -type d | head -n 1)"
             if [ -n "$WDA_APP" ]; then
               echo "IOS_PREBUILT_WDA_PATH=${WDA_APP}" >> "$GITHUB_ENV"
-              echo "Downloaded prebuilt WDA Simulator app: ${WDA_APP}"
+              echo "Verified prebuilt WDA Simulator app (${WDA_VERSION}): ${WDA_APP}"
             fi
           else
-            echo "Prebuilt WDA download unavailable for this version; falling back to xcodebuild + DerivedData cache."
+            echo "Non-arm64 runner; falling back to xcodebuild + DerivedData cache."
           fi
 
       - name: Restore WebDriverAgent DerivedData cache
@@ -216,6 +234,7 @@ jobs:
           IOS_USE_PREBUILT_WDA: ${{ steps.wda-cache.outputs.cache-hit == 'true' }}
           IOS_FUZZ_RUNS: ${{ inputs.ios_fuzz_runs || '12' }}
           IOS_CHAOTIC_RUNS: ${{ inputs.ios_chaotic_runs || '6' }}
+          FUZZ_SEED: ${{ inputs.fuzz_seed || '' }}
         run: npm run test:ios
 
       - name: Save WebDriverAgent DerivedData cache
@@ -239,3 +258,4 @@ jobs:
           name: ios-safari-diagnostics
           path: ios-artifacts/
           if-no-files-found: ignore
+          retention-days: 7

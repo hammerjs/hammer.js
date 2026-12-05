@@ -15,15 +15,20 @@ on:
         description: 'Optional fast-check seed for replay'
         default: ''
 
-permissions:
-  contents: read
-  actions: read
+permissions: {}
+
+concurrency:
+  group: fuzz-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   check-changes:
     name: Check for testable changes
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     outputs:
       should_run: ${{ steps.detect.outputs.should_run }}
 
@@ -91,6 +96,8 @@ jobs:
     if: needs.check-changes.outputs.should_run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout repository
@@ -105,7 +112,7 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm ci --no-audit --no-fund
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Install Chromium
         run: npx playwright install --with-deps chromium

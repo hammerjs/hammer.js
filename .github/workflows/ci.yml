@@ -34,7 +34,7 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm ci --no-audit --no-fund
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Audit dependencies
         run: npm audit --audit-level=moderate
@@ -42,7 +42,7 @@ jobs:
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium firefox webkit
 
-      - name: Build, lint, publint, and run tests
+      - name: Build, lint, typecheck, publint, and run tests
         env:
           VITEST_BROWSERS: chromium,firefox,webkit
         run: npm run build
