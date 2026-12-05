@@ -1,6 +1,6 @@
 # Changelog
 
-### Unreleased (2.1.0)
+### 2.1.0-rc.6, 2026-12-05
 
 > **Migration notes (`2.0.x` → `2.1.0`):**
 > - All existing `2.x` instance/session property names are preserved unmangled in `hammer.js` and `hammer.min.js` (the `_`-prefixing and UglifyJS `mangle.properties` changes from `2.1.0-rc.5` were reverted for SemVer compatibility).
@@ -22,7 +22,7 @@
 - **DOM clobbering & prototype pollution:** Cache native DOM prototype getters (`nodeType`, `parentNode`, `ownerDocument`, `assignedSlot`, `defaultView`, `host`) in `hasParent()` and `getWindowForElement()` (handling slotted `Text` nodes and same-origin iframes); use null-prototype maps (`Object.create(null)`) for `handlers`, `oldCssProps`, `TOUCH_ACTION_MAP`, `TOUCH_INPUT_MAP`, `POINTER_INPUT_MAP`, `MOUSE_INPUT_MAP`, `targetIds`, and `activeIds`; reject `''` and `Object.prototype` keys in `prefixed()`
 - **Touch-action & velocity:** Attach an auxiliary non-passive `touchmove` fallback listener on `PointerEventInput` when `SUPPORT_TOUCH && !appliedNative && _flags`; prioritize `pinch-zoom` over `pan-x`/`pan-y` in `cleanTouchActions()` even without native support; schedule/cancel iOS WebKit `requestAnimationFrame` commits on the element's owning window (`getWindowForElement`) with a function guard; restore `dt < -VELOCITY_HORIZON_MS` backward-jump resets in `src/velocity.js` and non-negative wall-clock clamps (`deltaTime`, `Tap`, `Press`, `QuickScale`)
 - **Manual test pages:** Fix `nested.html` cross-manager `requireFailure()`, replace `innerHTML` with safe DOM APIs in `simulator.html` / `input.html`, and drop cleartext `http://` asset URLs
-- **Minified bundle:** `hammer.js` `144.48 kB` → **`hammer.min.js` `35.80 kB` (`12.31 kB` gzip, `11.11 kB` brotli)** with unmangled `2.x` property names
+- **Built bundles:** `hammer.js` `144.48 kB` → **`hammer.min.js` `35.80 kB` (`12.31 kB` gzip, `11.11 kB` brotli)**; `hammer.mjs` `146.42 kB` → **`hammer.min.mjs` `37.15 kB` (`12.72 kB` gzip, `11.37 kB` brotli)**; `hammer.node.mjs` `2.32 kB` — all with unmangled `2.x` property names
 
 ##### CI/CD, Tooling & Testing
 - Harden `.github/workflows/{ci,release,fuzz,ios}.yml` with `npm ci --ignore-scripts`, scoped `permissions`, concurrency group in `fuzz.yml`, 7-day artifact retention, and 7-day Dependabot cooldowns; pin `ios.yml` to `appium@4.0.2`, `xcuitest@13.8.6`, and SHA-256-verified prebuilt `appium-webdriveragent@17.2.1` plus a `fuzz_seed` `workflow_dispatch` input (`3369a4a`)
@@ -52,7 +52,7 @@
 - Preserve the last tracked `(clientX, clientY)` on iOS Safari `pointercancel` frames when Safari zeros coordinates to `(0, 0)`
 - Emit `INPUT_CANCEL` in `TouchMouseInput` when touch takes over an active mouse session or an abandoned touch session expires past `DEDUP_TIMEOUT`
 - Support Shadow DOM retargeting and slotted children via shared `isInShadowTarget()` (`composedPath()` + `getRootNode()`) in both `computeInputData()` and `TouchInput`
-- Drop synthetic-only/unreachable guards (duplicate `Touch.identifier` maps already prevented by W3C `TouchList`; backward wall-clock clamps were temporarily dropped here and restored in Unreleased)
+- Drop synthetic-only/unreachable guards (duplicate `Touch.identifier` maps already prevented by W3C `TouchList`; backward wall-clock clamps were temporarily dropped here and restored in `2.1.0-rc.6`)
 - Use `Date.now()` directly instead of a module-cached reference so fake timers work against the built `hammer.js` / `hammer.min.js` bundles too
 
 ##### Manager & Touch-action
@@ -61,10 +61,10 @@
 - Narrow `pinch-zoom` composition order cleanly in `cleanTouchActions()` (preserving native `pinch-zoom` with JS polyfill fallback when unsupported)
 
 ##### Bundle Size & Internal Simplification
-- *(Reverted in Unreleased for `2.x` SemVer compatibility)* Prefix internal/private properties with `_` and enable UglifyJS `mangle.properties` (`regex: /^_/`, reserving `_super` and `_timer`) plus `compress.passes: 2` (`compress.passes: 2` kept)
+- *(Reverted in `2.1.0-rc.6` for `2.x` SemVer compatibility)* Prefix internal/private properties with `_` and enable UglifyJS `mangle.properties` (`regex: /^_/`, reserving `_super` and `_timer`) plus `compress.passes: 2` (`compress.passes: 2` kept)
 - Extract velocity tracking into `src/velocity.js`, move internal-only prototype helpers to module-private functions, unify `TouchAction.set()`, and deduplicate async timer completion (`scheduleRecognize()`)
 - Switch subclass constructors from `Base.apply(this, arguments)` to named-parameter `Base.call(this, ...)`
-- **Minified bundle (`rc.5`, superseded in Unreleased):** `hammer.min.js` trimmed from `37.44 kB` (`38,335 B`, immediately after porting `QuickScale` + `3.0.0` fixes) down to `30.31 kB` (`31,040 B` min, `11.13 kB` gzip, `10.04 kB` brotli); build script now reports brotli size alongside minified and gzipped sizes
+- **Minified bundle (`rc.5`, superseded in `2.1.0-rc.6`):** `hammer.min.js` trimmed from `37.44 kB` (`38,335 B`, immediately after porting `QuickScale` + `3.0.0` fixes) down to `30.31 kB` (`31,040 B` min, `11.13 kB` gzip, `10.04 kB` brotli); build script now reports brotli size alongside minified and gzipped sizes
 
 ##### Tooling, Types & Testing
 - Replace Grunt, QUnit, and jQuery test harness with Node build scripts (`scripts/build.mjs` + `magic-string`) and Vitest 5 + Playwright (Chromium, Firefox, WebKit)
