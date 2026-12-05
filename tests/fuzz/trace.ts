@@ -153,7 +153,7 @@ export function runSyntheticTrace(
     const active = opts?.active ?? new Map<number, ActivePointerState>();
     const timeOffset = opts?.timeOffsetMs ?? 0;
     let timeDrift = 0;
-    const now = () => Math.max(1, performance.now() + timeOffset + timeDrift);
+    const now = () => Math.max(1, performance.now() + 1 + timeOffset + timeDrift);
 
     const hasActiveOfType = (pointerType: FuzzPointerKind): boolean => {
         for (const p of active.values()) {
@@ -256,7 +256,7 @@ export function runSyntheticTrace(
                             cpt.y,
                             action.id,
                             pointerType,
-                            Math.max(0, ts - c.leadMs),
+                            Math.max(1, ts - c.leadMs),
                             { isPrimary, button: -1, buttons, force },
                         );
                     });
