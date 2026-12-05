@@ -203,8 +203,8 @@ export function attachOracle(mc, opts = {}) {
         }
 
         // Directed requireFailure check at emit time
-        if (rec.manager === mc && Array.isArray(rec._requireFail)) {
-            for (const req of rec._requireFail) {
+        if (rec.manager === mc && Array.isArray(rec.requireFail)) {
+            for (const req of rec.requireFail) {
                 if (req.state !== $H.STATE_FAILED && req.state !== $H.STATE_POSSIBLE) {
                     fail(
                         `requireFailure violation: '${rec.options.event}' emitted (${snap.type}) while required '${req.options.event}' was in state ${req.state}`,

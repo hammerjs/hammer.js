@@ -21,9 +21,9 @@ function MouseInput(manager, callback) {
     this._lazyWin = true;
     this._visChange = true;
 
-    this._pressed = false; // mousedown state
+    this.pressed = false; // mousedown state
     /** @type {MouseEvent|null} */
-    this._lastEv = null;
+    this.lastEv = null;
 
     Input.call(this, manager, callback);
 }
@@ -31,14 +31,14 @@ function MouseInput(manager, callback) {
 inherit(MouseInput, Input, {
     /**
      * handle mouse events
-     * @this {Input & { _pressed: boolean, _lastEv: MouseEvent|null }}
+     * @this {Input & { pressed: boolean, lastEv: MouseEvent|null }}
      * @param {MouseEvent} ev
      */
     handler: function MEhandler(ev) {
         var cancel = checkWindowCancel(ev);
         if (cancel) {
             if (cancel > 0) {
-                var lastEv = this._lastEv;
+                var lastEv = this.lastEv;
                 this.reset();
                 if (lastEv) {
                     var blurArr = [lastEv];
@@ -48,7 +48,7 @@ inherit(MouseInput, Input, {
             return;
         }
         var eventType = MOUSE_INPUT_MAP[ev.type];
-        if (!this._pressed && !(eventType & INPUT_START)) {
+        if (!this.pressed && !(eventType & INPUT_START)) {
             return;
         }
         if (!isAllowedPointerType(this.manager, INPUT_TYPE_MOUSE)) {
@@ -67,8 +67,8 @@ inherit(MouseInput, Input, {
         if (eventType & INPUT_END) {
             this.reset();
         } else {
-            this._pressed = true;
-            this._lastEv = ev;
+            this.pressed = true;
+            this.lastEv = ev;
             bindWindowEvents(this);
         }
 
@@ -78,11 +78,11 @@ inherit(MouseInput, Input, {
 
     /**
      * clear pressed mouse state and detach active window listeners
-     * @this {Input & { _pressed: boolean, _lastEv: MouseEvent|null }}
+     * @this {Input & { pressed: boolean, lastEv: MouseEvent|null }}
      */
     reset: function() {
-        this._pressed = false;
-        this._lastEv = null;
+        this.pressed = false;
+        this.lastEv = null;
         unbindWindowEvents(this);
     }
 });

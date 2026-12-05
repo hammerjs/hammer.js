@@ -22,15 +22,15 @@ function TapRecognizer(options) {
     // previous time and center,
     // used for tap counting
     /** @type {number|null} */
-    this._pTime = null;
+    this.pTime = null;
     /** @type {Point|false} */
-    this._pCenter = false;
+    this.pCenter = false;
 
     /** @type {number|null} */
     this._timer = null;
     /** @type {HammerInput|null} */
     this._input = null;
-    this._count = 0;
+    this.count = 0;
 }
 
 inherit(TapRecognizer, Recognizer, {
@@ -55,7 +55,7 @@ inherit(TapRecognizer, Recognizer, {
 
     /**
      * evaluate input timing, movement, and multi-tap counting for tap recognition
-     * @this {Recognizer & { _pTime: number|null, _pCenter: Point|false, _count: number }}
+     * @this {Recognizer & { pTime: number|null, pCenter: Point|false, count: number }}
      * @param {HammerInput} input
      * @returns {RecognizerState}
      */
@@ -84,17 +84,17 @@ inherit(TapRecognizer, Recognizer, {
         // we only allow little movement
         // and we've reached an end event, so a tap is possible
         if (input.eventType === INPUT_END && validMovement && validTouchTime && validPointers) {
-            var validInterval = this._pTime === null || (input.timeStamp - this._pTime) < options.interval;
-            var validMultiTap = !this._pCenter || getDistance(this._pCenter, input.center) < options.posThreshold;
+            var validInterval = this.pTime === null || (input.timeStamp - this.pTime) < options.interval;
+            var validMultiTap = !this.pCenter || getDistance(this.pCenter, input.center) < options.posThreshold;
 
-            this._pTime = input.timeStamp;
-            this._pCenter = input.center;
+            this.pTime = input.timeStamp;
+            this.pCenter = input.center;
 
-            this._count = (validMultiTap && validInterval) ? this._count + 1 : 1;
+            this.count = (validMultiTap && validInterval) ? this.count + 1 : 1;
 
             // if tap count matches we have recognized it,
             // else it has began recognizing...
-            var tapCount = this._count % options.taps;
+            var tapCount = this.count % options.taps;
             if (tapCount === 0) {
                 this._input = input;
                 // no failing requirements, immediately trigger the tap event
@@ -120,16 +120,16 @@ inherit(TapRecognizer, Recognizer, {
 
     /**
      * cancel any pending deferred-emit timer and optionally clear multi-tap count history
-     * @param {boolean} [keepCount] preserve `_count`, `_pTime`, and `_pCenter` across taps
+     * @param {boolean} [keepCount] preserve `count`, `pTime`, and `pCenter` across taps
      */
     reset: function(keepCount) {
         clearTimeout(this._timer);
         this._timer = null;
         this._input = null;
         if (!keepCount) {
-            this._count = 0;
-            this._pTime = null;
-            this._pCenter = false;
+            this.count = 0;
+            this.pTime = null;
+            this.pCenter = false;
         }
     },
 
@@ -140,7 +140,7 @@ inherit(TapRecognizer, Recognizer, {
         if (this.state == STATE_RECOGNIZED) {
             var input = this._input;
             this._input = null;
-            input.tapCount = this._count;
+            input.tapCount = this.count;
             this.manager.emit(this.options.event, input);
         }
     }

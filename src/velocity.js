@@ -27,7 +27,7 @@ function hasSampleMotion(samples, ref) {
  * @param {HammerInput} input
  */
 function computeIntervalInputData(session, input) {
-    var samples = session._velocitySamples || (session._velocitySamples = []);
+    var samples = session.velocitySamples || (session.velocitySamples = []);
     var eventType = input.eventType;
     var srcEvent = input.srcEvent;
     var x = input.deltaX;
@@ -38,7 +38,7 @@ function computeIntervalInputData(session, input) {
         input.velocity = 0;
         input.velocityX = 0;
         input.velocityY = 0;
-        input.direction = (session._prevInput && session._prevInput.direction) || DIRECTION_NONE;
+        input.direction = (session.prevInput && session.prevInput.direction) || DIRECTION_NONE;
         return;
     }
 
@@ -59,7 +59,7 @@ function computeIntervalInputData(session, input) {
         }
     } else {
         var capturedByCoalesced = eventType === INPUT_MOVE && hasHwTime &&
-            !(session._prevInput && (session._prevInput.eventType & (INPUT_END | INPUT_CANCEL))) &&
+            !(session.prevInput && (session.prevInput.eventType & (INPUT_END | INPUT_CANCEL))) &&
             ingestCoalescedSamples(samples, input, srcEvent, timeStamp, x, y);
         if (!capturedByCoalesced) {
             recordVelocitySample(samples, timeStamp, x, y);
@@ -68,8 +68,8 @@ function computeIntervalInputData(session, input) {
 
     computeWeightedVelocity(samples, input);
 
-    if (eventType === INPUT_MOVE && input.direction === DIRECTION_NONE && session._prevInput) {
-        var prev = session._prevInput;
+    if (eventType === INPUT_MOVE && input.direction === DIRECTION_NONE && session.prevInput) {
+        var prev = session.prevInput;
         var moveDir = getDirection(x - prev.deltaX, y - prev.deltaY);
         input.direction = (moveDir !== DIRECTION_NONE) ? moveDir : (prev.direction || DIRECTION_NONE);
     }

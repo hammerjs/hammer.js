@@ -66,7 +66,7 @@ function Input(manager, callback) {
 
     // smaller wrapper around the handler, for the scope and the enabled state of the manager,
     // so when disabled the input events are completely bypassed.
-    this._domHandler = function(ev) {
+    this.domHandler = function(ev) {
         var enable = manager.options.enable;
         if (typeof enable === TYPE_FUNCTION ? /** @type {(m: Manager) => boolean} */ (enable).call(manager, manager) : enable) {
             manager._wasDisabled = false;
@@ -107,8 +107,8 @@ Input.prototype = {
             (this.evWin && this.evWin.indexOf('touch') > -1)) ? getTouchListenerOptions(this.manager) : false;
         this._touchOpts = touchOpts;
         this._evWinTarget = null;
-        this.evEl && addEventListeners(this.element, this.evEl, this._domHandler);
-        this.evTarget && addInputListeners(this.target, this.evTarget, this._domHandler, touchOpts);
+        this.evEl && addEventListeners(this.element, this.evEl, this.domHandler);
+        this.evTarget && addInputListeners(this.target, this.evTarget, this.domHandler, touchOpts);
         if (this.evWin && !this._lazyWin) {
             bindWindowEvents(this);
         }
@@ -120,8 +120,8 @@ Input.prototype = {
      */
     destroy: function() {
         this.reset();
-        this.evEl && removeEventListeners(this.element, this.evEl, this._domHandler);
-        this.evTarget && removeEventListeners(this.target, this.evTarget, this._domHandler);
+        this.evEl && removeEventListeners(this.element, this.evEl, this.domHandler);
+        this.evTarget && removeEventListeners(this.target, this.evTarget, this.domHandler);
         unbindWindowEvents(this);
     }
 };
@@ -136,9 +136,9 @@ function bindWindowEvents(input) {
     }
     var win = getWindowForElement(input.target || input.element);
     input._evWinTarget = win;
-    addInputListeners(win, input.evWin, input._domHandler, input._touchOpts);
+    addInputListeners(win, input.evWin, input.domHandler, input._touchOpts);
     if (input._visChange && win.document) {
-        win.document.addEventListener('visibilitychange', input._domHandler, false);
+        win.document.addEventListener('visibilitychange', input.domHandler, false);
     }
 }
 
@@ -151,9 +151,9 @@ function unbindWindowEvents(input) {
     if (!win) {
         return;
     }
-    removeEventListeners(win, input.evWin, input._domHandler);
+    removeEventListeners(win, input.evWin, input.domHandler);
     if (input._visChange && win.document) {
-        win.document.removeEventListener('visibilitychange', input._domHandler, false);
+        win.document.removeEventListener('visibilitychange', input.domHandler, false);
     }
     input._evWinTarget = null;
 }
@@ -221,7 +221,7 @@ function syncTouchListeners(manager) {
         return;
     }
     if (touchInput._touchOpts !== getTouchListenerOptions(manager)) {
-        if (manager.session._prevInput) {
+        if (manager.session.prevInput) {
             manager.stop(true);
         }
         if (input !== touchInput) {
@@ -240,7 +240,7 @@ function syncTouchListeners(manager) {
 function getTouchListenerOptions(manager) {
     var touchAction = manager.touchAction;
     var actions = touchAction.actions;
-    if (touchAction._appliedNative || !actions ||
+    if (touchAction.appliedNative || !actions ||
         actions === TOUCH_ACTION_AUTO || actions === TOUCH_ACTION_MANIPULATION) {
         return PASSIVE_LISTENER_OPTIONS;
     }
@@ -292,25 +292,25 @@ function inputHandler(manager, eventType, rawInput) {
     var input = /** @type {HammerInput} */ (rawInput);
     var pointersLen = input.pointers.length;
     var changedPointersLen = input.changedPointers.length;
-    var isFirst = (eventType & INPUT_START && (!manager.session._prevInput || pointersLen - changedPointersLen === 0));
+    var isFirst = (eventType & INPUT_START && (!manager.session.prevInput || pointersLen - changedPointersLen === 0));
     var isFinal = (eventType & (INPUT_END | INPUT_CANCEL) && (pointersLen - changedPointersLen === 0));
 
     input.isFirst = !!isFirst;
     input.isFinal = !!isFinal;
 
     if (isFirst) {
-        var stopped = manager.session._stopped;
+        var stopped = manager.session.stopped;
         each(manager.recognizers, function(recognizer) {
             if (stopped || (recognizer.state & (STATE_BEGAN | STATE_CHANGED | STATE_PENDING))) {
                 recognizer.reset(!stopped);
             }
             recognizer.state = STATE_POSSIBLE;
-            each(recognizer._requireFail, function(req) {
+            each(recognizer.requireFail, function(req) {
                 if (req.manager && req.manager !== manager &&
-                    !req.manager.session._prevInput &&
+                    !req.manager.session.prevInput &&
                     req.state !== STATE_FAILED &&
-                    ((req.state & (STATE_RECOGNIZED | STATE_CANCELLED)) || req.manager.session._stopped)) {
-                    if (req.manager.session._stopped) {
+                    ((req.state & (STATE_RECOGNIZED | STATE_CANCELLED)) || req.manager.session.stopped)) {
+                    if (req.manager.session.stopped) {
                         req.reset();
                     }
                     req.state = STATE_POSSIBLE;
@@ -326,7 +326,7 @@ function inputHandler(manager, eventType, rawInput) {
 
     // compute scale, rotation etc
     computeInputData(manager, input);
-    manager.session._prevInput = input.isFinal ? null : input;
+    manager.session.prevInput = input.isFinal ? null : input;
 
     // emit secret event
     manager.emit('hammer.input', input);
@@ -349,44 +349,44 @@ function getPointerId(pointer) {
  */
 function computeInputData(manager, input) {
     var session = manager.session;
-    var prevInput = session._prevInput;
+    var prevInput = session.prevInput;
     var pointers = input.pointers;
     var pointersLength = pointers.length;
     var timeStamp = Date.now();
 
-    if (session._startTime === undefined) {
-        session._startTime = timeStamp;
+    if (session.startTime === undefined) {
+        session.startTime = timeStamp;
     }
 
     // to compute scale and rotation we need to store the multiple touches
     var isNewMultiple = false;
     if (pointersLength > 1) {
-        var fm = session._firstMultiple;
+        var fm = session.firstMultiple;
         var p0 = getPointerId(pointers[0]);
         var p1 = getPointerId(pointers[1]);
         if (!fm || fm.p0 !== p0 || fm.p1 !== p1) {
             var prevForRebase = fm && prevInput;
             var startDist = getDistance(pointers[0], pointers[1], PROPS_CLIENT_XY);
-            session._firstMultiple = {
+            session.firstMultiple = {
                 p0: p0,
                 p1: p1,
-                _baseScale: prevForRebase ? (prevForRebase.scale || /** @type {FirstMultiple} */ (fm)._baseScale) : 1,
-                _baseRotation: prevForRebase ? prevForRebase.rotation : 0,
-                _startDist: startDist,
-                _startAngle: startDist ? getAngle(pointers[1], pointers[0]) : 0
+                baseScale: prevForRebase ? (prevForRebase.scale || /** @type {FirstMultiple} */ (fm).baseScale) : 1,
+                baseRotation: prevForRebase ? prevForRebase.rotation : 0,
+                startDist: startDist,
+                startAngle: startDist ? getAngle(pointers[1], pointers[0]) : 0
             };
             isNewMultiple = true;
         }
     } else {
-        session._firstMultiple = false;
+        session.firstMultiple = false;
     }
 
-    var firstMultiple = session._firstMultiple;
+    var firstMultiple = session.firstMultiple;
     var isMultiEnd = !!(prevInput && pointersLength > 1 && (input.eventType & (INPUT_END | INPUT_CANCEL)));
 
     input.center = isMultiEnd ? {x: prevInput.center.x, y: prevInput.center.y} : getCenter(pointers);
     input.timeStamp = timeStamp;
-    input.deltaTime = timeStamp - session._startTime;
+    input.deltaTime = timeStamp - session.startTime;
 
     if (isMultiEnd) {
         input.deltaX = prevInput.deltaX;
@@ -408,8 +408,8 @@ function computeInputData(manager, input) {
         input.scale = 1;
         input.rotation = 0;
     } else {
-        var baseScale = firstMultiple._baseScale;
-        var baseRotation = firstMultiple._baseRotation;
+        var baseScale = firstMultiple.baseScale;
+        var baseRotation = firstMultiple.baseRotation;
         if (isNewMultiple) {
             input.scale = baseScale;
             input.rotation = baseRotation;
@@ -420,23 +420,23 @@ function computeInputData(manager, input) {
             var endDist = getDistance(pointers[0], pointers[1], PROPS_CLIENT_XY);
             var prevRot = prevInput.rotation;
             if (!endDist) {
-                input.scale = firstMultiple._startDist ? 0 : baseScale;
+                input.scale = firstMultiple.startDist ? 0 : baseScale;
                 input.rotation = prevRot;
-            } else if (!firstMultiple._startDist) {
-                firstMultiple._startDist = endDist;
-                firstMultiple._startAngle = getAngle(pointers[1], pointers[0]);
+            } else if (!firstMultiple.startDist) {
+                firstMultiple.startDist = endDist;
+                firstMultiple.startAngle = getAngle(pointers[1], pointers[0]);
                 input.scale = baseScale;
                 input.rotation = baseRotation;
             } else {
-                input.scale = baseScale * (endDist / firstMultiple._startDist);
-                var targetRot = baseRotation + getAngle(pointers[1], pointers[0]) - firstMultiple._startAngle;
+                input.scale = baseScale * (endDist / firstMultiple.startDist);
+                var targetRot = baseRotation + getAngle(pointers[1], pointers[0]) - firstMultiple.startAngle;
                 input.rotation = prevRot + normalizeAngle(targetRot - prevRot);
             }
         }
     }
     if ((input.eventType & (INPUT_END | INPUT_CANCEL)) &&
         (pointersLength - input.changedPointers.length) < 2) {
-        session._firstMultiple = false;
+        session.firstMultiple = false;
     }
 
     input.maxPointers = prevInput ? Math.max(pointersLength, prevInput.maxPointers) : pointersLength;
@@ -466,17 +466,17 @@ function computeInputData(manager, input) {
  */
 function computeDeltaXY(session, input) {
     var center = input.center;
-    var offset = session._offsetDelta;
-    var prevDelta = session._prevDelta;
-    var prevInput = session._prevInput;
+    var offset = session.offsetDelta;
+    var prevDelta = session.prevDelta;
+    var prevInput = session.prevInput;
 
     if (!offset || input.eventType === INPUT_START || (prevInput && prevInput.eventType & (INPUT_END | INPUT_CANCEL))) {
-        prevDelta = session._prevDelta = {
+        prevDelta = session.prevDelta = {
             x: prevInput ? prevInput.deltaX : 0,
             y: prevInput ? prevInput.deltaY : 0
         };
 
-        offset = session._offsetDelta = {
+        offset = session.offsetDelta = {
             x: center.x,
             y: center.y
         };

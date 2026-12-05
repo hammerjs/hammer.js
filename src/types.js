@@ -41,19 +41,19 @@
  * }} HammerInput
  * @typedef {{
  *   p0: number|undefined, p1: number|undefined,
- *   _baseScale: number, _baseRotation: number, _startDist: number, _startAngle: number
+ *   baseScale: number, baseRotation: number, startDist: number, startAngle: number
  * }} FirstMultiple
  * @typedef {{
- *   _stopped?: number, _prevented?: boolean, _startTime?: number,
- *   _prevInput?: HammerInput|null, _firstMultiple?: FirstMultiple|false,
- *   _offsetDelta?: Point, _prevDelta?: Point, _velocitySamples?: VelocitySample[]
+ *   stopped?: number, prevented?: boolean, startTime?: number,
+ *   prevInput?: HammerInput|null, firstMultiple?: FirstMultiple|false,
+ *   offsetDelta?: Point, prevDelta?: Point, velocitySamples?: VelocitySample[]
  * }} HammerSession
  * @typedef {(manager: Manager, eventType: InputEventType, input: RawInputData) => void} InputCallback
  * @typedef {{
  *   manager: Manager, callback: InputCallback, element: EventTarget, target: EventTarget,
  *   evEl?: string, evTarget?: string, evWin?: string,
  *   _lazyWin?: boolean, _visChange?: boolean, _touchOpts?: ListenerOptions,
- *   _evWinTarget?: Window|null, _domHandler: EventListener, _skipPointerTypeFilter?: boolean,
+ *   _evWinTarget?: Window|null, domHandler: EventListener, _skipPointerTypeFilter?: boolean,
  *   touch?: Input, mouse?: Input,
  *   handler: (ev: any) => void, reset: () => void, init: () => void, destroy: () => void
  * }} Input
@@ -64,8 +64,8 @@
 /**
  * @typedef {'compute'|'auto'|'manipulation'|'none'|'pan-x'|'pan-y'|'pinch-zoom'|string} TouchActionValue
  * @typedef {{
- *   manager: Manager, actions: string, _appliedNative: boolean,
- *   _oldTouchAction: CssPropBackup|null, _flags: number, _raf: number|null,
+ *   manager: Manager, actions: string, appliedNative: boolean,
+ *   oldTouchAction: CssPropBackup|null, _flags: number, _raf: number|null,
  *   set: (value: TouchActionValue, enabled?: boolean) => void,
  *   update: (enabled?: boolean) => void, destroy: () => void,
  *   compute: () => TouchActionValue, preventDefaults: (input: HammerInput) => void,
@@ -81,8 +81,8 @@
  * @typedef {{ event?: string, enable?: RecognizerEnable }} RecognizerOptions
  * @typedef {RecognizerOptions|AttrRecognizerOptions|PanOptions|SwipeOptions|PinchOptions|RotateOptions|TapOptions|PressOptions|QuickScaleOptions} AnyRecognizerOptions
  * @typedef {{
- *   options: any, defaults: any, manager: Manager|null, state: RecognizerState, _id: number,
- *   _simultaneous: Record<number, Recognizer>, _requireFail: Recognizer[], _requiredBy: Recognizer[],
+ *   options: any, defaults: any, manager: Manager|null, state: RecognizerState, id: number,
+ *   simultaneous: Record<number, Recognizer>, requireFail: Recognizer[], _requiredBy: Recognizer[],
  *   _timer?: number|null, _input?: HammerInput|null, _minPointers?: number, _super?: any,
  *   set: (options: AnyRecognizerOptions) => Recognizer,
  *   recognizeWith: (other: RecognizerRef|RecognizerRef[]) => Recognizer,
@@ -107,7 +107,7 @@
  * @typedef {{
  *   options: ManagerOptions, element: DomTarget|null, input: Input|null,
  *   touchAction: TouchAction|null, session: HammerSession, recognizers: Recognizer[],
- *   _handlers: Record<string, HammerListener[]>, _oldCssProps: Record<string, CssPropBackup>,
+ *   handlers: Record<string, HammerListener[]>, oldCssProps: Record<string, CssPropBackup>,
  *   _evalOrder: Recognizer[]|null, _wasDisabled?: boolean,
  *   set: (options: ManagerOptions) => Manager, stop: (force?: boolean) => void,
  *   recognize: (inputData: HammerInput) => void,

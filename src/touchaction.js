@@ -31,9 +31,9 @@ var TOUCH_ACTION_MAP = (NATIVE_TOUCH_ACTION && !(window.CSS && window.CSS.suppor
 function TouchAction(manager, value) {
     this.manager = manager;
     this.actions = '';
-    this._appliedNative = false;
+    this.appliedNative = false;
     /** @type {CssPropBackup|null} */
-    this._oldTouchAction = null;
+    this.oldTouchAction = null;
     this._flags = 0;
     /** @type {number|null} */
     this._raf = null;
@@ -64,10 +64,10 @@ var TA_PINCH_ZOOM = 8;
  */
 function restoreTouchActionStyle(touchAction) {
     var element = touchAction.manager.element;
-    var saved = touchAction._oldTouchAction;
+    var saved = touchAction.oldTouchAction;
     if (saved && element && element.style) {
         setCssProp(element.style, PREFIXED_TOUCH_ACTION, saved[0], saved[1]);
-        touchAction._oldTouchAction = null;
+        touchAction.oldTouchAction = null;
     }
 }
 
@@ -96,18 +96,18 @@ TouchAction.prototype = {
         }
 
         if (isEnabled && element && element.style && supportsTouchAction(value)) {
-            if (!this._appliedNative || this.actions !== value) {
-                if (!this._oldTouchAction) {
-                    this._oldTouchAction = getCssProp(element.style, PREFIXED_TOUCH_ACTION);
+            if (!this.appliedNative || this.actions !== value) {
+                if (!this.oldTouchAction) {
+                    this.oldTouchAction = getCssProp(element.style, PREFIXED_TOUCH_ACTION);
                 }
                 setCssProp(element.style, PREFIXED_TOUCH_ACTION, value);
                 styleChanged = true;
             }
-            this._appliedNative = true;
+            this.appliedNative = true;
         } else {
-            if (this._appliedNative) {
+            if (this.appliedNative) {
                 restoreTouchActionStyle(this);
-                this._appliedNative = false;
+                this.appliedNative = false;
                 styleChanged = true;
             }
             this._flags = isEnabled ? (
@@ -144,7 +144,7 @@ TouchAction.prototype = {
             this._raf = null;
         }
         restoreTouchActionStyle(this);
-        this._appliedNative = false;
+        this.appliedNative = false;
     },
 
     /**
@@ -171,10 +171,10 @@ TouchAction.prototype = {
     preventDefaults: function(input) {
         var srcEvent = input.srcEvent;
 
-        if (this.manager.session._prevented) {
+        if (this.manager.session.prevented) {
             return this.preventSrc(srcEvent);
         }
-        if (this._appliedNative) {
+        if (this.appliedNative) {
             return;
         }
 
@@ -210,7 +210,7 @@ TouchAction.prototype = {
      */
     preventSrc: function(srcEvent) {
         if (srcEvent.cancelable !== false) {
-            this.manager.session._prevented = true;
+            this.manager.session.prevented = true;
             srcEvent.preventDefault();
         }
     }

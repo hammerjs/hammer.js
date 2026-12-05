@@ -11,9 +11,9 @@ var SINGLE_TOUCH_WINDOW_EVENTS = 'touchstart touchmove touchend touchcancel';
 function SingleTouchInput(manager, callback) {
     this.evTarget = SINGLE_TOUCH_TARGET_EVENTS;
     this.evWin = SINGLE_TOUCH_WINDOW_EVENTS;
-    this._started = false;
+    this.started = false;
     /** @type {TouchEvent|null} */
-    this._lastEv = null;
+    this.lastEv = null;
 
     Input.call(this, manager, callback);
 }
@@ -21,7 +21,7 @@ function SingleTouchInput(manager, callback) {
 inherit(SingleTouchInput, Input, {
     /**
      * handle touch events
-     * @this {Input & { _started: boolean, _lastEv: TouchEvent|null }}
+     * @this {Input & { started: boolean, lastEv: TouchEvent|null }}
      * @param {TouchEvent} ev
      */
     handler: function TEhandler(ev) {
@@ -31,19 +31,19 @@ inherit(SingleTouchInput, Input, {
         var type = TOUCH_INPUT_MAP[ev.type];
 
         // Dedupe a touchstart that fired on evTarget and then bubbled to evWin
-        if (ev === this._lastEv) {
-            this._lastEv = null;
+        if (ev === this.lastEv) {
+            this.lastEv = null;
             return;
         }
 
         var isTargetStart = type === INPUT_START && ev.currentTarget === this.target;
-        this._lastEv = isTargetStart ? ev : null;
+        this.lastEv = isTargetStart ? ev : null;
         if (!isTargetStart) {
-            if (!this._started) {
+            if (!this.started) {
                 return;
             }
             if (type === INPUT_START && ev.touches.length === ev.changedTouches.length) {
-                this._started = false;
+                this.started = false;
                 this.manager.stop(true);
                 return;
             }
@@ -52,15 +52,15 @@ inherit(SingleTouchInput, Input, {
         var touches = normalizeSingleTouches(ev, type);
 
         if (isTargetStart) {
-            if (!this._started) {
-                this.manager.session._prevInput = null;
+            if (!this.started) {
+                this.manager.session.prevInput = null;
             }
-            this._started = true;
+            this.started = true;
         }
 
         // when done, reset the started state
         if ((type & (INPUT_END | INPUT_CANCEL)) && touches[0].length - touches[1].length === 0) {
-            this._started = false;
+            this.started = false;
         }
 
         emitInput(this, type, touches[0], touches[1], INPUT_TYPE_TOUCH, ev);
@@ -70,8 +70,8 @@ inherit(SingleTouchInput, Input, {
      * clear active single-touch tracking state
      */
     reset: function() {
-        this._started = false;
-        this._lastEv = null;
+        this.started = false;
+        this.lastEv = null;
     }
 });
 

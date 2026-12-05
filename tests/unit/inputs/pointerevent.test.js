@@ -57,24 +57,24 @@ describe('Input: PointerEventInput', function() {
         input.handler(pe('pointermove', 1, 25, 25, {pointerType: 'mouse'}));
         input.handler(pe('pointerup', 1, 25, 25, {pointerType: 'mouse'}));
         expect(calls.map(function(c) { return c.type; }), 'mouse pointerdown/move/up dispatched cleanly').toEqual([$H.INPUT_START, $H.INPUT_MOVE, $H.INPUT_END]);
-        expect(input._store.length, 'pointer removed from store after pointerup').toBe(0);
+        expect(input.store.length, 'pointer removed from store after pointerup').toBe(0);
 
         // Multi-touch + IE10 MS-prefixed events and numeric pointerType enums
         calls = [];
         input.handler(pe('MSPointerDown', 10, 10, 10, {pointerType: 2, button: -1}));
         input.handler(pe('MSPointerDown', 11, 50, 50, {pointerType: 3}));
-        expect(input._store.length, 'both pointers tracked in store').toBe(2);
+        expect(input.store.length, 'both pointers tracked in store').toBe(2);
         expect(calls[0].pointerType, 'IE10 enum 2 normalized to touch').toBe($H.INPUT_TYPE_TOUCH);
         expect(calls[1].pointerType, 'IE10 enum 3 normalized to pen').toBe($H.INPUT_TYPE_PEN);
 
         // Cancel first pointer via MSPointerCancel, second via standard pointercancel
         input.handler(pe('MSPointerCancel', 10, 10, 10, {pointerType: 2}));
         expect(calls[2].type, 'MSPointerCancel maps to INPUT_CANCEL').toBe($H.INPUT_CANCEL);
-        expect(input._store.length, 'cancelled pointer removed from store').toBe(1);
+        expect(input.store.length, 'cancelled pointer removed from store').toBe(1);
 
         input.handler(pe('pointercancel', 11, 50, 50, {pointerType: 3}));
         expect(calls[3].type, 'pointercancel maps to INPUT_CANCEL').toBe($H.INPUT_CANCEL);
-        expect(input._store.length, 'store empty after all pointers removed').toBe(0);
+        expect(input.store.length, 'store empty after all pointers removed').toBe(0);
 
         // Unknown pointerup is ignored, and arbitrary string pointerType does not collide with IE10 enum map
         calls = [];
@@ -96,7 +96,7 @@ describe('Input: PointerEventInput', function() {
         input.handler(pe('pointermove', 1, 40, 10, {pointerType: 'mouse', buttons: 0}));
         input.handler(pe('pointermove', 1, 60, 10, {pointerType: 'mouse', buttons: 0}));
         expect(calls, 'mouse pointermove with buttons === 0 converts to INPUT_END').toEqual([$H.INPUT_START, $H.INPUT_MOVE, $H.INPUT_END]);
-        expect(input._store.length, 'stuck mouse pointer removed from store').toBe(0);
+        expect(input.store.length, 'stuck mouse pointer removed from store').toBe(0);
 
         // 2. Hovering stylus (pen) with buttons === 0 or barrel button only (buttons === 2) ends active pointer
         calls = [];
@@ -104,14 +104,14 @@ describe('Input: PointerEventInput', function() {
         input.handler(pe('pointermove', 2, 25, 10, {pointerType: 'pen', buttons: 1}));
         input.handler(pe('pointermove', 2, 40, 10, {pointerType: 'pen', buttons: 0}));
         expect(calls, 'hovering pen with buttons === 0 converts to INPUT_END').toEqual([$H.INPUT_START, $H.INPUT_MOVE, $H.INPUT_END]);
-        expect(input._store.length, 'hovering pen removed from store').toBe(0);
+        expect(input.store.length, 'hovering pen removed from store').toBe(0);
 
         calls = [];
         input.handler(pe('pointerdown', 5, 10, 10, {pointerType: 'pen', buttons: 1}));
         input.handler(pe('pointermove', 5, 25, 10, {pointerType: 'pen', buttons: 3}));
         input.handler(pe('pointermove', 5, 40, 10, {pointerType: 'pen', buttons: 2}));
         expect(calls, 'pen lifting tip while holding barrel button (buttons === 2) converts to INPUT_END').toEqual([$H.INPUT_START, $H.INPUT_MOVE, $H.INPUT_END]);
-        expect(input._store.length, 'pen with lifted tip removed from store').toBe(0);
+        expect(input.store.length, 'pen with lifted tip removed from store').toBe(0);
 
         // 3. Chorded mouse buttons: left down (1) -> right also down (3) -> left released while right held (2)
         calls = [];
@@ -119,13 +119,13 @@ describe('Input: PointerEventInput', function() {
         input.handler(pe('pointermove', 3, 25, 10, {pointerType: 'mouse', buttons: 3}));
         input.handler(pe('pointermove', 3, 40, 10, {pointerType: 'mouse', buttons: 2}));
         expect(calls, 'mouse releasing primary button while right held converts to INPUT_END').toEqual([$H.INPUT_START, $H.INPUT_MOVE, $H.INPUT_END]);
-        expect(input._store.length, 'chorded mouse removed from store when primary button released').toBe(0);
+        expect(input.store.length, 'chorded mouse removed from store when primary button released').toBe(0);
 
         // 4. destroy() clears active pointers from store
         input.handler(pe('pointerdown', 4, 15, 15));
-        expect(input._store.length, 'touch pointer stored while active').toBe(1);
+        expect(input.store.length, 'touch pointer stored while active').toBe(1);
         input.destroy();
-        expect(input._store.length, 'destroy() clears pointer store').toBe(0);
+        expect(input.store.length, 'destroy() clears pointer store').toBe(0);
     });
 
     it('snapshots pointers and cleans store even when a listener throws', function() {
@@ -161,7 +161,7 @@ describe('Input: PointerEventInput', function() {
             caught = true;
         }
         expect(caught, 'listener error propagated synchronously').toBeTruthy();
-        expect(manager.input._store.length, 'store is cleaned up even when a listener throws').toBe(0);
+        expect(manager.input.store.length, 'store is cleaned up even when a listener throws').toBe(0);
 
         shouldThrow = false;
         manager.input.handler(mousePtr('start', 3));
@@ -189,23 +189,23 @@ describe('Input: PointerEventInput', function() {
         input.handler(pe('pointerdown', 11, 30, 30, {isPrimary: false}));
         input.handler(pe('pointerup', 10, 10, 10, {isPrimary: true}));
         input.handler(pe('pointerdown', 20, 50, 50, {pointerType: 'pen', isPrimary: true}));
-        expect(input._store.length, 'leaked touch 11 and active pen 20 are in store').toBe(2);
+        expect(input.store.length, 'leaked touch 11 and active pen 20 are in store').toBe(2);
 
         // New primary touchstart evicts leaked touch 11 without touching pen 20
         calls = [];
         input.handler(pe('pointerdown', 12, 70, 70, {isPrimary: true}));
-        expect(input._store.length, 'leaked touch evicted, active pen preserved, new touch stored').toBe(2);
-        expect(input._store[0].pointerId, 'pen pointer remains in store').toBe(20);
-        expect(input._store[1].pointerId, 'new primary touch stored').toBe(12);
+        expect(input.store.length, 'leaked touch evicted, active pen preserved, new touch stored').toBe(2);
+        expect(input.store[0].pointerId, 'pen pointer remains in store').toBe(20);
+        expect(input.store[1].pointerId, 'new primary touch stored').toBe(12);
 
         // Non-primary secondary touch does not evict existing touch
         input.handler(pe('pointerdown', 13, 90, 90, {isPrimary: false}));
-        expect(input._store.length, 'secondary touch appends normally').toBe(3);
+        expect(input.store.length, 'secondary touch appends normally').toBe(3);
 
         // Window blur cancels all active pointers even when pointerTypes is restricted
         calls = [];
         input.handler({type: 'blur'});
-        expect(input._store.length, 'blur clears pointer store').toBe(0);
+        expect(input.store.length, 'blur clears pointer store').toBe(0);
         expect(calls.length, 'blur emits one INPUT_CANCEL').toBe(1);
         expect(calls[0].type, 'blur maps to INPUT_CANCEL').toBe($H.INPUT_CANCEL);
         expect(calls[0].pointersLen, 'all cancelled pointers passed in pointers').toBe(3);
@@ -299,7 +299,7 @@ describe('Input: PointerEventInput', function() {
         manager.input.handler({type: 'visibilitychange', target: {visibilityState: 'hidden'}});
         expect(events.length, 'hidden visibilitychange cancels active pan').toBe(2);
         expect(events[1].type, 'emits pancancel on hidden visibilitychange').toBe('pancancel');
-        expect(manager.input._store.length, 'store cleared on hidden visibilitychange').toBe(0);
+        expect(manager.input.store.length, 'store cleared on hidden visibilitychange').toBe(0);
 
         // 3. dragstart: defaultPrevented ignored, unprevented cancels active gesture
         events = [];
@@ -321,6 +321,6 @@ describe('Input: PointerEventInput', function() {
         manager.input.handler(pe('lostpointercapture', 4, 0, 0, {buttons: 0, target: document}));
         expect(events.length, 'detached-node document lostpointercapture with buttons === 0 cancels active pan').toBe(2);
         expect(events[1].x, 'zeroed lostpointercapture preserves last tracked coordinates').toBe(80);
-        expect(manager.input._store.length, 'store cleared after lostpointercapture cancel').toBe(0);
+        expect(manager.input.store.length, 'store cleared after lostpointercapture cancel').toBe(0);
     });
 });

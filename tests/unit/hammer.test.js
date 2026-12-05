@@ -31,8 +31,8 @@ describe('Tests', function() {
             expect(hammer.touchAction.actions, 'uses default touchAction').toBe('pan-y');
             expect(hammer.recognizers.length, 'Hammer() attaches default preset recognizers').toBe(Hammer.defaults.preset.length);
             expect(hammer.get('quickscale').options.enable, 'quickscale disabled by default in preset').toBe(false);
-            expect(hammer.get('pan')._requireFail, 'preset pan requires quickscale failure').toContain(hammer.get('quickscale'));
-            expect(hammer.get('press')._requireFail, 'preset press requires quickscale failure').toContain(hammer.get('quickscale'));
+            expect(hammer.get('pan').requireFail, 'preset pan requires quickscale failure').toContain(hammer.get('quickscale'));
+            expect(hammer.get('press').requireFail, 'preset press requires quickscale failure').toContain(hammer.get('quickscale'));
         } finally {
             Hammer.defaults.touchAction = origTouchAction;
         }
@@ -93,8 +93,8 @@ describe('Tests', function() {
 
         var recognizerActual = hammer.recognizers[3];
         expect(recognizerActual.options.direction).toBe(Hammer.DIRECTION_UP);
-        expect(Object.keys(recognizerActual._simultaneous).length).toBe(2);
-        expect(recognizerActual._requireFail.length).toBe(1);
+        expect(Object.keys(recognizerActual.simultaneous).length).toBe(2);
+        expect(recognizerActual.requireFail.length).toBe(1);
         hammer.destroy();
 
         // Forward references in options.recognizers (doubletap listed before tap and press)
@@ -106,7 +106,7 @@ describe('Tests', function() {
             ]
         });
         expect(hammer.get('doubletap').canRecognizeWith(hammer.get('tap')), 'forward recognizeWith reference resolved').toBe(true);
-        expect(hammer.get('doubletap')._requireFail[0], 'forward requireFailure reference resolved').toBe(hammer.get('press'));
+        expect(hammer.get('doubletap').requireFail[0], 'forward requireFailure reference resolved').toBe(hammer.get('press'));
         hammer.destroy();
 
         // Overriding a default preset recognizer via preset.concat(...) replaces cleanly without throwing or leaking links
@@ -116,7 +116,7 @@ describe('Tests', function() {
             ])
         });
         expect(hammer.get('pan').options.direction, 'override replaces preset pan direction').toBe(Hammer.DIRECTION_ALL);
-        expect(Object.keys(hammer.get('swipe')._simultaneous).length, 'displaced preset pan does not pollute swipe.simultaneous').toBe(0);
+        expect(Object.keys(hammer.get('swipe').simultaneous).length, 'displaced preset pan does not pollute swipe.simultaneous').toBe(0);
         expect(hammer.touchAction.actions, 'TouchAction computes from replacement pan').toBe('none');
     });
 
@@ -150,7 +150,7 @@ describe('Tests', function() {
         // 2. Unsupported cssProps do not write "undefined" key
         hammer = Hammer(el, {cssProps: {unsupportedFakeCssProp: 'none'}});
         expect(!('undefined' in el.style), 'element.style does not get an "undefined" property').toBeTruthy();
-        expect(!('undefined' in hammer._oldCssProps), 'oldCssProps does not store an "undefined" key').toBeTruthy();
+        expect(!('undefined' in hammer.oldCssProps), 'oldCssProps does not store an "undefined" key').toBeTruthy();
         hammer.destroy();
         expect(!('undefined' in el.style), 'element.style still has no "undefined" property after destroy').toBeTruthy();
 
@@ -227,7 +227,7 @@ describe('Tests', function() {
         expect(hammer.element, 'destroy clears manager.element').toBe(null);
         expect(hammer.input, 'destroy clears manager.input').toBe(null);
         expect(hammer.options.inputTarget, 'destroy clears manager.options.inputTarget').toBe(null);
-        expect(hammer.session._prevInput, 'destroy inside gesture handler does not re-attach session.prevInput').toBe(undefined);
+        expect(hammer.session.prevInput, 'destroy inside gesture handler does not re-attach session.prevInput').toBe(undefined);
 
         hammer.destroy();
         expect(true, 'calling destroy a second time does not throw').toBeTruthy();
@@ -407,7 +407,7 @@ describe('Tests', function() {
         // Non-forced stop sets STOP flag
         hammer.session = {};
         hammer.stop();
-        expect(hammer.session._stopped, 'stop() sets STOP flag on session').toBe($H.STOP);
+        expect(hammer.session.stopped, 'stop() sets STOP flag on session').toBe($H.STOP);
         hammer.destroy();
 
         // Calling stop() after stop(true) does not downgrade FORCED_STOP
@@ -426,7 +426,7 @@ describe('Tests', function() {
         });
         utils.feedPoint(hammer, $H.INPUT_START, 0, 0, {target: el, timeStamp: 10});
         utils.feedPoint(hammer, $H.INPUT_MOVE, 20, 0, {target: el, timeStamp: 20});
-        expect(hammer.session._stopped, 'stop() does not downgrade FORCED_STOP').toBe($H.FORCED_STOP);
+        expect(hammer.session.stopped, 'stop() does not downgrade FORCED_STOP').toBe($H.FORCED_STOP);
         expect(seen, 'FORCED_STOP prevents subsequent pan/panright emits').toEqual(['panstart-1', 'panstart-2']);
     });
 

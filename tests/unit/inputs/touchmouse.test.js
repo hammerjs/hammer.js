@@ -50,12 +50,12 @@ describe('Input: TouchMouseInput', function() {
         expect(calls[2].pointerType, 'forwarded event keeps mouse pointerType').toBe($H.INPUT_TYPE_MOUSE);
 
         // Expired touch records pruned by timestamp without timers
-        input._lastTouches.forEach(function(entry) {
+        input.lastTouches.forEach(function(entry) {
             entry.t -= $H.DEDUP_TIMEOUT + 1;
         });
         emitTM(input, manager, $H.INPUT_START, $H.INPUT_TYPE_MOUSE, [{clientX: 110, clientY: 110}]);
         expect(calls.length, 'mouse event passes once dedup timestamp expires').toBe(4);
-        expect(input._lastTouches.length, 'expired lastTouches entries pruned').toBe(0);
+        expect(input.lastTouches.length, 'expired lastTouches entries pruned').toBe(0);
 
         input.destroy();
         input = null;
@@ -92,14 +92,14 @@ describe('Input: TouchMouseInput', function() {
 
         // Case 1: Synthetic mousedown suppressed via sourceCapabilities.firesTouchEvents
         input.mouse.handler({type: 'mousedown', button: 0, which: 1, clientX: 50, clientY: 50, sourceCapabilities: {firesTouchEvents: true}});
-        expect(input.mouse._pressed, 'child MouseInput.pressed reset when firesTouchEvents mousedown is suppressed').toBe(false);
+        expect(input.mouse.pressed, 'child MouseInput.pressed reset when firesTouchEvents mousedown is suppressed').toBe(false);
         calls = [];
         input.mouse.handler({type: 'blur'});
         expect(calls.length, 'window blur after suppressed firesTouchEvents mousedown emits no phantom INPUT_CANCEL').toBe(0);
 
         // Case 2: Synthetic mousedown suppressed via coordinate dedup without sourceCapabilities
         input.mouse.handler({type: 'mousedown', button: 0, which: 1, clientX: 52, clientY: 52});
-        expect(input.mouse._pressed, 'child MouseInput.pressed reset when deduped mousedown is suppressed').toBe(false);
+        expect(input.mouse.pressed, 'child MouseInput.pressed reset when deduped mousedown is suppressed').toBe(false);
         calls = [];
         input.mouse.handler({type: 'blur'});
         expect(calls.length, 'window blur after coordinate-deduped mousedown emits no phantom INPUT_CANCEL').toBe(0);
@@ -155,22 +155,22 @@ describe('Input: TouchMouseInput', function() {
             },
             recognizers: []
         });
-        manager.input.touch._domHandler({type: 'touchstart', touches: [t], changedTouches: [t], target: el});
-        expect(manager.input.touch._targetIds[1], 'child touch tracked pointer').toBe(true);
+        manager.input.touch.domHandler({type: 'touchstart', touches: [t], changedTouches: [t], target: el});
+        expect(manager.input.touch.targetIds[1], 'child touch tracked pointer').toBe(true);
         enabled = false;
-        manager.input.mouse._domHandler({type: 'mousemove', button: 0, buttons: 0, which: 0, clientX: 20, clientY: 20, target: el});
-        expect(manager.input.touch._targetIds[1], 'disabling manager resets sibling child TouchInput via manager.input.reset()').toBe(undefined);
+        manager.input.mouse.domHandler({type: 'mousemove', button: 0, buttons: 0, which: 0, clientX: 20, clientY: 20, target: el});
+        expect(manager.input.touch.targetIds[1], 'disabling manager resets sibling child TouchInput via manager.input.reset()').toBe(undefined);
 
         // Re-enable, start a mouse drag (only mouse.domHandler sees enabled === true), then re-disable and send touch
         utils.dispatchRawTouchEvent(el, 'start', 10, 10);
-        expect(manager.input.mouse._pressed, 'mouse is not pressed while disabled').toBe(false);
+        expect(manager.input.mouse.pressed, 'mouse is not pressed while disabled').toBe(false);
         enabled = true;
         utils.dispatchMouseEvent(el, 'mousedown', 10, 10);
-        expect(manager.input.mouse._pressed, 'mouse drag started after re-enabling').toBe(true);
+        expect(manager.input.mouse.pressed, 'mouse drag started after re-enabling').toBe(true);
         enabled = false;
         utils.dispatchRawTouchEvent(el, 'start', 20, 20);
-        expect(manager.input.mouse._pressed, 'touch event after re-disabling resets active mouse drag via shared wasDisabled').toBe(false);
-        expect(manager.session._stopped, 'manager.stop(true) called when re-disabled via touch').toBe($H.FORCED_STOP);
+        expect(manager.input.mouse.pressed, 'touch event after re-disabling resets active mouse drag via shared wasDisabled').toBe(false);
+        expect(manager.session.stopped, 'manager.stop(true) called when re-disabled via touch').toBe($H.FORCED_STOP);
     });
 
     it('deduplicates multi-touch liftoffs, blocks mouse while touching, and resets _touchActiveAt on passive rebind', function() {
@@ -197,18 +197,18 @@ describe('Input: TouchMouseInput', function() {
         // 2. Active mouse drag is reset when an allowed touch begins, and distant mouse events are ignored while touching
         calls = [];
         input.mouse.handler({type: 'mousedown', button: 0, buttons: 1, which: 1, clientX: 350, clientY: 350, target: el});
-        expect(input.mouse._pressed, 'genuine distant mouse press starts').toBe(true);
+        expect(input.mouse.pressed, 'genuine distant mouse press starts').toBe(true);
         expect(input._activeMouse, '_activeMouse tracks active mouse drag').toBe(true);
 
         var f3 = {identifier: 3, clientX: 40, clientY: 40, target: el};
         input.touch.handler({type: 'touchstart', touches: [f3], changedTouches: [f3], target: el});
-        expect(input.mouse._pressed, 'active mouse press is reset when touch takes over').toBe(false);
+        expect(input.mouse.pressed, 'active mouse press is reset when touch takes over').toBe(false);
         expect(input._activeMouse, '_activeMouse cleared when touch takes over').toBe(false);
 
         var countAfterTouchStart = calls.length;
         input.mouse.handler({type: 'mousedown', button: 0, buttons: 1, which: 1, clientX: 400, clientY: 400, target: el});
         expect(calls.length, 'distant mouse events are ignored while a touch is active').toBe(countAfterTouchStart);
-        expect(input.mouse._pressed, 'ignored mouse press during touch resets child MouseInput').toBe(false);
+        expect(input.mouse.pressed, 'ignored mouse press during touch resets child MouseInput').toBe(false);
 
         input.touch.handler({type: 'touchend', touches: [], changedTouches: [f3], target: el});
         var countAfterTouchEnd = calls.length;
@@ -249,7 +249,7 @@ describe('Input: TouchMouseInput', function() {
         manager.input._touchActiveAt = Date.now() - 3000;
         manager.input.mouse.handler({type: 'mousedown', button: 0, buttons: 1, which: 1, clientX: 60, clientY: 60, target: el, sourceCapabilities: {firesTouchEvents: true}});
         expect(manager.input._touchActiveAt > 0, 'synthetic firesTouchEvents mouse keeps _touchActiveAt active').toBeTruthy();
-        expect(manager.input.touch._targetIds[10], 'synthetic firesTouchEvents mouse does not wipe active touch targetIds').toBe(true);
+        expect(manager.input.touch.targetIds[10], 'synthetic firesTouchEvents mouse does not wipe active touch targetIds').toBe(true);
         manager.input.touch.handler({type: 'touchend', touches: [], changedTouches: [heldTouch], target: el});
 
         // 5. Dropped touchend/touchcancel expires stale _touchActiveAt after DEDUP_TIMEOUT so genuine mouse recovers
@@ -258,7 +258,7 @@ describe('Input: TouchMouseInput', function() {
         manager.input.touch.handler({type: 'touchstart', touches: [leakedTouch], changedTouches: [leakedTouch], target: el});
         expect(manager.input._touchActiveAt > 0, '_touchActiveAt set on touchstart').toBeTruthy();
         manager.input._touchActiveAt = Date.now() - 3000;
-        manager.input._lastTouches.forEach(function(entry) { entry.t = Date.now() - 3000; });
+        manager.input.lastTouches.forEach(function(entry) { entry.t = Date.now() - 3000; });
         manager.input.mouse.handler({type: 'mousedown', button: 0, buttons: 1, which: 1, clientX: 250, clientY: 250, target: el});
         manager.input.mouse.handler({type: 'mouseup', button: 0, buttons: 0, which: 1, clientX: 250, clientY: 250, target: el});
         expect(manager.input._touchActiveAt, 'stale _touchActiveAt expires after DEDUP_TIMEOUT').toBe(0);
@@ -290,7 +290,7 @@ describe('Input: TouchMouseInput', function() {
         manager.input.touch.handler({type: 'touchstart', touches: [t2], changedTouches: [t2], target: el, preventDefault: noop});
         manager.input.touch.handler({type: 'touchmove', touches: [t2Move], changedTouches: [t2Move], target: el, preventDefault: noop});
         manager.input._touchActiveAt = Date.now() - ($H.DEDUP_TIMEOUT + 500);
-        manager.input._lastTouches.forEach(function(entry) { entry.t = Date.now() - ($H.DEDUP_TIMEOUT + 500); });
+        manager.input.lastTouches.forEach(function(entry) { entry.t = Date.now() - ($H.DEDUP_TIMEOUT + 500); });
         manager.input.mouse.handler({type: 'mousedown', button: 0, buttons: 1, which: 1, clientX: 200, clientY: 200, target: el, preventDefault: noop});
         manager.input.mouse.handler({type: 'mouseup', button: 0, buttons: 0, which: 1, clientX: 200, clientY: 200, target: el, preventDefault: noop});
         expect(panEvents, 'stale dropped touch pan cancelled when mouse resumes').toEqual(['panstart', 'pancancel']);

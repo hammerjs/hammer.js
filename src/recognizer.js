@@ -43,7 +43,7 @@ var STATE_PENDING = 64;
 function Recognizer(options) {
     this.options = assign({}, this.defaults, options);
 
-    this._id = uniqueId();
+    this.id = uniqueId();
 
     /** @type {Manager|null} */
     this.manager = null;
@@ -55,9 +55,9 @@ function Recognizer(options) {
     this.state = STATE_POSSIBLE;
 
     /** @type {Record<number, Recognizer>} */
-    this._simultaneous = {};
+    this.simultaneous = {};
     /** @type {Recognizer[]} */
-    this._requireFail = [];
+    this.requireFail = [];
     /** @type {Recognizer[]} */
     this._requiredBy = [];
 }
@@ -101,10 +101,10 @@ Recognizer.prototype = {
             return this;
         }
 
-        var simultaneous = this._simultaneous;
+        var simultaneous = this.simultaneous;
         var other = getRecognizerByNameIfManager(otherRecognizer, this);
-        if (other && !simultaneous[other._id]) {
-            simultaneous[other._id] = other;
+        if (other && !simultaneous[other.id]) {
+            simultaneous[other.id] = other;
             other.recognizeWith(this);
         }
         return this;
@@ -123,8 +123,8 @@ Recognizer.prototype = {
 
         var other = getRecognizerByNameIfManager(otherRecognizer, this);
         if (other) {
-            delete this._simultaneous[other._id];
-            delete other._simultaneous[this._id];
+            delete this.simultaneous[other.id];
+            delete other.simultaneous[this.id];
         }
         return this;
     },
@@ -140,7 +140,7 @@ Recognizer.prototype = {
             return this;
         }
 
-        var requireFail = this._requireFail;
+        var requireFail = this.requireFail;
         var other = getRecognizerByNameIfManager(otherRecognizer, this);
         if (other && requireFail.indexOf(other) === -1) {
             requireFail.push(other);
@@ -165,9 +165,9 @@ Recognizer.prototype = {
 
         var other = getRecognizerByNameIfManager(otherRecognizer, this);
         if (other) {
-            var index = this._requireFail.indexOf(other);
+            var index = this.requireFail.indexOf(other);
             if (index > -1) {
-                this._requireFail.splice(index, 1);
+                this.requireFail.splice(index, 1);
                 if (this.manager) {
                     this.manager._evalOrder = null;
                 }
@@ -185,7 +185,7 @@ Recognizer.prototype = {
      * @returns {boolean}
      */
     hasRequireFailures: function() {
-        return this._requireFail.length > 0;
+        return this.requireFail.length > 0;
     },
 
     /**
@@ -194,7 +194,7 @@ Recognizer.prototype = {
      * @returns {boolean}
      */
     canRecognizeWith: function(otherRecognizer) {
-        return !!this._simultaneous[otherRecognizer._id];
+        return !!this.simultaneous[otherRecognizer.id];
     },
 
     /**
@@ -262,8 +262,8 @@ Recognizer.prototype = {
      */
     canEmit: function() {
         var i = 0;
-        while (i < this._requireFail.length) {
-            if (!(this._requireFail[i].state & (STATE_FAILED | STATE_POSSIBLE))) {
+        while (i < this.requireFail.length) {
+            if (!(this.requireFail[i].state & (STATE_FAILED | STATE_POSSIBLE))) {
                 return false;
             }
             i++;
@@ -393,7 +393,7 @@ function getRecognizerByNameIfManager(otherRecognizer, recognizer) {
  */
 function isRecognizerActive(recognizer) {
     var manager = recognizer.manager;
-    if (!manager || manager.session._stopped ||
+    if (!manager || manager.session.stopped ||
         !boolOrFn(manager.options.enable, [manager]) ||
         !boolOrFn(recognizer.options.enable, [recognizer, recognizer._input])) {
         return false;

@@ -1,6 +1,6 @@
 var TOUCH_TARGET_EVENTS = 'touchstart touchmove touchend touchcancel';
 
-/** @typedef {Input & { _targetIds: Record<number, boolean> }} TouchInput */
+/** @typedef {Input & { targetIds: Record<number, boolean> }} TouchInput */
 
 /**
  * Multi-user touch events input
@@ -12,7 +12,7 @@ var TOUCH_TARGET_EVENTS = 'touchstart touchmove touchend touchcancel';
 function TouchInput(manager, callback) {
     this.evTarget = TOUCH_TARGET_EVENTS;
     /** @type {Record<number, boolean>} */
-    this._targetIds = {};
+    this.targetIds = {};
 
     Input.call(this, manager, callback);
 }
@@ -40,7 +40,7 @@ inherit(TouchInput, Input, {
      * clear tracked target touch identifiers
      */
     reset: function() {
-        this._targetIds = {};
+        this.targetIds = {};
     }
 });
 
@@ -54,14 +54,14 @@ inherit(TouchInput, Input, {
 function getTouches(ev, type) {
     var rawTouches = ev.touches;
     var rawChangedTouches = ev.changedTouches;
-    var targetIds = this._targetIds;
+    var targetIds = this.targetIds;
     var target = this.target;
 
     // when there is only one touch, the process can be simplified
     if (rawTouches.length === 1) {
         var singleTouch = rawTouches[0];
         if (type === INPUT_START) {
-            targetIds = this._targetIds = {};
+            targetIds = this.targetIds = {};
             targetIds[singleTouch.identifier] = true;
             var startArr = [singleTouch];
             return [startArr, startArr];
@@ -77,7 +77,7 @@ function getTouches(ev, type) {
     // purge leaked targetIds from earlier dropped touches
     if (type === INPUT_START) {
         if (rawTouches.length === rawChangedTouches.length) {
-            targetIds = this._targetIds = {};
+            targetIds = this.targetIds = {};
         } else {
             var trackedKeys = Object.keys(targetIds);
             if (trackedKeys.length) {

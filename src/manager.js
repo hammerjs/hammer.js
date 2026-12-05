@@ -18,13 +18,13 @@ function Manager(element, options) {
     this.options.inputTarget = this.options.inputTarget || element;
 
     /** @type {Record<string, HammerListener[]>} */
-    this._handlers = {};
+    this.handlers = {};
     /** @type {HammerSession} */
     this.session = {};
     /** @type {Recognizer[]} */
     this.recognizers = [];
     /** @type {Record<string, CssPropBackup>} */
-    this._oldCssProps = {};
+    this.oldCssProps = {};
     /** @type {Recognizer[]|null} */
     this._evalOrder = null;
 
@@ -66,7 +66,7 @@ Manager.prototype = {
         var cssPropsChanged = options.cssProps !== undefined;
         if (cssPropsChanged) {
             restoreTouchActionStyle(this.touchAction);
-            this.touchAction._appliedNative = false;
+            this.touchAction.appliedNative = false;
             toggleCssProps(this, false);
         }
 
@@ -115,8 +115,8 @@ Manager.prototype = {
      * @param {boolean} [force]
      */
     stop: function(force) {
-        var wasStopped = this.session._stopped;
-        this.session._stopped = force ? FORCED_STOP : (wasStopped || STOP);
+        var wasStopped = this.session.stopped;
+        this.session.stopped = force ? FORCED_STOP : (wasStopped || STOP);
         if (force) {
             each(this.recognizers, function(recognizer) {
                 recognizer.reset();
@@ -137,7 +137,7 @@ Manager.prototype = {
      */
     recognize: function(inputData) {
         var session = this.session;
-        if (session._stopped || !this.element) {
+        if (session.stopped || !this.element) {
             return;
         }
 
@@ -146,7 +146,7 @@ Manager.prototype = {
 
         var order = getEvalOrder(this);
         for (var i = 0; i < order.length; i++) {
-            if (this.session !== session || session._stopped === FORCED_STOP) {
+            if (this.session !== session || session.stopped === FORCED_STOP) {
                 break;
             }
             var recognizer = order[i];
@@ -259,7 +259,7 @@ Manager.prototype = {
      * @returns {Manager} this
      */
     on: function(events, handler) {
-        var handlers = this._handlers;
+        var handlers = this.handlers;
         each(splitStr(events), function(event) {
             handlers[event] = handlers[event] || [];
             if (handlers[event].indexOf(handler) < 0) {
@@ -277,7 +277,7 @@ Manager.prototype = {
      * @returns {Manager} this
      */
     off: function(events, handler) {
-        var handlers = this._handlers;
+        var handlers = this.handlers;
         each(splitStr(events), function(event) {
             if (!handler) {
                 delete handlers[event];
@@ -302,7 +302,7 @@ Manager.prototype = {
      */
     emit: function(event, data) {
         var domEvents = this.options.domEvents;
-        var handlers = this._handlers[event];
+        var handlers = this.handlers[event];
         if (!domEvents && !handlers) {
             return;
         }
@@ -317,7 +317,7 @@ Manager.prototype = {
         // we also want to trigger dom events
         if (domEvents) {
             triggerDomEvent(event, data);
-            handlers = this._handlers[event];
+            handlers = this.handlers[event];
             if (!handlers) {
                 return;
             }
@@ -330,7 +330,7 @@ Manager.prototype = {
         handlers = handlers.slice();
         var i = 0;
         while (i < handlers.length && this.element) {
-            var cur = this._handlers[event];
+            var cur = this.handlers[event];
             if (cur && cur.indexOf(handlers[i]) > -1) {
                 handlers[i](data);
             }
@@ -358,7 +358,7 @@ Manager.prototype = {
         this.stop(true);
         this.recognizers.length = 0;
         this._evalOrder = null;
-        this._handlers = {};
+        this.handlers = {};
         this.session = {};
         this.input.destroy();
         this.input = null;
@@ -383,12 +383,12 @@ function getEvalOrder(manager) {
      * @param {Recognizer} rec
      */
     function visit(rec) {
-        if (visited[rec._id]) {
+        if (visited[rec.id]) {
             return;
         }
-        visited[rec._id] = true;
-        for (var j = 0; j < rec._requireFail.length; j++) {
-            var req = rec._requireFail[j];
+        visited[rec.id] = true;
+        for (var j = 0; j < rec.requireFail.length; j++) {
+            var req = rec.requireFail[j];
             if (req.manager === manager) {
                 visit(req);
             }
@@ -449,14 +449,14 @@ function detachRecognizerLinks(recognizer) {
     while (recognizer._requiredBy.length) {
         recognizer._requiredBy[0].dropRequireFailure(recognizer);
     }
-    while (recognizer._requireFail.length) {
-        recognizer.dropRequireFailure(recognizer._requireFail[0]);
+    while (recognizer.requireFail.length) {
+        recognizer.dropRequireFailure(recognizer.requireFail[0]);
     }
-    var simKeys = Object.keys(recognizer._simultaneous);
+    var simKeys = Object.keys(recognizer.simultaneous);
     for (var i = 0; i < simKeys.length; i++) {
-        delete recognizer._simultaneous[simKeys[i]]._simultaneous[recognizer._id];
+        delete recognizer.simultaneous[simKeys[i]].simultaneous[recognizer.id];
     }
-    recognizer._simultaneous = {};
+    recognizer.simultaneous = {};
 }
 
 /**
@@ -470,7 +470,7 @@ function toggleCssProps(manager, add) {
         return;
     }
     var style = element.style;
-    var oldCssProps = manager._oldCssProps;
+    var oldCssProps = manager.oldCssProps;
     var i, prop;
 
     if (add) {
@@ -496,7 +496,7 @@ function toggleCssProps(manager, add) {
             var saved = oldCssProps[prop];
             setCssProp(style, prop, saved[0], saved[1]);
         }
-        manager._oldCssProps = {};
+        manager.oldCssProps = {};
     }
 }
 

@@ -60,21 +60,21 @@ describe('Input: TouchInput', function() {
         var s2 = {identifier: 22, clientX: 20, clientY: 20, target: el};
         var s3 = {identifier: 23, clientX: 30, clientY: 30, target: el};
         input.handler({type: 'touchstart', touches: [s1], changedTouches: [s1]});
-        expect(input._targetIds[21], 'initial touch id tracked').toBe(true);
+        expect(input.targetIds[21], 'initial touch id tracked').toBe(true);
         input.handler({type: 'touchstart', touches: [s2], changedTouches: [s2]});
-        expect(input._targetIds[21], 'leaked touch id purged on fresh single touchstart').toBe(undefined);
-        expect(input._targetIds[22], 'new touch id tracked').toBe(true);
+        expect(input.targetIds[21], 'leaked touch id purged on fresh single touchstart').toBe(undefined);
+        expect(input.targetIds[22], 'new touch id tracked').toBe(true);
         input.handler({type: 'touchstart', touches: [s2, s3], changedTouches: [s3]});
-        expect(input._targetIds[22], 'existing touch id retained during multi-touch start').toBe(true);
-        expect(input._targetIds[23], 'second touch id tracked').toBe(true);
+        expect(input.targetIds[22], 'existing touch id retained during multi-touch start').toBe(true);
+        expect(input.targetIds[23], 'second touch id tracked').toBe(true);
 
         // Simultaneous 2-finger touchstart purges leaked targetIds from earlier dropped gesture
         calls = [];
-        input._targetIds[999] = true;
+        input.targetIds[999] = true;
         var a1 = {identifier: 1, clientX: 20, clientY: 20, target: el};
         var a2 = {identifier: 2, clientX: 60, clientY: 20, target: el};
         input.handler({type: 'touchstart', touches: [a1, a2], changedTouches: [a1, a2], target: el});
-        expect(input._targetIds[999], 'simultaneous 2-finger touchstart purges stale targetIds').toBe(undefined);
+        expect(input.targetIds[999], 'simultaneous 2-finger touchstart purges stale targetIds').toBe(undefined);
         expect(calls[0].ids, 'both newly started touches are tracked').toEqual([1, 2]);
 
         // After disable/reset while a1 remains down, new finger a3 must not adopt untracked a1 on start or move
@@ -130,12 +130,12 @@ describe('Input: TouchInput', function() {
         expect(calls[1].ids, 'touchmove preserves sorted pointers').toEqual([2, 10]);
         expect(calls[2].ids, 'touchend merges ended touch and keeps sorted order').toEqual([2, 10]);
         expect(calls[2].changedIds, 'touchend reports ended touch in changedPointers').toEqual([2]);
-        expect(input._targetIds[2], 'touchend deletes ended touch identifier from targetIds').toBe(undefined);
-        expect(input._targetIds[10], 'remaining touch stays in targetIds after partial touchend').toBe(true);
+        expect(input.targetIds[2], 'touchend deletes ended touch identifier from targetIds').toBe(undefined);
+        expect(input.targetIds[10], 'remaining touch stays in targetIds after partial touchend').toBe(true);
 
         input.handler({type: 'touchcancel', touches: {length: 0}, changedTouches: {0: tHigh, length: 1}});
         expect(calls[3].type, 'touchcancel dispatches INPUT_CANCEL').toBe($H.INPUT_CANCEL);
-        expect(input._targetIds[10], 'touchcancel deletes cancelled touch identifier from targetIds').toBe(undefined);
+        expect(input.targetIds[10], 'touchcancel deletes cancelled touch identifier from targetIds').toBe(undefined);
 
         // Leaked targetId from a dropped touchend is pruned on multi-touch start even when another finger rests elsewhere
         var otherEl = document.createElement('div');
@@ -143,9 +143,9 @@ describe('Input: TouchInput', function() {
         var foreign = {identifier: 1, clientX: 80, clientY: 80, target: otherEl};
         var fresh = {identifier: 2, clientX: 20, clientY: 20, target: el};
         input.handler({type: 'touchstart', touches: [leaked], changedTouches: [leaked]});
-        expect(input._targetIds[0], 'initial touch id tracked').toBe(true);
+        expect(input.targetIds[0], 'initial touch id tracked').toBe(true);
         input.handler({type: 'touchstart', touches: [foreign, fresh], changedTouches: [fresh]});
-        expect(input._targetIds[0], 'leaked touch id absent from ev.touches is pruned on new touchstart').toBe(undefined);
-        expect(input._targetIds[2], 'newly started target touch is tracked').toBe(true);
+        expect(input.targetIds[0], 'leaked touch id absent from ev.touches is pruned on new touchstart').toBe(undefined);
+        expect(input.targetIds[2], 'newly started target touch is tracked').toBe(true);
     });
 });

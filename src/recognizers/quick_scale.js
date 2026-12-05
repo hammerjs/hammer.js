@@ -44,7 +44,7 @@ function QuickScaleRecognizer(options) {
  * @returns {boolean}
  */
 function isQuickScaleBlocking(rec) {
-    if (rec.manager && rec.manager.session._stopped) {
+    if (rec.manager && rec.manager.session.stopped) {
         return false;
     }
     return rec._primeTimer !== null || (rec._ptrType !== null && rec._ptrType !== INPUT_TYPE_MOUSE);

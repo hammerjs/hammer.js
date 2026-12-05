@@ -26,7 +26,7 @@ describe('Recognizer & AttrRecognizer', function() {
         expect(orphanTap.canRecognizeWith(orphanPan), 'unattached recognizeWith(instance) links recognizers').toBe(true);
         expect(orphanPan.canRecognizeWith(orphanTap), 'unattached recognizeWith(instance) is bidirectional').toBe(true);
         expect(orphanTap.hasRequireFailures(), 'unattached requireFailure(instance) links recognizers').toBe(true);
-        expect(orphanTap._requireFail[0], 'unattached requireFailure stores recognizer instance').toBe(orphanDouble);
+        expect(orphanTap.requireFail[0], 'unattached requireFailure stores recognizer instance').toBe(orphanDouble);
 
         // Attached linking and dropping
         manager = new Hammer.Manager(el, {recognizers: []});
@@ -38,7 +38,7 @@ describe('Recognizer & AttrRecognizer', function() {
         expect(tap.hasRequireFailures(), 'requireFailure registered').toBe(true);
 
         tap.dropRequireFailure('doubletap');
-        expect(tap._requireFail.length, 'dropRequireFailure removes link by name').toBe(1);
+        expect(tap.requireFail.length, 'dropRequireFailure removes link by name').toBe(1);
 
         tap.dropRequireFailure([press]);
         expect(tap.hasRequireFailures(), 'dropRequireFailure accepts array argument').toBe(false);
@@ -155,7 +155,7 @@ describe('Recognizer & AttrRecognizer', function() {
         expect(events, 'Recognizer.emit stops emitting pan/panright after stop(true) in panstart').toEqual(['panstart']);
 
         events = [];
-        manager.session._stopped = false;
+        manager.session.stopped = false;
         var swipe = manager.get('swipe');
         swipe.state = $H.STATE_RECOGNIZED;
         swipe.emit({offsetDirection: Hammer.DIRECTION_RIGHT, srcEvent: utils.createSrcEvent()});

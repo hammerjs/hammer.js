@@ -75,15 +75,6 @@ export function buildDist() {
                 directives: false,
                 passes: 2,
             },
-            mangle: {
-                properties: {
-                    // Preserve `_super` (public Hammer.inherit hook) and `_timer`
-                    // (read by tests/ios/harness_client.js when probing hammer.min.js quiescence).
-                    regex: /^_/,
-                    reserved: ['_super', '_timer'],
-                    keep_quoted: true,
-                },
-            },
             output: {
                 comments: /^!/,
             },

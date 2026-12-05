@@ -65,7 +65,7 @@ function PointerEventInput(manager, callback) {
     this._lazyWin = true;
     this._visChange = true;
     /** @type {PointerEvent[]} */
-    this._store = [];
+    this.store = [];
 
     Input.call(this, manager, callback);
 }
@@ -73,12 +73,12 @@ function PointerEventInput(manager, callback) {
 inherit(PointerEventInput, Input, {
     /**
      * handle pointer events
-     * @this {Input & { _store: PointerEvent[] }}
+     * @this {Input & { store: PointerEvent[] }}
      * @param {PointerEvent} ev
      */
     handler: function PEhandler(ev) {
         var manager = this.manager;
-        var store = this._store;
+        var store = this.store;
         var removePointer = false;
 
         var cancel = checkWindowCancel(ev);
@@ -173,10 +173,10 @@ inherit(PointerEventInput, Input, {
 
     /**
      * clear active tracked pointers and detach window listeners
-     * @this {Input & { _store: PointerEvent[] }}
+     * @this {Input & { store: PointerEvent[] }}
      */
     reset: function() {
-        this._store.length = 0;
+        this.store.length = 0;
         unbindWindowEvents(this);
     }
 });

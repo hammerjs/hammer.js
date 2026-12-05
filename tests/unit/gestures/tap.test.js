@@ -237,7 +237,7 @@ describe('Tap Gesture', function() {
                 expect(tapsC.length, 'trailing INPUT_CANCEL still cancels pending multi-pointer tap').toBe(0);
                 expect(tapsD.length, 'dragging remaining finger cancels pending 2-finger tap').toBe(0);
                 expect(pansD.length, '1-finger Pan is allowed to start once trailing finger drags past threshold').toBe(1);
-                expect(pairD.dt._count, 'trailing drag resets partial 2-finger doubletap count').toBe(0);
+                expect(pairD.dt.count, 'trailing drag resets partial 2-finger doubletap count').toBe(0);
                 done();
             }, 80);
         });
@@ -258,9 +258,9 @@ describe('Tap Gesture', function() {
         tapAt(50, 50, 100);
         tapAt(100, 50, 130);
         expect(doubles.length, 'taps farther apart than posThreshold do not trigger doubletap').toBe(0);
-        expect(mgr.get('doubletap')._count, 'count resets to 1 after posThreshold miss').toBe(1);
+        expect(mgr.get('doubletap').count, 'count resets to 1 after posThreshold miss').toBe(1);
 
-        mgr.get('doubletap')._pTime -= 200;
+        mgr.get('doubletap').pTime -= 200;
         tapAt(100, 50, 400);
         expect(doubles.length, 'taps slower than interval do not trigger doubletap').toBe(0);
 

@@ -668,7 +668,7 @@ describe('Fuzz (Tier 1): Synthetic PointerEvent, Legacy TouchEvent & Fake-Timer 
                             active: sharedActive,
                         });
                         // In 2.x, non-forced stop(false) intentionally retains recognizer state until the next INPUT_START
-                        if (mc.session._stopped && $H.boolOrFn(mc.options.enable, [mc])) {
+                        if (mc.session.stopped && $H.boolOrFn(mc.options.enable, [mc])) {
                             runSyntheticTrace(activeTarget, [
                                 { kind: 'down', id: 99, x: 50, y: 50, pointerType: 'touch' },
                                 { kind: 'wait', ms: 16 },

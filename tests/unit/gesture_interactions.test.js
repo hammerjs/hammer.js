@@ -107,7 +107,7 @@ describe('Gesture Interactions (E2E)', function() {
         expect(seen.panstart && seen.panend, 'pan recognized during 2-finger transform').toBeTruthy();
         expect(seen.pinchstart && seen.pinchout && seen.pinchend, 'pinch recognized during 2-finger transform').toBeTruthy();
         expect(seen.rotatestart && seen.rotatemove && seen.rotateend, 'rotate recognized during 2-finger transform').toBeTruthy();
-        expect(hammer.session._prevInput, 'session clears prevInput after gesture ends').toBe(null);
+        expect(hammer.session.prevInput, 'session clears prevInput after gesture ends').toBe(null);
     });
 
     it('2-finger pinch hands off to 1-finger pan when second finger lifts mid-gesture', function() {
@@ -137,7 +137,7 @@ describe('Gesture Interactions (E2E)', function() {
         utils.dispatchMultiTouchEvent(el, 'end', [], [f1Drag2]);
 
         expect(events, 'lifting 2nd finger finishes pinch and allows remaining finger to pan').toEqual(['pinchstart', 'pinchout', 'pinchend', 'panstart', 'panend']);
-        expect(hammer.session._prevInput, 'session cleans up once final finger lifts').toBe(null);
+        expect(hammer.session.prevInput, 'session cleans up once final finger lifts').toBe(null);
     });
 
     it('long press followed by drag (press-and-drag reorder pattern) emits press then pan without pressup', function() {
@@ -268,7 +268,7 @@ describe('Gesture Interactions (E2E)', function() {
         log.length = 0;
         utils.dispatchTap(el, 30, 30);
         expect(log, '5th gesture: tap recognizes cleanly after pan, pinch, and 2-finger tap').toEqual(['tap']);
-        expect(hammer.session._prevInput, 'session prevInput cleared after sequence').toBe(null);
+        expect(hammer.session.prevInput, 'session prevInput cleared after sequence').toBe(null);
     });
 
     it('dual-thumb simultaneous gestures on independent sibling elements do not interfere', function() {

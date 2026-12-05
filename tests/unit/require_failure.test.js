@@ -95,14 +95,14 @@ describe('Require Failure', function() {
         pan.requireFailure(swipe);
         tap.recognizeWith(pan);
 
-        var initialSimultaneous = Object.keys(pan._simultaneous).length;
-        var initialRequireFail = pan._requireFail.length;
+        var initialSimultaneous = Object.keys(pan.simultaneous).length;
+        var initialRequireFail = pan.requireFail.length;
         expect(pan.recognizeWith('nonexistent'), 'recognizeWith returns recognizer for unknown name').toBe(pan);
         expect(pan.dropRecognizeWith('nonexistent'), 'dropRecognizeWith returns recognizer for unknown name').toBe(pan);
         expect(pan.requireFailure('nonexistent'), 'requireFailure returns recognizer for unknown name').toBe(pan);
         expect(pan.dropRequireFailure('nonexistent'), 'dropRequireFailure returns recognizer for unknown name').toBe(pan);
-        expect(Object.keys(pan._simultaneous).length === initialSimultaneous &&
-            pan._requireFail.length === initialRequireFail &&
+        expect(Object.keys(pan.simultaneous).length === initialSimultaneous &&
+            pan.requireFail.length === initialRequireFail &&
             pan.canEmit(), 'unknown recognizer names leave links unchanged and canEmit safe').toBeTruthy();
 
         var tapEvents = utils.recordEvents(mgr, 'tap');
@@ -113,9 +113,9 @@ describe('Require Failure', function() {
         mgr.remove('pan');
 
         expect(pan.state, 'removed recognizer state reset to STATE_POSSIBLE').toBe(Hammer.STATE_POSSIBLE);
-        expect(pan._requireFail.length, 'Manager.remove clears outgoing requireFail on removed recognizer').toBe(0);
-        expect(Object.keys(pan._simultaneous).length, 'Manager.remove clears outgoing simultaneous on removed recognizer').toBe(0);
-        expect(tap._requireFail.length, 'dangling requireFailure reference dropped from remaining recognizer').toBe(0);
+        expect(pan.requireFail.length, 'Manager.remove clears outgoing requireFail on removed recognizer').toBe(0);
+        expect(Object.keys(pan.simultaneous).length, 'Manager.remove clears outgoing simultaneous on removed recognizer').toBe(0);
+        expect(tap.requireFail.length, 'dangling requireFailure reference dropped from remaining recognizer').toBe(0);
         expect(tap.canRecognizeWith(pan), 'dangling recognizeWith reference dropped from remaining recognizer').toBe(false);
         expect(tap.canEmit(), 'remaining dependent recognizer is no longer permanently blocked').toBe(true);
 
@@ -133,7 +133,7 @@ describe('Require Failure', function() {
             mc.get('doubletap').set({interval: 40});
             mc.get('tap').requireFailure('doubletap');
 
-            expect(mc.get('doubletap')._requireFail.length, 'tap.requireFailure("doubletap") does not add reverse link onto doubletap').toBe(0);
+            expect(mc.get('doubletap').requireFail.length, 'tap.requireFailure("doubletap") does not add reverse link onto doubletap').toBe(0);
 
             var taps = utils.recordEvents(mc, 'tap');
             var doubleTaps = utils.recordEvents(mc, 'doubletap');
@@ -213,8 +213,8 @@ describe('Require Failure', function() {
         // Destroying innerMgr drops cross-manager requireFail links from outerMgr and innerPan
         var innerPan = innerMgr.get('pan');
         innerMgr.destroy();
-        expect(outerMgr.get('pan')._requireFail.length, 'destroying inner manager drops dangling cross-manager requireFail from outer manager').toBe(0);
-        expect(innerPan._requireFail.length, 'destroying manager clears recognizer requireFail').toBe(0);
+        expect(outerMgr.get('pan').requireFail.length, 'destroying inner manager drops dangling cross-manager requireFail from outer manager').toBe(0);
+        expect(innerPan.requireFail.length, 'destroying manager clears recognizer requireFail').toBe(0);
     });
 
     it('requireFailure is order-independent, recovers after cross-manager soft stop(), and ignores STATE_CANCELLED', function() {

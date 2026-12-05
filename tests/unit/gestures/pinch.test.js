@@ -42,7 +42,7 @@ describe('Pinch Gesture', function() {
             hammer.session = {};
             var startIn = {eventType: $H.INPUT_START, pointers: startPair, changedPointers: startPair, pointerType: 'touch', srcEvent: utils.createSrcEvent({target: el})};
             $H.computeInputData(hammer, startIn);
-            hammer.session._prevInput = startIn;
+            hammer.session.prevInput = startIn;
             var moveIn = {eventType: $H.INPUT_MOVE, pointers: endPair, changedPointers: endPair, pointerType: 'touch', srcEvent: utils.createSrcEvent({target: el})};
             $H.computeInputData(hammer, moveIn);
             return moveIn.scale;
