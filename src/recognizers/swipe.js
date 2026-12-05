@@ -35,7 +35,7 @@ inherit(SwipeRecognizer, AttrRecognizer, {
     /**
      * check pointer count, direction, distance, and velocity bounds for a swipe
      * @param {HammerInput} input
-     * @returns {boolean}
+     * @returns {boolean|number}
      */
     attrTest: function(input) {
         var options = this.options;
@@ -83,17 +83,20 @@ inherit(SwipeRecognizer, AttrRecognizer, {
 
     /**
      * emit the directional swipe event (e.g. `swipeleft`) followed by the base `swipe` event
+     * @this {Recognizer}
      * @param {HammerInput} input
      */
     emit: function(input) {
         var manager = this.manager;
+        var session = manager.session;
+        var state = this.state;
         input.direction = input.offsetDirection;
         var direction = directionStr(input.offsetDirection);
         if (direction) {
             manager.emit(this.options.event + direction, input);
         }
 
-        if (!(this.state & (STATE_FAILED | STATE_POSSIBLE))) {
+        if (canContinueEmit(this, manager, session, state)) {
             manager.emit(this.options.event, input);
         }
     }

@@ -12,7 +12,7 @@ var TOUCH_TARGET_EVENTS = 'touchstart touchmove touchend touchcancel';
 function TouchInput(manager, callback) {
     this.evTarget = TOUCH_TARGET_EVENTS;
     /** @type {Record<number, boolean>} */
-    this.targetIds = {};
+    this.targetIds = Object.create(null);
 
     Input.call(this, manager, callback);
 }
@@ -40,7 +40,7 @@ inherit(TouchInput, Input, {
      * clear tracked target touch identifiers
      */
     reset: function() {
-        this.targetIds = {};
+        this.targetIds = Object.create(null);
     }
 });
 
@@ -81,7 +81,7 @@ function getTouches(ev, type) {
         } else {
             var trackedKeys = Object.keys(targetIds);
             if (trackedKeys.length) {
-                var activeIds = {};
+                var activeIds = Object.create(null);
                 for (i = 0; i < rawTouches.length; i++) {
                     activeIds[rawTouches[i].identifier] = true;
                 }

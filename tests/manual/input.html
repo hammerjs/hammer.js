@@ -26,7 +26,7 @@
         mc.get('pinch').set({ enable: true });
 
         mc.on("hammer.input", function(ev) {
-            debug.innerHTML = [ev.srcEvent.type, ev.pointers.length, ev.isFinal, ev.deltaX, ev.deltaY].join("<br>");
+            debug.textContent = [ev.srcEvent.type, ev.pointers.length, ev.isFinal, ev.deltaX, ev.deltaY].join('\n');
         });
 
     </script>

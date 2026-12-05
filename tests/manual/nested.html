@@ -208,7 +208,7 @@
 
             // only recognize the inner pan when the outer is failing.
             // they both have a threshold of some px
-            outer.hammer.get('pan').requireFailure(inner.hammer.get('pan'));
+            inner.hammer.get('pan').requireFailure(outer.hammer.get('pan'));
         });
 
     </script>

@@ -67,7 +67,7 @@
                     options[entry[1][i]] = gestureOption(entry[1][i]);
                 }
                 setTimeout(function() {
-                    log.innerHTML = '';
+                    log.replaceChildren();
                     Simulator.gestures[entry[0]](el, options, next);
                 }, 1000);
             } else {

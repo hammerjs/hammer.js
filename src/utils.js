@@ -259,6 +259,40 @@ function removeEventListeners(target, types, handler, options) {
 }
 
 /**
+ * read a native DOM prototype accessor getter safely (immune to form/document named-property clobbering)
+ * @param {any} ctor
+ * @param {string} prop
+ * @returns {((this: any) => any)|null}
+ */
+function getNativeGetter(ctor, prop) {
+    var desc = ctor && ctor.prototype && Object.getOwnPropertyDescriptor(ctor.prototype, prop);
+    return (desc && typeof desc.get === TYPE_FUNCTION) ? desc.get : null;
+}
+
+var NATIVE_NODE_TYPE = getNativeGetter(window.Node, 'nodeType');
+var NATIVE_PARENT_NODE = getNativeGetter(window.Node, 'parentNode');
+var NATIVE_OWNER_DOCUMENT = getNativeGetter(window.Node, 'ownerDocument');
+var NATIVE_ASSIGNED_SLOT = getNativeGetter(window.Element, 'assignedSlot');
+var NATIVE_DEFAULT_VIEW = getNativeGetter(window.Document, 'defaultView');
+var NATIVE_SHADOW_HOST = getNativeGetter(window.ShadowRoot, 'host');
+
+/**
+ * read a DOM property via its native prototype getter when available, falling back to direct access for mocks
+ * @param {any} obj
+ * @param {((this: any) => any)|null} getter
+ * @param {string} prop
+ * @returns {any}
+ */
+function readDomProp(obj, getter, prop) {
+    if (getter) {
+        try {
+            return getter.call(obj);
+        } catch (e) {}
+    }
+    return obj[prop];
+}
+
+/**
  * find if a node is in the given parent
  * @param {EventTarget|null} node
  * @param {EventTarget} parent
@@ -274,10 +308,15 @@ function hasParent(node, parent) {
         if (cur.window === cur) {
             return false;
         }
-        cur = cur.assignedSlot ||
-            cur.parentNode ||
-            (cur.nodeType === 11 /* Node.DOCUMENT_FRAGMENT_NODE */ && cur.host) ||
-            (cur.nodeType === 9 /* Node.DOCUMENT_NODE */ && cur.defaultView);
+        var nodeType = readDomProp(cur, NATIVE_NODE_TYPE, 'nodeType');
+        if (nodeType === 9 /* Node.DOCUMENT_NODE */) {
+            cur = readDomProp(cur, NATIVE_DEFAULT_VIEW, 'defaultView');
+        } else if (nodeType === 11 /* Node.DOCUMENT_FRAGMENT_NODE */) {
+            cur = readDomProp(cur, NATIVE_SHADOW_HOST, 'host');
+        } else {
+            cur = (nodeType === 1 ? readDomProp(cur, NATIVE_ASSIGNED_SLOT, 'assignedSlot') : cur.assignedSlot) ||
+                readDomProp(cur, NATIVE_PARENT_NODE, 'parentNode');
+        }
     }
     return false;
 }
@@ -312,7 +351,7 @@ function splitStr(str) {
  * @returns {string|undefined} prefixed
  */
 function prefixed(obj, property) {
-    if (!obj) {
+    if (!obj || !property) {
         return undefined;
     }
     var prefix, prop;
@@ -323,7 +362,7 @@ function prefixed(obj, property) {
         prefix = VENDOR_PREFIXES[i];
         prop = (prefix) ? prefix + camelProp : property;
 
-        if (prop in obj) {
+        if (!(prop in Object.prototype) && prop in obj) {
             return prop;
         }
         i++;
@@ -351,8 +390,8 @@ function getWindowForElement(element) {
     if (el.window === el) {
         return el;
     }
-    var doc = el.ownerDocument || el;
-    return doc.defaultView || window;
+    var doc = readDomProp(el, NATIVE_OWNER_DOCUMENT, 'ownerDocument') || el;
+    return readDomProp(doc, NATIVE_DEFAULT_VIEW, 'defaultView') || window;
 }
 
 /**

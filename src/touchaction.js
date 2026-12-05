@@ -12,14 +12,14 @@ var TOUCH_ACTION_PINCH_ZOOM = 'pinch-zoom';
 
 // If CSS.supports is unavailable (IE 10/11) assume standard values are supported
 /** @type {Record<string, boolean>} */
-var TOUCH_ACTION_MAP = (NATIVE_TOUCH_ACTION && !(window.CSS && window.CSS.supports)) ? {
+var TOUCH_ACTION_MAP = (NATIVE_TOUCH_ACTION && !(window.CSS && window.CSS.supports)) ? assign(Object.create(null), {
     auto: true,
     manipulation: true,
     'pan-y': true,
     'pan-x': true,
     'pan-x pan-y': true,
     none: true
-} : {};
+}) : Object.create(null);
 
 /**
  * Touch Action
@@ -37,6 +37,8 @@ function TouchAction(manager, value) {
     this._flags = 0;
     /** @type {number|null} */
     this._raf = null;
+    /** @type {DomWindow|null} */
+    this._rafWin = null;
     this.set(value);
 }
 
@@ -45,10 +47,17 @@ function TouchAction(manager, value) {
  * @param {TouchAction} touchAction
  */
 function scheduleTouchActionCommit(touchAction) {
-    if (touchAction._raf === null &&
-        window.CSS && window.CSS.supports && window.CSS.supports('-webkit-touch-callout', 'none')) {
-        touchAction._raf = window.requestAnimationFrame(function() {
+    var element = touchAction.manager.element;
+    if (touchAction._raf !== null || !element) {
+        return;
+    }
+    var win = getWindowForElement(element);
+    if (win.CSS && win.CSS.supports && win.CSS.supports('-webkit-touch-callout', 'none') &&
+        typeof win.requestAnimationFrame === TYPE_FUNCTION) {
+        touchAction._rafWin = win;
+        touchAction._raf = win.requestAnimationFrame(function() {
             touchAction._raf = null;
+            touchAction._rafWin = null;
         });
     }
 }
@@ -140,8 +149,12 @@ TouchAction.prototype = {
      */
     destroy: function() {
         if (this._raf !== null) {
-            window.cancelAnimationFrame(this._raf);
+            var rafWin = this._rafWin || window;
+            if (typeof rafWin.cancelAnimationFrame === TYPE_FUNCTION) {
+                rafWin.cancelAnimationFrame(this._raf);
+            }
             this._raf = null;
+            this._rafWin = null;
         }
         restoreTouchActionStyle(this);
         this.appliedNative = false;
@@ -246,13 +259,14 @@ function cleanTouchActions(actions) {
     // if both pan-x and pan-y are set (different recognizers
     // for different directions, e.g. horizontal pan but vertical swipe?)
     // we need none (as otherwise with pan-x pan-y combined none of these
-    // recognizers will work, since the browser would handle all panning
+    // recognizers will work, since the browser would handle all panning)
     if (hasPanX && hasPanY) {
         return TOUCH_ACTION_NONE;
     }
 
-    // pinch-zoom restricts all panning (strictly narrower than pan-x / pan-y)
-    if (hasPinchZoom && supportsTouchAction(TOUCH_ACTION_PINCH_ZOOM)) {
+    // pinch-zoom restricts all panning (strictly narrower than pan-x / pan-y);
+    // return it even when native pinch-zoom is unsupported so JS fallback handles it
+    if (hasPinchZoom) {
         return TOUCH_ACTION_PINCH_ZOOM;
     }
 
@@ -261,11 +275,6 @@ function cleanTouchActions(actions) {
         var panAction = hasPanX ? TOUCH_ACTION_PAN_X : TOUCH_ACTION_PAN_Y;
         var withPinchZoom = panAction + ' ' + TOUCH_ACTION_PINCH_ZOOM;
         return supportsTouchAction(withPinchZoom) ? withPinchZoom : panAction;
-    }
-
-    // pinch-zoom fallback when native pinch-zoom is unsupported (used by JS polyfill)
-    if (hasPinchZoom) {
-        return TOUCH_ACTION_PINCH_ZOOM;
     }
 
     // manipulation

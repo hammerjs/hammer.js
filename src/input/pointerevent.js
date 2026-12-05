@@ -1,5 +1,5 @@
 /** @type {Record<string, InputEventType>} */
-var POINTER_INPUT_MAP = {
+var POINTER_INPUT_MAP = assign(Object.create(null), {
     pointerdown: INPUT_START,
     pointermove: INPUT_MOVE,
     pointerup: INPUT_END,
@@ -9,7 +9,7 @@ var POINTER_INPUT_MAP = {
     MSPointerMove: INPUT_MOVE,
     MSPointerUp: INPUT_END,
     MSPointerCancel: INPUT_CANCEL
-};
+});
 
 // in IE10 the pointer types is defined as an enum
 var IE10_POINTER_TYPE_ENUM = {
@@ -64,6 +64,7 @@ function PointerEventInput(manager, callback) {
     this.evWin = POINTER_WINDOW_EVENTS;
     this._lazyWin = true;
     this._visChange = true;
+    this._useTouchFallback = true;
     /** @type {PointerEvent[]} */
     this.store = [];
 
@@ -125,11 +126,12 @@ inherit(PointerEventInput, Input, {
                     }
                 }
                 if (purged.length) {
+                    var target = this.target;
                     if (!store.length) {
                         unbindWindowEvents(this);
                     }
                     emitInput(this, INPUT_CANCEL, prevPointers, purged, pointerType, ev);
-                    if (!manager.element) {
+                    if (!canContinueAfterCancel(this, target, pointerType)) {
                         return;
                     }
                 }

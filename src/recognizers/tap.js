@@ -7,8 +7,8 @@
 
 /**
  * A tap is recognized when the pointer is doing a small tap/click. Multiple taps are recognized if they occur
- * between the given interval and position. The delay option can be used to recognize multi-taps without firing
- * a single tap.
+ * within the given interval and position. Use `requireFailure()` on a single-tap recognizer to wait for a
+ * multi-tap recognizer before firing a single tap.
  *
  * The eventData from the emitted event contains the property `tapCount`, which contains the amount of
  * multi-taps being recognized.
@@ -84,7 +84,8 @@ inherit(TapRecognizer, Recognizer, {
         // we only allow little movement
         // and we've reached an end event, so a tap is possible
         if (input.eventType === INPUT_END && validMovement && validTouchTime && validPointers) {
-            var validInterval = this.pTime === null || (input.timeStamp - this.pTime) < options.interval;
+            var elapsed = this.pTime !== null ? (input.timeStamp - this.pTime) : 0;
+            var validInterval = this.pTime === null || (elapsed >= 0 && elapsed < options.interval);
             var validMultiTap = !this.pCenter || getDistance(this.pCenter, input.center) < options.posThreshold;
 
             this.pTime = input.timeStamp;
@@ -92,8 +93,7 @@ inherit(TapRecognizer, Recognizer, {
 
             this.count = (validMultiTap && validInterval) ? this.count + 1 : 1;
 
-            // if tap count matches we have recognized it,
-            // else it has began recognizing...
+            // if tap count matches we have recognized it; otherwise fail until the remaining taps arrive
             var tapCount = this.count % options.taps;
             if (tapCount === 0) {
                 this._input = input;

@@ -1,25 +1,25 @@
 /**
- * Recognizer flow explained; *
- * All recognizers have the initial state of POSSIBLE when a input session starts.
- * The definition of a input session is from the first input until the last input, with all it's movement in it. *
+ * Recognizer flow explained:
+ * All recognizers have the initial state of POSSIBLE when an input session starts.
+ * An input session runs from the first input until the last input, including all intermediate movement.
  * Example session for mouse-input: mousedown -> mousemove -> mouseup
  *
  * On each recognizing cycle (see Manager.recognize) the .recognize() method is executed
- * which determines with state it should be.
+ * which determines which state it should be in.
  *
  * If the recognizer has the state FAILED, CANCELLED or RECOGNIZED (equals ENDED), it is reset to
- * POSSIBLE to give it another change on the next cycle.
+ * POSSIBLE to give it another chance on the next cycle.
  *
  *               Possible
  *                  |
- *            +-----+---------------+
- *            |                     |
- *      +-----+-----+               |
- *      |           |               |
- *   Failed      Cancelled          |
- *                          +-------+------+
- *                          |              |
- *                      Recognized       Began
+ *            +-----+-----+---------+
+ *            |           |         |
+ *      +-----+-----+  Pending      |
+ *      |           |     |         |
+ *   Failed      Cancelled|         |
+ *                        +---+-----+------+
+ *                            |            |
+ *                        Recognized     Began
  *                                         |
  *                                      Changed
  *                                         |
@@ -86,7 +86,7 @@ Recognizer.prototype = {
         }
 
         // also update the touchAction, in case something changed about the directions/enabled state
-        this.manager && this.manager.touchAction.update();
+        this.manager && this.manager.touchAction && this.manager.touchAction.update();
         return this;
     },
 
@@ -103,7 +103,7 @@ Recognizer.prototype = {
 
         var simultaneous = this.simultaneous;
         var other = getRecognizerByNameIfManager(otherRecognizer, this);
-        if (other && !simultaneous[other.id]) {
+        if (other && other !== this && !simultaneous[other.id]) {
             simultaneous[other.id] = other;
             other.recognizeWith(this);
         }
@@ -142,7 +142,7 @@ Recognizer.prototype = {
 
         var requireFail = this.requireFail;
         var other = getRecognizerByNameIfManager(otherRecognizer, this);
-        if (other && requireFail.indexOf(other) === -1) {
+        if (other && other !== this && requireFail.indexOf(other) === -1) {
             requireFail.push(other);
             other._requiredBy.push(this);
             if (this.manager) {
@@ -199,54 +199,77 @@ Recognizer.prototype = {
 
     /**
      * You should use `tryEmit` instead of `emit` directly to check
-     * that all the needed recognizers has failed before emitting.
+     * that all the needed recognizers have failed before emitting.
+     * @this {Recognizer}
      * @param {HammerInput} input
      */
     emit: function(input) {
         var manager = this.manager;
+        var session = manager.session;
         var event = this.options.event;
         var state = this.state;
 
         // 'panstart' and 'panmove'
         if (state < STATE_ENDED) {
             manager.emit(event + stateStr(state), input);
-            if (this.state & (STATE_FAILED | STATE_POSSIBLE)) {
+            if (!canContinueEmit(this, manager, session, state)) {
                 return;
             }
         }
 
         manager.emit(event, input); // simple 'eventName' events
 
-        if (input.additionalEvent && !(this.state & (STATE_FAILED | STATE_POSSIBLE))) { // additional event(panleft, panright, pinchin, pinchout...)
+        if (input.additionalEvent && canContinueEmit(this, manager, session, state)) { // additional event(panleft, panright, pinchin, pinchout...)
             manager.emit(input.additionalEvent, input);
         }
 
         // panend and pancancel
-        if (state >= STATE_ENDED && !(this.state & (STATE_FAILED | STATE_POSSIBLE))) {
+        if (state >= STATE_ENDED && canContinueEmit(this, manager, session, state)) {
             manager.emit(event + stateStr(state), input);
         }
     },
 
     /**
-     * Check that all the require failure recognizers has failed,
+     * Check that all the require failure recognizers have failed,
      * if true, it emits a gesture event,
-     * otherwise, setup the state to FAILED.
+     * otherwise, set the state to FAILED.
+     * @this {Recognizer}
      * @param {HammerInput} [input]
      */
     tryEmit: function(input) {
         if (this.canEmit()) {
+            var manager = this.manager;
+            var session = manager.session;
             var state = this.state;
             if (!this._timer && !(state & STATE_CANCELLED) && this._requiredBy.length) {
-                for (var i = 0; i < this._requiredBy.length; i++) {
-                    var dep = this._requiredBy[i];
+                var deps = this._requiredBy.slice();
+                for (var i = 0; i < deps.length; i++) {
+                    var dep = deps[i];
                     if (dep._timer || (dep.state & (STATE_BEGAN | STATE_CHANGED | STATE_PENDING))) {
+                        if (!dep._timer && (dep.state & (STATE_BEGAN | STATE_CHANGED)) &&
+                            dep.manager && dep.manager.element) {
+                            var baseInput = dep.manager.session.prevInput || input;
+                            if (baseInput) {
+                                var cancelInput = assign({}, baseInput, {
+                                    eventType: INPUT_CANCEL,
+                                    isFirst: false,
+                                    isFinal: false
+                                });
+                                delete cancelInput.additionalEvent;
+                                dep.state = STATE_CANCELLED;
+                                dep.emit(cancelInput);
+                            }
+                        }
                         dep.reset();
                         dep.state = STATE_FAILED;
                     }
                 }
+                if (!canContinueEmit(this, manager, session, state)) {
+                    return;
+                }
             }
             this.emit(input);
-            if (state === STATE_RECOGNIZED && this.state === STATE_FAILED && this.manager) {
+            if (state === STATE_RECOGNIZED && this.state === STATE_FAILED && this.manager === manager) {
                 this.state = STATE_RECOGNIZED;
             }
             return;
@@ -273,6 +296,7 @@ Recognizer.prototype = {
 
     /**
      * update the recognizer
+     * @this {Recognizer}
      * @param {HammerInput} inputData
      */
     recognize: function(inputData) {
@@ -287,12 +311,21 @@ Recognizer.prototype = {
         // make a new copy of the inputData
         // so we can change the inputData without messing up the other recognizers
         var inputDataClone = assign({}, inputData);
+        var manager = this.manager;
+        var session = manager && manager.session;
 
         // is it enabled and allow recognizing?
-        if (typeof enable === TYPE_FUNCTION && !enable.call(this, this, inputDataClone)) {
-            this.reset();
-            this.state = STATE_FAILED;
-            return;
+        if (typeof enable === TYPE_FUNCTION) {
+            var isEnabled = enable.call(this, this, inputDataClone);
+            if (manager && (this.manager !== manager || !manager.element ||
+                manager.session !== session || session.stopped === FORCED_STOP)) {
+                return;
+            }
+            if (!isEnabled) {
+                this.reset();
+                this.state = STATE_FAILED;
+                return;
+            }
         }
 
         // reset when we've reached the end
@@ -301,7 +334,12 @@ Recognizer.prototype = {
             this.state = STATE_POSSIBLE;
         }
 
-        this.state = this.process(inputDataClone);
+        var nextState = this.process(inputDataClone);
+        if (manager && (this.manager !== manager || !manager.element ||
+            manager.session !== session || session.stopped === FORCED_STOP)) {
+            return;
+        }
+        this.state = nextState;
 
         // the recognizer has recognized a gesture
         // so trigger an event (skip redundant emit when staying in STATE_BEGAN, e.g. active Press moves)
@@ -383,7 +421,21 @@ function getRecognizerByNameIfManager(otherRecognizer, recognizer) {
     if (manager) {
         return manager.get(otherRecognizer);
     }
-    return /** @type {Recognizer} */ (otherRecognizer);
+    return (otherRecognizer instanceof Recognizer) ? /** @type {Recognizer} */ (otherRecognizer) : null;
+}
+
+/**
+ * check whether a recognizer may continue emitting events within the same recognition cycle
+ * @param {Recognizer} recognizer
+ * @param {Manager} manager
+ * @param {HammerSession} session
+ * @param {RecognizerState} state
+ * @returns {boolean}
+ */
+function canContinueEmit(recognizer, manager, session, state) {
+    return !!(recognizer.manager === manager && manager.element &&
+        manager.session === session && session.stopped !== FORCED_STOP &&
+        recognizer.state === state);
 }
 
 /**
@@ -393,9 +445,11 @@ function getRecognizerByNameIfManager(otherRecognizer, recognizer) {
  */
 function isRecognizerActive(recognizer) {
     var manager = recognizer.manager;
-    if (!manager || manager.session.stopped ||
+    if (!manager || !manager.element || manager.session.stopped ||
         !boolOrFn(manager.options.enable, [manager]) ||
-        !boolOrFn(recognizer.options.enable, [recognizer, recognizer._input])) {
+        recognizer.manager !== manager || !manager.element || manager.session.stopped ||
+        !boolOrFn(recognizer.options.enable, [recognizer, recognizer._input]) ||
+        recognizer.manager !== manager || !manager.element || manager.session.stopped) {
         return false;
     }
     return !isBlocked(manager, recognizer, manager.recognizers, manager.recognizers.length);

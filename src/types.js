@@ -53,6 +53,8 @@
  *   manager: Manager, callback: InputCallback, element: EventTarget, target: EventTarget,
  *   evEl?: string, evTarget?: string, evWin?: string,
  *   _lazyWin?: boolean, _visChange?: boolean, _touchOpts?: ListenerOptions,
+ *   _pendingTouchSync?: boolean, _useTouchFallback?: boolean,
+ *   _touchFallback?: EventListener|null, _touchFallbackTarget?: EventTarget|null,
  *   _evWinTarget?: Window|null, domHandler: EventListener, _skipPointerTypeFilter?: boolean,
  *   touch?: Input, mouse?: Input,
  *   handler: (ev: any) => void, reset: () => void, init: () => void, destroy: () => void
@@ -66,6 +68,7 @@
  * @typedef {{
  *   manager: Manager, actions: string, appliedNative: boolean,
  *   oldTouchAction: CssPropBackup|null, _flags: number, _raf: number|null,
+ *   _rafWin?: DomWindow|null,
  *   set: (value: TouchActionValue, enabled?: boolean) => void,
  *   update: (enabled?: boolean) => void, destroy: () => void,
  *   compute: () => TouchActionValue, preventDefaults: (input: HammerInput) => void,
@@ -101,7 +104,7 @@
  * @typedef {{
  *   domEvents?: boolean, touchAction?: TouchActionValue, enable?: ManagerEnable,
  *   pointerTypes?: PointerType[]|null, inputTarget?: EventTarget|null,
- *   inputClass?: InputConstructor|null, recognizers?: RecognizerTuple[],
+ *   inputClass?: InputConstructor|null, recognizers?: RecognizerTuple[]|false|null,
  *   cssProps?: CssProps|false
  * }} ManagerOptions
  * @typedef {{

@@ -18,13 +18,13 @@ function Manager(element, options) {
     this.options.inputTarget = this.options.inputTarget || element;
 
     /** @type {Record<string, HammerListener[]>} */
-    this.handlers = {};
+    this.handlers = Object.create(null);
     /** @type {HammerSession} */
     this.session = {};
     /** @type {Recognizer[]} */
     this.recognizers = [];
     /** @type {Record<string, CssPropBackup>} */
-    this.oldCssProps = {};
+    this.oldCssProps = Object.create(null);
     /** @type {Recognizer[]|null} */
     this._evalOrder = null;
 
@@ -63,6 +63,9 @@ Manager.prototype = {
      * @returns {Manager}
      */
     set: function(options) {
+        if (!this.element || !options) {
+            return this;
+        }
         var cssPropsChanged = options.cssProps !== undefined;
         if (cssPropsChanged) {
             restoreTouchActionStyle(this.touchAction);
@@ -80,6 +83,9 @@ Manager.prototype = {
         var needsReset = false;
         if (options.enable !== undefined) {
             enabled = boolOrFn(this.options.enable, [this]);
+            if (!this.element) {
+                return this;
+            }
             this._wasDisabled = !enabled;
             if (!enabled) {
                 needsReset = true;
@@ -87,6 +93,9 @@ Manager.prototype = {
         }
         if (cssPropsChanged || options.touchAction !== undefined || options.enable !== undefined) {
             this.touchAction.update(enabled);
+            if (!this.element) {
+                return this;
+            }
         }
         if (options.pointerTypes !== undefined) {
             needsReset = true;
@@ -94,6 +103,9 @@ Manager.prototype = {
         if (options.inputTarget !== undefined) {
             this.options.inputTarget = options.inputTarget || this.element;
             this.stop(true);
+            if (!this.element || !this.input) {
+                return this;
+            }
             // Clean up existing event listeners and reinitialize
             this.input.destroy();
             this.input.target = this.options.inputTarget;
@@ -102,7 +114,9 @@ Manager.prototype = {
         }
         if (needsReset) {
             this.stop(true);
-            this.input.reset();
+            if (this.input) {
+                this.input.reset();
+            }
         }
         return this;
     },
@@ -145,19 +159,28 @@ Manager.prototype = {
         this.touchAction.preventDefaults(inputData);
 
         var order = getEvalOrder(this);
-        for (var i = 0; i < order.length; i++) {
-            if (this.session !== session || session.stopped === FORCED_STOP) {
-                break;
+        var i = 0;
+        var completed = false;
+        try {
+            for (; i < order.length; i++) {
+                if (this.session !== session || session.stopped === FORCED_STOP) {
+                    break;
+                }
+                var recognizer = order[i];
+                if (recognizer.manager !== this) {
+                    continue;
+                }
+                if (!isBlocked(this, recognizer, order, i)) {
+                    recognizer.recognize(inputData);
+                } else {
+                    recognizer.reset();
+                    recognizer.state = STATE_POSSIBLE;
+                }
             }
-            var recognizer = order[i];
-            if (recognizer.manager !== this) {
-                continue;
-            }
-            if (!isBlocked(this, recognizer, order, i)) {
-                recognizer.recognize(inputData);
-            } else {
-                recognizer.reset();
-                recognizer.state = STATE_POSSIBLE;
+            completed = true;
+        } finally {
+            if (!completed && inputData.isFinal && this.element && this.session === session) {
+                resetRecognizers(this, order, i + 1);
             }
         }
     },
@@ -190,6 +213,9 @@ Manager.prototype = {
      * @returns {Recognizer|Manager}
      */
     add: function(recognizer) {
+        if (!this.element) {
+            return this;
+        }
         if (invokeArrayArg(recognizer, 'add', this)) {
             return this;
         }
@@ -259,6 +285,9 @@ Manager.prototype = {
      * @returns {Manager} this
      */
     on: function(events, handler) {
+        if (!this.element || events === undefined || handler === undefined) {
+            return this;
+        }
         var handlers = this.handlers;
         each(splitStr(events), function(event) {
             handlers[event] = handlers[event] || [];
@@ -277,6 +306,9 @@ Manager.prototype = {
      * @returns {Manager} this
      */
     off: function(events, handler) {
+        if (events === undefined) {
+            return this;
+        }
         var handlers = this.handlers;
         each(splitStr(events), function(event) {
             if (!handler) {
@@ -301,6 +333,9 @@ Manager.prototype = {
      * @param {HammerInput} data
      */
     emit: function(event, data) {
+        if (!this.element) {
+            return;
+        }
         var domEvents = this.options.domEvents;
         var handlers = this.handlers[event];
         if (!domEvents && !handlers) {
@@ -316,7 +351,7 @@ Manager.prototype = {
 
         // we also want to trigger dom events
         if (domEvents) {
-            triggerDomEvent(event, data);
+            triggerDomEvent(event, data, this.element);
             handlers = this.handlers[event];
             if (!handlers) {
                 return;
@@ -340,7 +375,7 @@ Manager.prototype = {
 
     /**
      * destroy the manager and unbinds all events
-     * it doesn't unbind dom events, that is the user own responsibility
+     * it doesn't unbind dom events, that is the user's own responsibility
      * @this {Manager}
      */
     destroy: function() {
@@ -358,13 +393,30 @@ Manager.prototype = {
         this.stop(true);
         this.recognizers.length = 0;
         this._evalOrder = null;
-        this.handlers = {};
+        this.handlers = Object.create(null);
         this.session = {};
         this.input.destroy();
         this.input = null;
         this.options.inputTarget = null;
     }
 };
+
+/**
+ * reset attached recognizers from `startIndex` onward back to STATE_POSSIBLE
+ * @param {Manager} manager
+ * @param {Recognizer[]} [list]
+ * @param {number} [startIndex=0]
+ */
+function resetRecognizers(manager, list, startIndex) {
+    var recs = list || manager.recognizers;
+    for (var i = startIndex || 0; i < recs.length; i++) {
+        var rec = recs[i];
+        if (rec.manager === manager) {
+            rec.reset();
+            rec.state = STATE_POSSIBLE;
+        }
+    }
+}
 
 /**
  * compute cached topological evaluation order so same-manager requireFailure blockers run before dependents
@@ -496,7 +548,7 @@ function toggleCssProps(manager, add) {
             var saved = oldCssProps[prop];
             setCssProp(style, prop, saved[0], saved[1]);
         }
-        manager.oldCssProps = {};
+        manager.oldCssProps = Object.create(null);
     }
 }
 
@@ -511,9 +563,13 @@ var DOM_EVENT_INIT = {
  * trigger dom event
  * @param {string} event
  * @param {HammerInput} data
+ * @param {EventTarget} [fallbackTarget]
  */
-function triggerDomEvent(event, data) {
-    var target = data.target;
+function triggerDomEvent(event, data, fallbackTarget) {
+    var target = data.target || fallbackTarget;
+    if (!target || typeof target.dispatchEvent !== TYPE_FUNCTION) {
+        return;
+    }
     var win = getWindowForElement(target);
     /** @type {HammerDomEvent} */
     var gestureEvent;

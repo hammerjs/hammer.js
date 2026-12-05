@@ -97,7 +97,7 @@ inherit(PressRecognizer, Recognizer, {
             var pressInput = this._input;
             this._input = null;
             this.state = STATE_BEGAN;
-            var elapsed = Date.now() - pressInput.timeStamp;
+            var elapsed = Math.max(0, Date.now() - pressInput.timeStamp);
             pressInput.timeStamp += elapsed;
             pressInput.deltaTime += elapsed;
             this.manager.emit(this.options.event, pressInput);

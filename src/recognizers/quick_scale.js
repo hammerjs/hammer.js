@@ -88,7 +88,8 @@ function disarmQuickScale(rec) {
  * @returns {number}
  */
 function computeQuickScale(rec, y) {
-    return Math.pow(2, (y - rec._anchorY) / rec.options.sensitivity);
+    var sensitivity = rec.options.sensitivity;
+    return sensitivity ? Math.pow(2, (y - rec._anchorY) / sensitivity) : 1;
 }
 
 inherit(QuickScaleRecognizer, Recognizer, {
@@ -169,6 +170,7 @@ inherit(QuickScaleRecognizer, Recognizer, {
             if (isSinglePointer &&
                 tap &&
                 input.pointerType === tap.p &&
+                input.timeStamp >= tap.t &&
                 input.timeStamp - tap.t < options.interval &&
                 getDistance(center, tap.c, PROPS_XY) < options.posThreshold) {
                 this._ptrType = tap.p;
@@ -225,6 +227,9 @@ inherit(QuickScaleRecognizer, Recognizer, {
      * @param {HammerInput} input
      */
     emit: function(input) {
+        if (!this._anchor) {
+            return;
+        }
         input.scale = this._scale;
         input.center = {x: this._anchor.x, y: this._anchor.y};
         this._super.emit.call(this, input);

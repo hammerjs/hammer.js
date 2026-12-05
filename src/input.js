@@ -2,7 +2,7 @@ var MOBILE_REGEX = /mobile|tablet|ip(ad|hone|od)|android/i;
 
 var SUPPORT_TOUCH = ('ontouchstart' in window);
 var SUPPORT_POINTER_EVENTS = prefixed(window, 'PointerEvent') !== undefined;
-var SUPPORT_ONLY_TOUCH = SUPPORT_TOUCH && MOBILE_REGEX.test(navigator.userAgent);
+var SUPPORT_ONLY_TOUCH = SUPPORT_TOUCH && MOBILE_REGEX.test((window.navigator && window.navigator.userAgent) || '');
 
 var INPUT_TYPE_TOUCH = 'touch';
 var INPUT_TYPE_PEN = 'pen';
@@ -29,12 +29,12 @@ var INPUT_END = 4;
 var INPUT_CANCEL = 8;
 
 /** @type {Record<string, InputEventType>} */
-var TOUCH_INPUT_MAP = {
+var TOUCH_INPUT_MAP = assign(Object.create(null), {
     touchstart: INPUT_START,
     touchmove: INPUT_MOVE,
     touchend: INPUT_END,
     touchcancel: INPUT_CANCEL
-};
+});
 
 var DIRECTION_NONE = 1;
 var DIRECTION_LEFT = 2;
@@ -106,9 +106,13 @@ Input.prototype = {
         var touchOpts = ((this.evTarget && this.evTarget.indexOf('touch') > -1) ||
             (this.evWin && this.evWin.indexOf('touch') > -1)) ? getTouchListenerOptions(this.manager) : false;
         this._touchOpts = touchOpts;
+        this._pendingTouchSync = false;
         this._evWinTarget = null;
         this.evEl && addEventListeners(this.element, this.evEl, this.domHandler);
         this.evTarget && addInputListeners(this.target, this.evTarget, this.domHandler, touchOpts);
+        if (this._useTouchFallback) {
+            syncPointerTouchFallback(this.manager, this);
+        }
         if (this.evWin && !this._lazyWin) {
             bindWindowEvents(this);
         }
@@ -122,6 +126,11 @@ Input.prototype = {
         this.reset();
         this.evEl && removeEventListeners(this.element, this.evEl, this.domHandler);
         this.evTarget && removeEventListeners(this.target, this.evTarget, this.domHandler);
+        if (this._touchFallback) {
+            this._touchFallbackTarget.removeEventListener('touchmove', this._touchFallback, false);
+            this._touchFallback = null;
+            this._touchFallbackTarget = null;
+        }
         unbindWindowEvents(this);
     }
 };
@@ -177,6 +186,20 @@ function emitInput(input, eventType, pointers, changedPointers, pointerType, src
 }
 
 /**
+ * verify the manager is still live, enabled, targeting the same element, and allowing pointerType after a cancel emit
+ * @param {Input} input
+ * @param {EventTarget} prevTarget
+ * @param {PointerType} pointerType
+ * @returns {boolean}
+ */
+function canContinueAfterCancel(input, prevTarget, pointerType) {
+    var manager = input.manager;
+    return !!(manager.element && input.target === prevTarget &&
+        isAllowedPointerType(manager, pointerType) &&
+        boolOrFn(manager.options.enable, [manager]));
+}
+
+/**
  * classify window-level blur / visibilitychange / dragstart cancellation events
  * @param {Event} ev
  * @returns {-1|0|1} 0 if unrelated, -1 if ignored, 1 if active gesture should cancel
@@ -208,6 +231,32 @@ function addInputListeners(target, types, handler, touchOptions) {
 }
 
 /**
+ * sync auxiliary non-passive touchmove listener for PointerEventInput when native touch-action is unavailable
+ * (per W3C Pointer Events L2/L3, PointerEvent.preventDefault() does not suppress touch scrolling or pinch-zoom)
+ * @param {Manager} manager
+ * @param {Input} input
+ */
+function syncPointerTouchFallback(manager, input) {
+    var touchAction = manager.touchAction;
+    var needsFallback = !!(SUPPORT_TOUCH && touchAction && !touchAction.appliedNative && touchAction._flags);
+    var handler = input._touchFallback;
+    if (needsFallback && !handler) {
+        handler = function(ev) {
+            if (manager.session.prevented && ev.cancelable !== false) {
+                ev.preventDefault();
+            }
+        };
+        input._touchFallback = handler;
+        input._touchFallbackTarget = input.target;
+        input.target.addEventListener('touchmove', handler, NON_PASSIVE_LISTENER_OPTIONS);
+    } else if (!needsFallback && handler) {
+        input._touchFallbackTarget.removeEventListener('touchmove', handler, false);
+        input._touchFallback = null;
+        input._touchFallbackTarget = null;
+    }
+}
+
+/**
  * rebind touch input listeners when resolved touch-action passive-ness changes
  * @param {Manager} manager
  */
@@ -216,11 +265,23 @@ function syncTouchListeners(manager) {
     if (!input) {
         return;
     }
+    if (input._useTouchFallback) {
+        syncPointerTouchFallback(manager, input);
+        return;
+    }
     var touchInput = input.touch || input;
     if (!touchInput._touchOpts) {
         return;
     }
-    if (touchInput._touchOpts !== getTouchListenerOptions(manager)) {
+    var nextOpts = getTouchListenerOptions(manager);
+    if (touchInput._touchOpts !== nextOpts) {
+        // Defer non-passive -> passive downgrades while a session is active so mid-session
+        // disarming (e.g. QuickScale on document/window) does not wipe active touch pointers.
+        if (manager.session.prevInput && nextOpts === PASSIVE_LISTENER_OPTIONS) {
+            touchInput._pendingTouchSync = true;
+            return;
+        }
+        touchInput._pendingTouchSync = false;
         if (manager.session.prevInput) {
             manager.stop(true);
         }
@@ -229,6 +290,8 @@ function syncTouchListeners(manager) {
         }
         touchInput.destroy();
         touchInput.init();
+    } else {
+        touchInput._pendingTouchSync = false;
     }
 }
 
@@ -239,9 +302,7 @@ function syncTouchListeners(manager) {
  */
 function getTouchListenerOptions(manager) {
     var touchAction = manager.touchAction;
-    var actions = touchAction.actions;
-    if (touchAction.appliedNative || !actions ||
-        actions === TOUCH_ACTION_AUTO || actions === TOUCH_ACTION_MANIPULATION) {
+    if (touchAction.appliedNative || !touchAction._flags) {
         return PASSIVE_LISTENER_OPTIONS;
     }
     return NON_PASSIVE_LISTENER_OPTIONS;
@@ -320,17 +381,30 @@ function inputHandler(manager, eventType, rawInput) {
         manager.session = {};
     }
 
-    // source event is the normalized value of the domEvents
-    // like 'touchstart, mouseup, pointerdown'
+    // normalized input phase bitmask (INPUT_START | INPUT_MOVE | INPUT_END | INPUT_CANCEL)
     input.eventType = eventType;
 
     // compute scale, rotation etc
     computeInputData(manager, input);
     manager.session.prevInput = input.isFinal ? null : input;
 
-    // emit secret event
-    manager.emit('hammer.input', input);
-    manager.recognize(input);
+    var emittedInput = false;
+    try {
+        // emit secret event
+        manager.emit('hammer.input', input);
+        emittedInput = true;
+        manager.recognize(input);
+    } finally {
+        if (input.isFinal) {
+            if (!emittedInput && manager.element) {
+                resetRecognizers(manager);
+            }
+            var touchInput = manager.input && (manager.input.touch || manager.input);
+            if (touchInput && touchInput._pendingTouchSync) {
+                syncTouchListeners(manager);
+            }
+        }
+    }
 }
 
 /**
@@ -386,7 +460,7 @@ function computeInputData(manager, input) {
 
     input.center = isMultiEnd ? {x: prevInput.center.x, y: prevInput.center.y} : getCenter(pointers);
     input.timeStamp = timeStamp;
-    input.deltaTime = timeStamp - session.startTime;
+    input.deltaTime = Math.max(0, timeStamp - session.startTime);
 
     if (isMultiEnd) {
         input.deltaX = prevInput.deltaX;

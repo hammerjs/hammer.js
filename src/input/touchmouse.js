@@ -55,8 +55,12 @@ inherit(TouchMouseInput, Input, {
                 (inputData.pointers.length - inputData.changedPointers.length <= 0);
             this._touchActiveAt = isFinalTouch ? 0 : t;
             if (this._activeMouse) {
+                var touchTarget = this.target;
                 resetMouse(this);
                 cancelPrevSession(this, INPUT_TYPE_MOUSE, inputData.srcEvent);
+                if (!canContinueAfterCancel(this, touchTarget, INPUT_TYPE_TOUCH)) {
+                    return;
+                }
             }
         } else {
             var isActiveMouseContinuation = this._activeMouse && !(inputEvent & INPUT_START);
@@ -71,9 +75,13 @@ inherit(TouchMouseInput, Input, {
             // Self-heal if an earlier touchend/touchcancel was dropped by the browser/OS
             if (this._touchActiveAt) {
                 if ((t - this._touchActiveAt) > DEDUP_TIMEOUT) {
+                    var mouseTarget = this.target;
                     this._touchActiveAt = 0;
                     this.touch.reset();
                     cancelPrevSession(this, INPUT_TYPE_TOUCH, srcEvent);
+                    if (!canContinueAfterCancel(this, mouseTarget, inputData.pointerType)) {
+                        return;
+                    }
                 } else {
                     resetMouse(this);
                     return;

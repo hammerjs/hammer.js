@@ -49,7 +49,7 @@ function computeIntervalInputData(session, input) {
         if (samples.length > 0) {
             var lastSample = samples[samples.length - 1];
             var dt = timeStamp - lastSample.t;
-            if (dt > VELOCITY_ASSUME_STOPPED_MS) {
+            if (dt > VELOCITY_ASSUME_STOPPED_MS || dt < -VELOCITY_HORIZON_MS) {
                 samples.length = 0;
             } else if (dt >= VELOCITY_MIN_SAMPLE_INTERVAL_MS &&
                 (x !== lastSample.x || y !== lastSample.y) &&
@@ -130,7 +130,7 @@ function recordVelocitySample(samples, timeStamp, x, y) {
     if (samples.length > 0) {
         var lastSample = samples[samples.length - 1];
         var dt = timeStamp - lastSample.t;
-        if (dt > VELOCITY_ASSUME_STOPPED_MS) {
+        if (dt > VELOCITY_ASSUME_STOPPED_MS || dt < -VELOCITY_HORIZON_MS) {
             samples.length = 0;
         } else if (dt < 0) {
             return;
