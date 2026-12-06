@@ -351,8 +351,8 @@ Recognizer.prototype = {
         this.state = nextState;
 
         // the recognizer has recognized a gesture
-        // so trigger an event (skip redundant emit when staying in STATE_BEGAN, e.g. active Press moves)
-        if ((this.state & (STATE_BEGAN | STATE_CHANGED | STATE_ENDED | STATE_CANCELLED)) &&
+        // so trigger an event (skip deferred timers and redundant STATE_BEGAN emits, e.g. active Press moves)
+        if (!this._timer && (this.state & (STATE_BEGAN | STATE_CHANGED | STATE_ENDED | STATE_CANCELLED)) &&
             !(prevState === STATE_BEGAN && this.state === STATE_BEGAN)) {
             this.tryEmit(inputDataClone);
         }

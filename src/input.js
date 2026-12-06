@@ -216,8 +216,14 @@ function checkWindowCancel(ev) {
     if (type !== 'blur' && type !== 'visibilitychange' && type !== 'dragstart') {
         return 0;
     }
-    if ((type === 'visibilitychange' && readDomProp(ev.target, NATIVE_VISIBILITY_STATE, 'visibilityState') !== 'hidden') ||
-        (type === 'dragstart' && ev.defaultPrevented)) {
+    if (type === 'visibilitychange') {
+        var vis = /** @type {any} */ (ev.target).visibilityState;
+        if (typeof vis !== 'string') {
+            vis = readDomProp(ev.target, NATIVE_VISIBILITY_STATE, 'visibilityState');
+        }
+        return vis === 'hidden' ? 1 : -1;
+    }
+    if (type === 'dragstart' && ev.defaultPrevented) {
         return -1;
     }
     return 1;
