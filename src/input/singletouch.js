@@ -1,5 +1,5 @@
 var SINGLE_TOUCH_TARGET_EVENTS = 'touchstart';
-var SINGLE_TOUCH_WINDOW_EVENTS = 'touchstart touchmove touchend touchcancel';
+var SINGLE_TOUCH_WINDOW_EVENTS = 'touchstart touchmove touchend touchcancel blur pagehide';
 
 /**
  * Touch events input
@@ -11,6 +11,7 @@ var SINGLE_TOUCH_WINDOW_EVENTS = 'touchstart touchmove touchend touchcancel';
 function SingleTouchInput(manager, callback) {
     this.evTarget = SINGLE_TOUCH_TARGET_EVENTS;
     this.evWin = SINGLE_TOUCH_WINDOW_EVENTS;
+    this._visChange = true;
     this.started = false;
     /** @type {TouchEvent|null} */
     this.lastEv = null;
@@ -25,6 +26,14 @@ inherit(SingleTouchInput, Input, {
      * @param {TouchEvent} ev
      */
     handler: function TEhandler(ev) {
+        var cancel = checkWindowCancel(ev);
+        if (cancel) {
+            if (cancel > 0 && this.started) {
+                this.reset();
+                cancelSessionPrevInput(this, INPUT_TYPE_TOUCH, ev);
+            }
+            return;
+        }
         if (!isAllowedPointerType(this.manager, INPUT_TYPE_TOUCH)) {
             return;
         }
@@ -44,7 +53,17 @@ inherit(SingleTouchInput, Input, {
             }
             if (type === INPUT_START && ev.touches.length === ev.changedTouches.length) {
                 this.started = false;
-                this.manager.stop(true);
+                cancelSessionPrevInput(this, INPUT_TYPE_TOUCH, ev);
+                if (this.manager.element) {
+                    this.manager.stop(true);
+                }
+                return;
+            }
+        } else if (this.started && ev.touches.length === ev.changedTouches.length) {
+            var prevTarget = this.target;
+            this.started = false;
+            cancelSessionPrevInput(this, INPUT_TYPE_TOUCH, ev);
+            if (!canContinueAfterCancel(this, prevTarget, INPUT_TYPE_TOUCH)) {
                 return;
             }
         }

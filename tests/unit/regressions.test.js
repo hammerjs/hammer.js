@@ -1142,7 +1142,15 @@ describe('Hardening regressions & boundary conditions', function() {
         var imgVis = trackNode(document.createElement('img'));
         imgVis.name = 'visibilityState';
         document.body.appendChild(imgVis);
+        expect(document.visibilityState, 'document.visibilityState is genuinely clobbered by <img name="visibilityState">').toBe(imgVis);
         expect($H.checkWindowCancel({type: 'visibilitychange', target: document})).toBe(-1);
+
+        var hiddenDoc = document.implementation.createHTMLDocument('');
+        var hiddenImg = hiddenDoc.createElement('img');
+        hiddenImg.name = 'visibilityState';
+        Object.defineProperty(hiddenDoc, 'visibilityState', {value: hiddenImg, configurable: true});
+        expect(hiddenDoc.visibilityState, 'detached document.visibilityState is genuinely shadowed by non-string element').toBe(hiddenImg);
+        expect($H.checkWindowCancel({type: 'visibilitychange', target: hiddenDoc}), 'reads native hidden visibilityState despite non-string shadowing').toBe(1);
         expect($H.checkWindowCancel({type: 'visibilitychange', target: {visibilityState: 'hidden'}})).toBe(1);
 
         // Bare mock element without CSSOM getPropertyValue returns null style safely
@@ -1203,31 +1211,41 @@ describe('Hardening regressions & boundary conditions', function() {
         sendTouch(mcDocQs.input, 'touchend', [], [qt2Move]);
         expect(qsEvents).toEqual(['quickscalestart', 'quickscaleend']);
 
-        // R6: syncTouchListeners does not resurrect listeners if manager.stop(true) destroys manager
+        // R6: syncTouchListeners does not redundantly re-run enable() (L3) or resurrect listeners if stop(true, null) destroys manager
         var syncEnableCalls = 0;
         var armDestroyInSync = false;
+        var destroyedInReset = false;
         var docAddSpy = vi.spyOn(document, 'addEventListener');
         try {
             var mcSync = track(new Hammer.Manager(document, {
                 inputClass: Hammer.TouchInput,
                 touchAction: 'auto',
-                enable: function(m) {
-                    if (armDestroyInSync && ++syncEnableCalls === 2) {
-                        // Call 1 is TouchAction.set(); call 2 is syncTouchListeners() -> manager.stop(true) -> touchAction.update()
-                        m.destroy();
+                enable: function() {
+                    if (armDestroyInSync) {
+                        syncEnableCalls++;
                     }
                     return true;
                 },
                 recognizers: [[Hammer.Tap]]
             }));
+            var tapRec = mcSync.recognizers[0];
+            var origTapReset = tapRec.reset;
+            tapRec.reset = function() {
+                origTapReset.call(this);
+                if (armDestroyInSync && !destroyedInReset) {
+                    destroyedInReset = true;
+                    mcSync.destroy();
+                }
+            };
             var st = makeTouch(41, 20, 20);
             sendTouch(mcSync.input, 'touchstart', [st], [st]);
             var docAddsBefore = docAddSpy.mock.calls.length;
             armDestroyInSync = true;
             mcSync.set({touchAction: 'none'});
-            expect(syncEnableCalls, 'reached 2nd enable() inside syncTouchListeners -> stop(true)').toBe(2);
+            expect(syncEnableCalls, 'L3: TouchAction.set() calls enable() once without redundant stop(true) touchAction.update()').toBe(1);
+            expect(destroyedInReset, 'reached recognizer.reset() inside syncTouchListeners -> stop(true, null)').toBe(true);
             expect(mcSync.element).toBe(null);
-            expect(docAddSpy.mock.calls.length, 'no listeners resurrected after destroy in stop(true)').toBe(docAddsBefore);
+            expect(docAddSpy.mock.calls.length, 'no listeners resurrected after destroy in stop(true, null)').toBe(docAddsBefore);
         } finally {
             docAddSpy.mockRestore();
         }

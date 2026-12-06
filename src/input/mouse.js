@@ -6,7 +6,7 @@ var MOUSE_INPUT_MAP = assign(Object.create(null), {
 });
 
 var MOUSE_ELEMENT_EVENTS = 'mousedown';
-var MOUSE_WINDOW_EVENTS = 'mousemove mouseup dragstart blur';
+var MOUSE_WINDOW_EVENTS = 'mousemove mouseup dragstart contextmenu blur pagehide';
 
 /**
  * Mouse events input
@@ -24,6 +24,8 @@ function MouseInput(manager, callback) {
     this.pressed = false; // mousedown state
     /** @type {MouseEvent|null} */
     this.lastEv = null;
+    /** @type {((ev: MouseEvent) => boolean)|null} */
+    this._shouldIgnore = null;
 
     Input.call(this, manager, callback);
 }
@@ -58,6 +60,9 @@ inherit(MouseInput, Input, {
         // on start we want to have the left mouse button down
         if (eventType & (INPUT_START | INPUT_END)) {
             if (ev.button !== 0) {
+                return;
+            }
+            if ((eventType & INPUT_START) && this._shouldIgnore && this._shouldIgnore(ev)) {
                 return;
             }
         } else if (typeof ev.buttons === 'number' ? !(ev.buttons & 1) : ev.which !== 1) {

@@ -46,18 +46,19 @@ inherit(AttrRecognizer, Recognizer, {
         var isRecognized = state & STATE_BEGAN;
         var isValid = this.attrTest(input);
 
-        // on cancel or invalid input, cancel if already recognized, otherwise fail
-        if (eventType & INPUT_CANCEL || !isValid) {
+        // on invalid input, cancel if already recognized, otherwise fail
+        if (!isValid) {
             return isRecognized ? STATE_CANCELLED : STATE_FAILED;
         }
-        if (eventType & INPUT_END) {
+        if (eventType & (INPUT_END | INPUT_CANCEL)) {
             if (!isRecognized) {
                 return STATE_FAILED;
             }
             var remaining = input.pointers.length - input.changedPointers.length;
-            return (this.options.pointers === 0 && remaining >= this._minPointers)
-                ? (STATE_BEGAN | STATE_CHANGED)
-                : STATE_ENDED;
+            if (this.options.pointers === 0 && remaining >= this._minPointers) {
+                return STATE_BEGAN | STATE_CHANGED;
+            }
+            return (eventType & INPUT_CANCEL) ? STATE_CANCELLED : STATE_ENDED;
         }
         return isRecognized ? (STATE_BEGAN | STATE_CHANGED) : STATE_BEGAN;
     }

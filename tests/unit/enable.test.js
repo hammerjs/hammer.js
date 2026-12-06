@@ -242,13 +242,13 @@ describe('Test recognizer enable', function() {
             return origReset.apply(this, arguments);
         };
 
-        // Repeated pointerdown events while disabled only trigger reset once (window pointermove is not even bound while idle)
+        // Manager starts disabled (_wasDisabled = true), so pointerdown events while still disabled skip redundant reset()
         el.dispatchEvent(utils.createPointerEvent('start', 10, 10, 1, {pointerType: 'mouse'}));
         el.dispatchEvent(utils.createPointerEvent('start', 20, 10, 1, {pointerType: 'mouse'}));
         el.dispatchEvent(utils.createPointerEvent('start', 30, 10, 1, {pointerType: 'mouse'}));
-        expect(resetCalls, 'repeated pointerdown events while disabled reset input only once').toBe(1);
+        expect(resetCalls, 'repeated pointerdown events while already constructed disabled skip redundant reset').toBe(0);
 
-        // Re-enabling, starting a pointer, and disabling again triggers a fresh reset and prevents ghost tap
+        // Re-enabling, starting a pointer, and disabling again triggers a single reset and prevents ghost tap
         enabled = true;
         el.dispatchEvent(utils.createPointerEvent('start', 10, 10, 2, {pointerType: 'mouse'}));
         expect(mgr.input.store.length, 'pointer tracked after re-enabling').toBe(1);
@@ -256,7 +256,7 @@ describe('Test recognizer enable', function() {
         enabled = false;
         window.dispatchEvent(utils.createPointerEvent('end', 10, 10, 2, {pointerType: 'mouse'}));
         el.dispatchEvent(utils.createPointerEvent('start', 30, 10, 2, {pointerType: 'mouse'}));
-        expect(resetCalls, 're-disabling resets active pointer once and ignores subsequent disabled events').toBe(2);
+        expect(resetCalls, 'disabling an active manager resets input once and ignores subsequent disabled events').toBe(1);
         expect(mgr.input.store.length, 're-disabling clears the active pointer from store').toBe(0);
 
         enabled = true;

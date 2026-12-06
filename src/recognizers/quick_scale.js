@@ -3,7 +3,7 @@
  *   threshold?: number, interval?: number, time?: number,
  *   tapThreshold?: number, posThreshold?: number, sensitivity?: number
  * }} QuickScaleOptions
- * @typedef {{ t: number, c: Point, p: PointerType }} PrimedTap
+ * @typedef {{ t: number, hw: number, c: Point, p: PointerType }} PrimedTap
  * @typedef {Recognizer & {
  *   options: QuickScaleOptions, _tap: PrimedTap|null, _primeTimer: number|null,
  *   _ptrType: PointerType|null, _anchor: Point|null, _anchorY: number, _scale: number, _moved: boolean
@@ -97,7 +97,20 @@ function disarmQuickScale(rec) {
  */
 function computeQuickScale(rec, y) {
     var sensitivity = rec.options.sensitivity;
-    return sensitivity ? Math.pow(2, (y - rec._anchorY) / sensitivity) : 1;
+    if (!sensitivity) {
+        return 1;
+    }
+    var exp = Math.max(-1022, Math.min(1023, (y - rec._anchorY) / sensitivity));
+    return Math.pow(2, exp);
+}
+
+/**
+ * read monotonic hardware timestamp when present on srcEvent
+ * @param {HammerInput} input
+ * @returns {number}
+ */
+function getQuickScaleHwTime(input) {
+    return (input.srcEvent && input.srcEvent.timeStamp > 0) ? input.srcEvent.timeStamp : 0;
 }
 
 inherit(QuickScaleRecognizer, Recognizer, {
@@ -161,6 +174,7 @@ inherit(QuickScaleRecognizer, Recognizer, {
                     this._scale = computeQuickScale(this, center.y);
                     return STATE_BEGAN;
                 }
+                this._moved = true;
                 this._anchor = null;
                 disarmQuickScale(this);
                 return STATE_FAILED;
@@ -178,19 +192,27 @@ inherit(QuickScaleRecognizer, Recognizer, {
             this._tap = null;
 
             var nextState = STATE_FAILED;
-            if (isSinglePointer &&
-                tap &&
-                input.pointerType === tap.p &&
-                input.timeStamp >= tap.t &&
-                input.timeStamp - tap.t < options.interval &&
-                getDistance(center, tap.c, PROPS_XY) < options.posThreshold) {
-                this._ptrType = tap.p;
-                this._anchor = tap.c;
-                this._scale = 1;
-                nextState = STATE_PENDING;
+            if (isSinglePointer && tap && input.pointerType === tap.p) {
+                var curHw = getQuickScaleHwTime(input);
+                var useHw = !!(tap.hw && curHw);
+                var nowT = useHw ? curHw : input.timeStamp;
+                var prevT = useHw ? tap.hw : tap.t;
+                if (nowT >= prevT && nowT - prevT < options.interval &&
+                    getDistance(center, tap.c, PROPS_XY) < options.posThreshold) {
+                    this._ptrType = tap.p;
+                    this._anchor = tap.c;
+                    this._scale = 1;
+                    nextState = STATE_PENDING;
+                }
             }
             if (wasBlocking !== isQuickScaleBlocking(this)) {
-                updateQuickScaleTouchAction(this, nextState === STATE_PENDING);
+                try {
+                    updateQuickScaleTouchAction(this, nextState === STATE_PENDING);
+                } catch (e) {
+                    this._ptrType = null;
+                    this._anchor = null;
+                    throw e;
+                }
             }
             return nextState;
         }
@@ -207,7 +229,12 @@ inherit(QuickScaleRecognizer, Recognizer, {
             input.deltaTime < options.time) {
             var pointerType = input.pointerType;
             clearPrimeTimer(this);
-            this._tap = {t: input.timeStamp, c: {x: center.x, y: center.y}, p: pointerType};
+            this._tap = {
+                t: input.timeStamp,
+                hw: getQuickScaleHwTime(input),
+                c: {x: center.x, y: center.y},
+                p: pointerType
+            };
             if (pointerType !== INPUT_TYPE_MOUSE && options.interval > 0) {
                 this._primeTimer = setTimeoutContext(function() {
                     this._primeTimer = null;

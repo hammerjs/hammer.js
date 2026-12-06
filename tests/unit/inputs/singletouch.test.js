@@ -100,11 +100,13 @@ describe('Input: SingleTouchInput', function() {
         expect(inputCalls.length, 'bubbled touchstart only dispatches hammer.input once').toBe(1);
         expect(pressCount, 'Press({time: 0}) only emits press once on a single touchstart').toBe(1);
 
-        // 3. Calling manager.stop(true) inside touchstart does not cause window bubble to re-dispatch
+        // 3. Calling manager.stop(true) inside touchstart does not cause window bubble to re-dispatch (M5 cancels leaked touch 2 first)
         inputCalls = [];
         shouldStop = true;
         utils.dispatchRawTouchEvent(el, 'start', 20, 20, 3);
-        expect(inputCalls.length, 'bubbled touchstart is still deduplicated after stop(true)').toBe(1);
+        expect(inputCalls, 'leaked touch emits INPUT_CANCEL and bubbled touchstart is still deduplicated after stop(true)').toEqual([
+            $H.INPUT_CANCEL, $H.INPUT_START
+        ]);
 
         // 4. Non-start event clears lastEv reference, and fresh unrelated touchstart heals stale started state
         var t = {identifier: 4, clientX: 20, clientY: 20};
@@ -113,7 +115,7 @@ describe('Input: SingleTouchInput', function() {
         manager.input.handler({type: 'touchend', touches: [], changedTouches: [t]});
         expect(manager.input.lastEv, 'non-start event clears lastEv reference').toBe(null);
 
-        // Dropped touchend leaves started=true; fresh touchstart on sibling must reset started and stop abandoned session
+        // Dropped touchend leaves started=true; fresh touchstart on sibling must cancel leaked session without dispatching sibling start
         shouldStop = false;
         utils.dispatchRawTouchEvent(el, 'start', 20, 20, 5);
         expect(manager.input.started, 'target touchstart sets started = true').toBe(true);
@@ -121,7 +123,7 @@ describe('Input: SingleTouchInput', function() {
         utils.dispatchRawTouchEvent(sibling, 'start', 80, 80, 6);
         expect(manager.input.started, 'fresh unrelated touchstart self-heals stale started = true').toBe(false);
         expect(manager.session.stopped, 'stale-session self-heal stops abandoned manager session').toBe($H.FORCED_STOP);
-        expect(inputCalls.length, 'unrelated touchstart after dropped touchend is not dispatched to target').toBe(0);
+        expect(inputCalls, 'stale session emits INPUT_CANCEL and unrelated sibling touchstart is not dispatched').toEqual([$H.INPUT_CANCEL]);
 
         // Legitimate 2nd finger touching sibling while 1st finger is held on el still continues multi-touch
         var held = {identifier: 7, clientX: 20, clientY: 20, target: el};

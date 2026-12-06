@@ -62,7 +62,7 @@ inherit(PanRecognizer, AttrRecognizer, {
             direction = getDirection(x, y);
         }
 
-        input.direction = direction;
+        this._dir = direction;
         return distance > options.threshold && direction & optDirection;
     },
 
@@ -81,6 +81,9 @@ inherit(PanRecognizer, AttrRecognizer, {
      * @param {HammerInput} input
      */
     emit: function(input) {
+        if (this.state === STATE_BEGAN && this._dir) {
+            input.direction = this._dir;
+        }
         var optDirection = this.options.direction;
         if (!(optDirection & DIRECTION_VERTICAL) && (optDirection & DIRECTION_HORIZONTAL) &&
             (input.direction & DIRECTION_VERTICAL)) {

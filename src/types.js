@@ -15,7 +15,7 @@
 /* Input, Geometry & Session */
 /**
  * @typedef {{ x: number, y: number }} Point
- * @typedef {(PointerEvent|Touch|MouseEvent) & { pointerId?: number, identifier?: number }} PointerLike
+ * @typedef {(PointerEvent|Touch|MouseEvent) & { pointerId?: number, pointerType?: string|number, identifier?: number }} PointerLike
  * @typedef {Event & {
  *   clientX?: number, clientY?: number,
  *   button?: number, buttons?: number,
@@ -43,13 +43,15 @@
  *   preventDefault: () => void, additionalEvent?: string, tapCount?: number
  * }} HammerInput
  * @typedef {{
- *   p0: number|undefined, p1: number|undefined,
+ *   p0: string|number|undefined, p1: string|number|undefined,
  *   baseScale: number, baseRotation: number, startDist: number, startAngle: number
  * }} FirstMultiple
+ * @typedef {{ wall: number, hw: number }} VelocityClockRef
  * @typedef {{
- *   stopped?: number, prevented?: boolean, startTime?: number,
+ *   stopped?: number, prevented?: boolean, startTime?: number, maxDistance?: number,
  *   prevInput?: HammerInput|null, firstMultiple?: FirstMultiple|false,
- *   offsetDelta?: Point, prevDelta?: Point, velocitySamples?: VelocitySample[]
+ *   offsetDelta?: Point, prevDelta?: Point, velocitySamples?: VelocitySample[],
+ *   _clockRef?: VelocityClockRef
  * }} HammerSession
  * @typedef {(manager: Manager, eventType: InputEventType, input: RawInputData) => void} InputCallback
  * @typedef {{
@@ -59,6 +61,7 @@
  *   _pendingTouchSync?: boolean, _useTouchFallback?: boolean,
  *   _touchFallback?: EventListener|null, _touchFallbackTarget?: EventTarget|null,
  *   _evWinTarget?: DomWindow|null, domHandler: EventListener, _skipPointerTypeFilter?: boolean,
+ *   _shouldIgnore?: ((ev: any) => boolean)|null,
  *   touch?: Input, mouse?: Input,
  *   handler: (ev: any) => void, reset: () => void, init: () => void, destroy: () => void
  * }} Input
@@ -67,9 +70,9 @@
 
 /* Touch Action */
 /**
- * @typedef {'compute'|'auto'|'manipulation'|'none'|'pan-x'|'pan-y'|'pinch-zoom'|string} TouchActionValue
+ * @typedef {'compute'|'auto'|'manipulation'|'none'|'pan-x'|'pan-y'|'pan-left'|'pan-right'|'pan-up'|'pan-down'|'pinch-zoom'|string} TouchActionValue
  * @typedef {{
- *   manager: Manager, actions: string, appliedNative: boolean,
+ *   manager: Manager, actions: string, appliedNative: boolean, _disabled: boolean,
  *   oldTouchAction: CssPropBackup|null, _flags: number, _raf: number|null,
  *   _rafWin?: DomWindow|null,
  *   set: (value: TouchActionValue, enabled?: boolean) => void,
@@ -83,7 +86,7 @@
 /**
  * @typedef {number} RecognizerState
  * @typedef {Recognizer|string} RecognizerRef
- * @typedef {boolean|((recognizer: Recognizer, input?: HammerInput) => boolean)} RecognizerEnable
+ * @typedef {boolean|((recognizer: Recognizer, input?: HammerInput|null) => boolean)} RecognizerEnable
  * @typedef {{ event?: string, enable?: RecognizerEnable }} RecognizerOptions
  * @typedef {RecognizerOptions|AttrRecognizerOptions|PanOptions|SwipeOptions|PinchOptions|RotateOptions|TapOptions|PressOptions|QuickScaleOptions} AnyRecognizerOptions
  * @typedef {{
@@ -108,14 +111,14 @@
  *   domEvents?: boolean, touchAction?: TouchActionValue, enable?: ManagerEnable,
  *   pointerTypes?: PointerType[]|null, inputTarget?: EventTarget|null,
  *   inputClass?: InputConstructor|null, recognizers?: RecognizerTuple[]|false|null,
- *   preset?: RecognizerTuple[], cssProps?: CssProps|false
+ *   preset?: RecognizerTuple[], cssProps?: CssProps|false|null
  * }} ManagerOptions
  * @typedef {{
  *   options: ManagerOptions, element: DomTarget|null, input: Input|null,
  *   touchAction: TouchAction|null, session: HammerSession, recognizers: Recognizer[],
  *   handlers: Record<string, HammerListener[]>, oldCssProps: Record<string, CssPropBackup>,
  *   _evalOrder: Recognizer[]|null, _wasDisabled?: boolean, _preserveTouchOnSync?: boolean,
- *   set: (options?: ManagerOptions|null) => Manager, stop: (force?: boolean) => void,
+ *   set: (options?: ManagerOptions|null) => Manager, stop: (force?: boolean, _taMode?: boolean|null) => void,
  *   recognize: (inputData: HammerInput) => void,
  *   get: (recognizer: RecognizerRef) => Recognizer|null,
  *   add: (recognizer: Recognizer|Recognizer[]) => Recognizer|Manager,

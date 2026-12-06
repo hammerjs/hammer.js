@@ -20,12 +20,12 @@ var IE10_POINTER_TYPE_ENUM = {
 };
 
 var POINTER_ELEMENT_EVENTS = 'pointerdown';
-var POINTER_WINDOW_EVENTS = 'pointermove pointerup pointercancel lostpointercapture dragstart blur';
+var POINTER_WINDOW_EVENTS = 'pointermove pointerup pointercancel lostpointercapture dragstart contextmenu blur pagehide';
 
 // IE10 has prefixed support, and case-sensitive
 if (/** @type {any} */ (window).MSPointerEvent && !window.PointerEvent) {
     POINTER_ELEMENT_EVENTS = 'MSPointerDown';
-    POINTER_WINDOW_EVENTS = 'MSPointerMove MSPointerUp MSPointerCancel dragstart blur';
+    POINTER_WINDOW_EVENTS = 'MSPointerMove MSPointerUp MSPointerCancel dragstart contextmenu blur pagehide';
 }
 
 /**
@@ -38,18 +38,74 @@ function normalizePointerType(pointerType) {
 }
 
 /**
- * find the index of a tracked pointer event by pointerId
+ * find the index of a tracked pointer event by (pointerType, pointerId) — falling back to pointerId when pointerType is empty
  * @param {PointerEvent[]} store
  * @param {number} id
+ * @param {PointerType} [pointerType]
  * @returns {number}
  */
-function findPointerIndex(store, id) {
+function findPointerIndex(store, id, pointerType) {
     for (var i = 0; i < store.length; i++) {
-        if (store[i].pointerId === id) {
+        if (store[i].pointerId === id &&
+            (!pointerType || normalizePointerType(store[i].pointerType) === pointerType)) {
             return i;
         }
     }
     return -1;
+}
+
+/**
+ * check whether a pointer input has any active or chord-waiting pointers requiring window listeners
+ * @param {Input & { store: PointerEvent[], _chords: PointerEvent[] }} input
+ */
+function syncPointerWindowEvents(input) {
+    toggleWindowEvents(input, input.store.length || input._chords.length);
+}
+
+/**
+ * emit INPUT_CANCEL for purged pointer(s) and verify the manager may continue processing the incoming event
+ * @param {Input & { store: PointerEvent[], _chords: PointerEvent[] }} input
+ * @param {PointerEvent[]} prevPointers
+ * @param {PointerEvent[]} purged
+ * @param {PointerType} pointerType
+ * @param {PointerEvent} ev
+ * @returns {boolean}
+ */
+function cancelPurgedPointers(input, prevPointers, purged, pointerType, ev) {
+    var target = input.target;
+    syncPointerWindowEvents(input);
+    emitInput(input, INPUT_CANCEL, prevPointers, purged, pointerType, ev);
+    return canContinueAfterCancel(input, target, pointerType, true);
+}
+
+/**
+ * release detached captured pointer(s) when lostpointercapture targets document (incl. disconnected WebKit siblings)
+ * @param {Input & { store: PointerEvent[], _chords: PointerEvent[] }} input
+ * @param {PointerEvent} ev
+ */
+function handleLostPointerCapture(input, ev) {
+    var store = input.store;
+    if (ev.target !== (input._evWinTarget && input._evWinTarget.document) || ev.buttons !== 0 || !store.length) {
+        return;
+    }
+    var lpcType = normalizePointerType(ev.pointerType);
+    var lpcIndex = findPointerIndex(store, ev.pointerId, lpcType);
+    if (lpcIndex < 0) {
+        return;
+    }
+    var lpcPrev = store.slice();
+    var lpcChanged = [];
+    var emitType = lpcType || normalizePointerType(store[lpcIndex].pointerType);
+    for (var k = store.length - 1; k >= 0; k--) {
+        if (k === lpcIndex || !isNodeConnected(store[k].target)) {
+            var snap = (k === lpcIndex && (ev.clientX !== 0 || ev.clientY !== 0)) ? ev : store[k];
+            lpcPrev[k] = snap;
+            lpcChanged.unshift(snap);
+            store.splice(k, 1);
+        }
+    }
+    syncPointerWindowEvents(input);
+    emitInput(input, INPUT_CANCEL, lpcPrev, lpcChanged, emitType, ev);
 }
 
 /**
@@ -67,6 +123,8 @@ function PointerEventInput(manager, callback) {
     this._useTouchFallback = true;
     /** @type {PointerEvent[]} */
     this.store = [];
+    /** @type {PointerEvent[]} */
+    this._chords = [];
 
     Input.call(this, manager, callback);
 }
@@ -74,32 +132,35 @@ function PointerEventInput(manager, callback) {
 inherit(PointerEventInput, Input, {
     /**
      * handle pointer events
-     * @this {Input & { store: PointerEvent[] }}
+     * @this {Input & { store: PointerEvent[], _chords: PointerEvent[] }}
      * @param {PointerEvent} ev
      */
     handler: function PEhandler(ev) {
         var manager = this.manager;
         var store = this.store;
+        var chords = this._chords;
         var removePointer = false;
 
         var cancel = checkWindowCancel(ev);
         if (cancel) {
-            if (cancel > 0 && store.length) {
-                var cancelled = store.slice();
+            if (cancel > 0) {
+                var cancelled = store.length ? store.slice() : null;
                 this.reset();
-                emitInput(this, INPUT_CANCEL, cancelled, cancelled, normalizePointerType(cancelled[0].pointerType), ev);
+                if (cancelled) {
+                    emitInput(this, INPUT_CANCEL, cancelled, cancelled, normalizePointerType(cancelled[0].pointerType), ev);
+                }
             }
             return;
         }
 
-        // Per W3C Pointer Events, lostpointercapture targets document only when a captured node is removed mid-gesture
-        if (ev.type === 'lostpointercapture' &&
-            (ev.target !== (this._evWinTarget && this._evWinTarget.document) || ev.buttons !== 0)) {
+        // Look up tracked pointers before isAllowedPointerType so empty pointerType on detached events still releases.
+        if (ev.type === 'lostpointercapture') {
+            handleLostPointerCapture(this, ev);
             return;
         }
 
         var eventType = POINTER_INPUT_MAP[ev.type];
-        if (!(eventType & INPUT_START) && !store.length) {
+        if (!(eventType & INPUT_START) && !store.length && !chords.length) {
             return;
         }
         var pointerType = normalizePointerType(ev.pointerType);
@@ -108,44 +169,64 @@ inherit(PointerEventInput, Input, {
             return;
         }
 
+        // W3C PE L3 §5.2.3: chorded primary left-button press while a secondary button is held fires pointermove
+        var fromChord = false;
+        if (!(eventType & INPUT_START) && chords.length) {
+            var chordIndex = findPointerIndex(chords, ev.pointerId, pointerType);
+            if (chordIndex >= 0) {
+                if ((eventType & (INPUT_END | INPUT_CANCEL)) || !ev.buttons) {
+                    chords.splice(chordIndex, 1);
+                    syncPointerWindowEvents(this);
+                    return;
+                }
+                if (ev.buttons & 1) {
+                    chords.splice(chordIndex, 1);
+                    eventType = INPUT_START;
+                    fromChord = true;
+                } else {
+                    return;
+                }
+            }
+        }
+
         var storeIndex;
         if (eventType & INPUT_START) {
-            // start and mouse must be down
-            if (ev.button !== 0 && pointerType !== INPUT_TYPE_TOUCH) {
+            // start and mouse/pen must press primary button; secondary button arms chord tracking
+            if (!fromChord && ev.button !== 0 && pointerType !== INPUT_TYPE_TOUCH) {
+                if (ev.buttons && !(ev.buttons & 1)) {
+                    var existingChord = findPointerIndex(chords, ev.pointerId, pointerType);
+                    chords[existingChord < 0 ? chords.length : existingChord] = ev;
+                    syncPointerWindowEvents(this);
+                }
                 return;
             }
-            // Per W3C Pointer Events, a primary pointerdown only occurs when no other
-            // pointer of that type is active; cancel and purge any leaked pointers of the same type.
-            if (ev.isPrimary && store.length) {
+            for (var c = chords.length - 1; c >= 0; c--) {
+                if (normalizePointerType(chords[c].pointerType) === pointerType &&
+                    (ev.isPrimary || chords[c].pointerId === ev.pointerId)) {
+                    chords.splice(c, 1);
+                }
+            }
+            // Per W3C Pointer Events, purge leaked same-type pointers on primary pointerdown or duplicate pointerId.
+            if (store.length) {
                 var purged = [];
-                var prevPointers = store.slice();
+                var prevPointers = null;
                 for (var i = store.length - 1; i >= 0; i--) {
-                    if (normalizePointerType(store[i].pointerType) === pointerType) {
+                    if (normalizePointerType(store[i].pointerType) === pointerType &&
+                        (ev.isPrimary || store[i].pointerId === ev.pointerId)) {
+                        if (!prevPointers) {
+                            prevPointers = store.slice();
+                        }
                         purged.push(store[i]);
                         store.splice(i, 1);
                     }
                 }
-                if (purged.length) {
-                    var target = this.target;
-                    if (!store.length) {
-                        unbindWindowEvents(this);
-                    }
-                    emitInput(this, INPUT_CANCEL, prevPointers, purged, pointerType, ev);
-                    if (!canContinueAfterCancel(this, target, pointerType)) {
-                        if (this.manager.element && this.target === target &&
-                            isAllowedPointerType(this.manager, pointerType)) {
-                            this.reset();
-                        }
-                        return;
-                    }
+                if (purged.length && !cancelPurgedPointers(this, prevPointers, purged, pointerType, ev)) {
+                    return;
                 }
             }
-            storeIndex = findPointerIndex(store, ev.pointerId);
-            if (storeIndex < 0) {
-                storeIndex = store.length;
-            }
+            storeIndex = store.length;
         } else {
-            storeIndex = findPointerIndex(store, ev.pointerId);
+            storeIndex = findPointerIndex(store, ev.pointerId, pointerType);
             if (storeIndex < 0) {
                 return;
             }
@@ -157,7 +238,7 @@ inherit(PointerEventInput, Input, {
             }
         }
 
-        // iOS Mobile Safari zeros clientX/clientY to (0, 0) on native pointercancel;
+        // iOS Mobile Safari / Blink zero clientX/clientY to (0, 0) on out-of-band pointercancel;
         // preserve the pointer's last tracked coordinates so cancel frames never jump to the origin.
         var snapshotEv = (eventType === INPUT_CANCEL && ev.clientX === 0 && ev.clientY === 0) ? store[storeIndex] : ev;
         store[storeIndex] = snapshotEv;
@@ -168,21 +249,17 @@ inherit(PointerEventInput, Input, {
             store.splice(storeIndex, 1);
         }
 
-        if (store.length) {
-            bindWindowEvents(this);
-        } else {
-            unbindWindowEvents(this);
-        }
-
+        syncPointerWindowEvents(this);
         emitInput(this, eventType, pointers, changed, pointerType, ev);
     },
 
     /**
      * clear active tracked pointers and detach window listeners
-     * @this {Input & { store: PointerEvent[] }}
+     * @this {Input & { store: PointerEvent[], _chords: PointerEvent[] }}
      */
     reset: function() {
         this.store.length = 0;
+        this._chords.length = 0;
         unbindWindowEvents(this);
     }
 });

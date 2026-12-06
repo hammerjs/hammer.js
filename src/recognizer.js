@@ -81,8 +81,7 @@ Recognizer.prototype = {
         assign(this.options, options);
 
         if (options && options.enable !== undefined && !boolOrFn(this.options.enable, [this, this._input])) {
-            this.reset();
-            this.state = STATE_FAILED;
+            failRecognizer(this);
         }
 
         // also update the touchAction, in case something changed about the directions/enabled state
@@ -205,6 +204,9 @@ Recognizer.prototype = {
      */
     emit: function(input) {
         var manager = this.manager;
+        if (!manager) {
+            return;
+        }
         var session = manager.session;
         var event = this.options.event;
         var state = this.state;
@@ -237,55 +239,26 @@ Recognizer.prototype = {
      * @param {HammerInput} [input]
      */
     tryEmit: function(input) {
-        if (this.canEmit()) {
-            var manager = this.manager;
-            var session = manager.session;
-            var state = this.state;
-            if (!this._timer && !(state & STATE_CANCELLED) && this._requiredBy.length) {
-                var deps = this._requiredBy.slice();
-                for (var i = 0; i < deps.length; i++) {
-                    var dep = deps[i];
-                    if (this._requiredBy.indexOf(dep) === -1) {
-                        continue;
-                    }
-                    if (dep._timer || (dep.state & (STATE_BEGAN | STATE_CHANGED | STATE_PENDING))) {
-                        var depManager = dep.manager;
-                        var depSession = depManager && depManager.session;
-                        var emittedCancel = false;
-                        if (!dep._timer && (dep.state & (STATE_BEGAN | STATE_CHANGED)) &&
-                            depManager && depManager.element) {
-                            var baseInput = depSession.prevInput || input;
-                            if (baseInput) {
-                                var cancelInput = assign({}, baseInput, {
-                                    eventType: INPUT_CANCEL,
-                                    isFirst: false,
-                                    isFinal: false
-                                });
-                                delete cancelInput.additionalEvent;
-                                dep.state = STATE_CANCELLED;
-                                dep.emit(cancelInput);
-                                emittedCancel = true;
-                            }
-                        }
-                        if (!emittedCancel || (dep.manager === depManager && depManager.session === depSession)) {
-                            dep.reset();
-                            dep.state = STATE_FAILED;
-                        }
-                        if (!canContinueEmit(this, manager, session, state)) {
-                            return;
-                        }
-                    }
-                }
-            }
-            this.emit(input);
-            if (state === STATE_RECOGNIZED && this.state === STATE_FAILED && this.manager === manager) {
-                this.state = STATE_RECOGNIZED;
-            }
+        if (!this.canEmit()) {
+            failRecognizer(this);
             return;
         }
-        // it's failing anyway
-        this.reset();
-        this.state = STATE_FAILED;
+        var manager = this.manager;
+        if (!manager) {
+            return;
+        }
+        var session = manager.session;
+        var state = this.state;
+        if (!this._timer && !(state & STATE_CANCELLED) && this._requiredBy.length &&
+            !cancelDependentRecognizers(this, manager, session, state, input)) {
+            return;
+        }
+        this.emit(input);
+        if (state === STATE_RECOGNIZED && this.state === STATE_FAILED &&
+            this.manager === manager && manager.session === session &&
+            session.stopped !== FORCED_STOP) {
+            this.state = STATE_RECOGNIZED;
+        }
     },
 
     /**
@@ -310,29 +283,25 @@ Recognizer.prototype = {
      */
     recognize: function(inputData) {
         var enable = this.options.enable;
-        // avoid cloning inputData when statically disabled
         if (!enable) {
-            this.reset();
-            this.state = STATE_FAILED;
+            failRecognizer(this);
             return;
         }
 
-        // make a new copy of the inputData
-        // so we can change the inputData without messing up the other recognizers
-        var inputDataClone = assign({}, inputData);
         var manager = this.manager;
         var session = manager && manager.session;
+        /** @type {HammerInput|null} */
+        var inputDataClone = null;
 
-        // is it enabled and allow recognizing?
+        // clone lazily only when handing inputData to user callbacks (dynamic enable or emit)
         if (typeof enable === TYPE_FUNCTION) {
+            inputDataClone = cloneInputData(inputData);
             var isEnabled = enable.call(this, this, inputDataClone);
-            if (manager && (this.manager !== manager || !manager.element ||
-                manager.session !== session || session.stopped === FORCED_STOP)) {
+            if (manager && !isSessionLive(this, manager, session)) {
                 return;
             }
             if (!isEnabled) {
-                this.reset();
-                this.state = STATE_FAILED;
+                failRecognizer(this);
                 return;
             }
         }
@@ -343,18 +312,16 @@ Recognizer.prototype = {
             this.state = STATE_POSSIBLE;
         }
 
-        var nextState = this.process(inputDataClone);
-        if (manager && (this.manager !== manager || !manager.element ||
-            manager.session !== session || session.stopped === FORCED_STOP)) {
+        var nextState = this.process(inputDataClone || inputData);
+        if (manager && !isSessionLive(this, manager, session)) {
             return;
         }
         this.state = nextState;
 
-        // the recognizer has recognized a gesture
-        // so trigger an event (skip deferred timers and redundant STATE_BEGAN emits, e.g. active Press moves)
+        // trigger an event (skip deferred timers and redundant STATE_BEGAN emits, e.g. active Press moves)
         if (!this._timer && (this.state & (STATE_BEGAN | STATE_CHANGED | STATE_ENDED | STATE_CANCELLED)) &&
             !(prevState === STATE_BEGAN && this.state === STATE_BEGAN)) {
-            this.tryEmit(inputDataClone);
+            this.tryEmit(inputDataClone || cloneInputData(inputData));
         }
     },
 
@@ -382,6 +349,71 @@ Recognizer.prototype = {
      */
     reset: function(keepPrimed) { }
 };
+
+/**
+ * reset a recognizer and mark it STATE_FAILED
+ * @param {Recognizer} recognizer
+ */
+function failRecognizer(recognizer) {
+    recognizer.reset();
+    recognizer.state = STATE_FAILED;
+}
+
+/**
+ * cancel any active or deferred recognizers that require `recognizer` to fail before emitting it
+ * @param {Recognizer} recognizer
+ * @param {Manager} manager
+ * @param {HammerSession} session
+ * @param {RecognizerState} state
+ * @param {HammerInput} [input]
+ * @returns {boolean} false if a cancel listener stopped/destroyed/mutated `recognizer`
+ */
+function cancelDependentRecognizers(recognizer, manager, session, state, input) {
+    var deps = recognizer._requiredBy.slice();
+    try {
+        for (var i = 0; i < deps.length; i++) {
+            var dep = deps[i];
+            if (recognizer._requiredBy.indexOf(dep) === -1) {
+                continue;
+            }
+            if (dep._timer || (dep.state & (STATE_BEGAN | STATE_CHANGED | STATE_PENDING))) {
+                var depManager = dep.manager;
+                var depSession = depManager && depManager.session;
+                var emittedCancel = false;
+                try {
+                    if (!dep._timer && (dep.state & (STATE_BEGAN | STATE_CHANGED)) &&
+                        depManager && depManager.element) {
+                        var baseInput = depSession.prevInput || input;
+                        if (baseInput) {
+                            var cancelInput = cloneInputData(baseInput, {
+                                eventType: INPUT_CANCEL,
+                                isFirst: false,
+                                isFinal: false
+                            });
+                            delete cancelInput.additionalEvent;
+                            dep.state = STATE_CANCELLED;
+                            dep.emit(cancelInput);
+                            emittedCancel = true;
+                        }
+                    }
+                } finally {
+                    if (!emittedCancel || (dep.manager === depManager && depManager.session === depSession)) {
+                        failRecognizer(dep);
+                    }
+                }
+                if (!canContinueEmit(recognizer, manager, session, state)) {
+                    return false;
+                }
+            }
+        }
+    } catch (err) {
+        if (recognizer.manager === manager && manager.session === session) {
+            failRecognizer(recognizer);
+        }
+        throw err;
+    }
+    return true;
+}
 
 /**
  * get a usable string, used as event postfix
@@ -434,6 +466,18 @@ function getRecognizerByNameIfManager(otherRecognizer, recognizer) {
 }
 
 /**
+ * check whether a recognizer still belongs to the same un-stopped manager session
+ * @param {Recognizer} recognizer
+ * @param {Manager} manager
+ * @param {HammerSession} session
+ * @returns {boolean}
+ */
+function isSessionLive(recognizer, manager, session) {
+    return !!(recognizer.manager === manager && manager.element &&
+        manager.session === session && session.stopped !== FORCED_STOP);
+}
+
+/**
  * check whether a recognizer may continue emitting events within the same recognition cycle
  * @param {Recognizer} recognizer
  * @param {Manager} manager
@@ -442,26 +486,43 @@ function getRecognizerByNameIfManager(otherRecognizer, recognizer) {
  * @returns {boolean}
  */
 function canContinueEmit(recognizer, manager, session, state) {
-    return !!(recognizer.manager === manager && manager.element &&
-        manager.session === session && session.stopped !== FORCED_STOP &&
-        recognizer.state === state);
+    return isSessionLive(recognizer, manager, session) && recognizer.state === state;
+}
+
+/**
+ * check whether a deferred recognizer still belongs to the same active session without a rescheduled timer
+ * @param {Recognizer} recognizer
+ * @param {Manager} expectedManager
+ * @param {HammerSession} expectedSession
+ * @returns {boolean}
+ */
+function isSamePendingSession(recognizer, expectedManager, expectedSession) {
+    return !!(recognizer.manager === expectedManager && expectedManager.element &&
+        expectedManager.session === expectedSession && !recognizer._timer);
 }
 
 /**
  * check whether a recognizer and its manager are still active and enabled (used by async timers)
  * @param {Recognizer} recognizer
+ * @param {Manager} expectedManager
+ * @param {HammerSession} expectedSession
  * @returns {boolean}
  */
-function isRecognizerActive(recognizer) {
-    var manager = recognizer.manager;
-    if (!manager || !manager.element || manager.session.stopped ||
-        !boolOrFn(manager.options.enable, [manager]) ||
-        recognizer.manager !== manager || !manager.element || manager.session.stopped ||
-        !boolOrFn(recognizer.options.enable, [recognizer, recognizer._input]) ||
-        recognizer.manager !== manager || !manager.element || manager.session.stopped) {
+function isRecognizerActive(recognizer, expectedManager, expectedSession) {
+    if (!isSamePendingSession(recognizer, expectedManager, expectedSession) || expectedSession.stopped ||
+        !boolOrFn(expectedManager.options.enable, [expectedManager]) ||
+        !isSamePendingSession(recognizer, expectedManager, expectedSession) || expectedSession.stopped) {
         return false;
     }
-    return !isBlocked(manager, recognizer, manager.recognizers, manager.recognizers.length);
+    var recEnable = recognizer.options.enable;
+    var enableInput = (typeof recEnable === TYPE_FUNCTION && recognizer._input)
+        ? cloneInputData(recognizer._input)
+        : recognizer._input;
+    if (!boolOrFn(recEnable, [recognizer, enableInput]) ||
+        !isSamePendingSession(recognizer, expectedManager, expectedSession) || expectedSession.stopped) {
+        return false;
+    }
+    return !isBlocked(expectedManager, recognizer, expectedManager.recognizers, expectedManager.recognizers.length);
 }
 
 /**
@@ -470,14 +531,21 @@ function isRecognizerActive(recognizer) {
  * @param {number} delay
  */
 function scheduleRecognize(recognizer, delay) {
+    var expectedManager = /** @type {Manager} */ (recognizer.manager);
+    var expectedSession = expectedManager.session;
     recognizer._timer = setTimeout(function() {
         recognizer._timer = null;
-        if (!isRecognizerActive(recognizer)) {
-            recognizer.reset();
-            recognizer.state = STATE_FAILED;
-            return;
+        var active = false;
+        try {
+            active = isRecognizerActive(recognizer, expectedManager, expectedSession);
+        } finally {
+            if (!active && isSamePendingSession(recognizer, expectedManager, expectedSession)) {
+                failRecognizer(recognizer);
+            }
         }
-        recognizer.state = STATE_RECOGNIZED;
-        recognizer.tryEmit();
+        if (active) {
+            recognizer.state = STATE_RECOGNIZED;
+            recognizer.tryEmit();
+        }
     }, delay);
 }

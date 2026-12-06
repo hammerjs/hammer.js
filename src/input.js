@@ -71,15 +71,16 @@ function Input(manager, callback) {
             return;
         }
         var enable = manager.options.enable;
+        var prevTarget = self.target;
         if (typeof enable === TYPE_FUNCTION ? /** @type {(m: Manager) => boolean} */ (enable).call(manager, manager) : enable) {
-            if (!manager.element) {
+            if (!manager.element || self.target !== prevTarget) {
                 return;
             }
-            if (manager._wasDisabled) {
+            if (manager._wasDisabled || (manager.touchAction && manager.touchAction._disabled)) {
                 manager._wasDisabled = false;
                 if (manager.touchAction) {
                     manager.touchAction.update(true);
-                    if (!manager.element) {
+                    if (!manager.element || manager._wasDisabled || self.target !== prevTarget) {
                         return;
                     }
                 }
@@ -88,7 +89,7 @@ function Input(manager, callback) {
         } else if (!manager._wasDisabled && manager.element) {
             manager._wasDisabled = true;
             var wasStopped = manager.session.stopped;
-            manager.stop(true);
+            manager.stop(true, false);
             if (wasStopped && manager.touchAction && manager.element) {
                 manager.touchAction.update(false);
             }
@@ -187,6 +188,33 @@ function unbindWindowEvents(input) {
 }
 
 /**
+ * attach or detach lazy window cancellation listeners based on whether the driver is active
+ * @param {Input} input
+ * @param {any} active
+ */
+function toggleWindowEvents(input, active) {
+    if (active) {
+        bindWindowEvents(input);
+    } else {
+        unbindWindowEvents(input);
+    }
+}
+
+/**
+ * emit INPUT_CANCEL for the currently active session pointers when recovering from a dropped end, hide, or driver switch
+ * @param {Input} input
+ * @param {PointerType} pointerType
+ * @param {SourceEvent} srcEvent
+ */
+function cancelSessionPrevInput(input, pointerType, srcEvent) {
+    var prev = input.manager.session.prevInput;
+    if (prev && prev.pointers.length) {
+        var cancelled = prev.pointers.slice();
+        emitInput(input, INPUT_CANCEL, cancelled, cancelled, pointerType, srcEvent);
+    }
+}
+
+/**
  * invoke input callback with normalized event payload
  * @param {Input} input
  * @param {InputEventType} eventType
@@ -209,37 +237,51 @@ function emitInput(input, eventType, pointers, changedPointers, pointerType, src
  * @param {Input} input
  * @param {EventTarget} prevTarget
  * @param {PointerType} pointerType
+ * @param {boolean} [syncDisable] transition manager to disabled state if enable() flipped false during cancel
  * @returns {boolean}
  */
-function canContinueAfterCancel(input, prevTarget, pointerType) {
+function canContinueAfterCancel(input, prevTarget, pointerType, syncDisable) {
     var manager = input.manager;
-    return !!(manager.element && input.target === prevTarget &&
-        isAllowedPointerType(manager, pointerType) &&
-        boolOrFn(manager.options.enable, [manager]) &&
-        manager.element && input.target === prevTarget);
+    if (manager.element && input.target === prevTarget && isAllowedPointerType(manager, pointerType)) {
+        if (boolOrFn(manager.options.enable, [manager]) && manager.element && input.target === prevTarget) {
+            return true;
+        }
+        if (syncDisable && manager.element && input.target === prevTarget && isAllowedPointerType(manager, pointerType)) {
+            manager._wasDisabled = true;
+            manager.stop(true, false);
+            input.reset();
+        }
+    }
+    return false;
 }
 
+/** @type {Record<string, number>} */
+var WINDOW_CANCEL_MAP = assign(Object.create(null), {
+    blur: 1,
+    pagehide: 1,
+    visibilitychange: 2,
+    dragstart: 3,
+    contextmenu: 3
+});
+
 /**
- * classify window-level blur / visibilitychange / dragstart cancellation events
+ * classify window-level blur / pagehide / visibilitychange / dragstart / contextmenu cancellation events
  * @param {Event} ev
  * @returns {-1|0|1} 0 if unrelated, -1 if ignored, 1 if active gesture should cancel
  */
 function checkWindowCancel(ev) {
-    var type = ev.type;
-    if (type !== 'blur' && type !== 'visibilitychange' && type !== 'dragstart') {
+    var kind = WINDOW_CANCEL_MAP[ev.type];
+    if (!kind) {
         return 0;
     }
-    if (type === 'visibilitychange') {
+    if (kind === 2) {
         var vis = /** @type {any} */ (ev.target).visibilityState;
         if (typeof vis !== 'string') {
             vis = readDomProp(ev.target, NATIVE_VISIBILITY_STATE, 'visibilityState');
         }
         return vis === 'hidden' ? 1 : -1;
     }
-    if (type === 'dragstart' && ev.defaultPrevented) {
-        return -1;
-    }
-    return 1;
+    return (kind === 3 && ev.defaultPrevented) ? -1 : 1;
 }
 
 /**
@@ -283,14 +325,18 @@ function syncPointerTouchFallback(manager, input) {
 }
 
 /**
- * rebind touch input DOM listeners without resetting active pointer tracking (used when QuickScale arms mid-session)
+ * rebind touch input DOM listeners without resetting active pointer tracking (used when QuickScale arms or sessions switch)
  * @param {Input} touchInput
  */
 function rebindInputListeners(touchInput) {
+    var hadWin = !!touchInput._evWinTarget;
     touchInput.evEl && removeEventListeners(touchInput.element, touchInput.evEl, touchInput.domHandler);
     touchInput.evTarget && removeEventListeners(touchInput.target, touchInput.evTarget, touchInput.domHandler);
     unbindWindowEvents(touchInput);
     touchInput.init();
+    if (hadWin) {
+        bindWindowEvents(touchInput);
+    }
 }
 
 /**
@@ -336,7 +382,7 @@ function syncTouchListeners(manager, force) {
             return;
         }
         if (manager.session.prevInput) {
-            manager.stop(true);
+            manager.stop(true, null);
             if (!manager.element || manager.input !== input) {
                 return;
             }
@@ -400,6 +446,26 @@ function isAllowedPointerType(manager, pointerType) {
 }
 
 /**
+ * clone an input snapshot so listeners cannot corrupt shared `center`, `pointers`, or `changedPointers`
+ * @param {HammerInput} input
+ * @param {Record<string, any>} [overrides]
+ * @returns {HammerInput}
+ */
+function cloneInputData(input, overrides) {
+    var copy = assign({}, input, overrides);
+    if (input.center) {
+        copy.center = {x: input.center.x, y: input.center.y};
+    }
+    if (input.pointers) {
+        copy.pointers = input.pointers.slice();
+    }
+    if (input.changedPointers) {
+        copy.changedPointers = input.changedPointers.slice();
+    }
+    return copy;
+}
+
+/**
  * handle input events
  * @param {Manager} manager
  * @param {InputEventType} eventType
@@ -417,7 +483,10 @@ function inputHandler(manager, eventType, rawInput) {
 
     if (isFirst) {
         var stopped = manager.session.stopped;
-        each(manager.recognizers, function(recognizer) {
+        each(manager.recognizers.slice(), function(recognizer) {
+            if (recognizer.manager !== manager) {
+                return;
+            }
             if (stopped || (recognizer.state & (STATE_BEGAN | STATE_CHANGED | STATE_PENDING))) {
                 recognizer.reset(!stopped);
             }
@@ -434,6 +503,9 @@ function inputHandler(manager, eventType, rawInput) {
                 }
             });
         });
+        if (!manager.element || manager._wasDisabled) {
+            return;
+        }
         manager.session = {};
     }
 
@@ -446,8 +518,10 @@ function inputHandler(manager, eventType, rawInput) {
 
     var emittedInput = false;
     try {
-        // emit secret event
-        manager.emit('hammer.input', input);
+        // emit secret event (clone only when listeners or domEvents observe it)
+        if (manager.options.domEvents || manager.handlers['hammer.input']) {
+            manager.emit('hammer.input', cloneInputData(input));
+        }
         emittedInput = true;
         manager.recognize(input);
     } finally {
@@ -462,12 +536,31 @@ function inputHandler(manager, eventType, rawInput) {
 }
 
 /**
- * read the stable pointer identifier from a PointerEvent or Touch object
+ * read a stable pointer key from a PointerEvent (`pointerType:pointerId`) or Touch (`identifier`)
  * @param {PointerLike} pointer
- * @returns {number|undefined}
+ * @returns {string|number|undefined}
  */
 function getPointerId(pointer) {
-    return pointer.pointerId !== undefined ? pointer.pointerId : pointer.identifier;
+    if (pointer.pointerId !== undefined) {
+        return pointer.pointerType ? (normalizePointerType(pointer.pointerType) + ':' + pointer.pointerId) : pointer.pointerId;
+    }
+    return pointer.identifier;
+}
+
+/**
+ * check whether any pointer in `changed` belongs to the active `firstMultiple` primary pair
+ * @param {PointerLike[]} changed
+ * @param {FirstMultiple} fm
+ * @returns {boolean}
+ */
+function changedIncludesPair(changed, fm) {
+    for (var i = 0; i < changed.length; i++) {
+        var key = getPointerId(changed[i]);
+        if (key === fm.p0 || key === fm.p1) {
+            return true;
+        }
+    }
+    return false;
 }
 
 /**
@@ -525,6 +618,7 @@ function computeInputData(manager, input) {
     input.offsetDirection = getDirection(input.deltaX, input.deltaY);
     input.angle = Math.atan2(input.deltaY, input.deltaX) * 180 / Math.PI;
     input.distance = Math.sqrt((input.deltaX * input.deltaX) + (input.deltaY * input.deltaY));
+    session.maxDistance = prevInput ? Math.max(session.maxDistance || 0, input.distance) : input.distance;
 
     var overallVelocityX = input.deltaTime ? (input.deltaX / input.deltaTime) : 0;
     var overallVelocityY = input.deltaTime ? (input.deltaY / input.deltaTime) : 0;
@@ -562,9 +656,14 @@ function computeInputData(manager, input) {
             }
         }
     }
-    if ((input.eventType & (INPUT_END | INPUT_CANCEL)) &&
-        (pointersLength - input.changedPointers.length) < 2) {
-        session.firstMultiple = false;
+    if (input.eventType & (INPUT_END | INPUT_CANCEL)) {
+        if ((pointersLength - input.changedPointers.length) < 2) {
+            session.firstMultiple = false;
+        } else if (firstMultiple && changedIncludesPair(input.changedPointers, firstMultiple)) {
+            // Invalidate recycled primary-pair IDs (e.g. AOSP lowest-free-bit reuse before next move)
+            firstMultiple.p0 = undefined;
+            firstMultiple.p1 = undefined;
+        }
     }
 
     input.maxPointers = prevInput ? Math.max(pointersLength, prevInput.maxPointers) : pointersLength;

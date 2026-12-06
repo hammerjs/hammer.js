@@ -14,6 +14,9 @@ var FORCED_STOP = 2;
  */
 function Manager(element, options) {
     this.options = assign({}, Hammer.defaults, options);
+    if (this.options.touchAction === undefined) {
+        this.options.touchAction = Hammer.defaults.touchAction;
+    }
 
     this.options.inputTarget = this.options.inputTarget || element;
 
@@ -50,6 +53,7 @@ function Manager(element, options) {
     }, this);
 
     this.touchAction = new TouchAction(this, this.options.touchAction);
+    this._wasDisabled = this.touchAction._disabled;
     if (this.element) {
         this.input = createInputInstance(this);
     }
@@ -77,13 +81,19 @@ Manager.prototype = {
 
         assign(this.options, options);
 
+        var hasTouchAction = hasOwn.call(options, 'touchAction');
+        if (hasTouchAction && this.options.touchAction === undefined) {
+            this.options.touchAction = Hammer.defaults.touchAction;
+        }
+
         if (cssPropsChanged) {
             toggleCssProps(this, true);
         }
 
+        var hasEnable = hasOwn.call(options, 'enable');
         var enabled;
         var needsReset = false;
-        if (options.enable !== undefined) {
+        if (hasEnable) {
             enabled = boolOrFn(this.options.enable, [this]);
             if (!this.element) {
                 return this;
@@ -93,7 +103,7 @@ Manager.prototype = {
                 needsReset = true;
             }
         }
-        if (cssPropsChanged || options.touchAction !== undefined || options.enable !== undefined) {
+        if (cssPropsChanged || hasTouchAction || hasEnable) {
             this.touchAction.update(enabled);
             if (!this.element) {
                 return this;
@@ -115,7 +125,7 @@ Manager.prototype = {
             needsReset = false;
         }
         if (needsReset) {
-            this.stop(true);
+            this.stop(true, hasEnable ? enabled : undefined);
             if (this.input) {
                 this.input.reset();
             }
@@ -130,8 +140,9 @@ Manager.prototype = {
      * When forced, the recognizer cycle is stopped immediately.
      * @this {Manager}
      * @param {boolean} [force]
+     * @param {boolean|null} [_taMode] internal: `null` skips touchAction.update(), boolean avoids re-evaluating enable()
      */
-    stop: function(force) {
+    stop: function(force, _taMode) {
         var wasStopped = this.session.stopped;
         this.session.stopped = force ? FORCED_STOP : (wasStopped || STOP);
         if (force) {
@@ -141,8 +152,8 @@ Manager.prototype = {
                 recognizer.state = STATE_POSSIBLE;
             });
         }
-        if (!wasStopped && this.touchAction && this.element) {
-            this.touchAction.update();
+        if (!wasStopped && _taMode !== null && this.touchAction && this.element) {
+            this.touchAction.update(_taMode);
         }
     },
 
@@ -159,13 +170,13 @@ Manager.prototype = {
             return;
         }
 
-        // run the touch-action polyfill
-        this.touchAction.preventDefaults(inputData);
-
         var order = getEvalOrder(this);
         var i = 0;
         var completed = false;
         try {
+            // run the touch-action polyfill inside try/finally so a throwing preventDefault still resets on isFinal
+            this.touchAction.preventDefaults(inputData);
+
             for (; i < order.length; i++) {
                 if (this.session !== session || session.stopped === FORCED_STOP) {
                     break;
@@ -202,10 +213,13 @@ Manager.prototype = {
         if (recognizer instanceof Recognizer) {
             return /** @type {Recognizer} */ (recognizer);
         }
+        if (typeof recognizer !== 'string') {
+            return null;
+        }
 
         var recognizers = this.recognizers;
         for (var i = 0; i < recognizers.length; i++) {
-            if (recognizers[i].options.event == recognizer) {
+            if (recognizers[i].options.event === recognizer) {
                 return recognizers[i];
             }
         }
@@ -544,7 +558,7 @@ function toggleCssProps(manager, add) {
                 if (!hasOwn.call(oldCssProps, prop)) {
                     oldCssProps[prop] = getCssProp(style, prop);
                 }
-                setCssProp(style, prop, cssProps[key]);
+                updateElementStyle(manager.element, style, prop, manager, cssProps[key]);
             }
         }
     } else {
@@ -552,7 +566,7 @@ function toggleCssProps(manager, add) {
         for (i = 0; i < oldKeys.length; i++) {
             prop = oldKeys[i];
             var saved = oldCssProps[prop];
-            setCssProp(style, prop, saved[0], saved[1]);
+            updateElementStyle(manager.element, style, prop, manager, '', saved);
         }
         manager.oldCssProps = Object.create(null);
     }

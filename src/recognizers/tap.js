@@ -25,12 +25,15 @@ function TapRecognizer(options) {
     this.pTime = null;
     /** @type {Point|false} */
     this.pCenter = false;
+    /** @type {PointerType|null} */
+    this.pPointerType = null;
 
     /** @type {number|null} */
     this._timer = null;
     /** @type {HammerInput|null} */
     this._input = null;
     this._moved = false;
+    this._matched = false;
     this.count = 0;
 }
 
@@ -56,7 +59,7 @@ inherit(TapRecognizer, Recognizer, {
 
     /**
      * evaluate input timing, movement, and multi-tap counting for tap recognition
-     * @this {Recognizer & { pTime: number|null, pCenter: Point|false, count: number, _moved: boolean }}
+     * @this {Recognizer & { pTime: number|null, pCenter: Point|false, pPointerType: PointerType|null, count: number, _moved: boolean, _matched: boolean }}
      * @param {HammerInput} input
      * @returns {RecognizerState}
      */
@@ -66,12 +69,14 @@ inherit(TapRecognizer, Recognizer, {
 
         if (input.isFirst) {
             this._moved = false;
+            this._matched = false;
         }
 
+        var maxDist = (this.manager && this.manager.session.maxDistance) || 0;
         var validPointers = reqPointers === 0
             ? input.isFinal
             : (input.pointers.length === reqPointers && input.maxPointers === reqPointers);
-        var validMovement = input.distance < options.threshold;
+        var validMovement = input.distance < options.threshold && maxDist < options.threshold;
         var validTouchTime = input.deltaTime < options.time;
 
         // Trailing finger move/liftoff after a multi-pointer tap already matched
@@ -88,20 +93,25 @@ inherit(TapRecognizer, Recognizer, {
 
         // we only allow little movement
         // and we've reached an end event, so a tap is possible
-        if (input.eventType === INPUT_END && !this._moved && validMovement && validTouchTime && validPointers) {
+        if (input.eventType === INPUT_END && !this._moved && !this._matched && validMovement && validTouchTime && validPointers) {
             var elapsed = this.pTime !== null ? (input.timeStamp - this.pTime) : 0;
             var validInterval = this.pTime === null || (elapsed >= 0 && elapsed < options.interval);
             var validMultiTap = !this.pCenter || getDistance(this.pCenter, input.center) < options.posThreshold;
+            var validPointerType = !this.pPointerType || this.pPointerType === input.pointerType;
 
             this.pTime = input.timeStamp;
             this.pCenter = {x: input.center.x, y: input.center.y};
+            this.pPointerType = input.pointerType || null;
+            if (reqPointers > 1 && !input.isFinal) {
+                this._matched = true;
+            }
 
-            this.count = (validMultiTap && validInterval) ? this.count + 1 : 1;
+            this.count = (validMultiTap && validInterval && validPointerType) ? this.count + 1 : 1;
 
             // if tap count matches we have recognized it; otherwise fail until the remaining taps arrive
             var tapCount = this.count % options.taps;
             if (tapCount === 0) {
-                this._input = input;
+                this._input = cloneInputData(input);
                 // no failing requirements, immediately trigger the tap event
                 // or wait as long as the multitap interval to trigger
                 if (!this.hasRequireFailures()) {
@@ -139,6 +149,7 @@ inherit(TapRecognizer, Recognizer, {
             this.count = 0;
             this.pTime = null;
             this.pCenter = false;
+            this.pPointerType = null;
         }
     },
 
@@ -146,7 +157,7 @@ inherit(TapRecognizer, Recognizer, {
      * emit the tap event with `tapCount` attached once recognized
      */
     emit: function() {
-        if (this.state == STATE_RECOGNIZED && this._input) {
+        if (this.state == STATE_RECOGNIZED && this._input && this.manager) {
             var input = this._input;
             this._input = null;
             input.tapCount = this.count;

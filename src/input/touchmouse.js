@@ -32,6 +32,7 @@ function TouchMouseInput(manager, callback) {
     this.touch = new TouchInput(this.manager, handler);
     this.touch._skipPointerTypeFilter = true;
     this.mouse = new MouseInput(this.manager, handler);
+    this.mouse._shouldIgnore = bindFn(shouldIgnoreMouseStart, this);
 }
 
 inherit(TouchMouseInput, Input, {
@@ -54,39 +55,24 @@ inherit(TouchMouseInput, Input, {
             var isFinalTouch = !!(inputEvent & (INPUT_END | INPUT_CANCEL)) &&
                 (inputData.pointers.length - inputData.changedPointers.length <= 0);
             this._touchActiveAt = isFinalTouch ? 0 : t;
-            if (this._activeMouse) {
-                var touchTarget = this.target;
-                resetMouse(this);
-                cancelPrevSession(this, INPUT_TYPE_MOUSE, inputData.srcEvent);
-                if (!canContinueAfterCancel(this, touchTarget, INPUT_TYPE_TOUCH)) {
-                    this._touchActiveAt = 0;
-                    this.touch.reset();
-                    return;
-                }
+            if (this._activeMouse && !switchChildSession(this, INPUT_TYPE_MOUSE, INPUT_TYPE_TOUCH, inputData.srcEvent, resetMouse, resetTouch)) {
+                return;
             }
         } else {
             var isActiveMouseContinuation = this._activeMouse && !(inputEvent & INPUT_START);
             var srcEvent = inputData.srcEvent;
-            var isFromTouch = !isActiveMouseContinuation && (srcEvent.sourceCapabilities ?
-                srcEvent.sourceCapabilities.firesTouchEvents :
-                isSyntheticEvent.call(this, inputData, t));
+            var isFromTouch = !isActiveMouseContinuation && isMouseFromTouch.call(this, srcEvent, t);
             if (isFromTouch) {
                 resetMouse(this);
                 return;
             }
             // Self-heal if an earlier touchend/touchcancel was dropped by the browser/OS (or clock jumped backward)
             if (this._touchActiveAt) {
-                if (t < this._touchActiveAt || (t - this._touchActiveAt) > DEDUP_TIMEOUT) {
-                    var mouseTarget = this.target;
-                    this._touchActiveAt = 0;
-                    this.touch.reset();
-                    cancelPrevSession(this, INPUT_TYPE_TOUCH, srcEvent);
-                    if (!canContinueAfterCancel(this, mouseTarget, inputData.pointerType)) {
-                        resetMouse(this);
-                        return;
-                    }
-                } else {
+                if (t >= this._touchActiveAt && (t - this._touchActiveAt) <= DEDUP_TIMEOUT) {
                     resetMouse(this);
+                    return;
+                }
+                if (!switchChildSession(this, INPUT_TYPE_TOUCH, inputData.pointerType, srcEvent, resetTouch, resetMouse)) {
                     return;
                 }
             }
@@ -120,8 +106,7 @@ inherit(TouchMouseInput, Input, {
      */
     reset: function reset() {
         resetMouse(this);
-        this._touchActiveAt = 0;
-        this.touch.reset();
+        resetTouch(this);
     },
 
     /**
@@ -143,6 +128,46 @@ inherit(TouchMouseInput, Input, {
 function resetMouse(input) {
     input.mouse.reset();
     input._activeMouse = false;
+}
+
+/**
+ * reset child touch input state and clear active touch timestamp
+ * @param {TouchMouseInput} input
+ */
+function resetTouch(input) {
+    input._touchActiveAt = 0;
+    input.touch.reset();
+}
+
+/**
+ * cancel the outgoing child session on Mouse<->Touch switch, rolling back the incoming child on throw or disable
+ * @param {TouchMouseInput} input
+ * @param {PointerType} prevType
+ * @param {PointerType} nextType
+ * @param {SourceEvent} srcEvent
+ * @param {(input: TouchMouseInput) => void} resetOutgoing
+ * @param {(input: TouchMouseInput) => void} resetIncoming
+ * @returns {boolean}
+ */
+function switchChildSession(input, prevType, nextType, srcEvent, resetOutgoing, resetIncoming) {
+    var target = input.target;
+    var manager = input.manager;
+    resetOutgoing(input);
+    var ok = false;
+    try {
+        manager._preserveTouchOnSync = true;
+        try {
+            cancelSessionPrevInput(input, prevType, srcEvent);
+        } finally {
+            manager._preserveTouchOnSync = false;
+        }
+        ok = canContinueAfterCancel(input, target, nextType);
+    } finally {
+        if (!ok) {
+            resetIncoming(input);
+        }
+    }
+    return ok;
 }
 
 /**
@@ -182,15 +207,18 @@ function pruneLastTouches(lts, currentTime) {
 }
 
 /**
- * check whether a mouse event falls within DEDUP_DISTANCE/DEDUP_TIMEOUT of a recent touch
+ * check whether a raw mouse event originates from a recent touch via InputDeviceCapabilities or coordinate dedup
  * @this {TouchMouseInput}
- * @param {RawInputData} eventData
+ * @param {SourceEvent} srcEvent
  * @param {number} t
  * @returns {boolean}
  */
-function isSyntheticEvent(eventData, t) {
+function isMouseFromTouch(srcEvent, t) {
+    if (srcEvent.sourceCapabilities) {
+        return !!srcEvent.sourceCapabilities.firesTouchEvents;
+    }
     pruneLastTouches(this.lastTouches, t);
-    var x = eventData.srcEvent.clientX, y = eventData.srcEvent.clientY;
+    var x = srcEvent.clientX, y = srcEvent.clientY;
     for (var i = 0; i < this.lastTouches.length; i++) {
         var lt = this.lastTouches[i];
         var dx = abs(x - lt.x), dy = abs(y - lt.y);
@@ -202,14 +230,11 @@ function isSyntheticEvent(eventData, t) {
 }
 
 /**
- * emit a synthetic cancel event when switching between active mouse and touch sessions
- * @param {TouchMouseInput} input
- * @param {PointerType} pointerType
- * @param {Event} srcEvent
+ * pre-filter touch-synthesized mousedown before MouseInput's leaked-mousedown recovery can cancel an active real mouse drag
+ * @this {TouchMouseInput}
+ * @param {MouseEvent} ev
+ * @returns {boolean}
  */
-function cancelPrevSession(input, pointerType, srcEvent) {
-    var prev = input.manager.session.prevInput;
-    if (prev && prev.pointers.length) {
-        emitInput(input, INPUT_CANCEL, prev.pointers, prev.pointers, pointerType, srcEvent);
-    }
+function shouldIgnoreMouseStart(ev) {
+    return isMouseFromTouch.call(this, ev, Date.now());
 }

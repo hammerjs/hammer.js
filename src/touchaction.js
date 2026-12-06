@@ -32,6 +32,7 @@ function TouchAction(manager, value) {
     this.manager = manager;
     this.actions = '';
     this.appliedNative = false;
+    this._disabled = false;
     /** @type {CssPropBackup|null} */
     this.oldTouchAction = null;
     this._flags = 0;
@@ -63,19 +64,31 @@ function scheduleTouchActionCommit(touchAction) {
 }
 
 var TA_NONE = 1;
-var TA_PAN_X = 2;
-var TA_PAN_Y = 4;
-var TA_PINCH_ZOOM = 8;
+var TA_PINCH_ZOOM = 32;
+// CSS touch-action directional tokens name the content direction revealed (opposite finger drag),
+// aligned directly with DIRECTION_* bits (2/4/8/16) so preventDefaults() is a single bitwise AND.
+/** @type {Record<string, number>} */
+var TOUCH_ACTION_FLAG_MAP = assign(Object.create(null), {
+    none: TA_NONE,
+    'pan-x': DIRECTION_HORIZONTAL,
+    'pan-y': DIRECTION_VERTICAL,
+    'pan-left': DIRECTION_RIGHT,
+    'pan-right': DIRECTION_LEFT,
+    'pan-up': DIRECTION_DOWN,
+    'pan-down': DIRECTION_UP,
+    'pinch-zoom': TA_PINCH_ZOOM
+});
 
 /**
- * restore the original inline touch-action style on the element
+ * restore the original inline touch-action style on the element (respecting stacked Managers)
  * @param {TouchAction} touchAction
  */
 function restoreTouchActionStyle(touchAction) {
-    var style = getElementStyle(touchAction.manager.element);
+    var element = touchAction.manager.element;
+    var style = getElementStyle(element);
     var saved = touchAction.oldTouchAction;
     if (saved && style) {
-        setCssProp(style, PREFIXED_TOUCH_ACTION, saved[0], saved[1]);
+        updateElementStyle(element, style, PREFIXED_TOUCH_ACTION, touchAction, '', saved);
         touchAction.oldTouchAction = null;
     }
 }
@@ -93,6 +106,7 @@ TouchAction.prototype = {
         var manager = this.manager;
         var isEnabled = enabled !== undefined ? enabled : boolOrFn(manager.options.enable, [manager]);
         var styleChanged = false;
+        this._disabled = !isEnabled;
 
         if (isEnabled) {
             value = normalizeTouchAction(value);
@@ -115,7 +129,7 @@ TouchAction.prototype = {
                 if (!this.oldTouchAction) {
                     this.oldTouchAction = getCssProp(style, PREFIXED_TOUCH_ACTION);
                 }
-                setCssProp(style, PREFIXED_TOUCH_ACTION, value);
+                updateElementStyle(element, style, PREFIXED_TOUCH_ACTION, this, value);
                 styleChanged = true;
             }
             this.appliedNative = true;
@@ -126,12 +140,18 @@ TouchAction.prototype = {
                 this.appliedNative = false;
                 styleChanged = true;
             }
-            this._flags = isEnabled ? (
-                (hasTouchActionToken(value, TOUCH_ACTION_NONE) ? TA_NONE : 0) |
-                (hasTouchActionToken(value, TOUCH_ACTION_PAN_X) ? TA_PAN_X : 0) |
-                (hasTouchActionToken(value, TOUCH_ACTION_PAN_Y) ? TA_PAN_Y : 0) |
-                (hasTouchActionToken(value, TOUCH_ACTION_PINCH_ZOOM) ? TA_PINCH_ZOOM : 0)
-            ) : 0;
+            var flags = 0;
+            if (isEnabled && value) {
+                var tokens = splitStr(value);
+                for (var i = 0; i < tokens.length; i++) {
+                    flags |= TOUCH_ACTION_FLAG_MAP[tokens[i]] || 0;
+                }
+                // `pan-x pan-y pinch-zoom` allows all panning and zooming (= `manipulation`)
+                if (flags === (DIRECTION_ALL | TA_PINCH_ZOOM)) {
+                    flags = 0;
+                }
+            }
+            this._flags = flags;
         }
 
         this.actions = value;
@@ -172,9 +192,11 @@ TouchAction.prototype = {
      * @returns {TouchActionValue} value
      */
     compute: function() {
+        var manager = this.manager;
         var actions = [];
-        each(this.manager.recognizers, function(recognizer) {
-            if (boolOrFn(recognizer.options.enable, [recognizer])) {
+        each(manager.recognizers.slice(), function(recognizer) {
+            if (recognizer.manager === manager && boolOrFn(recognizer.options.enable, [recognizer]) &&
+                recognizer.manager === manager) {
                 var ta = recognizer.getTouchAction();
                 if (ta && ta.length) {
                     actions.push.apply(actions, ta);
@@ -199,12 +221,16 @@ TouchAction.prototype = {
         }
 
         var flags = this._flags;
-        var hasPanX = flags & TA_PAN_X;
-        var hasPanY = flags & TA_PAN_Y;
+        if (!flags) {
+            return;
+        }
+        var hasPan = flags & DIRECTION_ALL;
         var hasPinchZoom = flags & TA_PINCH_ZOOM;
         var singlePointer = input.pointers.length === 1;
 
-        if ((flags & TA_NONE) || (hasPinchZoom && !hasPanX && !hasPanY && singlePointer)) {
+        if ((flags & TA_NONE) ||
+            (!singlePointer && !hasPinchZoom && hasPan) ||
+            (singlePointer && hasPinchZoom && !hasPan)) {
             // do not prevent defaults if this is a tap gesture
             if (singlePointer && input.distance < 2 && input.deltaTime < 250) {
                 return;
@@ -212,14 +238,8 @@ TouchAction.prototype = {
             return this.preventSrc(srcEvent);
         }
 
-        if ((hasPanX && hasPanY) || (hasPinchZoom && !singlePointer)) {
-            // `pan-x pan-y` allows all scrolling; `pinch-zoom` allows multi-pointer pinch
-            return;
-        }
-
         var direction = input.offsetDirection;
-        if ((hasPanY && direction & DIRECTION_HORIZONTAL) ||
-            (hasPanX && direction & DIRECTION_VERTICAL)) {
+        if (singlePointer && direction !== DIRECTION_NONE && !(flags & direction)) {
             return this.preventSrc(srcEvent);
         }
     },
@@ -314,5 +334,5 @@ function supportsTouchAction(value) {
  * @returns {string}
  */
 function normalizeTouchAction(value) {
-    return value.toLowerCase().trim().replace(/\s+/g, ' ');
+    return value == null ? '' : String(value).toLowerCase().trim().replace(/\s+/g, ' ');
 }

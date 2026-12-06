@@ -89,12 +89,12 @@ inherit(PressRecognizer, Recognizer, {
      * @param {HammerInput} [input]
      */
     emit: function(input) {
-        if (this.state !== STATE_RECOGNIZED) {
+        if (this.state !== STATE_RECOGNIZED || !this.manager) {
             return;
         }
 
         if (this._input) {
-            var pressInput = this._input;
+            var pressInput = cloneInputData(this._input);
             this._input = null;
             this.state = STATE_BEGAN;
             var elapsed = Math.max(0, Date.now() - pressInput.timeStamp);

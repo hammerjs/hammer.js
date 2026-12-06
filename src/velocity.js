@@ -22,6 +22,50 @@ function hasSampleMotion(samples, ref) {
 }
 
 /**
+ * check whether an INPUT_END coordinate shift should be ignored as capacitive lift-off peel
+ * @param {VelocitySample[]} samples
+ * @param {VelocitySample} lastSample
+ * @param {number} x
+ * @param {number} y
+ * @returns {boolean}
+ */
+function isLiftOffPeel(samples, lastSample, x, y) {
+    if (samples.length >= 3) {
+        return hasSampleMotion(samples, lastSample);
+    }
+    if (samples.length === 2) {
+        var first = samples[0];
+        return ((lastSample.x - first.x) * (x - lastSample.x) +
+            (lastSample.y - first.y) * (y - lastSample.y)) < 0;
+    }
+    return false;
+}
+
+/**
+ * resolve event timestamp into a single coherent session clock domain
+ * @param {HammerSession} session
+ * @param {VelocitySample[]} samples
+ * @param {HammerInput} input
+ * @param {boolean} hasHwTime
+ * @returns {number}
+ */
+function resolveVelocityTime(session, samples, input, hasHwTime) {
+    var clockRef = session._clockRef;
+    var wall = input.timeStamp;
+    if (hasHwTime) {
+        var hw = input.srcEvent.timeStamp;
+        if (!clockRef) {
+            clockRef = session._clockRef = {wall: wall, hw: hw};
+            for (var i = 0; i < samples.length; i++) {
+                samples[i].t = hw + (samples[i].t - wall);
+            }
+        }
+        return hw;
+    }
+    return clockRef ? (clockRef.hw + (wall - clockRef.wall)) : wall;
+}
+
+/**
  * track recent samples on the session and compute recency-weighted linear velocity (px/ms)
  * @param {HammerSession} session
  * @param {HammerInput} input
@@ -43,7 +87,7 @@ function computeIntervalInputData(session, input) {
     }
 
     var hasHwTime = srcEvent.timeStamp > 0;
-    var timeStamp = hasHwTime ? srcEvent.timeStamp : input.timeStamp;
+    var timeStamp = resolveVelocityTime(session, samples, input, hasHwTime);
 
     if (eventType === INPUT_END) {
         if (samples.length > 0) {
@@ -53,7 +97,7 @@ function computeIntervalInputData(session, input) {
                 samples.length = 0;
             } else if (dt >= VELOCITY_MIN_SAMPLE_INTERVAL_MS &&
                 (x !== lastSample.x || y !== lastSample.y) &&
-                (samples.length < 3 || !hasSampleMotion(samples, lastSample))) {
+                !isLiftOffPeel(samples, lastSample, x, y)) {
                 recordVelocitySample(samples, timeStamp, x, y);
             }
         }

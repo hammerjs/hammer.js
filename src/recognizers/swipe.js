@@ -88,6 +88,9 @@ inherit(SwipeRecognizer, AttrRecognizer, {
      */
     emit: function(input) {
         var manager = this.manager;
+        if (!manager) {
+            return;
+        }
         var session = manager.session;
         var state = this.state;
         input.direction = input.offsetDirection;

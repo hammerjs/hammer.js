@@ -277,6 +277,7 @@ var NATIVE_DEFAULT_VIEW = getNativeGetter(window.Document, 'defaultView');
 var NATIVE_VISIBILITY_STATE = getNativeGetter(window.Document, 'visibilityState');
 var NATIVE_SHADOW_HOST = getNativeGetter(window.ShadowRoot, 'host');
 var NATIVE_HTML_STYLE = getNativeGetter(window.HTMLElement, 'style');
+var NATIVE_IS_CONNECTED = getNativeGetter(window.Node, 'isConnected');
 var NATIVE_GET_ROOT_NODE = (window.Node && window.Node.prototype &&
     typeof window.Node.prototype.getRootNode === TYPE_FUNCTION) ? window.Node.prototype.getRootNode : null;
 
@@ -459,5 +460,100 @@ function setCssProp(style, prop, value, priority) {
         style.setProperty(kebab, value, priority || '');
     } else {
         style.removeProperty(kebab);
+    }
+}
+
+/**
+ * check whether a DOM node is connected to a document tree (immune to named-property clobbering)
+ * @param {any} node
+ * @returns {boolean}
+ */
+function isNodeConnected(node) {
+    return !node || readDomProp(node, NATIVE_IS_CONNECTED, 'isConnected') !== false;
+}
+
+/**
+ * check whether a null-prototype map object contains at least one enumerable key without allocating via Object.keys()
+ * @param {Record<string|number, any>} obj
+ * @returns {boolean}
+ */
+function hasAnyKey(obj) {
+    for (var k in obj) {
+        void k;
+        return true;
+    }
+    return false;
+}
+
+/**
+ * check whether a light-DOM node is distributed into any pre-queried `<slot>` element of a ShadowRoot target
+ * @param {ArrayLike<HTMLSlotElement>|null|undefined} slots
+ * @param {EventTarget|null|undefined} node
+ * @returns {boolean}
+ */
+function isSlottedInShadowTarget(slots, node) {
+    if (!node || !slots) {
+        return false;
+    }
+    for (var i = 0; i < slots.length; i++) {
+        if (typeof slots[i].assignedNodes === TYPE_FUNCTION) {
+            var assigned = slots[i].assignedNodes({flatten: true});
+            for (var j = 0; j < assigned.length; j++) {
+                if (hasParent(node, assigned[j])) {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+/** @type {WeakMap<object, Record<string, { orig: CssPropBackup, entries: Array<{ owner: object, val: string }> }>>|null} */
+var ELEMENT_STYLE_STACKS = typeof window.WeakMap === TYPE_FUNCTION ? new window.WeakMap() : null;
+
+/**
+ * push or pop an inline CSS property on a per-element ownership stack so multiple Managers restore cleanly out of order
+ * @param {EventTarget} element
+ * @param {CSSStyleDeclaration} style
+ * @param {string} prop
+ * @param {object} owner
+ * @param {string} value
+ * @param {CssPropBackup} [restoreFallback] omit to push `value`; pass saved backup tuple to pop `owner`
+ */
+function updateElementStyle(element, style, prop, owner, value, restoreFallback) {
+    var isPop = !!restoreFallback;
+    if (!ELEMENT_STYLE_STACKS) {
+        setCssProp(style, prop, isPop ? restoreFallback[0] : value, isPop ? restoreFallback[1] : undefined);
+        return;
+    }
+    var kebab = toKebabCase(prop);
+    var map = ELEMENT_STYLE_STACKS.get(element);
+    var stack = map && map[kebab];
+    if (!stack) {
+        if (isPop) {
+            setCssProp(style, prop, restoreFallback[0], restoreFallback[1]);
+            return;
+        }
+        if (!map) {
+            map = Object.create(null);
+            ELEMENT_STYLE_STACKS.set(element, map);
+        }
+        stack = map[kebab] = {orig: getCssProp(style, prop), entries: []};
+    }
+    var entries = stack.entries;
+    for (var i = entries.length - 1; i >= 0; i--) {
+        if (entries[i].owner === owner) {
+            entries.splice(i, 1);
+            break;
+        }
+    }
+    if (!isPop) {
+        entries.push({owner: owner, val: value});
+        setCssProp(style, prop, value);
+    } else if (entries.length) {
+        setCssProp(style, prop, entries[entries.length - 1].val);
+    } else {
+        setCssProp(style, prop, stack.orig[0], stack.orig[1]);
+        delete map[kebab];
     }
 }
