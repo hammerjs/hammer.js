@@ -49,19 +49,22 @@ describe('Fuzz (Tier 1): Synthetic PointerEvent, Legacy TouchEvent & Fake-Timer 
                 fc.boolean(),
                 (trace, useZeroPointers) => {
                     const mc = track(new Hammer(el));
-                    mc.get('pinch').set({ enable: true, pointers: useZeroPointers ? 0 : 2 });
-                    mc.get('rotate').set({ enable: true, pointers: useZeroPointers ? 0 : 2 });
-                    mc.get('quickscale').set({ enable: true });
-                    mc.get('pan').set({ direction: Hammer.DIRECTION_ALL, pointers: useZeroPointers ? 0 : 1 });
-                    mc.get('swipe').set({ direction: Hammer.DIRECTION_ALL });
-                    mc.get('tap').requireFailure('doubletap');
+                    try {
+                        mc.get('pinch').set({ enable: true, pointers: useZeroPointers ? 0 : 2 });
+                        mc.get('rotate').set({ enable: true, pointers: useZeroPointers ? 0 : 2 });
+                        mc.get('quickscale').set({ enable: true });
+                        mc.get('pan').set({ direction: Hammer.DIRECTION_ALL, pointers: useZeroPointers ? 0 : 1 });
+                        mc.get('swipe').set({ direction: Hammer.DIRECTION_ALL });
+                        mc.get('tap').requireFailure('doubletap');
 
-                    const oracle = attachOracle(mc);
-                    runSyntheticTrace(el, trace, { allowMalformed: true, autoFinish: true, settleMs: 420 });
-                    oracle.assertAll({ checkQuiescence: true });
+                        const oracle = attachOracle(mc);
+                        runSyntheticTrace(el, trace, { allowMalformed: true, autoFinish: true, settleMs: 420 });
+                        oracle.assertAll({ checkQuiescence: true });
 
-                    verifySyntheticSentinelRecovery(el, mc);
-                    mc.destroy();
+                        verifySyntheticSentinelRecovery(el, mc);
+                    } finally {
+                        mc.destroy();
+                    }
                 },
             ),
             fuzzOptions(80, { seedOffset: 10 }),
@@ -85,21 +88,24 @@ describe('Fuzz (Tier 1): Synthetic PointerEvent, Legacy TouchEvent & Fake-Timer 
         fc.assert(
             fc.property(arbLegacyDriver, ({ InputClass, trace }) => {
                 const mc = track(new Hammer(el, { inputClass: InputClass }));
-                mc.get('pinch').set({ enable: true });
-                mc.get('rotate').set({ enable: true });
-                mc.get('quickscale').set({ enable: true });
-                mc.get('pan').set({ direction: Hammer.DIRECTION_ALL });
-                mc.get('swipe').set({ direction: Hammer.DIRECTION_ALL });
-                mc.get('tap').requireFailure('doubletap');
+                try {
+                    mc.get('pinch').set({ enable: true });
+                    mc.get('rotate').set({ enable: true });
+                    mc.get('quickscale').set({ enable: true });
+                    mc.get('pan').set({ direction: Hammer.DIRECTION_ALL });
+                    mc.get('swipe').set({ direction: Hammer.DIRECTION_ALL });
+                    mc.get('tap').requireFailure('doubletap');
 
-                const oracle = attachOracle(mc);
-                runSyntheticTouchTrace(el, trace, {
-                    includeMouse: InputClass === Hammer.TouchMouseInput || InputClass === Hammer.MouseInput,
-                    autoFinish: true,
-                    settleMs: 420,
-                });
-                oracle.assertAll({ checkQuiescence: true });
-                mc.destroy();
+                    const oracle = attachOracle(mc);
+                    runSyntheticTouchTrace(el, trace, {
+                        includeMouse: InputClass === Hammer.TouchMouseInput || InputClass === Hammer.MouseInput,
+                        autoFinish: true,
+                        settleMs: 420,
+                    });
+                    oracle.assertAll({ checkQuiescence: true });
+                } finally {
+                    mc.destroy();
+                }
             }),
             fuzzOptions(80, { seedOffset: 25 }),
         );
@@ -115,18 +121,21 @@ describe('Fuzz (Tier 1): Synthetic PointerEvent, Legacy TouchEvent & Fake-Timer 
                         pointers: intent.pointers,
                     }]],
                 }));
-                const oracle = attachOracle(mc);
-                runSyntheticTrace(el, intent.actions, { autoFinish: true, settleMs: 420 });
-                oracle.assertAll({ checkQuiescence: true });
+                try {
+                    const oracle = attachOracle(mc);
+                    runSyntheticTrace(el, intent.actions, { autoFinish: true, settleMs: 420 });
+                    oracle.assertAll({ checkQuiescence: true });
 
-                const taps = oracle.ofType('tap');
-                if (intent.positive) {
-                    expect(taps).toHaveLength(1);
-                    expect(taps[0].snapshot.tapCount).toBe(intent.taps);
-                } else {
-                    expect(taps).toHaveLength(0);
+                    const taps = oracle.ofType('tap');
+                    if (intent.positive) {
+                        expect(taps).toHaveLength(1);
+                        expect(taps[0].snapshot.tapCount).toBe(intent.taps);
+                    } else {
+                        expect(taps).toHaveLength(0);
+                    }
+                } finally {
+                    mc.destroy();
                 }
-                mc.destroy();
             }),
             fuzzOptions(70, { seedOffset: 11 }),
         );
@@ -138,23 +147,26 @@ describe('Fuzz (Tier 1): Synthetic PointerEvent, Legacy TouchEvent & Fake-Timer 
                 const mc = track(new Hammer.Manager(el, {
                     recognizers: [[Hammer.Press, { time: intent.time }]],
                 }));
-                const oracle = attachOracle(mc);
-                runSyntheticTrace(el, intent.actions, { autoFinish: true, settleMs: intent.time + 120 });
-                oracle.assertAll({ checkQuiescence: true });
+                try {
+                    const oracle = attachOracle(mc);
+                    runSyntheticTrace(el, intent.actions, { autoFinish: true, settleMs: intent.time + 120 });
+                    oracle.assertAll({ checkQuiescence: true });
 
-                const pressEvs = oracle.ofType('press');
-                const pressUpEvs = oracle.ofType('pressup');
-                if (intent.outcome === 'pressup') {
-                    expect(pressEvs).toHaveLength(1);
-                    expect(pressUpEvs).toHaveLength(1);
-                } else if (intent.outcome === 'presscancel') {
-                    expect(pressEvs).toHaveLength(1);
-                    expect(pressUpEvs).toHaveLength(0);
-                } else {
-                    expect(pressEvs).toHaveLength(0);
-                    expect(pressUpEvs).toHaveLength(0);
+                    const pressEvs = oracle.ofType('press');
+                    const pressUpEvs = oracle.ofType('pressup');
+                    if (intent.outcome === 'pressup') {
+                        expect(pressEvs).toHaveLength(1);
+                        expect(pressUpEvs).toHaveLength(1);
+                    } else if (intent.outcome === 'presscancel') {
+                        expect(pressEvs).toHaveLength(1);
+                        expect(pressUpEvs).toHaveLength(0);
+                    } else {
+                        expect(pressEvs).toHaveLength(0);
+                        expect(pressUpEvs).toHaveLength(0);
+                    }
+                } finally {
+                    mc.destroy();
                 }
-                mc.destroy();
             }),
             fuzzOptions(70, { seedOffset: 12 }),
         );
@@ -167,32 +179,35 @@ describe('Fuzz (Tier 1): Synthetic PointerEvent, Legacy TouchEvent & Fake-Timer 
                 const mc = track(new Hammer.Manager(el, {
                     recognizers: [[Hammer.Pan, { direction: dirMask }]],
                 }));
-                const oracle = attachOracle(mc);
-                runSyntheticTrace(el, intent.actions, { autoFinish: true, settleMs: 60 });
-                oracle.assertAll({ checkQuiescence: true });
+                try {
+                    const oracle = attachOracle(mc);
+                    runSyntheticTrace(el, intent.actions, { autoFinish: true, settleMs: 60 });
+                    oracle.assertAll({ checkQuiescence: true });
 
-                const starts = oracle.ofType('panstart');
-                const ends = oracle.ofType('panend');
-                if (intent.positive) {
-                    expect(starts).toHaveLength(1);
-                    expect(ends).toHaveLength(1);
-                    expect(directionToName(starts[0].snapshot.direction)).toBe(intent.direction);
-                    const isHorizOnly = (dirMask & Hammer.DIRECTION_HORIZONTAL) && !(dirMask & Hammer.DIRECTION_VERTICAL);
-                    const isVertOnly = (dirMask & Hammer.DIRECTION_VERTICAL) && !(dirMask & Hammer.DIRECTION_HORIZONTAL);
-                    for (const rec of oracle.ofType('panmove').concat(oracle.ofType('pan'))) {
-                        if (isHorizOnly) {
-                            expect(rec.snapshot.direction & Hammer.DIRECTION_VERTICAL).toBe(0);
-                        } else if (isVertOnly) {
-                            expect(rec.snapshot.direction & Hammer.DIRECTION_HORIZONTAL).toBe(0);
+                    const starts = oracle.ofType('panstart');
+                    const ends = oracle.ofType('panend');
+                    if (intent.positive) {
+                        expect(starts).toHaveLength(1);
+                        expect(ends).toHaveLength(1);
+                        expect(directionToName(starts[0].snapshot.direction)).toBe(intent.direction);
+                        const isHorizOnly = (dirMask & Hammer.DIRECTION_HORIZONTAL) && !(dirMask & Hammer.DIRECTION_VERTICAL);
+                        const isVertOnly = (dirMask & Hammer.DIRECTION_VERTICAL) && !(dirMask & Hammer.DIRECTION_HORIZONTAL);
+                        for (const rec of oracle.ofType('panmove').concat(oracle.ofType('pan'))) {
+                            if (isHorizOnly) {
+                                expect(rec.snapshot.direction & Hammer.DIRECTION_VERTICAL).toBe(0);
+                            } else if (isVertOnly) {
+                                expect(rec.snapshot.direction & Hammer.DIRECTION_HORIZONTAL).toBe(0);
+                            }
                         }
+                        expect(Math.abs(ends[0].snapshot.deltaX - intent.expectedDeltaX)).toBeLessThan(2);
+                        expect(Math.abs(ends[0].snapshot.deltaY - intent.expectedDeltaY)).toBeLessThan(2);
+                    } else {
+                        expect(starts).toHaveLength(0);
+                        expect(ends).toHaveLength(0);
                     }
-                    expect(Math.abs(ends[0].snapshot.deltaX - intent.expectedDeltaX)).toBeLessThan(2);
-                    expect(Math.abs(ends[0].snapshot.deltaY - intent.expectedDeltaY)).toBeLessThan(2);
-                } else {
-                    expect(starts).toHaveLength(0);
-                    expect(ends).toHaveLength(0);
+                } finally {
+                    mc.destroy();
                 }
-                mc.destroy();
             }),
             fuzzOptions(70, { seedOffset: 13 }),
         );
@@ -205,18 +220,21 @@ describe('Fuzz (Tier 1): Synthetic PointerEvent, Legacy TouchEvent & Fake-Timer 
                 const mc = track(new Hammer.Manager(el, {
                     recognizers: [[Hammer.Swipe, { direction: dirMask }]],
                 }));
-                const oracle = attachOracle(mc);
-                runSyntheticTrace(el, intent.actions, { autoFinish: true, settleMs: 60 });
-                oracle.assertAll({ checkQuiescence: true });
+                try {
+                    const oracle = attachOracle(mc);
+                    runSyntheticTrace(el, intent.actions, { autoFinish: true, settleMs: 60 });
+                    oracle.assertAll({ checkQuiescence: true });
 
-                const swipes = oracle.ofType('swipe');
-                if (intent.positive) {
-                    expect(swipes).toHaveLength(1);
-                    expect(directionToName(swipes[0].snapshot.direction)).toBe(intent.direction);
-                } else {
-                    expect(swipes).toHaveLength(0);
+                    const swipes = oracle.ofType('swipe');
+                    if (intent.positive) {
+                        expect(swipes).toHaveLength(1);
+                        expect(directionToName(swipes[0].snapshot.direction)).toBe(intent.direction);
+                    } else {
+                        expect(swipes).toHaveLength(0);
+                    }
+                } finally {
+                    mc.destroy();
                 }
-                mc.destroy();
             }),
             fuzzOptions(70, { seedOffset: 14 }),
         );
@@ -228,18 +246,21 @@ describe('Fuzz (Tier 1): Synthetic PointerEvent, Legacy TouchEvent & Fake-Timer 
                 const mc = track(new Hammer.Manager(el, {
                     recognizers: [[Hammer.Pinch, { enable: true, threshold: 0.08 }]],
                 }));
-                const oracle = attachOracle(mc);
-                runSyntheticTrace(el, intent.actions, { autoFinish: true, settleMs: 40 });
-                oracle.assertAll({ checkQuiescence: true });
+                try {
+                    const oracle = attachOracle(mc);
+                    runSyntheticTrace(el, intent.actions, { autoFinish: true, settleMs: 40 });
+                    oracle.assertAll({ checkQuiescence: true });
 
-                const ends = oracle.ofType('pinchend');
-                if (intent.positive) {
-                    expect(ends.length).toBeGreaterThanOrEqual(1);
-                    expect(Math.abs(ends[0].snapshot.scale - intent.expectedScale)).toBeLessThan(0.25);
-                } else {
-                    expect(ends).toHaveLength(0);
+                    const ends = oracle.ofType('pinchend');
+                    if (intent.positive) {
+                        expect(ends.length).toBeGreaterThanOrEqual(1);
+                        expect(Math.abs(ends[0].snapshot.scale - intent.expectedScale)).toBeLessThan(0.25);
+                    } else {
+                        expect(ends).toHaveLength(0);
+                    }
+                } finally {
+                    mc.destroy();
                 }
-                mc.destroy();
             }),
             fuzzOptions(60, { seedOffset: 15 }),
         );
@@ -249,19 +270,22 @@ describe('Fuzz (Tier 1): Synthetic PointerEvent, Legacy TouchEvent & Fake-Timer 
                 const mc = track(new Hammer.Manager(el, {
                     recognizers: [[Hammer.Rotate, { enable: true, threshold: 5 }]],
                 }));
-                const oracle = attachOracle(mc);
-                runSyntheticTrace(el, intent.actions, { autoFinish: true, settleMs: 40 });
-                oracle.assertAll({ checkQuiescence: true });
+                try {
+                    const oracle = attachOracle(mc);
+                    runSyntheticTrace(el, intent.actions, { autoFinish: true, settleMs: 40 });
+                    oracle.assertAll({ checkQuiescence: true });
 
-                const ends = oracle.ofType('rotateend');
-                if (intent.positive) {
-                    expect(ends.length).toBeGreaterThanOrEqual(1);
-                    expect(Math.sign(ends[0].snapshot.rotation)).toBe(Math.sign(intent.expectedDegrees));
-                    expect(Math.abs(ends[0].snapshot.rotation - intent.expectedDegrees)).toBeLessThan(20);
-                } else {
-                    expect(ends).toHaveLength(0);
+                    const ends = oracle.ofType('rotateend');
+                    if (intent.positive) {
+                        expect(ends.length).toBeGreaterThanOrEqual(1);
+                        expect(Math.sign(ends[0].snapshot.rotation)).toBe(Math.sign(intent.expectedDegrees));
+                        expect(Math.abs(ends[0].snapshot.rotation - intent.expectedDegrees)).toBeLessThan(20);
+                    } else {
+                        expect(ends).toHaveLength(0);
+                    }
+                } finally {
+                    mc.destroy();
                 }
-                mc.destroy();
             }),
             fuzzOptions(60, { seedOffset: 16 }),
         );
@@ -274,19 +298,22 @@ describe('Fuzz (Tier 1): Synthetic PointerEvent, Legacy TouchEvent & Fake-Timer 
                 pan.recognizeWith([pinch, rotate]);
                 pinch.recognizeWith(rotate);
                 const mc = track(new Hammer.Manager(el));
-                mc.add([pan, pinch, rotate]);
+                try {
+                    mc.add([pan, pinch, rotate]);
 
-                const oracle = attachOracle(mc);
-                runSyntheticTrace(el, intent.actions, { autoFinish: true, settleMs: 60 });
-                oracle.assertAll({ checkQuiescence: true });
-                // Continuous 3->2 rebase must complete single pinch/rotate lifecycle without spurious cancel/restart
-                expect(oracle.ofType('pinchcancel')).toHaveLength(0);
-                expect(oracle.ofType('rotatecancel')).toHaveLength(0);
-                expect(oracle.ofType('pinchstart').length).toBeLessThanOrEqual(1);
-                expect(oracle.ofType('rotatestart').length).toBeLessThanOrEqual(1);
-                expect(oracle.ofType('pinchend')).toHaveLength(oracle.ofType('pinchstart').length);
-                expect(oracle.ofType('rotateend')).toHaveLength(oracle.ofType('rotatestart').length);
-                mc.destroy();
+                    const oracle = attachOracle(mc);
+                    runSyntheticTrace(el, intent.actions, { autoFinish: true, settleMs: 60 });
+                    oracle.assertAll({ checkQuiescence: true });
+                    // Continuous 3->2 rebase must complete single pinch/rotate lifecycle without spurious cancel/restart
+                    expect(oracle.ofType('pinchcancel')).toHaveLength(0);
+                    expect(oracle.ofType('rotatecancel')).toHaveLength(0);
+                    expect(oracle.ofType('pinchstart').length).toBeLessThanOrEqual(1);
+                    expect(oracle.ofType('rotatestart').length).toBeLessThanOrEqual(1);
+                    expect(oracle.ofType('pinchend')).toHaveLength(oracle.ofType('pinchstart').length);
+                    expect(oracle.ofType('rotateend')).toHaveLength(oracle.ofType('rotatestart').length);
+                } finally {
+                    mc.destroy();
+                }
             }),
             fuzzOptions(50, { seedOffset: 22 }),
         );
@@ -370,12 +397,15 @@ describe('Fuzz (Tier 1): Synthetic PointerEvent, Legacy TouchEvent & Fake-Timer 
                     if (edges.pressReqPan) { press.requireFailure(pan); }
 
                     const mc = track(new Hammer.Manager(el));
-                    mc.add([rotate, pinch, swipe, pan, doubletap, tap, press]);
-                    const oracle = attachOracle(mc);
+                    try {
+                        mc.add([rotate, pinch, swipe, pan, doubletap, tap, press]);
+                        const oracle = attachOracle(mc);
 
-                    runSyntheticTrace(el, trace, { autoFinish: true, settleMs: 420 });
-                    oracle.assertAll({ checkQuiescence: true });
-                    mc.destroy();
+                        runSyntheticTrace(el, trace, { autoFinish: true, settleMs: 420 });
+                        oracle.assertAll({ checkQuiescence: true });
+                    } finally {
+                        mc.destroy();
+                    }
                 },
             ),
             fuzzOptions(60, { seedOffset: 23 }),
@@ -388,15 +418,18 @@ describe('Fuzz (Tier 1): Synthetic PointerEvent, Legacy TouchEvent & Fake-Timer 
                     const child = createHitArea(el, { width: '200px', height: '200px' });
                     const parentMc = track(new Hammer(el));
                     const childMc = track(new Hammer(child));
-                    const parentOracle = attachOracle(parentMc);
-                    const childOracle = attachOracle(childMc);
+                    try {
+                        const parentOracle = attachOracle(parentMc);
+                        const childOracle = attachOracle(childMc);
 
-                    runSyntheticTrace(child, trace, { autoFinish: true, settleMs: 420 });
-                    parentOracle.assertAll({ checkQuiescence: true });
-                    childOracle.assertAll({ checkQuiescence: true });
-                    childMc.destroy();
-                    parentMc.destroy();
-                    child.remove();
+                        runSyntheticTrace(child, trace, { autoFinish: true, settleMs: 420 });
+                        parentOracle.assertAll({ checkQuiescence: true });
+                        childOracle.assertAll({ checkQuiescence: true });
+                    } finally {
+                        childMc.destroy();
+                        parentMc.destroy();
+                        child.remove();
+                    }
                 },
             ),
             fuzzOptions(40, { seedOffset: 24 }),

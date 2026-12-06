@@ -308,6 +308,7 @@ export async function waitUntilQuiescent(mc, maxMs = 260) {
         isActiveState(r.state) ||
         r.state === Hammer.STATE_PENDING ||
         Boolean(r._timer) ||
+        Boolean(r._primeTimer) ||
         (r instanceof Hammer.QuickScale && !r.getTouchAction().includes('manipulation'))
     ));
     const deadline = performance.now() + maxMs;

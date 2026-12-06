@@ -171,7 +171,7 @@ export async function simulateHold(elements, opts = {}) {
 
 export async function simulateDoubleTap(elements, opts = {}) {
     const pos = opts.pos ?? [10, 10];
-    const pos2 = opts.pos2 ?? [11, 11];
+    const pos2 = opts.pos2 ?? [pos[0] + 1, pos[1] + 1];
     const duration = opts.duration ?? 50;
     const interval = opts.interval ?? 100;
     await simulateHold(elements, { pos, duration, settleMs: 0 });

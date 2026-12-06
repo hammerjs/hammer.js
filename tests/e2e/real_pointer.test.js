@@ -749,7 +749,7 @@ describe('Real browser-trusted Pointer & Touch E2E', () => {
             penMgr.on('tap panstart panmove panend', (ev) => penEvents.push({ ...summarize(ev), srcType: ev.srcEvent.type }));
 
             // Non-pen mouse drag must be rejected when pointerTypes is ['pen']
-            await realMouseDrag(penBox, { from: { x: 40, y: 90 }, to: { x: 140, y: 90 }, steps: 4, stepMs: 10 });
+            await realMouseDrag(penBox, { from: [40, 90], to: [140, 90], steps: 4, stepMs: 10 });
             expect(penEvents, 'mouse drag ignored by pointerTypes: ["pen"]').toEqual([]);
 
             await realPenSequence(penBox, [

@@ -249,29 +249,34 @@ export const realInputBatch = async (ctx, steps) => {
     const cdp = await getCachedCdpSession(ctx, hasTouch);
 
     for (const step of steps) {
+        const tsOpt = step.timestamp !== undefined ? { timestamp: step.timestamp } : {};
         switch (step.type) {
             case 'touchStart':
                 await cdp.send('Input.dispatchTouchEvent', {
                     type: 'touchStart',
                     touchPoints: mapTouchPoints(step.points, offset),
+                    ...tsOpt,
                 });
                 break;
             case 'touchMove':
                 await cdp.send('Input.dispatchTouchEvent', {
                     type: 'touchMove',
                     touchPoints: mapTouchPoints(step.points, offset),
+                    ...tsOpt,
                 });
                 break;
             case 'touchEnd':
                 await cdp.send('Input.dispatchTouchEvent', {
                     type: 'touchEnd',
                     touchPoints: mapTouchPoints(step.points, offset),
+                    ...tsOpt,
                 });
                 break;
             case 'touchCancel':
                 await cdp.send('Input.dispatchTouchEvent', {
                     type: 'touchCancel',
                     touchPoints: [],
+                    ...tsOpt,
                 });
                 break;
             case 'penDown':
@@ -292,6 +297,7 @@ export const realInputBatch = async (ctx, steps) => {
                         tiltY: step.tiltY ?? 0,
                     } : {}),
                     pointerType: 'pen',
+                    ...tsOpt,
                 });
                 break;
             case 'mouseDown':
@@ -307,6 +313,7 @@ export const realInputBatch = async (ctx, steps) => {
                     buttons: step.buttons ?? (step.type === 'mouseUp' ? 0 : 1),
                     clickCount: step.type === 'mouseMove' ? 0 : 1,
                     pointerType: 'mouse',
+                    ...tsOpt,
                 });
                 break;
             case 'wait':

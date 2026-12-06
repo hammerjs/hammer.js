@@ -96,34 +96,52 @@
             simType.value = defaultSim;
             Simulator.setType(defaultSim);
 
-            var mc = ctx.createHammer(el, { touchAction: 'none' });
-            mc.get('pan').set({ direction: Hammer.DIRECTION_ALL });
-            mc.get('swipe').set({ direction: Hammer.DIRECTION_ALL });
-            mc.get('pinch').set({ enable: true, threshold: 0.1 });
-            mc.get('rotate').set({ enable: true });
-
-            mc.on('hammer.input', function(ev) {
-                if (ev.isFinal) {
-                    overlay.clear();
-                } else {
-                    overlay.draw({ pointers: ev.pointers, center: ev.center });
-                }
-            });
-
+            var mc = null;
             var observedForStep = [];
-            mc.on('swipe panstart panend press pressup pinchstart pinchend rotatestart rotateend tap doubletap', function(ev) {
-                observedForStep.push(ev.type);
-                log.textContent = JSON.stringify(ctx.serializeEvent(ev), null, 2);
-                var row = h('div', { className: 'event-row' }, [
-                    h('span', { className: 'event-tag ' + ManualHarness.tagClass(ev.type), text: ev.type }),
-                    h('span', { className: 'event-meta', text: 'ptr=' + ev.pointerType + ' s=' + ev.scale.toFixed(2) + ' r=' + Math.round(ev.rotation) + '°' }),
-                    h('span', { className: 'event-time', text: Math.round(ev.deltaTime) + 'ms' })
-                ]);
-                stream.insertBefore(row, stream.firstChild);
-                while (stream.children.length > 60) {
-                    stream.removeChild(stream.lastChild);
+
+            function mountManager() {
+                if (mc) {
+                    mc.destroy();
+                    overlay.clear();
                 }
-            });
+                var opts = { touchAction: 'none' };
+                if (ctx.driver === 'auto') {
+                    if (simType.value === 'touch') {
+                        opts.inputClass = Hammer.TouchInput;
+                    } else if (simType.value === 'pointer' && window.PointerEvent) {
+                        opts.inputClass = Hammer.PointerEventInput;
+                    }
+                }
+                mc = ctx.createHammer(el, opts);
+                mc.get('pan').set({ direction: Hammer.DIRECTION_ALL });
+                mc.get('swipe').set({ direction: Hammer.DIRECTION_ALL });
+                mc.get('pinch').set({ enable: true, threshold: 0.1 });
+                mc.get('rotate').set({ enable: true });
+
+                mc.on('hammer.input', function(ev) {
+                    if (ev.isFinal) {
+                        overlay.clear();
+                    } else {
+                        overlay.draw({ pointers: ev.pointers, center: ev.center });
+                    }
+                });
+
+                mc.on('swipe panstart panend press pressup pinchstart pinchend rotatestart rotateend tap doubletap', function(ev) {
+                    observedForStep.push(ev.type);
+                    log.textContent = JSON.stringify(ctx.serializeEvent(ev), null, 2);
+                    var row = h('div', { className: 'event-row' }, [
+                        h('span', { className: 'event-tag ' + ManualHarness.tagClass(ev.type), text: ev.type }),
+                        h('span', { className: 'event-meta', text: 'ptr=' + ev.pointerType + ' s=' + ev.scale.toFixed(2) + ' r=' + Math.round(ev.rotation) + '°' }),
+                        h('span', { className: 'event-time', text: Math.round(ev.deltaTime) + 'ms' })
+                    ]);
+                    stream.insertBefore(row, stream.firstChild);
+                    while (stream.children.length > 60) {
+                        stream.removeChild(stream.lastChild);
+                    }
+                });
+            }
+
+            mountManager();
 
             function rand(min, max) { return Math.random() * (max - min) + min; }
             function buildOpts(name) {
@@ -203,6 +221,7 @@
             simType.addEventListener('change', function() {
                 if (Simulator.events[simType.value]) {
                     Simulator.setType(simType.value);
+                    mountManager();
                 }
             });
 

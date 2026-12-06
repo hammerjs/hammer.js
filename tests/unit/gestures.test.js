@@ -40,8 +40,8 @@ describe('Gesture recognition', () => {
     });
 
     afterEach(() => {
-        vi.useRealTimers();
         hammer?.destroy();
+        vi.useRealTimers();
         events = null;
     });
 

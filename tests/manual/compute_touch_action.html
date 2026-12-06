@@ -163,16 +163,15 @@
                     recognizers: recognizers
                 });
 
-                var perRec = mc.recognizers.map(function(r) {
-                    return r.options.event + ' → [' + (r.getTouchAction() || []).join(', ') + ']';
-                });
-
                 function refresh() {
+                    var perRec = mc.recognizers.map(function(r) {
+                        return r.options.event + ' → [' + (r.getTouchAction() || []).join(', ') + ']';
+                    });
                     var info = ctx.touchActionInfo(mc);
                     document.getElementById('oActions').textContent = info.actions || '""';
                     document.getElementById('oInline').textContent = info.inlineValue || '""';
                     document.getElementById('oNative').textContent = String(info.appliedNative);
-                    document.getElementById('oFlags').textContent = info.flags + ' (0b' + info.flags.toString(2).padStart(4, '0') + ')';
+                    document.getElementById('oFlags').textContent = info.flags + ' (0b' + info.flags.toString(2).padStart(6, '0') + ')';
                     document.getElementById('oPassive').textContent = info.passive;
                     document.getElementById('oFallback').textContent = String(info.fallback);
                     document.getElementById('oRaw').textContent =

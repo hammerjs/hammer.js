@@ -218,9 +218,19 @@
                     }
 
                     if (pinchActive && prevPtrCount >= 3 && remaining === 2 && (ev.eventType & Hammer.INPUT_END)) {
-                        pLiftoff.className = 'pill ok';
-                        pLiftoff.textContent = '3→2 liftoff: stayed active!';
-                        pushLog('liftoff', '3→2 partial liftoff while pinch remained active');
+                        var currentMc = dialMc;
+                        setTimeout(function() {
+                            if (dialMc !== currentMc) { return; }
+                            if (pinchActive) {
+                                pLiftoff.className = 'pill ok';
+                                pLiftoff.textContent = '3→2 liftoff: stayed active!';
+                                pushLog('liftoff', '3→2 partial liftoff while pinch remained active');
+                            } else {
+                                pLiftoff.className = 'pill bad';
+                                pLiftoff.textContent = '3→2 liftoff: pinch ended';
+                                pushLog('liftoff', '3→2 partial liftoff ended/cancelled pinch');
+                            }
+                        }, 0);
                     }
                     prevPtrCount = remaining;
 

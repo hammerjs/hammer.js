@@ -136,7 +136,11 @@ describe.runIf(isChromium())('Fuzz (Tier 2): Real Chromium CDP Multi-Touch, Pen/
                 track(mc);
                 const oracle = attachOracle(mc, { requireTrusted: true });
                 try {
-                    await runCdpTrace(box, scenario.intent.actions, { clampToElement: true, settleMs: 25 });
+                    await runCdpTrace(box, scenario.intent.actions, {
+                        clampToElement: true,
+                        settleMs: 25,
+                        deterministicTimestamps: scenario.kind === 'swipe',
+                    });
                     await waitUntilQuiescent(mc, 340);
                     oracle.assertAll({ checkQuiescence: true });
 

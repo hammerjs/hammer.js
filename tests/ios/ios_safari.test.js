@@ -836,6 +836,33 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
                 await dispatchTrace(stage.rect, scenario.intent.actions, { minMoveDurationMs: 12, settleMs: 40 });
                 const res = await collectEvents(scenario.kind === 'quickscale' ? IOS_INTER_SEGMENT_INTERVAL + 500 : 420);
                 expect(res.violations).toEqual([]);
+                expect(res.rawPointerCount).toBeGreaterThan(0);
+                if (scenario.kind === 'pan') {
+                    const starts = res.events.filter((e) => e.type === 'panstart');
+                    if (scenario.intent.positive) {
+                        expect(starts).toHaveLength(1);
+                    } else {
+                        expect(starts).toHaveLength(0);
+                    }
+                } else if (scenario.kind === 'pinch') {
+                    const starts = res.events.filter((e) => e.type === 'pinchstart');
+                    if (scenario.intent.positive) {
+                        expect(starts).toHaveLength(1);
+                    } else {
+                        expect(starts).toHaveLength(0);
+                    }
+                } else if (scenario.kind === 'rotate') {
+                    const starts = res.events.filter((e) => e.type === 'rotatestart');
+                    if (scenario.intent.positive) {
+                        expect(starts).toHaveLength(1);
+                    } else {
+                        expect(starts).toHaveLength(0);
+                    }
+                } else if (scenario.kind === 'tap' && !scenario.intent.positive) {
+                    expect(res.events.filter((e) => e.type === 'tap')).toHaveLength(0);
+                } else if (scenario.kind === 'swipe' && !scenario.intent.positive) {
+                    expect(res.events.filter((e) => e.type === 'swipe')).toHaveLength(0);
+                }
             }),
             { numRuns: FUZZ_RUNS, ...(FUZZ_SEED !== null ? { seed: FUZZ_SEED } : {}) },
         );

@@ -549,7 +549,26 @@ export function compileToCdpSteps(el, actions, opts) {
 * Compile and execute a `TraceAction[]` through real Chromium CDP (`commands.realInputBatch`).
 */
 export async function runCdpTrace(el, actions, opts) {
-    const steps = compileToCdpSteps(el, actions, opts);
+    let steps = compileToCdpSteps(el, actions, opts);
+    if (opts?.deterministicTimestamps && steps.length > 0) {
+        const settleMs = opts.settleMs ?? 0;
+        const baseSec = Date.now() / 1000;
+        let elapsedMs = 0;
+        const stamped = [];
+        for (let i = 0; i < steps.length; i++) {
+            const step = steps[i];
+            if (step.type === 'wait') {
+                elapsedMs += step.ms;
+                // Keep trailing settle wait so async DOM/observer callbacks flush cleanly.
+                if (settleMs > 0 && i === steps.length - 1) {
+                    stamped.push(step);
+                }
+            } else {
+                stamped.push({ ...step, timestamp: baseSec + elapsedMs / 1000 });
+            }
+        }
+        steps = stamped;
+    }
     if (steps.length > 0) {
         await commands.realInputBatch(steps);
     }

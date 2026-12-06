@@ -210,7 +210,8 @@
                 runHold(element, {pos: [10, 10], duration: 50}, options, done);
             },
             doubleTap(element, options, done) {
-                const opts = {pos: [10, 10], pos2: [11, 11], duration: 50, interval: 100, ...options};
+                const pos = options?.pos ?? [10, 10];
+                const opts = {pos, pos2: [pos[0] + 1, pos[1] + 1], duration: 50, interval: 100, ...options};
                 runHold(element, {pos: opts.pos, duration: opts.duration}, opts, () => {
                     setTimeout(() => {
                         runHold(element, {pos: opts.pos2, duration: opts.duration}, {...opts, pos: opts.pos2}, done);

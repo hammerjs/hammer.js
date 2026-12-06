@@ -133,9 +133,10 @@ describe('Recognizer & AttrRecognizer', function() {
             ]
         });
 
-        manager.on('panstart pan panright swiperight swipe', function(ev) {
+        var stopOnFinalOnly = false;
+        manager.on('panstart pan panright panend swiperight swipe', function(ev) {
             events.push(ev.type);
-            if (ev.type === stopOn) {
+            if (ev.type === stopOn && (!stopOnFinalOnly || ev.isFinal)) {
                 manager.stop(true);
             }
         });
@@ -154,13 +155,15 @@ describe('Recognizer & AttrRecognizer', function() {
         utils.feedPoint(manager, $H.INPUT_END, 30, 10, {target: el, timeStamp: 130});
         expect(events, 'stops emitting panright after stop(true) in base pan').toEqual(['panstart', 'pan']);
 
-        // 3. Abort inside panright (suppresses trailing panend on same emit cycle)
+        // 3. Abort inside panright on INPUT_END (suppresses trailing panend on same emit cycle)
         events = [];
         stopOn = 'panright';
+        stopOnFinalOnly = true;
         utils.feedPoint(manager, $H.INPUT_START, 10, 10, {target: el, timeStamp: 210});
         utils.feedPoint(manager, $H.INPUT_MOVE, 30, 10, {target: el, timeStamp: 220});
-        utils.feedPoint(manager, $H.INPUT_END, 30, 10, {target: el, timeStamp: 230});
-        expect(events, 'stops session cleanly after stop(true) in panright').toEqual(['panstart', 'pan', 'panright']);
+        utils.feedPoint(manager, $H.INPUT_END, 40, 10, {target: el, timeStamp: 230});
+        stopOnFinalOnly = false;
+        expect(events, 'suppresses trailing panend after stop(true) in final panright').toEqual(['panstart', 'pan', 'panright', 'pan', 'panright']);
 
         // 4. Abort inside swiperight via real 1-frame flick (no private state mutation)
         events = [];
