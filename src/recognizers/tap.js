@@ -19,6 +19,8 @@ function TapRecognizer() {
     this._timer = null;
     this._input = null;
     this.count = 0;
+    this._moved = false;
+    this._matched = false;
 }
 
 inherit(TapRecognizer, Recognizer, {
@@ -42,10 +44,30 @@ inherit(TapRecognizer, Recognizer, {
 
     process: function(input) {
         var options = this.options;
+        var reqPointers = options.pointers;
 
-        var validPointers = input.pointers.length === options.pointers;
-        var validMovement = input.distance < options.threshold;
+        if (input.isFirst || (input.eventType === INPUT_START &&
+            (!input.changedPointers || input.pointers.length === input.changedPointers.length))) {
+            this._moved = false;
+            this._matched = false;
+        }
+
+        var maxDist = (this.manager && this.manager.session.maxDistance) || 0;
+        var validPointers = reqPointers === 0
+            ? !!input.isFinal
+            : (input.pointers.length === reqPointers && (input.maxPointers === undefined || input.maxPointers === reqPointers));
+        var validMovement = input.distance < options.threshold && maxDist < options.threshold;
         var validTouchTime = input.deltaTime < options.time;
+
+        // Trailing finger move/liftoff after a multi-pointer tap already matched
+        if (reqPointers > 1 && (input.eventType & (INPUT_MOVE | INPUT_END)) &&
+            input.pointers.length < reqPointers && input.maxPointers === reqPointers) {
+            if (validTouchTime && validMovement) {
+                return this.state === STATE_BEGAN ? STATE_BEGAN : STATE_FAILED;
+            }
+            this.reset();
+            return STATE_FAILED;
+        }
 
         this.reset();
 
@@ -55,16 +77,20 @@ inherit(TapRecognizer, Recognizer, {
 
         // we only allow little movement
         // and we've reached an end event, so a tap is possible
-        if (validMovement && validTouchTime && validPointers) {
+        if (validMovement && validTouchTime && validPointers && !this._moved && !this._matched) {
             if (input.eventType != INPUT_END) {
                 return this.failTimeout();
             }
 
-            var validInterval = this.pTime ? (input.timeStamp - this.pTime < options.interval) : true;
+            var elapsed = this.pTime !== false ? (input.timeStamp - this.pTime) : 0;
+            var validInterval = this.pTime === false || (elapsed >= 0 && elapsed < options.interval);
             var validMultiTap = !this.pCenter || getDistance(this.pCenter, input.center) < options.posThreshold;
 
             this.pTime = input.timeStamp;
-            this.pCenter = input.center;
+            this.pCenter = input.center ? {x: input.center.x, y: input.center.y} : false;
+            if (reqPointers > 1 && !input.isFinal) {
+                this._matched = true;
+            }
 
             if (!validMultiTap || !validInterval) {
                 this.count = 1;
@@ -72,7 +98,7 @@ inherit(TapRecognizer, Recognizer, {
                 this.count += 1;
             }
 
-            this._input = input;
+            this._input = cloneInputData(input);
 
             // if tap count matches we have recognized it,
             // else it has began recognizing...
@@ -83,30 +109,36 @@ inherit(TapRecognizer, Recognizer, {
                 if (!this.hasRequireFailures()) {
                     return STATE_RECOGNIZED;
                 } else {
-                    this._timer = setTimeoutContext(function() {
-                        this.state = STATE_RECOGNIZED;
-                        this.tryEmit();
-                    }, options.interval, this);
+                    scheduleRecognize(this, options.interval);
                     return STATE_BEGAN;
                 }
             }
+        } else if (!validMovement) {
+            this._moved = true;
         }
         return STATE_FAILED;
     },
 
     failTimeout: function() {
+        var expectedManager = this.manager;
+        var expectedSession = expectedManager && expectedManager.session;
         this._timer = setTimeoutContext(function() {
-            this.state = STATE_FAILED;
+            this._timer = null;
+            if (!expectedManager || isSamePendingSession(this, expectedManager, expectedSession)) {
+                this.state = STATE_FAILED;
+            }
         }, this.options.interval, this);
         return STATE_FAILED;
     },
 
     reset: function() {
         clearTimeout(this._timer);
+        this._timer = null;
+        this._input = null;
     },
 
     emit: function() {
-        if (this.state == STATE_RECOGNIZED) {
+        if (this.state == STATE_RECOGNIZED && this.manager && this._input) {
             this._input.tapCount = this.count;
             this.manager.emit(this.options.event, this._input);
         }

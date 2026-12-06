@@ -70,14 +70,14 @@ module.exports = function(grunt) {
 
     grunt.registerTask('string-replace', 'Replace {{PKG_VERSION}} in hammer.js', function() {
         var pkg = grunt.config('pkg');
-        var content = grunt.file.read('hammer.js');
+        var content = grunt.file.read('hammer.js').replace(/\r\n/g, '\n');
         grunt.file.write('hammer.js', content.replace(/\{\{PKG_VERSION\}\}/g, pkg.version));
     });
 
     grunt.registerTask('build-test', 'Build tests/build.js exposing internal symbols on window.$H', function() {
         var files = grunt.file.expand(srcCore);
         var body = files.map(function(filepath) {
-            return grunt.file.read(filepath);
+            return grunt.file.read(filepath).replace(/\r\n/g, '\n');
         }).join('\n');
 
         var names = {};

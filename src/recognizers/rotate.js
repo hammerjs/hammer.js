@@ -19,12 +19,14 @@ inherit(RotateRecognizer, AttrRecognizer, {
         pointers: 2
     },
 
+    _minPointers: 2,
+
     getTouchAction: function() {
         return [TOUCH_ACTION_NONE];
     },
 
     attrTest: function(input) {
-        return this._super.attrTest.call(this, input) &&
+        return AttrRecognizer.prototype.attrTest.call(this, input) &&
             (Math.abs(input.rotation) > this.options.threshold || this.state & STATE_BEGAN);
     }
 });

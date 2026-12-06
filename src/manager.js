@@ -9,17 +9,24 @@ var FORCED_STOP = 2;
  */
 function Manager(element, options) {
     this.options = assign({}, Hammer.defaults, options || {});
+    if (this.options.touchAction === undefined) {
+        this.options.touchAction = Hammer.defaults.touchAction;
+    }
 
     this.options.inputTarget = this.options.inputTarget || element;
 
-    this.handlers = {};
+    this.handlers = Object.create(null);
     this.session = {};
     this.recognizers = [];
-    this.oldCssProps = {};
+    this.oldCssProps = Object.create(null);
 
     this.element = element;
-    this.input = createInputInstance(this);
+    this.input = null;
     this.touchAction = new TouchAction(this, this.options.touchAction);
+    this._wasDisabled = this.touchAction._disabled;
+    if (this.element) {
+        this.input = createInputInstance(this);
+    }
 
     toggleCssProps(this, true);
 
@@ -39,30 +46,47 @@ Manager.prototype = {
      * @returns {Manager}
      */
     set: function(options) {
-        if (options.cssProps) {
-            this.element && toggleCssProps(this, false);
+        if (!this.element || !options) {
+            return this;
+        }
+        var hasCssProps = hasOwn.call(options, 'cssProps') && options.cssProps !== undefined;
+        if (hasCssProps) {
+            toggleCssProps(this, false);
         }
         assign(this.options, options);
+        var hasTouchAction = hasOwn.call(options, 'touchAction');
+        if (hasTouchAction && this.options.touchAction === undefined) {
+            this.options.touchAction = Hammer.defaults.touchAction;
+        }
+        var hasInputTarget = hasOwn.call(options, 'inputTarget') && options.inputTarget !== undefined;
+        if (hasInputTarget) {
+            this.options.inputTarget = options.inputTarget || this.element;
+        }
 
         // Options that need a little more setup
-        if (options.cssProps) {
-            this.element && toggleCssProps(this, true);
+        if (hasCssProps && this.element) {
+            toggleCssProps(this, true);
         }
-        if (options.touchAction) {
-            this.touchAction.update();
-        }
-        if (options.inputTarget) {
+        if (hasInputTarget && this.input) {
             // Clean up existing event listeners and reinitialize
             this.input.destroy();
-            this.input.target = options.inputTarget;
+            this.input.target = this.options.inputTarget;
             this.input.init();
         }
-        if (options.enable !== undefined && !boolOrFn(this.options.enable, [this])) {
-            this.stop(true);
-            each(this.recognizers, function(recognizer) {
-                recognizer.reset();
-                recognizer.state = STATE_POSSIBLE;
-            });
+        if (hasOwn.call(options, 'enable') && options.enable !== undefined) {
+            var enabled = !!boolOrFn(this.options.enable, [this]);
+            if (!this.element) {
+                return this;
+            }
+            this._wasDisabled = !enabled;
+            if (!enabled) {
+                this.stop(true, false);
+                this.input && this.input.reset();
+            } else {
+                this.touchAction.update(true);
+            }
+        } else if (hasTouchAction) {
+            this.touchAction.update();
         }
         return this;
     },
@@ -72,9 +96,17 @@ Manager.prototype = {
      * This session will be discarded, when a new [input]start event is fired.
      * When forced, the recognizer cycle is stopped immediately.
      * @param {Boolean} [force]
+     * @param {Boolean|null} [_taMode]
      */
-    stop: function(force) {
+    stop: function(force, _taMode) {
         this.session.stopped = force ? FORCED_STOP : STOP;
+        if (force) {
+            this.session.prevented = false;
+            resetRecognizers(this);
+        }
+        if (_taMode !== undefined && _taMode !== null && this.touchAction && this.element) {
+            this.touchAction.update(_taMode);
+        }
     },
 
     /**
@@ -89,47 +121,59 @@ Manager.prototype = {
             return;
         }
 
-        // run the touch-action polyfill
-        this.touchAction.preventDefaults(inputData);
+        var completed = false;
+        try {
+            // run the touch-action polyfill
+            this.touchAction.preventDefaults(inputData);
 
-        var recognizer;
-        var recognizers = this.recognizers;
+            var recognizer;
+            var recognizers = this.recognizers;
 
-        // this holds the recognizer that is being recognized.
-        // so the recognizer's state needs to be BEGAN, CHANGED, ENDED or RECOGNIZED
-        // if no recognizer is detecting a thing, it is set to `null`
-        var curRecognizer = session.curRecognizer;
+            // this holds the recognizer that is being recognized.
+            // so the recognizer's state needs to be BEGAN, CHANGED, ENDED or RECOGNIZED
+            // if no recognizer is detecting a thing, it is set to `null`
+            var curRecognizer = session.curRecognizer;
 
-        // reset when the last recognizer is recognized
-        // or when we're in a new session
-        if (!curRecognizer || (curRecognizer && curRecognizer.state & STATE_RECOGNIZED)) {
-            curRecognizer = session.curRecognizer = null;
-        }
-
-        var i = 0;
-        while (i < recognizers.length) {
-            recognizer = recognizers[i];
-
-            // find out if we are allowed try to recognize the input for this one.
-            // 1.   allow if the session is NOT forced stopped (see the .stop() method)
-            // 2.   allow if we still haven't recognized a gesture in this session, or the this recognizer is the one
-            //      that is being recognized.
-            // 3.   allow if the recognizer is allowed to run simultaneous with the current recognized recognizer.
-            //      this can be setup with the `recognizeWith()` method on the recognizer.
-            if (session.stopped !== FORCED_STOP && ( // 1
-                    !curRecognizer || recognizer == curRecognizer || // 2
-                    recognizer.canRecognizeWith(curRecognizer))) { // 3
-                recognizer.recognize(inputData);
-            } else {
-                recognizer.reset();
+            // reset when the last recognizer is recognized
+            // or when we're in a new session
+            if (!curRecognizer || (curRecognizer && curRecognizer.state & STATE_RECOGNIZED)) {
+                curRecognizer = session.curRecognizer = null;
             }
 
-            // if the recognizer has been recognizing the input as a valid gesture, we want to store this one as the
-            // current active recognizer. but only if we don't already have an active recognizer
-            if (!curRecognizer && recognizer.state & (STATE_BEGAN | STATE_CHANGED | STATE_ENDED)) {
-                curRecognizer = session.curRecognizer = recognizer;
+            var i = 0;
+            while (i < recognizers.length) {
+                if (!this.element || this.session !== session) {
+                    break;
+                }
+                recognizer = recognizers[i];
+
+                // find out if we are allowed try to recognize the input for this one.
+                // 1.   allow if the session is NOT forced stopped (see the .stop() method)
+                // 2.   allow if we still haven't recognized a gesture in this session, or the this recognizer is the one
+                //      that is being recognized.
+                // 3.   allow if the recognizer is allowed to run simultaneous with the current recognized recognizer.
+                //      this can be setup with the `recognizeWith()` method on the recognizer.
+                if (session.stopped !== FORCED_STOP && ( // 1
+                        !curRecognizer || recognizer == curRecognizer || // 2
+                        recognizer.canRecognizeWith(curRecognizer))) { // 3
+                    recognizer.recognize(inputData);
+                } else {
+                    recognizer.reset();
+                }
+
+                // if the recognizer has been recognizing the input as a valid gesture, we want to store this one as the
+                // current active recognizer. but only if we don't already have an active recognizer
+                if (!curRecognizer && recognizer.state & (STATE_BEGAN | STATE_CHANGED | STATE_ENDED)) {
+                    curRecognizer = session.curRecognizer = recognizer;
+                }
+                i++;
             }
-            i++;
+            completed = true;
+        } finally {
+            if (!completed && inputData && inputData.isFinal && this.element) {
+                session.prevented = false;
+                resetRecognizers(this);
+            }
         }
     },
 
@@ -142,10 +186,13 @@ Manager.prototype = {
         if (recognizer instanceof Recognizer) {
             return recognizer;
         }
+        if (typeof recognizer !== 'string') {
+            return null;
+        }
 
         var recognizers = this.recognizers;
         for (var i = 0; i < recognizers.length; i++) {
-            if (recognizers[i].options.event == recognizer) {
+            if (recognizers[i].options.event === recognizer) {
                 return recognizers[i];
             }
         }
@@ -162,9 +209,18 @@ Manager.prototype = {
         if (invokeArrayArg(recognizer, 'add', this)) {
             return this;
         }
+        if (!this.element) {
+            return recognizer;
+        }
+        if (recognizer.manager === this) {
+            return recognizer;
+        }
+        if (recognizer.manager) {
+            recognizer.manager.remove(recognizer);
+        }
 
         // remove existing
-        var existing = this.get(recognizer.options.event);
+        var existing = recognizer.options.event ? this.get(recognizer.options.event) : null;
         if (existing) {
             this.remove(existing);
         }
@@ -197,6 +253,9 @@ Manager.prototype = {
                 recognizers.splice(index, 1);
                 recognizer.reset();
                 recognizer.manager = null;
+                if (this.session.curRecognizer === recognizer) {
+                    this.session.curRecognizer = null;
+                }
                 this.touchAction.update();
             }
         }
@@ -216,6 +275,9 @@ Manager.prototype = {
         }
         if (handler === undefined) {
             return;
+        }
+        if (!this.element) {
+            return this;
         }
 
         var handlers = this.handlers;
@@ -257,6 +319,9 @@ Manager.prototype = {
      * @param {Object} data
      */
     emit: function(event, data) {
+        if (!this.element) {
+            return;
+        }
         // we also want to trigger dom events
         if (this.options.domEvents) {
             data.type = event;
@@ -264,10 +329,14 @@ Manager.prototype = {
                 data.srcEvent.preventDefault();
             };
             triggerDomEvent(event, data);
+            if (!this.element) {
+                return;
+            }
         }
 
         // no handlers, so skip it all
-        var handlers = this.handlers[event] && this.handlers[event].slice();
+        var liveHandlers = this.handlers[event];
+        var handlers = liveHandlers && liveHandlers.slice();
         if (!handlers || !handlers.length) {
             return;
         }
@@ -279,7 +348,13 @@ Manager.prototype = {
 
         var i = 0;
         while (i < handlers.length) {
-            handlers[i](data);
+            if (!this.element) {
+                break;
+            }
+            var current = this.handlers[event];
+            if (current && inArray(current, handlers[i]) > -1) {
+                handlers[i](data);
+            }
             i++;
         }
     },
@@ -289,13 +364,20 @@ Manager.prototype = {
      * it doesn't unbind dom events, that is the user own responsibility
      */
     destroy: function() {
-        this.element && toggleCssProps(this, false);
+        if (!this.element) {
+            return;
+        }
+        toggleCssProps(this, false);
+        this.touchAction && this.touchAction.restore();
 
         this.stop(true);
-        each(this.recognizers, function(recognizer) {
-            recognizer.reset();
-        });
-        this.handlers = {};
+        each(this.recognizers.slice(), function(recognizer) {
+            if (recognizer.manager === this) {
+                recognizer.reset();
+                recognizer.manager = null;
+            }
+        }, this);
+        this.handlers = Object.create(null);
         this.session = {};
         this.input && this.input.destroy();
         this.input = null;
@@ -310,24 +392,24 @@ Manager.prototype = {
  * @param {Boolean} add
  */
 function toggleCssProps(manager, add) {
-    var element = manager.element;
-    if (!element.style) {
+    var style = getElementStyle(manager.element);
+    if (!style) {
         return;
     }
     var prop;
     each(manager.options.cssProps, function(value, name) {
-        prop = prefixed(element.style, name);
+        prop = prefixed(style, name);
         if (prop) {
             if (add) {
-                manager.oldCssProps[prop] = element.style[prop];
-                element.style[prop] = value;
+                manager.oldCssProps[prop] = style[prop];
+                style[prop] = value;
             } else {
-                element.style[prop] = manager.oldCssProps[prop] || '';
+                style[prop] = manager.oldCssProps[prop] || '';
             }
         }
     });
     if (!add) {
-        manager.oldCssProps = {};
+        manager.oldCssProps = Object.create(null);
     }
 }
 
@@ -337,8 +419,13 @@ function toggleCssProps(manager, add) {
  * @param {Object} data
  */
 function triggerDomEvent(event, data) {
-    var gestureEvent = document.createEvent('Event');
+    var target = data && data.target;
+    if (!target || typeof target.dispatchEvent !== TYPE_FUNCTION) {
+        return;
+    }
+    var doc = getWindowForElement(target).document || document;
+    var gestureEvent = doc.createEvent('Event');
     gestureEvent.initEvent(event, true, true);
     gestureEvent.gesture = data;
-    data.target.dispatchEvent(gestureEvent);
+    target.dispatchEvent(gestureEvent);
 }

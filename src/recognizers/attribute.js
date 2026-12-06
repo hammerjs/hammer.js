@@ -20,6 +20,8 @@ inherit(AttrRecognizer, Recognizer, {
         pointers: 1
     },
 
+    _minPointers: 1,
+
     /**
      * Used to check if it the recognizer receives valid input, like input.distance > 10.
      * @memberof AttrRecognizer
@@ -28,7 +30,7 @@ inherit(AttrRecognizer, Recognizer, {
      */
     attrTest: function(input) {
         var optionPointers = this.options.pointers;
-        return optionPointers === 0 || input.pointers.length === optionPointers;
+        return optionPointers === 0 ? input.pointers.length >= this._minPointers : input.pointers.length === optionPointers;
     },
 
     /**

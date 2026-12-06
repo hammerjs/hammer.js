@@ -51,7 +51,7 @@ function Recognizer(options) {
 
     this.state = STATE_POSSIBLE;
 
-    this.simultaneous = {};
+    this.simultaneous = Object.create(null);
     this.requireFail = [];
 }
 
@@ -70,10 +70,12 @@ Recognizer.prototype = {
      * @return {Recognizer}
      */
     set: function(options) {
-        assign(this.options, options);
+        if (options) {
+            assign(this.options, options);
+        }
 
         // also update the touchAction, in case something changed about the directions/enabled state
-        this.manager && this.manager.touchAction.update();
+        this.manager && this.manager.touchAction && this.manager.touchAction.update();
         return this;
     },
 
@@ -89,7 +91,7 @@ Recognizer.prototype = {
 
         var simultaneous = this.simultaneous;
         otherRecognizer = getRecognizerByNameIfManager(otherRecognizer, this);
-        if (otherRecognizer && !simultaneous[otherRecognizer.id]) {
+        if (otherRecognizer && otherRecognizer !== this && !simultaneous[otherRecognizer.id]) {
             simultaneous[otherRecognizer.id] = otherRecognizer;
             otherRecognizer.recognizeWith(this);
         }
@@ -125,7 +127,7 @@ Recognizer.prototype = {
 
         var requireFail = this.requireFail;
         otherRecognizer = getRecognizerByNameIfManager(otherRecognizer, this);
-        if (otherRecognizer && inArray(requireFail, otherRecognizer) === -1) {
+        if (otherRecognizer && otherRecognizer !== this && inArray(requireFail, otherRecognizer) === -1) {
             requireFail.push(otherRecognizer);
             otherRecognizer.requireFailure(this);
         }
@@ -166,7 +168,7 @@ Recognizer.prototype = {
      * @returns {Boolean}
      */
     canRecognizeWith: function(otherRecognizer) {
-        return !!this.simultaneous[otherRecognizer.id];
+        return !!(otherRecognizer && this.simultaneous[otherRecognizer.id]);
     },
 
     /**
@@ -176,21 +178,35 @@ Recognizer.prototype = {
      */
     emit: function(input) {
         var self = this;
+        var manager = this.manager;
+        if (!manager) {
+            return;
+        }
+        var session = manager.session;
         var state = this.state;
 
         function emit(event) {
-            self.manager.emit(event, input);
+            manager.emit(event, input);
         }
 
         // 'panstart' and 'panmove'
         if (state < STATE_ENDED) {
             emit(self.options.event + stateStr(state));
+            if (!canContinueEmit(self, manager, session, state)) {
+                return;
+            }
         }
 
         emit(self.options.event); // simple 'eventName' events
+        if (!canContinueEmit(self, manager, session, state)) {
+            return;
+        }
 
         if (input.additionalEvent) { // additional event(panleft, panright, pinchin, pinchout...)
             emit(input.additionalEvent);
+            if (!canContinueEmit(self, manager, session, state)) {
+                return;
+            }
         }
 
         // panend and pancancel
@@ -206,6 +222,9 @@ Recognizer.prototype = {
      * @param {Object} input
      */
     tryEmit: function(input) {
+        if (!this.manager) {
+            return;
+        }
         if (this.canEmit()) {
             return this.emit(input);
         }
@@ -233,15 +252,31 @@ Recognizer.prototype = {
      * @param {Object} inputData
      */
     recognize: function(inputData) {
-        // make a new copy of the inputData
-        // so we can change the inputData without messing up the other recognizers
-        var inputDataClone = assign({}, inputData);
+        var manager = this.manager;
+        var session = manager && manager.session;
+        var enableOpt = this.options.enable;
 
-        // is is enabled and allow recognizing?
-        if (!boolOrFn(this.options.enable, [this, inputDataClone])) {
+        if (!enableOpt) {
             this.reset();
             this.state = STATE_FAILED;
             return;
+        }
+
+        // make a new copy of the inputData
+        // so we can change the inputData without messing up the other recognizers
+        var inputDataClone = cloneInputData(inputData);
+
+        // is enabled and allow recognizing?
+        if (typeof enableOpt === TYPE_FUNCTION) {
+            var enabled = boolOrFn(enableOpt, [this, inputDataClone]);
+            if (manager && !isSessionLive(this, manager, session)) {
+                return;
+            }
+            if (!enabled) {
+                this.reset();
+                this.state = STATE_FAILED;
+                return;
+            }
         }
 
         // reset when we've reached the end
@@ -249,7 +284,11 @@ Recognizer.prototype = {
             this.state = STATE_POSSIBLE;
         }
 
-        this.state = this.process(inputDataClone);
+        var nextState = this.process(inputDataClone);
+        if (manager && !isSessionLive(this, manager, session)) {
+            return;
+        }
+        this.state = nextState;
 
         // the recognizer has recognized a gesture
         // so trigger an event
@@ -322,12 +361,102 @@ function directionStr(direction) {
  * get a recognizer by name if it is bound to a manager
  * @param {Recognizer|String} otherRecognizer
  * @param {Recognizer} recognizer
- * @returns {Recognizer}
+ * @returns {Recognizer|null}
  */
 function getRecognizerByNameIfManager(otherRecognizer, recognizer) {
     var manager = recognizer.manager;
     if (manager) {
         return manager.get(otherRecognizer);
     }
-    return otherRecognizer;
+    return (otherRecognizer instanceof Recognizer) ? otherRecognizer : null;
+}
+
+/**
+ * check whether a recognizer still belongs to the same un-stopped manager session
+ * @param {Recognizer} recognizer
+ * @param {Manager} manager
+ * @param {Object} session
+ * @returns {Boolean}
+ */
+function isSessionLive(recognizer, manager, session) {
+    return !!(recognizer.manager === manager && manager.element &&
+        manager.session === session && session.stopped !== FORCED_STOP);
+}
+
+/**
+ * check whether a recognizer may continue emitting events within the same recognition cycle
+ * @param {Recognizer} recognizer
+ * @param {Manager} manager
+ * @param {Object} session
+ * @param {Number} state
+ * @returns {Boolean}
+ */
+function canContinueEmit(recognizer, manager, session, state) {
+    return isSessionLive(recognizer, manager, session) && recognizer.state === state;
+}
+
+/**
+ * check whether a deferred recognizer still belongs to the same active session without a rescheduled timer
+ * @param {Recognizer} recognizer
+ * @param {Manager} expectedManager
+ * @param {Object} expectedSession
+ * @returns {Boolean}
+ */
+function isSamePendingSession(recognizer, expectedManager, expectedSession) {
+    return !!(recognizer.manager === expectedManager && expectedManager.element &&
+        expectedManager.session === expectedSession && !recognizer._timer);
+}
+
+/**
+ * check whether a recognizer and its manager are still active and enabled (used by async timers)
+ * @param {Recognizer} recognizer
+ * @param {Manager} expectedManager
+ * @param {Object} expectedSession
+ * @returns {Boolean}
+ */
+function isRecognizerActive(recognizer, expectedManager, expectedSession) {
+    if (!isSamePendingSession(recognizer, expectedManager, expectedSession) || expectedSession.stopped ||
+        !boolOrFn(expectedManager.options.enable, [expectedManager]) ||
+        !isSamePendingSession(recognizer, expectedManager, expectedSession) || expectedSession.stopped) {
+        return false;
+    }
+    var recEnable = recognizer.options.enable;
+    var enableInput = (typeof recEnable === TYPE_FUNCTION && recognizer._input)
+        ? cloneInputData(recognizer._input)
+        : recognizer._input;
+    if (!boolOrFn(recEnable, [recognizer, enableInput]) ||
+        !isSamePendingSession(recognizer, expectedManager, expectedSession) || expectedSession.stopped) {
+        return false;
+    }
+    var cur = expectedSession.curRecognizer;
+    return !cur || cur === recognizer || !!(cur.state & STATE_RECOGNIZED) || recognizer.canRecognizeWith(cur);
+}
+
+/**
+ * schedule deferred recognition (used by Tap requireFailure delay and Press hold timers)
+ * @param {Recognizer} recognizer
+ * @param {Number} delay
+ */
+function scheduleRecognize(recognizer, delay) {
+    var expectedManager = recognizer.manager;
+    if (!expectedManager) {
+        return;
+    }
+    var expectedSession = expectedManager.session;
+    recognizer._timer = setTimeout(function() {
+        recognizer._timer = null;
+        var active = false;
+        try {
+            active = isRecognizerActive(recognizer, expectedManager, expectedSession);
+        } finally {
+            if (!active && isSamePendingSession(recognizer, expectedManager, expectedSession)) {
+                recognizer.reset();
+                recognizer.state = STATE_FAILED;
+            }
+        }
+        if (active) {
+            recognizer.state = STATE_RECOGNIZED;
+            recognizer.tryEmit();
+        }
+    }, delay);
 }

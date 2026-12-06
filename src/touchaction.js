@@ -19,6 +19,8 @@ var TOUCH_ACTION_MAP = getTouchActionProps();
  */
 function TouchAction(manager, value) {
     this.manager = manager;
+    this.oldTouchAction = null;
+    this._disabled = false;
     this.set(value);
 }
 
@@ -28,26 +30,58 @@ TouchAction.prototype = {
     /**
      * set the touchAction value on the element or enable the polyfill
      * @param {String} value
+     * @param {Boolean} [enabled]
      */
-    set: function(value) {
-        value = value.toLowerCase().trim();
+    set: function(value, enabled) {
+        var manager = this.manager;
+        var isEnabled = enabled !== undefined ? !!enabled : !!boolOrFn(manager.options.enable, [manager]);
+        this._disabled = !isEnabled;
+
+        if (!manager.element) {
+            return;
+        }
+
+        value = normalizeTouchAction(value);
 
         // find out the touch-action by the event handlers
         if (value == TOUCH_ACTION_COMPUTE) {
             value = this.compute();
         }
 
-        if (NATIVE_TOUCH_ACTION && this.manager.element && this.manager.element.style && TOUCH_ACTION_MAP[value]) {
-            this.manager.element.style[PREFIXED_TOUCH_ACTION] = value;
+        var element = manager.element;
+        var style = element && getElementStyle(element);
+        if (NATIVE_TOUCH_ACTION && style) {
+            if (!isEnabled) {
+                this.restore();
+            } else if (TOUCH_ACTION_MAP[value]) {
+                if (this.oldTouchAction === null) {
+                    this.oldTouchAction = style[PREFIXED_TOUCH_ACTION];
+                }
+                style[PREFIXED_TOUCH_ACTION] = value;
+            }
         }
         this.actions = value;
     },
 
     /**
-     * just re-set the touchAction value
+     * restore the element's original inline touch-action value
      */
-    update: function() {
-        this.set(this.manager.options.touchAction);
+    restore: function() {
+        if (NATIVE_TOUCH_ACTION && this.oldTouchAction !== null && this.manager.element) {
+            var style = getElementStyle(this.manager.element);
+            if (style) {
+                style[PREFIXED_TOUCH_ACTION] = this.oldTouchAction;
+            }
+            this.oldTouchAction = null;
+        }
+    },
+
+    /**
+     * just re-set the touchAction value
+     * @param {Boolean} [enabled]
+     */
+    update: function(enabled) {
+        this.set(this.manager.options.touchAction, enabled);
     },
 
     /**
@@ -56,8 +90,11 @@ TouchAction.prototype = {
      */
     compute: function() {
         var actions = [];
-        each(this.manager.recognizers, function(recognizer) {
-            if (boolOrFn(recognizer.options.enable, [recognizer])) {
+        var manager = this.manager;
+        each(manager.recognizers.slice(), function(recognizer) {
+            if (recognizer.manager === manager &&
+                boolOrFn(recognizer.options.enable, [recognizer]) &&
+                recognizer.manager === manager) {
                 actions = actions.concat(recognizer.getTouchAction());
             }
         });
@@ -70,6 +107,9 @@ TouchAction.prototype = {
      */
     preventDefaults: function(input) {
         var srcEvent = input.srcEvent;
+        if (!srcEvent) {
+            return;
+        }
         var direction = input.offsetDirection;
 
         // if the touch action did prevented once this session
@@ -122,6 +162,15 @@ TouchAction.prototype = {
 };
 
 /**
+ * normalize touch-action strings safely for null/undefined/whitespace/casing inputs
+ * @param {*} value
+ * @returns {String}
+ */
+function normalizeTouchAction(value) {
+    return value == null ? '' : String(value).toLowerCase().trim().replace(/\s+/g, ' ');
+}
+
+/**
  * when the touchActions are collected they are not a valid value, so we need to clean things up. *
  * @param {String} actions
  * @returns {*}
@@ -160,8 +209,8 @@ function getTouchActionProps() {
     if (!NATIVE_TOUCH_ACTION) {
         return false;
     }
-    var touchMap = {};
-    var cssSupports = window.CSS && window.CSS.supports;
+    var touchMap = Object.create(null);
+    var cssSupports = window.CSS && typeof window.CSS.supports === TYPE_FUNCTION;
     ['auto', 'manipulation', 'pan-y', 'pan-x', 'pan-x pan-y', 'none'].forEach(function(val) {
 
         // If css.supports is not supported but there is native touch-action assume it supports

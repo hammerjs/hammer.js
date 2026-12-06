@@ -1,11 +1,11 @@
 var VENDOR_PREFIXES = ['', 'webkit', 'Moz', 'MS', 'ms', 'o'];
-var TEST_ELEMENT = document && document.createElement ? document.createElement('div') : {style: {}};
-
 var TYPE_FUNCTION = 'function';
+var TEST_ELEMENT = document && typeof document.createElement === TYPE_FUNCTION ? document.createElement('div') : {style: {}};
 
 var round = Math.round;
 var abs = Math.abs;
 var now = Date.now;
+var hasOwn = Object.prototype.hasOwnProperty;
 
 /**
  * set a timeout with a given scope
@@ -58,7 +58,7 @@ function each(obj, iterator, context) {
         }
     } else {
         for (i in obj) {
-            obj.hasOwnProperty(i) && iterator.call(context, obj[i], i, obj);
+            hasOwn.call(obj, i) && iterator.call(context, obj[i], i, obj);
         }
     }
 }
@@ -105,7 +105,7 @@ if (typeof Object.assign !== 'function') {
             var source = arguments[index];
             if (source !== undefined && source !== null) {
                 for (var nextKey in source) {
-                    if (source.hasOwnProperty(nextKey)) {
+                    if (hasOwn.call(source, nextKey)) {
                         output[nextKey] = source[nextKey];
                     }
                 }
@@ -118,6 +118,25 @@ if (typeof Object.assign !== 'function') {
 }
 
 /**
+ * shared implementation for deprecated `extend` and `merge` helpers
+ * @param {Object} dest
+ * @param {Object} src
+ * @param {Boolean} [shouldMerge=false]
+ * @returns {Object} dest
+ */
+function extendObj(dest, src, shouldMerge) {
+    var keys = Object.keys(src);
+    var i = 0;
+    while (i < keys.length) {
+        if (!shouldMerge || dest[keys[i]] === undefined) {
+            dest[keys[i]] = src[keys[i]];
+        }
+        i++;
+    }
+    return dest;
+}
+
+/**
  * extend object.
  * means that properties in dest will be overwritten by the ones in src.
  * @param {Object} dest
@@ -126,15 +145,7 @@ if (typeof Object.assign !== 'function') {
  * @returns {Object} dest
  */
 var extend = deprecate(function extend(dest, src, merge) {
-    var keys = Object.keys(src);
-    var i = 0;
-    while (i < keys.length) {
-        if (!merge || (merge && dest[keys[i]] === undefined)) {
-            dest[keys[i]] = src[keys[i]];
-        }
-        i++;
-    }
-    return dest;
+    return extendObj(dest, src, merge);
 }, 'extend', 'Use `assign`.');
 
 /**
@@ -145,7 +156,7 @@ var extend = deprecate(function extend(dest, src, merge) {
  * @returns {Object} dest
  */
 var merge = deprecate(function merge(dest, src) {
-    return extend(dest, src, true);
+    return extendObj(dest, src, true);
 }, 'merge', 'Use `assign`.');
 
 /**
@@ -228,6 +239,80 @@ function removeEventListeners(target, types, handler) {
 }
 
 /**
+ * read a native DOM prototype accessor getter safely (immune to form/document named-property clobbering)
+ * @param {Function} ctor
+ * @param {String} prop
+ * @returns {Function|null}
+ */
+function getNativeGetter(ctor, prop) {
+    var desc = ctor && ctor.prototype && Object.getOwnPropertyDescriptor(ctor.prototype, prop);
+    return (desc && typeof desc.get === TYPE_FUNCTION) ? desc.get : null;
+}
+
+var NATIVE_NODE_TYPE = getNativeGetter(window.Node, 'nodeType');
+var NATIVE_PARENT_NODE = getNativeGetter(window.Node, 'parentNode');
+var NATIVE_OWNER_DOCUMENT = getNativeGetter(window.Node, 'ownerDocument');
+var NATIVE_ASSIGNED_SLOT = getNativeGetter(window.Element, 'assignedSlot');
+var NATIVE_DEFAULT_VIEW = getNativeGetter(window.Document, 'defaultView');
+var NATIVE_VISIBILITY_STATE = getNativeGetter(window.Document, 'visibilityState');
+var NATIVE_SHADOW_HOST = getNativeGetter(window.ShadowRoot, 'host');
+var NATIVE_HTML_STYLE = getNativeGetter(window.HTMLElement, 'style');
+var NATIVE_IS_CONNECTED = getNativeGetter(window.Node, 'isConnected');
+var NATIVE_GET_ROOT_NODE = (window.Node && window.Node.prototype &&
+    typeof window.Node.prototype.getRootNode === TYPE_FUNCTION) ? window.Node.prototype.getRootNode : null;
+
+/**
+ * read a DOM property via its native prototype getter when available, falling back to direct access for mocks
+ * @param {Object} obj
+ * @param {Function|null} getter
+ * @param {String} prop
+ * @returns {*}
+ */
+function readDomProp(obj, getter, prop) {
+    if (getter) {
+        try {
+            return getter.call(obj);
+        } catch (e) {}
+    }
+    return obj[prop];
+}
+
+/**
+ * safely read a CSSStyleDeclaration from an element (immune to `<form><input name="style">` clobbering)
+ * @param {EventTarget} el
+ * @returns {CSSStyleDeclaration|null}
+ */
+function getElementStyle(el) {
+    if (!el) {
+        return null;
+    }
+    var style = readDomProp(el, NATIVE_HTML_STYLE, 'style');
+    return (style && typeof style.getPropertyValue === TYPE_FUNCTION) ? style : null;
+}
+
+/**
+ * check whether a DOM node is connected to a document tree (immune to named-property clobbering)
+ * @param {Node} node
+ * @returns {Boolean}
+ */
+function isNodeConnected(node) {
+    return !node || readDomProp(node, NATIVE_IS_CONNECTED, 'isConnected') !== false;
+}
+
+/**
+ * check whether a null-prototype map object contains at least one enumerable key
+ * @param {Object} obj
+ * @returns {Boolean}
+ */
+function hasAnyKey(obj) {
+    for (var k in obj) {
+        void k;
+        return true;
+    }
+    return false;
+}
+
+/**
  * find if a node is in the given parent
  * @method hasParent
  * @param {HTMLElement} node
@@ -236,10 +321,68 @@ function removeEventListeners(target, types, handler) {
  */
 function hasParent(node, parent) {
     while (node) {
-        if (node == parent) {
+        if (node === parent) {
             return true;
         }
-        node = node.parentNode;
+        if (node.window === node) {
+            return false;
+        }
+        var nodeType = readDomProp(node, NATIVE_NODE_TYPE, 'nodeType');
+        if (nodeType === 9 /* Node.DOCUMENT_NODE */) {
+            node = readDomProp(node, NATIVE_DEFAULT_VIEW, 'defaultView');
+        } else if (nodeType === 11 /* Node.DOCUMENT_FRAGMENT_NODE */) {
+            node = readDomProp(node, NATIVE_SHADOW_HOST, 'host');
+        } else {
+            node = (nodeType === 1 ? readDomProp(node, NATIVE_ASSIGNED_SLOT, 'assignedSlot') : node.assignedSlot) ||
+                readDomProp(node, NATIVE_PARENT_NODE, 'parentNode');
+        }
+    }
+    return false;
+}
+
+/**
+ * check whether an event's composed path crosses a target mounted inside a ShadowRoot
+ * @param {EventTarget} target
+ * @param {Event} ev
+ * @param {Array} [path]
+ * @returns {Boolean}
+ */
+function isInShadowTarget(target, ev, path) {
+    if (!target) {
+        return false;
+    }
+    var root = null;
+    if (NATIVE_GET_ROOT_NODE) {
+        try {
+            root = NATIVE_GET_ROOT_NODE.call(target);
+        } catch (e) {}
+    }
+    if (!root && typeof target.getRootNode === TYPE_FUNCTION) {
+        root = target.getRootNode();
+    }
+    return !!(root && readDomProp(root, NATIVE_NODE_TYPE, 'nodeType') === 11 &&
+        typeof ev.composedPath === TYPE_FUNCTION && (path || ev.composedPath()).indexOf(target) > -1);
+}
+
+/**
+ * check whether a light-DOM node is distributed into any pre-queried `<slot>` element of a ShadowRoot target
+ * @param {ArrayLike} slots
+ * @param {EventTarget} node
+ * @returns {Boolean}
+ */
+function isSlottedInShadowTarget(slots, node) {
+    if (!node || !slots) {
+        return false;
+    }
+    for (var i = 0; i < slots.length; i++) {
+        if (typeof slots[i].assignedNodes === TYPE_FUNCTION) {
+            var assigned = slots[i].assignedNodes({flatten: true});
+            for (var j = 0; j < assigned.length; j++) {
+                if (hasParent(node, assigned[j])) {
+                    return true;
+                }
+            }
+        }
     }
     return false;
 }
@@ -336,7 +479,7 @@ function uniqueArray(src, key, sort) {
  * @returns {String|Undefined} prefixed
  */
 function prefixed(obj, property) {
-    if (!obj) {
+    if (!obj || !property) {
         return undefined;
     }
     var prefix, prop;
@@ -347,7 +490,7 @@ function prefixed(obj, property) {
         prefix = VENDOR_PREFIXES[i];
         prop = (prefix) ? prefix + camelProp : property;
 
-        if (prop in obj) {
+        if (!(prop in Object.prototype) && prop in obj) {
             return prop;
         }
         i++;
@@ -370,6 +513,9 @@ function uniqueId() {
  * @returns {DocumentView|Window}
  */
 function getWindowForElement(element) {
-    var doc = element.ownerDocument || element;
-    return (doc.defaultView || doc.parentWindow || window);
+    if (element.window === element) {
+        return element;
+    }
+    var doc = readDomProp(element, NATIVE_OWNER_DOCUMENT, 'ownerDocument') || element;
+    return readDomProp(doc, NATIVE_DEFAULT_VIEW, 'defaultView') || doc.parentWindow || window;
 }

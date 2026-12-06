@@ -77,7 +77,7 @@ inherit(PanRecognizer, AttrRecognizer, {
         if (direction) {
             input.additionalEvent = this.options.event + direction;
         }
-        this._super.emit.call(this, input);
+        AttrRecognizer.prototype.emit.call(this, input);
     },
 
     reset: function() {

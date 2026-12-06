@@ -1,1 +1,1 @@
-})(typeof window !== 'undefined' ? window : {}, typeof document !== 'undefined' ? document : {}, 'Hammer');
+})(typeof window !== 'undefined' && window ? window : {}, typeof document !== 'undefined' && document ? document : {}, 'Hammer');

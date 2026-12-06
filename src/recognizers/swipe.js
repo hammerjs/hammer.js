@@ -37,7 +37,7 @@ inherit(SwipeRecognizer, AttrRecognizer, {
             velocity = input.overallVelocityY;
         }
 
-        return this._super.attrTest.call(this, input) &&
+        return AttrRecognizer.prototype.attrTest.call(this, input) &&
             direction & input.offsetDirection &&
             input.distance > this.options.threshold &&
             input.maxPointers == this.options.pointers &&
@@ -45,11 +45,20 @@ inherit(SwipeRecognizer, AttrRecognizer, {
     },
 
     emit: function(input) {
+        var manager = this.manager;
+        if (!manager) {
+            return;
+        }
+        var session = manager.session;
+        var state = this.state;
         var direction = directionStr(input.offsetDirection);
         if (direction) {
-            this.manager.emit(this.options.event + direction, input);
+            manager.emit(this.options.event + direction, input);
+            if (!canContinueEmit(this, manager, session, state)) {
+                return;
+            }
         }
 
-        this.manager.emit(this.options.event, input);
+        manager.emit(this.options.event, input);
     }
 });

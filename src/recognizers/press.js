@@ -9,6 +9,7 @@ function PressRecognizer() {
 
     this._timer = null;
     this._input = null;
+    this._failed = false;
 }
 
 inherit(PressRecognizer, Recognizer, {
@@ -30,41 +31,49 @@ inherit(PressRecognizer, Recognizer, {
     process: function(input) {
         var options = this.options;
         var validPointers = input.pointers.length === options.pointers;
-        var validMovement = input.distance < options.threshold;
+        var maxDist = (this.manager && this.manager.session.maxDistance) || 0;
+        var validMovement = input.distance < options.threshold && maxDist < options.threshold;
         var validTime = input.deltaTime > options.time;
-
-        this._input = input;
 
         // we only allow little movement
         // and we've reached an end event, so a tap is possible
-        if (!validMovement || !validPointers || (input.eventType & INPUT_CANCEL) ||
-            (input.eventType & INPUT_END && !validTime)) {
+        if (!validMovement || !validPointers || (input.eventType & INPUT_CANCEL)) {
+            this._failed = true;
+            this.reset();
+        } else if (input.eventType & INPUT_END && !validTime) {
             this.reset();
         } else if (input.eventType & INPUT_START) {
+            this._failed = false;
             this.reset();
-            this._timer = setTimeoutContext(function() {
-                this.state = STATE_RECOGNIZED;
-                this.tryEmit();
-            }, options.time, this);
+            this._input = cloneInputData(input);
+            scheduleRecognize(this, options.time);
         } else if (input.eventType & INPUT_END) {
+            var wasFailed = this._failed;
+            this._failed = false;
             this.reset();
-            return STATE_RECOGNIZED;
+            if (!wasFailed) {
+                return STATE_RECOGNIZED;
+            }
+        } else if (!this._failed) {
+            this._input = cloneInputData(input);
         }
         return STATE_FAILED;
     },
 
     reset: function() {
         clearTimeout(this._timer);
+        this._timer = null;
+        this._input = null;
     },
 
     emit: function(input) {
-        if (this.state !== STATE_RECOGNIZED) {
+        if (this.state !== STATE_RECOGNIZED || !this.manager) {
             return;
         }
 
         if (input && (input.eventType & INPUT_END)) {
             this.manager.emit(this.options.event + 'up', input);
-        } else {
+        } else if (this._input) {
             this._input.timeStamp = now();
             this.manager.emit(this.options.event, this._input);
         }

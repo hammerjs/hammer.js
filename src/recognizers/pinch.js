@@ -19,20 +19,22 @@ inherit(PinchRecognizer, AttrRecognizer, {
         pointers: 2
     },
 
+    _minPointers: 2,
+
     getTouchAction: function() {
         return [TOUCH_ACTION_NONE];
     },
 
     attrTest: function(input) {
-        return this._super.attrTest.call(this, input) &&
+        return AttrRecognizer.prototype.attrTest.call(this, input) &&
             (Math.abs(input.scale - 1) > this.options.threshold || this.state & STATE_BEGAN);
     },
 
     emit: function(input) {
-        if (input.scale !== 1) {
+        if (input.scale < 1 || input.scale > 1) {
             var inOut = input.scale < 1 ? 'in' : 'out';
             input.additionalEvent = this.options.event + inOut;
         }
-        this._super.emit.call(this, input);
+        AttrRecognizer.prototype.emit.call(this, input);
     }
 });
