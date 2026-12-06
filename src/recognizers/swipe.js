@@ -52,7 +52,7 @@ inherit(SwipeRecognizer, AttrRecognizer, {
             velocity = input.velocityY;
         }
 
-        return this._super.attrTest.call(this, input) &&
+        return AttrRecognizer.prototype.attrTest.call(this, input) &&
             options.direction & offsetDirection &&
             input.distance > options.threshold &&
             (options.pointers === 0 ? input.isFinal : input.maxPointers == options.pointers) &&
@@ -69,7 +69,7 @@ inherit(SwipeRecognizer, AttrRecognizer, {
             this.state = STATE_FAILED;
             return;
         }
-        this._super.recognize.call(this, inputData);
+        AttrRecognizer.prototype.recognize.call(this, inputData);
     },
 
     /**

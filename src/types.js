@@ -1,5 +1,5 @@
 /**
- * Shared cross-module JSDoc type definitions for Hammer.js (comment-only; stripped from hammer.min.js).
+ * Shared cross-module JSDoc type definitions for Hammer.js (comment-only; stripped from hammer.min.js / hammer.min.mjs).
  * File-specific option/helper typedefs (e.g. SwipeOptions, PrimedTap, RecordedTouch) live in their owning modules.
  */
 
@@ -18,6 +18,9 @@
  * @typedef {(PointerEvent|Touch|MouseEvent) & { pointerId?: number, identifier?: number }} PointerLike
  * @typedef {Event & {
  *   clientX?: number, clientY?: number,
+ *   button?: number, buttons?: number,
+ *   pointerId?: number, pointerType?: string,
+ *   touches?: TouchList|Touch[], changedTouches?: TouchList|Touch[], targetTouches?: TouchList|Touch[],
  *   sourceCapabilities?: { firesTouchEvents?: boolean },
  *   getCoalescedEvents?: () => PointerEvent[]
  * }} SourceEvent
@@ -55,7 +58,7 @@
  *   _lazyWin?: boolean, _visChange?: boolean, _touchOpts?: ListenerOptions,
  *   _pendingTouchSync?: boolean, _useTouchFallback?: boolean,
  *   _touchFallback?: EventListener|null, _touchFallbackTarget?: EventTarget|null,
- *   _evWinTarget?: Window|null, domHandler: EventListener, _skipPointerTypeFilter?: boolean,
+ *   _evWinTarget?: DomWindow|null, domHandler: EventListener, _skipPointerTypeFilter?: boolean,
  *   touch?: Input, mouse?: Input,
  *   handler: (ev: any) => void, reset: () => void, init: () => void, destroy: () => void
  * }} Input
@@ -87,7 +90,7 @@
  *   options: any, defaults: any, manager: Manager|null, state: RecognizerState, id: number,
  *   simultaneous: Record<number, Recognizer>, requireFail: Recognizer[], _requiredBy: Recognizer[],
  *   _timer?: number|null, _input?: HammerInput|null, _minPointers?: number, _super?: any,
- *   set: (options: AnyRecognizerOptions) => Recognizer,
+ *   set: (options?: AnyRecognizerOptions|null) => Recognizer,
  *   recognizeWith: (other: RecognizerRef|RecognizerRef[]) => Recognizer,
  *   dropRecognizeWith: (other: RecognizerRef|RecognizerRef[]) => Recognizer,
  *   requireFailure: (other: RecognizerRef|RecognizerRef[]) => Recognizer,
@@ -105,14 +108,14 @@
  *   domEvents?: boolean, touchAction?: TouchActionValue, enable?: ManagerEnable,
  *   pointerTypes?: PointerType[]|null, inputTarget?: EventTarget|null,
  *   inputClass?: InputConstructor|null, recognizers?: RecognizerTuple[]|false|null,
- *   cssProps?: CssProps|false
+ *   preset?: RecognizerTuple[], cssProps?: CssProps|false
  * }} ManagerOptions
  * @typedef {{
  *   options: ManagerOptions, element: DomTarget|null, input: Input|null,
  *   touchAction: TouchAction|null, session: HammerSession, recognizers: Recognizer[],
  *   handlers: Record<string, HammerListener[]>, oldCssProps: Record<string, CssPropBackup>,
- *   _evalOrder: Recognizer[]|null, _wasDisabled?: boolean,
- *   set: (options: ManagerOptions) => Manager, stop: (force?: boolean) => void,
+ *   _evalOrder: Recognizer[]|null, _wasDisabled?: boolean, _preserveTouchOnSync?: boolean,
+ *   set: (options?: ManagerOptions|null) => Manager, stop: (force?: boolean) => void,
  *   recognize: (inputData: HammerInput) => void,
  *   get: (recognizer: RecognizerRef) => Recognizer|null,
  *   add: (recognizer: Recognizer|Recognizer[]) => Recognizer|Manager,

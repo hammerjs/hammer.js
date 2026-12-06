@@ -50,7 +50,9 @@ function Manager(element, options) {
     }, this);
 
     this.touchAction = new TouchAction(this, this.options.touchAction);
-    this.input = createInputInstance(this);
+    if (this.element) {
+        this.input = createInputInstance(this);
+    }
 }
 
 Manager.prototype = {
@@ -117,6 +119,7 @@ Manager.prototype = {
             if (this.input) {
                 this.input.reset();
             }
+            flushPendingTouchSync(this);
         }
         return this;
     },
@@ -132,6 +135,7 @@ Manager.prototype = {
         var wasStopped = this.session.stopped;
         this.session.stopped = force ? FORCED_STOP : (wasStopped || STOP);
         if (force) {
+            this.session.prevented = false;
             each(this.recognizers, function(recognizer) {
                 recognizer.reset();
                 recognizer.state = STATE_POSSIBLE;
@@ -180,7 +184,10 @@ Manager.prototype = {
             completed = true;
         } finally {
             if (!completed && inputData.isFinal && this.element && this.session === session) {
-                resetRecognizers(this, order, i + 1);
+                var current = order[i];
+                var startIndex = (current && (current._timer ||
+                    (current.state & (STATE_BEGAN | STATE_CHANGED | STATE_PENDING)))) ? i : i + 1;
+                resetRecognizers(this, order, startIndex);
             }
         }
     },
@@ -382,7 +389,7 @@ Manager.prototype = {
         if (!this.element) {
             return;
         }
-        this.touchAction.destroy();
+        this.touchAction && this.touchAction.destroy();
         toggleCssProps(this, false);
         this.element = null;
 
@@ -395,7 +402,7 @@ Manager.prototype = {
         this._evalOrder = null;
         this.handlers = Object.create(null);
         this.session = {};
-        this.input.destroy();
+        this.input && this.input.destroy();
         this.input = null;
         this.options.inputTarget = null;
     }
@@ -429,7 +436,7 @@ function getEvalOrder(manager) {
     }
     var list = manager.recognizers;
     var order = [];
-    var visited = {};
+    var visited = Object.create(null);
     /**
      * depth-first visit helper for topological recognizer ordering
      * @param {Recognizer} rec
@@ -508,7 +515,7 @@ function detachRecognizerLinks(recognizer) {
     for (var i = 0; i < simKeys.length; i++) {
         delete recognizer.simultaneous[simKeys[i]].simultaneous[recognizer.id];
     }
-    recognizer.simultaneous = {};
+    recognizer.simultaneous = Object.create(null);
 }
 
 /**
@@ -517,11 +524,10 @@ function detachRecognizerLinks(recognizer) {
  * @param {boolean} add
  */
 function toggleCssProps(manager, add) {
-    var element = manager.element;
-    if (!element.style) {
+    var style = getElementStyle(manager.element);
+    if (!style) {
         return;
     }
-    var style = element.style;
     var oldCssProps = manager.oldCssProps;
     var i, prop;
 

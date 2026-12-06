@@ -35,7 +35,7 @@ inherit(RotateRecognizer, AttrRecognizer, {
      * @returns {boolean|number}
      */
     attrTest: function(input) {
-        return this._super.attrTest.call(this, input) &&
+        return AttrRecognizer.prototype.attrTest.call(this, input) &&
             (this.state & STATE_BEGAN || abs(input.rotation) > this.options.threshold);
     }
 });

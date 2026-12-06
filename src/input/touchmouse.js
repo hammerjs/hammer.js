@@ -59,6 +59,8 @@ inherit(TouchMouseInput, Input, {
                 resetMouse(this);
                 cancelPrevSession(this, INPUT_TYPE_MOUSE, inputData.srcEvent);
                 if (!canContinueAfterCancel(this, touchTarget, INPUT_TYPE_TOUCH)) {
+                    this._touchActiveAt = 0;
+                    this.touch.reset();
                     return;
                 }
             }
@@ -72,14 +74,15 @@ inherit(TouchMouseInput, Input, {
                 resetMouse(this);
                 return;
             }
-            // Self-heal if an earlier touchend/touchcancel was dropped by the browser/OS
+            // Self-heal if an earlier touchend/touchcancel was dropped by the browser/OS (or clock jumped backward)
             if (this._touchActiveAt) {
-                if ((t - this._touchActiveAt) > DEDUP_TIMEOUT) {
+                if (t < this._touchActiveAt || (t - this._touchActiveAt) > DEDUP_TIMEOUT) {
                     var mouseTarget = this.target;
                     this._touchActiveAt = 0;
                     this.touch.reset();
                     cancelPrevSession(this, INPUT_TYPE_TOUCH, srcEvent);
                     if (!canContinueAfterCancel(this, mouseTarget, inputData.pointerType)) {
+                        resetMouse(this);
                         return;
                     }
                 } else {
@@ -162,19 +165,20 @@ function recordTouches(eventType, eventData, t) {
 }
 
 /**
- * discard recorded touches older than DEDUP_TIMEOUT
+ * discard recorded touches older than DEDUP_TIMEOUT or from ahead of a backward wall-clock jump
  * @param {RecordedTouch[]} lts
  * @param {number} currentTime
  */
 function pruneLastTouches(lts, currentTime) {
     var cutoff = currentTime - DEDUP_TIMEOUT;
-    var i = 0;
-    while (i < lts.length && lts[i].t < cutoff) {
-        i++;
+    var write = 0;
+    for (var i = 0; i < lts.length; i++) {
+        var lt = lts[i];
+        if (lt.t >= cutoff && lt.t <= currentTime) {
+            lts[write++] = lt;
+        }
     }
-    if (i > 0) {
-        lts.splice(0, i);
-    }
+    lts.length = write;
 }
 
 /**

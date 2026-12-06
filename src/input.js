@@ -67,14 +67,21 @@ function Input(manager, callback) {
     // smaller wrapper around the handler, for the scope and the enabled state of the manager,
     // so when disabled the input events are completely bypassed.
     this.domHandler = function(ev) {
+        if (!manager.element) {
+            return;
+        }
         var enable = manager.options.enable;
         if (typeof enable === TYPE_FUNCTION ? /** @type {(m: Manager) => boolean} */ (enable).call(manager, manager) : enable) {
+            if (!manager.element) {
+                return;
+            }
             manager._wasDisabled = false;
             self.handler(ev);
         } else if (!manager._wasDisabled && manager.element) {
             manager._wasDisabled = true;
             manager.stop(true);
             manager.input && manager.input.reset();
+            flushPendingTouchSync(manager);
         }
     };
 
@@ -209,7 +216,7 @@ function checkWindowCancel(ev) {
     if (type !== 'blur' && type !== 'visibilitychange' && type !== 'dragstart') {
         return 0;
     }
-    if ((type === 'visibilitychange' && /** @type {Document} */ (ev.target).visibilityState !== 'hidden') ||
+    if ((type === 'visibilitychange' && readDomProp(ev.target, NATIVE_VISIBILITY_STATE, 'visibilityState') !== 'hidden') ||
         (type === 'dragstart' && ev.defaultPrevented)) {
         return -1;
     }
@@ -257,12 +264,35 @@ function syncPointerTouchFallback(manager, input) {
 }
 
 /**
- * rebind touch input listeners when resolved touch-action passive-ness changes
+ * rebind touch input DOM listeners without resetting active pointer tracking (used when QuickScale arms mid-session)
+ * @param {Input} touchInput
+ */
+function rebindInputListeners(touchInput) {
+    touchInput.evEl && removeEventListeners(touchInput.element, touchInput.evEl, touchInput.domHandler);
+    touchInput.evTarget && removeEventListeners(touchInput.target, touchInput.evTarget, touchInput.domHandler);
+    unbindWindowEvents(touchInput);
+    touchInput.init();
+}
+
+/**
+ * flush any deferred non-passive -> passive touch listener downgrade once a session ends or is forcibly disabled
  * @param {Manager} manager
  */
-function syncTouchListeners(manager) {
+function flushPendingTouchSync(manager) {
+    var touchInput = manager.input && (manager.input.touch || manager.input);
+    if (touchInput && touchInput._pendingTouchSync) {
+        syncTouchListeners(manager, true);
+    }
+}
+
+/**
+ * rebind touch input listeners when resolved touch-action passive-ness changes
+ * @param {Manager} manager
+ * @param {boolean} [force] bypass active-session deferral (e.g. after disable/stop reset)
+ */
+function syncTouchListeners(manager, force) {
     var input = manager.input;
-    if (!input) {
+    if (!input || !manager.element) {
         return;
     }
     if (input._useTouchFallback) {
@@ -277,13 +307,20 @@ function syncTouchListeners(manager) {
     if (touchInput._touchOpts !== nextOpts) {
         // Defer non-passive -> passive downgrades while a session is active so mid-session
         // disarming (e.g. QuickScale on document/window) does not wipe active touch pointers.
-        if (manager.session.prevInput && nextOpts === PASSIVE_LISTENER_OPTIONS) {
+        if (!force && manager.session.prevInput && nextOpts === PASSIVE_LISTENER_OPTIONS) {
             touchInput._pendingTouchSync = true;
             return;
         }
         touchInput._pendingTouchSync = false;
+        if (manager._preserveTouchOnSync) {
+            rebindInputListeners(touchInput);
+            return;
+        }
         if (manager.session.prevInput) {
             manager.stop(true);
+            if (!manager.element || manager.input !== input) {
+                return;
+            }
         }
         if (input !== touchInput) {
             input.reset();
@@ -396,13 +433,11 @@ function inputHandler(manager, eventType, rawInput) {
         manager.recognize(input);
     } finally {
         if (input.isFinal) {
+            manager.session.prevented = false;
             if (!emittedInput && manager.element) {
                 resetRecognizers(manager);
             }
-            var touchInput = manager.input && (manager.input.touch || manager.input);
-            if (touchInput && touchInput._pendingTouchSync) {
-                syncTouchListeners(manager);
-            }
+            flushPendingTouchSync(manager);
         }
     }
 }

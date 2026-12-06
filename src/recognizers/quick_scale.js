@@ -62,10 +62,17 @@ function clearPrimeTimer(rec) {
 /**
  * recompute manager touch-action after QuickScale's blocking state changes
  * @param {QuickScaleRecognizer} rec
+ * @param {boolean} [preserveSession] keep active touch pointers when upgrading passive->non-passive mid-session
  */
-function updateQuickScaleTouchAction(rec) {
-    if (rec.manager && rec.manager.touchAction) {
-        rec.manager.touchAction.update();
+function updateQuickScaleTouchAction(rec, preserveSession) {
+    var manager = rec.manager;
+    if (manager && manager.touchAction) {
+        manager._preserveTouchOnSync = !!preserveSession;
+        try {
+            manager.touchAction.update();
+        } finally {
+            manager._preserveTouchOnSync = false;
+        }
     }
 }
 
@@ -179,7 +186,7 @@ inherit(QuickScaleRecognizer, Recognizer, {
                 nextState = STATE_PENDING;
             }
             if (wasBlocking !== isQuickScaleBlocking(this)) {
-                updateQuickScaleTouchAction(this);
+                updateQuickScaleTouchAction(this, nextState === STATE_PENDING);
             }
             return nextState;
         }
@@ -192,7 +199,7 @@ inherit(QuickScaleRecognizer, Recognizer, {
             var pointerType = input.pointerType;
             clearPrimeTimer(this);
             this._tap = {t: input.timeStamp, c: {x: center.x, y: center.y}, p: pointerType};
-            if (pointerType !== INPUT_TYPE_MOUSE) {
+            if (pointerType !== INPUT_TYPE_MOUSE && options.interval > 0) {
                 this._primeTimer = setTimeoutContext(function() {
                     this._primeTimer = null;
                     updateQuickScaleTouchAction(this);
@@ -232,6 +239,6 @@ inherit(QuickScaleRecognizer, Recognizer, {
         }
         input.scale = this._scale;
         input.center = {x: this._anchor.x, y: this._anchor.y};
-        this._super.emit.call(this, input);
+        Recognizer.prototype.emit.call(this, input);
     }
 });

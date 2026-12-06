@@ -274,7 +274,11 @@ var NATIVE_PARENT_NODE = getNativeGetter(window.Node, 'parentNode');
 var NATIVE_OWNER_DOCUMENT = getNativeGetter(window.Node, 'ownerDocument');
 var NATIVE_ASSIGNED_SLOT = getNativeGetter(window.Element, 'assignedSlot');
 var NATIVE_DEFAULT_VIEW = getNativeGetter(window.Document, 'defaultView');
+var NATIVE_VISIBILITY_STATE = getNativeGetter(window.Document, 'visibilityState');
 var NATIVE_SHADOW_HOST = getNativeGetter(window.ShadowRoot, 'host');
+var NATIVE_HTML_STYLE = getNativeGetter(window.HTMLElement, 'style');
+var NATIVE_GET_ROOT_NODE = (window.Node && window.Node.prototype &&
+    typeof window.Node.prototype.getRootNode === TYPE_FUNCTION) ? window.Node.prototype.getRootNode : null;
 
 /**
  * read a DOM property via its native prototype getter when available, falling back to direct access for mocks
@@ -290,6 +294,19 @@ function readDomProp(obj, getter, prop) {
         } catch (e) {}
     }
     return obj[prop];
+}
+
+/**
+ * safely read a CSSStyleDeclaration from an element (immune to `<form><input name="style">` clobbering)
+ * @param {EventTarget|null|undefined} el
+ * @returns {CSSStyleDeclaration|null}
+ */
+function getElementStyle(el) {
+    if (!el) {
+        return null;
+    }
+    var style = readDomProp(el, NATIVE_HTML_STYLE, 'style');
+    return (style && typeof style.getPropertyValue === TYPE_FUNCTION) ? style : null;
 }
 
 /**
@@ -323,15 +340,28 @@ function hasParent(node, parent) {
 
 /**
  * check whether an event's composed path crosses a target mounted inside a ShadowRoot
- * @param {EventTarget} target
+ * @param {EventTarget|null|undefined} target
  * @param {Event} ev
  * @param {EventTarget[]} [path]
  * @returns {boolean}
  */
 function isInShadowTarget(target, ev, path) {
-    var node = /** @type {Node} */ (target);
-    return !!(node.getRootNode && node.getRootNode().nodeType === 11 &&
-        ev.composedPath && (path || ev.composedPath()).indexOf(target) > -1);
+    if (!target) {
+        return false;
+    }
+    /** @type {any} */
+    var node = target;
+    var root = null;
+    if (NATIVE_GET_ROOT_NODE) {
+        try {
+            root = NATIVE_GET_ROOT_NODE.call(node);
+        } catch (e) {}
+    }
+    if (!root && typeof node.getRootNode === TYPE_FUNCTION) {
+        root = node.getRootNode();
+    }
+    return !!(root && readDomProp(root, NATIVE_NODE_TYPE, 'nodeType') === 11 &&
+        typeof ev.composedPath === TYPE_FUNCTION && (path || ev.composedPath()).indexOf(target) > -1);
 }
 
 /**

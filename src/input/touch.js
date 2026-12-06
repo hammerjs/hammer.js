@@ -61,7 +61,7 @@ function getTouches(ev, type) {
     if (rawTouches.length === 1) {
         var singleTouch = rawTouches[0];
         if (type === INPUT_START) {
-            targetIds = this.targetIds = {};
+            targetIds = this.targetIds = Object.create(null);
             targetIds[singleTouch.identifier] = true;
             var startArr = [singleTouch];
             return [startArr, startArr];
@@ -77,7 +77,7 @@ function getTouches(ev, type) {
     // purge leaked targetIds from earlier dropped touches
     if (type === INPUT_START) {
         if (rawTouches.length === rawChangedTouches.length) {
-            targetIds = this.targetIds = {};
+            targetIds = this.targetIds = Object.create(null);
         } else {
             var trackedKeys = Object.keys(targetIds);
             if (trackedKeys.length) {

@@ -12,7 +12,7 @@ var TOUCH_ACTION_PINCH_ZOOM = 'pinch-zoom';
 
 // If CSS.supports is unavailable (IE 10/11) assume standard values are supported
 /** @type {Record<string, boolean>} */
-var TOUCH_ACTION_MAP = (NATIVE_TOUCH_ACTION && !(window.CSS && window.CSS.supports)) ? assign(Object.create(null), {
+var TOUCH_ACTION_MAP = (NATIVE_TOUCH_ACTION && !(window.CSS && typeof window.CSS.supports === TYPE_FUNCTION)) ? assign(Object.create(null), {
     auto: true,
     manipulation: true,
     'pan-y': true,
@@ -52,7 +52,7 @@ function scheduleTouchActionCommit(touchAction) {
         return;
     }
     var win = getWindowForElement(element);
-    if (win.CSS && win.CSS.supports && win.CSS.supports('-webkit-touch-callout', 'none') &&
+    if (win.CSS && typeof win.CSS.supports === TYPE_FUNCTION && win.CSS.supports('-webkit-touch-callout', 'none') &&
         typeof win.requestAnimationFrame === TYPE_FUNCTION) {
         touchAction._rafWin = win;
         touchAction._raf = win.requestAnimationFrame(function() {
@@ -72,10 +72,10 @@ var TA_PINCH_ZOOM = 8;
  * @param {TouchAction} touchAction
  */
 function restoreTouchActionStyle(touchAction) {
-    var element = touchAction.manager.element;
+    var style = getElementStyle(touchAction.manager.element);
     var saved = touchAction.oldTouchAction;
-    if (saved && element && element.style) {
-        setCssProp(element.style, PREFIXED_TOUCH_ACTION, saved[0], saved[1]);
+    if (saved && style) {
+        setCssProp(style, PREFIXED_TOUCH_ACTION, saved[0], saved[1]);
         touchAction.oldTouchAction = null;
     }
 }
@@ -93,7 +93,6 @@ TouchAction.prototype = {
         var manager = this.manager;
         var isEnabled = enabled !== undefined ? enabled : boolOrFn(manager.options.enable, [manager]);
         var styleChanged = false;
-        var element = manager.element;
 
         if (isEnabled) {
             value = normalizeTouchAction(value);
@@ -104,12 +103,19 @@ TouchAction.prototype = {
             value = '';
         }
 
-        if (isEnabled && element && element.style && supportsTouchAction(value)) {
+        // Re-read after enable() / compute() in case a callback destroyed the manager.
+        var element = manager.element;
+        if (!element) {
+            return;
+        }
+        var style = getElementStyle(element);
+
+        if (isEnabled && style && supportsTouchAction(value)) {
             if (!this.appliedNative || this.actions !== value) {
                 if (!this.oldTouchAction) {
-                    this.oldTouchAction = getCssProp(element.style, PREFIXED_TOUCH_ACTION);
+                    this.oldTouchAction = getCssProp(style, PREFIXED_TOUCH_ACTION);
                 }
-                setCssProp(element.style, PREFIXED_TOUCH_ACTION, value);
+                setCssProp(style, PREFIXED_TOUCH_ACTION, value);
                 styleChanged = true;
             }
             this.appliedNative = true;
@@ -295,7 +301,7 @@ function supportsTouchAction(value) {
         return false;
     }
     if (TOUCH_ACTION_MAP[value] === undefined) {
-        TOUCH_ACTION_MAP[value] = !!(window.CSS && window.CSS.supports &&
+        TOUCH_ACTION_MAP[value] = !!(window.CSS && typeof window.CSS.supports === TYPE_FUNCTION &&
             window.CSS.supports('touch-action', value));
     }
     return TOUCH_ACTION_MAP[value];

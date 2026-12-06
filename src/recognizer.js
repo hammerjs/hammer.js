@@ -55,7 +55,7 @@ function Recognizer(options) {
     this.state = STATE_POSSIBLE;
 
     /** @type {Record<number, Recognizer>} */
-    this.simultaneous = {};
+    this.simultaneous = Object.create(null);
     /** @type {Recognizer[]} */
     this.requireFail = [];
     /** @type {Recognizer[]} */
@@ -74,13 +74,13 @@ Recognizer.prototype = {
     /**
      * set options
      * @this {Recognizer}
-     * @param {RecognizerOptions} options
+     * @param {RecognizerOptions} [options]
      * @returns {Recognizer}
      */
     set: function(options) {
         assign(this.options, options);
 
-        if (options.enable !== undefined && !boolOrFn(this.options.enable, [this, this._input])) {
+        if (options && options.enable !== undefined && !boolOrFn(this.options.enable, [this, this._input])) {
             this.reset();
             this.state = STATE_FAILED;
         }
@@ -245,10 +245,16 @@ Recognizer.prototype = {
                 var deps = this._requiredBy.slice();
                 for (var i = 0; i < deps.length; i++) {
                     var dep = deps[i];
+                    if (this._requiredBy.indexOf(dep) === -1) {
+                        continue;
+                    }
                     if (dep._timer || (dep.state & (STATE_BEGAN | STATE_CHANGED | STATE_PENDING))) {
+                        var depManager = dep.manager;
+                        var depSession = depManager && depManager.session;
+                        var emittedCancel = false;
                         if (!dep._timer && (dep.state & (STATE_BEGAN | STATE_CHANGED)) &&
-                            dep.manager && dep.manager.element) {
-                            var baseInput = dep.manager.session.prevInput || input;
+                            depManager && depManager.element) {
+                            var baseInput = depSession.prevInput || input;
                             if (baseInput) {
                                 var cancelInput = assign({}, baseInput, {
                                     eventType: INPUT_CANCEL,
@@ -258,14 +264,17 @@ Recognizer.prototype = {
                                 delete cancelInput.additionalEvent;
                                 dep.state = STATE_CANCELLED;
                                 dep.emit(cancelInput);
+                                emittedCancel = true;
                             }
                         }
-                        dep.reset();
-                        dep.state = STATE_FAILED;
+                        if (!emittedCancel || (dep.manager === depManager && depManager.session === depSession)) {
+                            dep.reset();
+                            dep.state = STATE_FAILED;
+                        }
+                        if (!canContinueEmit(this, manager, session, state)) {
+                            return;
+                        }
                     }
-                }
-                if (!canContinueEmit(this, manager, session, state)) {
-                    return;
                 }
             }
             this.emit(input);
@@ -354,14 +363,14 @@ Recognizer.prototype = {
      * the actual recognizing happens in this method
      * @virtual
      * @param {HammerInput} inputData
-     * @returns {any} STATE
+     * @returns {RecognizerState|void} STATE
      */
     process: function(inputData) { },
 
     /**
      * return the preferred touch-action
      * @virtual
-     * @returns {any}
+     * @returns {TouchActionValue[]|void}
      */
     getTouchAction: function() { },
 

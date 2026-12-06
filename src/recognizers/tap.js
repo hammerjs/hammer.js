@@ -102,7 +102,7 @@ inherit(TapRecognizer, Recognizer, {
                 if (!this.hasRequireFailures()) {
                     return STATE_RECOGNIZED;
                 }
-                if (!this.canEmit()) {
+                if (!canDeferTap(this)) {
                     this.reset();
                     return STATE_FAILED;
                 }
@@ -137,7 +137,7 @@ inherit(TapRecognizer, Recognizer, {
      * emit the tap event with `tapCount` attached once recognized
      */
     emit: function() {
-        if (this.state == STATE_RECOGNIZED) {
+        if (this.state == STATE_RECOGNIZED && this._input) {
             var input = this._input;
             this._input = null;
             input.tapCount = this.count;
@@ -145,3 +145,20 @@ inherit(TapRecognizer, Recognizer, {
         }
     }
 });
+
+/**
+ * check whether Tap may schedule its deferred interval emit (allowing cross-manager
+ * STATE_PENDING blockers like a parent QuickScale to observe the bubbling INPUT_END first)
+ * @param {Recognizer} tap
+ * @returns {boolean}
+ */
+function canDeferTap(tap) {
+    for (var i = 0; i < tap.requireFail.length; i++) {
+        var req = tap.requireFail[i];
+        if (!(req.state & (STATE_FAILED | STATE_POSSIBLE)) &&
+            !(req.state === STATE_PENDING && req.manager !== tap.manager)) {
+            return false;
+        }
+    }
+    return true;
+}

@@ -35,7 +35,7 @@ inherit(PinchRecognizer, AttrRecognizer, {
      * @returns {boolean|number}
      */
     attrTest: function(input) {
-        return this._super.attrTest.call(this, input) &&
+        return AttrRecognizer.prototype.attrTest.call(this, input) &&
             (this.state & STATE_BEGAN || abs(input.scale - 1) > this.options.threshold);
     },
 
@@ -49,6 +49,6 @@ inherit(PinchRecognizer, AttrRecognizer, {
         } else if (input.scale > 1) {
             input.additionalEvent = this.options.event + 'out';
         }
-        this._super.emit.call(this, input);
+        AttrRecognizer.prototype.emit.call(this, input);
     }
 });
