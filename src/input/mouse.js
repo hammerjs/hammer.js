@@ -64,6 +64,16 @@ inherit(MouseInput, Input, {
             eventType = INPUT_END;
         }
 
+        if (this.pressed && (eventType & INPUT_START)) {
+            var prevTarget = this.target;
+            var cancelArr = [this.lastEv];
+            this.reset();
+            emitInput(this, INPUT_CANCEL, cancelArr, cancelArr, INPUT_TYPE_MOUSE, ev);
+            if (!canContinueAfterCancel(this, prevTarget, INPUT_TYPE_MOUSE)) {
+                return;
+            }
+        }
+
         if (eventType & INPUT_END) {
             this.reset();
         } else {

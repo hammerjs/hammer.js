@@ -135,7 +135,7 @@ function recordVelocitySample(samples, timeStamp, x, y) {
         } else if (dt < 0) {
             return;
         } else if (dt < VELOCITY_MIN_SAMPLE_INTERVAL_MS) {
-            if (dt === 0 || samples.length > 1) {
+            if (samples.length > 1) {
                 lastSample.x = x;
                 lastSample.y = y;
             }

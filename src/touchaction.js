@@ -119,6 +119,7 @@ TouchAction.prototype = {
                 styleChanged = true;
             }
             this.appliedNative = true;
+            this._flags = 0;
         } else {
             if (this.appliedNative) {
                 restoreTouchActionStyle(this);
@@ -155,7 +156,7 @@ TouchAction.prototype = {
      */
     destroy: function() {
         if (this._raf !== null) {
-            var rafWin = this._rafWin || window;
+            var rafWin = this._rafWin;
             if (typeof rafWin.cancelAnimationFrame === TYPE_FUNCTION) {
                 rafWin.cancelAnimationFrame(this._raf);
             }

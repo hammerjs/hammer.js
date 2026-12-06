@@ -75,11 +75,23 @@ function Input(manager, callback) {
             if (!manager.element) {
                 return;
             }
-            manager._wasDisabled = false;
+            if (manager._wasDisabled) {
+                manager._wasDisabled = false;
+                if (manager.touchAction) {
+                    manager.touchAction.update(true);
+                    if (!manager.element) {
+                        return;
+                    }
+                }
+            }
             self.handler(ev);
         } else if (!manager._wasDisabled && manager.element) {
             manager._wasDisabled = true;
+            var wasStopped = manager.session.stopped;
             manager.stop(true);
+            if (wasStopped && manager.touchAction && manager.element) {
+                manager.touchAction.update(false);
+            }
             manager.input && manager.input.reset();
             flushPendingTouchSync(manager);
         }
@@ -203,7 +215,8 @@ function canContinueAfterCancel(input, prevTarget, pointerType) {
     var manager = input.manager;
     return !!(manager.element && input.target === prevTarget &&
         isAllowedPointerType(manager, pointerType) &&
-        boolOrFn(manager.options.enable, [manager]));
+        boolOrFn(manager.options.enable, [manager]) &&
+        manager.element && input.target === prevTarget);
 }
 
 /**
@@ -313,7 +326,7 @@ function syncTouchListeners(manager, force) {
     if (touchInput._touchOpts !== nextOpts) {
         // Defer non-passive -> passive downgrades while a session is active so mid-session
         // disarming (e.g. QuickScale on document/window) does not wipe active touch pointers.
-        if (!force && manager.session.prevInput && nextOpts === PASSIVE_LISTENER_OPTIONS) {
+        if (!force && manager.session.prevInput && manager.session.stopped !== FORCED_STOP && nextOpts === PASSIVE_LISTENER_OPTIONS) {
             touchInput._pendingTouchSync = true;
             return;
         }

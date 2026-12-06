@@ -132,6 +132,10 @@ inherit(PointerEventInput, Input, {
                     }
                     emitInput(this, INPUT_CANCEL, prevPointers, purged, pointerType, ev);
                     if (!canContinueAfterCancel(this, target, pointerType)) {
+                        if (this.manager.element && this.target === target &&
+                            isAllowedPointerType(this.manager, pointerType)) {
+                            this.reset();
+                        }
                         return;
                     }
                 }

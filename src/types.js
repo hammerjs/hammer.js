@@ -89,7 +89,7 @@
  * @typedef {{
  *   options: any, defaults: any, manager: Manager|null, state: RecognizerState, id: number,
  *   simultaneous: Record<number, Recognizer>, requireFail: Recognizer[], _requiredBy: Recognizer[],
- *   _timer?: number|null, _input?: HammerInput|null, _minPointers?: number, _super?: any,
+ *   _timer?: number|null, _primeTimer?: number|null, _input?: HammerInput|null, _minPointers?: number, _super?: any,
  *   set: (options?: AnyRecognizerOptions|null) => Recognizer,
  *   recognizeWith: (other: RecognizerRef|RecognizerRef[]) => Recognizer,
  *   dropRecognizeWith: (other: RecognizerRef|RecognizerRef[]) => Recognizer,

@@ -6,7 +6,7 @@
  * @typedef {{ t: number, c: Point, p: PointerType }} PrimedTap
  * @typedef {Recognizer & {
  *   options: QuickScaleOptions, _tap: PrimedTap|null, _primeTimer: number|null,
- *   _ptrType: PointerType|null, _anchor: Point|null, _anchorY: number, _scale: number
+ *   _ptrType: PointerType|null, _anchor: Point|null, _anchorY: number, _scale: number, _moved: boolean
  * }} QuickScaleRecognizer
  */
 
@@ -36,6 +36,7 @@ function QuickScaleRecognizer(options) {
     this._anchor = null;
     this._anchorY = 0;
     this._scale = 1;
+    this._moved = false;
 }
 
 /**
@@ -168,6 +169,9 @@ inherit(QuickScaleRecognizer, Recognizer, {
         }
 
         if (eventType === INPUT_START) {
+            if (input.isFirst) {
+                this._moved = false;
+            }
             var tap = this._tap;
             var wasBlocking = isQuickScaleBlocking(this);
             clearPrimeTimer(this);
@@ -191,7 +195,12 @@ inherit(QuickScaleRecognizer, Recognizer, {
             return nextState;
         }
 
+        if (input.distance >= options.tapThreshold) {
+            this._moved = true;
+        }
+
         if (eventType === INPUT_END &&
+            !this._moved &&
             isSinglePointer &&
             input.maxPointers === 1 &&
             input.distance < options.tapThreshold &&
@@ -204,7 +213,13 @@ inherit(QuickScaleRecognizer, Recognizer, {
                     this._primeTimer = null;
                     updateQuickScaleTouchAction(this);
                 }, options.interval, this);
-                updateQuickScaleTouchAction(this);
+                try {
+                    updateQuickScaleTouchAction(this);
+                } catch (e) {
+                    clearPrimeTimer(this);
+                    this._tap = null;
+                    throw e;
+                }
             }
         }
 
@@ -223,6 +238,7 @@ inherit(QuickScaleRecognizer, Recognizer, {
         this._anchor = null;
         this._anchorY = 0;
         this._scale = 1;
+        this._moved = false;
         if (wasBlocking) {
             updateQuickScaleTouchAction(this);
         }

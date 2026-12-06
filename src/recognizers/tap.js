@@ -30,6 +30,7 @@ function TapRecognizer(options) {
     this._timer = null;
     /** @type {HammerInput|null} */
     this._input = null;
+    this._moved = false;
     this.count = 0;
 }
 
@@ -55,13 +56,17 @@ inherit(TapRecognizer, Recognizer, {
 
     /**
      * evaluate input timing, movement, and multi-tap counting for tap recognition
-     * @this {Recognizer & { pTime: number|null, pCenter: Point|false, count: number }}
+     * @this {Recognizer & { pTime: number|null, pCenter: Point|false, count: number, _moved: boolean }}
      * @param {HammerInput} input
      * @returns {RecognizerState}
      */
     process: function(input) {
         var options = this.options;
         var reqPointers = options.pointers;
+
+        if (input.isFirst) {
+            this._moved = false;
+        }
 
         var validPointers = reqPointers === 0
             ? input.isFinal
@@ -83,13 +88,13 @@ inherit(TapRecognizer, Recognizer, {
 
         // we only allow little movement
         // and we've reached an end event, so a tap is possible
-        if (input.eventType === INPUT_END && validMovement && validTouchTime && validPointers) {
+        if (input.eventType === INPUT_END && !this._moved && validMovement && validTouchTime && validPointers) {
             var elapsed = this.pTime !== null ? (input.timeStamp - this.pTime) : 0;
             var validInterval = this.pTime === null || (elapsed >= 0 && elapsed < options.interval);
             var validMultiTap = !this.pCenter || getDistance(this.pCenter, input.center) < options.posThreshold;
 
             this.pTime = input.timeStamp;
-            this.pCenter = input.center;
+            this.pCenter = {x: input.center.x, y: input.center.y};
 
             this.count = (validMultiTap && validInterval) ? this.count + 1 : 1;
 
@@ -114,6 +119,9 @@ inherit(TapRecognizer, Recognizer, {
             ((input.eventType & INPUT_END) && (reqPointers > 0 || validPointers || !validTouchTime)) ||
             (input.eventType & INPUT_CANCEL)) {
             this.reset();
+            if (!validMovement) {
+                this._moved = true;
+            }
         }
         return STATE_FAILED;
     },
@@ -127,6 +135,7 @@ inherit(TapRecognizer, Recognizer, {
         this._timer = null;
         this._input = null;
         if (!keepCount) {
+            this._moved = false;
             this.count = 0;
             this.pTime = null;
             this.pCenter = false;

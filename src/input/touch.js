@@ -101,7 +101,7 @@ function getTouches(ev, type) {
     if (type === INPUT_START) {
         for (i = 0; i < rawChangedTouches.length; i++) {
             touch = rawChangedTouches[i];
-            if (hasParent(touch.target, target) || isInShadowTarget(target, ev)) {
+            if (hasParent(touch.target, target) || (touch.target === ev.target && isInShadowTarget(target, ev))) {
                 targetIds[touch.identifier] = true;
             }
         }

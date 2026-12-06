@@ -185,7 +185,7 @@ Manager.prototype = {
         } finally {
             if (!completed && inputData.isFinal && this.element && this.session === session) {
                 var current = order[i];
-                var startIndex = (current && (current._timer ||
+                var startIndex = (current && (current._timer || current._primeTimer ||
                     (current.state & (STATE_BEGAN | STATE_CHANGED | STATE_PENDING)))) ? i : i + 1;
                 resetRecognizers(this, order, startIndex);
             }
