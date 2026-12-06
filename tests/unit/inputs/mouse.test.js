@@ -136,4 +136,53 @@ describe('Input: MouseInput', function() {
         expect(input.pressed, 'hidden visibilitychange resets MouseInput').toBe(false);
         expect(calls[1].type, 'hidden visibilitychange emits INPUT_CANCEL').toBe($H.INPUT_CANCEL);
     });
+
+    it('emits INPUT_CANCEL before INPUT_START on leaked mousedown, handles chords/aux buttons, and works via real DOM MouseEvents', function() {
+        manager = new Hammer.Manager(el, {
+            inputClass: Hammer.MouseInput,
+            recognizers: [[Hammer.Pan, {threshold: 5}], [Hammer.Tap]]
+        });
+        var events = [];
+        manager.on('panstart panmove panend pancancel tap', function(ev) {
+            events.push({type: ev.type, x: ev.center.x, y: ev.center.y, pointerType: ev.pointerType});
+        });
+
+        // Middle and auxiliary buttons ignored when idle
+        el.dispatchEvent(new MouseEvent('mousedown', {button: 1, buttons: 4, clientX: 10, clientY: 10, bubbles: true}));
+        el.dispatchEvent(new MouseEvent('mousedown', {button: 3, buttons: 8, clientX: 10, clientY: 10, bubbles: true}));
+        el.dispatchEvent(new MouseEvent('mousedown', {button: 4, buttons: 16, clientX: 10, clientY: 10, bubbles: true}));
+        expect(manager.input.pressed, 'non-primary buttons do not press MouseInput').toBe(false);
+        expect(manager.input._evWinTarget, 'window listeners remain unbound while idle').toBe(null);
+
+        // Real DOM MouseEvent drag starting while right button is already held, ending on left release while right remains held
+        el.dispatchEvent(new MouseEvent('mousedown', {button: 0, buttons: 3, clientX: 10, clientY: 10, bubbles: true}));
+        expect(manager.input._evWinTarget, 'window listeners bound lazily during active drag').toBe(window);
+        window.dispatchEvent(new MouseEvent('mousemove', {button: 0, buttons: 3, clientX: 40, clientY: 10, bubbles: true}));
+        window.dispatchEvent(new MouseEvent('mouseup', {button: 0, buttons: 2, clientX: 40, clientY: 10, bubbles: true}));
+        expect(events.map(function(e) { return e.type; }), 'chorded left drag completes on left mouseup while right held').toEqual(['panstart', 'panend']);
+        expect(events[0].pointerType, 'pointerType is mouse').toBe('mouse');
+        expect(manager.input._evWinTarget, 'window listeners unbound after mouseup').toBe(null);
+
+        // Second left mousedown after a missed mouseup (e.g. released inside cross-origin iframe) cancels active Pan first
+        events = [];
+        el.dispatchEvent(new MouseEvent('mousedown', {button: 0, buttons: 1, clientX: 10, clientY: 20, bubbles: true}));
+        window.dispatchEvent(new MouseEvent('mousemove', {button: 0, buttons: 1, clientX: 50, clientY: 20, bubbles: true}));
+        el.dispatchEvent(new MouseEvent('mousedown', {button: 0, buttons: 1, clientX: 15, clientY: 25, bubbles: true}));
+        window.dispatchEvent(new MouseEvent('mouseup', {button: 0, buttons: 0, clientX: 15, clientY: 25, bubbles: true}));
+        expect(events.map(function(e) { return e.type; }), 'leaked mouse pan emits pancancel before subsequent tap').toEqual(['panstart', 'pancancel', 'tap']);
+        expect(events[1].x, 'cancel preserves last tracked x coordinate').toBe(50);
+
+        // Cancel listener destroying manager during leaked mousedown aborts without starting or leaking window listeners
+        el.dispatchEvent(new MouseEvent('mousedown', {button: 0, buttons: 1, clientX: 10, clientY: 20, bubbles: true}));
+        window.dispatchEvent(new MouseEvent('mousemove', {button: 0, buttons: 1, clientX: 50, clientY: 20, bubbles: true}));
+        manager.on('pancancel', function() {
+            manager.destroy();
+        });
+        var oldInput = manager.input;
+        expect(function() {
+            oldInput.domHandler(new MouseEvent('mousedown', {button: 0, buttons: 1, clientX: 15, clientY: 25, bubbles: true}));
+        }).not.toThrow();
+        expect(oldInput._evWinTarget, 'destroyed MouseInput leaks no window listeners').toBe(null);
+        manager = null;
+    });
 });

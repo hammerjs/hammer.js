@@ -289,14 +289,19 @@ describe('QuickScale Gesture', () => {
 
         const events = utils.recordEvents(hammer, 'quickscalestart quickscaleend doubletap panstart press');
 
-        // 2. Normal doubletap switches touch-action during priming, restores on lift, and does NOT re-prime for immediate Pan
+        // 2. Normal doubletap switches touch-action during priming, restores on lift, and does NOT re-prime for immediate vertical drag
         primeTap(hammer, 100, 100, 1000, 30);
         expect(hammer.touchAction.actions).toBe('none');
         primeTap(hammer, 100, 100, 1090, 30);
         expect(hammer.touchAction.actions).toBe('pan-y pinch-zoom');
         feedPt(hammer, $H.INPUT_START, 100, 100, { timeStamp: 1170 });
-        feedPt(hammer, $H.INPUT_MOVE, 160, 140, { timeStamp: 1190 });
-        feedPt(hammer, $H.INPUT_END, 160, 140, { timeStamp: 1200 });
+        feedPt(hammer, $H.INPUT_MOVE, 100, 260, { timeStamp: 1190 });
+        feedPt(hammer, $H.INPUT_END, 100, 260, { timeStamp: 1200 });
+        expect(events, 'vertical drag right after doubletap must not trigger quickscalestart').toEqual(['doubletap']);
+        // Horizontal drag immediately after also yields to preset Pan
+        feedPt(hammer, $H.INPUT_START, 100, 100, { timeStamp: 1250 });
+        feedPt(hammer, $H.INPUT_MOVE, 160, 100, { timeStamp: 1270 });
+        feedPt(hammer, $H.INPUT_END, 160, 100, { timeStamp: 1290 });
         expect(events).toEqual(['doubletap', 'panstart']);
 
         // 3. Tap -> touch down -> pause past Press default time (251ms) -> vertical drag: Press yields, QuickScale wins
@@ -545,5 +550,56 @@ describe('QuickScale Gesture', () => {
         feedPt(hammer, $H.INPUT_MOVE, 130, 260, { timeStamp: 11_110 });
         feedPt(hammer, $H.INPUT_END, 130, 260, { timeStamp: 11_120 });
         expect(horizEvents).toEqual([]);
+    });
+
+    it('rejects out-and-back Tap 1 priming, supports pen input, and clears _primeTimer when enable() throws on INPUT_END', () => {
+        // 1. Out-and-back drag on Tap 1 must not prime QuickScale
+        hammer = new Hammer.Manager(el, {
+            recognizers: [[Hammer.QuickScale, { enable: true, interval: 300 }]]
+        });
+        const qs = hammer.get('quickscale');
+        feedPt(hammer, $H.INPUT_START, 100, 100, { timeStamp: 1000 });
+        feedPt(hammer, $H.INPUT_MOVE, 100, 260, { timeStamp: 1040 });
+        feedPt(hammer, $H.INPUT_MOVE, 100, 102, { timeStamp: 1080 });
+        feedPt(hammer, $H.INPUT_END, 100, 102, { timeStamp: 1100 });
+        expect(qs._primeTimer, 'out-and-back drag does not arm _primeTimer').toBe(null);
+        expect(hammer.touchAction.actions, 'touch-action stays manipulation').toBe('manipulation');
+
+        // 2. Real pen input primes touch-action: none and recognizes zoom; pen<->touch mismatch fails
+        const penEvents = [];
+        hammer.on('quickscalestart quickscaleend', (ev) => penEvents.push({ type: ev.type, pointerType: ev.pointerType, scale: ev.scale }));
+        feedPt(hammer, $H.INPUT_START, 100, 100, { pointerType: 'pen', timeStamp: 2000 });
+        feedPt(hammer, $H.INPUT_END, 100, 100, { pointerType: 'pen', timeStamp: 2020 });
+        expect(qs._primeTimer, 'pen tap arms _primeTimer').not.toBe(null);
+        expect(hammer.touchAction.actions, 'pen tap upgrades touch-action to none').toBe('none');
+        feedPt(hammer, $H.INPUT_START, 100, 100, { pointerType: 'pen', timeStamp: 2080 });
+        feedPt(hammer, $H.INPUT_MOVE, 100, 260, { pointerType: 'pen', timeStamp: 2110 });
+        feedPt(hammer, $H.INPUT_END, 100, 260, { pointerType: 'pen', timeStamp: 2120 });
+        expect(penEvents.map((e) => e.type)).toEqual(['quickscalestart', 'quickscaleend']);
+        expect(penEvents[0].pointerType).toBe('pen');
+        expect(penEvents[1].scale).toBeCloseTo(2, 6);
+        hammer.destroy();
+
+        // 3. Throwing enable() during QuickScale priming touchAction.update() on INPUT_END cleans up _primeTimer
+        let throwOnUpdate = false;
+        hammer = new Hammer.Manager(el, {
+            enable: () => {
+                if (throwOnUpdate) {
+                    throw new Error('enable boom during priming');
+                }
+                return true;
+            },
+            recognizers: [[Hammer.QuickScale, { enable: true, interval: 300 }]]
+        });
+        const qsThrow = hammer.get('quickscale');
+        feedPt(hammer, $H.INPUT_START, 100, 100, { timeStamp: 3000 });
+        throwOnUpdate = true;
+        expect(() => {
+            feedPt(hammer, $H.INPUT_END, 100, 100, { timeStamp: 3020 });
+        }).toThrow('enable boom during priming');
+        throwOnUpdate = false;
+        expect(qsThrow._primeTimer, 'finally clears leaked _primeTimer on throw').toBe(null);
+        expect(qsThrow._tap, 'finally clears leaked _tap on throw').toBe(null);
+        expect(hammer.touchAction.actions, 'touch-action restored to manipulation after reset').toBe('manipulation');
     });
 });

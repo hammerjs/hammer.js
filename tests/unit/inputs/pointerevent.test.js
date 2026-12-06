@@ -44,41 +44,56 @@ describe('Input: PointerEventInput', function() {
             });
         });
 
-        // Hover pointermove and right-button mouse pointerdown are ignored
-        input.handler(pe('pointermove', 1, 10, 10, {pointerType: 'mouse', buttons: 0}));
-        input.handler(pe('pointerdown', 1, 10, 10, {pointerType: 'mouse', button: 2}));
-        expect(calls.length, 'hover pointermove and non-left mouse pointerdown ignored').toBe(0);
+        // Non-primary mouse buttons (right, middle, aux) and pen eraser/barrel-only pointerdowns are ignored
+        input.handler(pe('pointerdown', 1, 10, 10, {pointerType: 'mouse', isPrimary: true, button: 2, buttons: 2}));
+        input.handler(pe('pointerdown', 1, 10, 10, {pointerType: 'mouse', isPrimary: true, button: 1, buttons: 4}));
+        input.handler(pe('pointerdown', 1, 10, 10, {pointerType: 'mouse', isPrimary: true, button: 3, buttons: 8}));
+        input.handler(pe('pointerdown', 2, 10, 10, {pointerType: 'pen', isPrimary: true, button: 5, buttons: 32}));
+        input.handler(pe('pointerdown', 2, 10, 10, {pointerType: 'pen', isPrimary: true, button: 2, buttons: 2}));
+        expect(calls.length, 'non-primary mouse and pen eraser/barrel pointerdowns ignored').toBe(0);
 
-        // Mouse left-button lifecycle + secondary button on active pointerId ignored
-        input.handler(pe('pointerdown', 1, 10, 20, {pointerType: 'mouse', buttons: 1}));
-        input.handler(pe('pointerdown', 1, 10, 20, {pointerType: 'mouse', button: 2, buttons: 3}));
-        expect(calls.length, 'secondary-button pointerdown on already-tracked pointerId does not emit bogus INPUT_START').toBe(1);
-
-        input.handler(pe('pointermove', 1, 25, 25, {pointerType: 'mouse'}));
-        input.handler(pe('pointerup', 1, 25, 25, {pointerType: 'mouse'}));
-        expect(calls.map(function(c) { return c.type; }), 'mouse pointerdown/move/up dispatched cleanly').toEqual([$H.INPUT_START, $H.INPUT_MOVE, $H.INPUT_END]);
+        // Mouse left-button lifecycle + W3C chorded right-button press & release (dispatched as pointermove)
+        input.handler(pe('pointerdown', 1, 10, 20, {pointerType: 'mouse', isPrimary: true, button: 0, buttons: 1}));
+        input.handler(pe('pointermove', 1, 15, 20, {pointerType: 'mouse', isPrimary: true, button: 2, buttons: 3}));
+        input.handler(pe('pointermove', 1, 20, 20, {pointerType: 'mouse', isPrimary: true, button: 2, buttons: 1}));
+        input.handler(pe('pointermove', 1, 25, 25, {pointerType: 'mouse', isPrimary: true, button: -1, buttons: 1}));
+        input.handler(pe('pointerup', 1, 25, 25, {pointerType: 'mouse', isPrimary: true, button: 0, buttons: 0}));
+        expect(calls.map(function(c) { return c.type; }), 'mouse chorded press/release keeps gesture active until primary pointerup').toEqual([
+            $H.INPUT_START, $H.INPUT_MOVE, $H.INPUT_MOVE, $H.INPUT_MOVE, $H.INPUT_END
+        ]);
+        expect(calls[0].pointerCount).toBe(1);
+        expect(calls[0].changedId).toBe(1);
         expect(input.store.length, 'pointer removed from store after pointerup').toBe(0);
 
-        // Multi-touch + IE10 MS-prefixed events and numeric pointerType enums
+        // Legacy IE10 MS-prefixed events and numeric pointerType enums (consistent MSPointer* set)
         calls = [];
-        input.handler(pe('MSPointerDown', 10, 10, 10, {pointerType: 2, button: -1}));
-        input.handler(pe('MSPointerDown', 11, 50, 50, {pointerType: 3}));
+        input.handler(pe('MSPointerDown', 10, 10, 10, {pointerType: 2, button: -1, isPrimary: true}));
+        input.handler(pe('MSPointerDown', 11, 50, 50, {pointerType: 3, isPrimary: true}));
         expect(input.store.length, 'both pointers tracked in store').toBe(2);
         expect(calls[0].pointerType, 'IE10 enum 2 normalized to touch').toBe($H.INPUT_TYPE_TOUCH);
         expect(calls[1].pointerType, 'IE10 enum 3 normalized to pen').toBe($H.INPUT_TYPE_PEN);
+        expect(calls[1].pointerCount).toBe(2);
+        expect(calls[1].changedId).toBe(11);
 
-        // Cancel first pointer via MSPointerCancel, second via standard pointercancel
         input.handler(pe('MSPointerCancel', 10, 10, 10, {pointerType: 2}));
+        input.handler(pe('MSPointerCancel', 11, 50, 50, {pointerType: 3}));
         expect(calls[2].type, 'MSPointerCancel maps to INPUT_CANCEL').toBe($H.INPUT_CANCEL);
-        expect(input.store.length, 'cancelled pointer removed from store').toBe(1);
-
-        input.handler(pe('pointercancel', 11, 50, 50, {pointerType: 3}));
-        expect(calls[3].type, 'pointercancel maps to INPUT_CANCEL').toBe($H.INPUT_CANCEL);
+        expect(calls[3].type, 'second MSPointerCancel maps to INPUT_CANCEL').toBe($H.INPUT_CANCEL);
         expect(input.store.length, 'store empty after all pointers removed').toBe(0);
+
+        // Duplicate non-primary pointerId updates existing slot instead of appending duplicate
+        calls = [];
+        input.handler(pe('pointerdown', 20, 10, 10, {pointerType: 'touch', isPrimary: true}));
+        input.handler(pe('pointerdown', 21, 30, 10, {pointerType: 'touch', isPrimary: false}));
+        input.handler(pe('pointerdown', 21, 35, 10, {pointerType: 'touch', isPrimary: false}));
+        expect(input.store.length, 'duplicate non-primary pointerId replaces in-place').toBe(2);
+        input.handler(pe('pointercancel', 20, 10, 10, {pointerType: 'touch', isPrimary: true}));
+        input.handler(pe('pointercancel', 21, 35, 10, {pointerType: 'touch', isPrimary: false}));
+        expect(input.store.length).toBe(0);
 
         // Unknown pointerup is ignored, and arbitrary string pointerType does not collide with IE10 enum map
         calls = [];
-        input.handler(pe('pointerup', 99, 0, 0));
+        input.handler(pe('pointerup', 99, 0, 0, {buttons: 0}));
         expect(calls.length, 'untracked pointerup ignored').toBe(0);
         expect($H.normalizePointerType('toString'), 'normalizePointerType returns string pointerType as-is').toBe('toString');
     });
@@ -194,6 +209,9 @@ describe('Input: PointerEventInput', function() {
         // New primary touchstart evicts leaked touch 11 without touching pen 20
         calls = [];
         input.handler(pe('pointerdown', 12, 70, 70, {isPrimary: true}));
+        expect(calls.map(function(c) { return c.type; }), 'primary touch purge emits INPUT_CANCEL before new INPUT_START').toEqual([$H.INPUT_CANCEL, $H.INPUT_START]);
+        expect(calls[0].changedLen, 'only leaked touch 11 included in purge changedPointers').toBe(1);
+        expect(calls[0].pointerType, 'purge cancel reports touch pointerType').toBe($H.INPUT_TYPE_TOUCH);
         expect(input.store.length, 'leaked touch evicted, active pen preserved, new touch stored').toBe(2);
         expect(input.store[0].pointerId, 'pen pointer remains in store').toBe(20);
         expect(input.store[1].pointerId, 'new primary touch stored').toBe(12);
@@ -324,5 +342,47 @@ describe('Input: PointerEventInput', function() {
         expect(events.length, 'detached-node document lostpointercapture with buttons === 0 cancels active pan').toBe(2);
         expect(events[1].x, 'zeroed lostpointercapture preserves last tracked coordinates').toBe(80);
         expect(manager.input.store.length, 'store cleared after lostpointercapture cancel').toBe(0);
+    });
+
+    it('aborts primary-pointer purge cleanly if enable() destroys manager, swaps inputTarget, or returns false alongside active pen', function() {
+        // 1. enable() destroys manager during canContinueAfterCancel while still returning true
+        var destroyOnEnable = false;
+        manager = new Hammer.Manager(el, {
+            inputClass: Hammer.PointerEventInput,
+            enable: function(m) {
+                if (destroyOnEnable) {
+                    m.destroy();
+                }
+                return true;
+            },
+            recognizers: [[Hammer.Pan, {threshold: 5}]]
+        });
+        var leakedInput = manager.input;
+        manager.on('pancancel', function() { destroyOnEnable = true; });
+        leakedInput.handler(pe('pointerdown', 1, 10, 10, {isPrimary: true, target: el}));
+        leakedInput.handler(pe('pointermove', 1, 40, 10, {isPrimary: true, target: el}));
+        expect(function() {
+            leakedInput.handler(pe('pointerdown', 2, 15, 15, {isPrimary: true, target: el}));
+        }).not.toThrow();
+        expect(manager.element, 'manager destroyed inside enable()').toBe(null);
+        expect(leakedInput.store.length, 'destroyed input store stays empty').toBe(0);
+        expect(leakedInput._evWinTarget, 'destroyed input does not re-bind window listeners').toBe(null);
+        manager = null;
+
+        // 2. Dynamic enable() flipping false during touch purge resets remaining active pen pointer & unbinds window listeners
+        var enabled = true;
+        manager = new Hammer.Manager(el, {
+            inputClass: Hammer.PointerEventInput,
+            enable: function() { return enabled; },
+            recognizers: [[Hammer.Pan, {threshold: 5}]]
+        });
+        manager.on('pancancel', function() { enabled = false; });
+        manager.input.handler(pe('pointerdown', 10, 10, 10, {isPrimary: true, target: el}));
+        manager.input.handler(pe('pointermove', 10, 40, 10, {isPrimary: true, target: el}));
+        manager.input.handler(pe('pointerdown', 20, 80, 80, {pointerType: 'pen', isPrimary: true, target: el}));
+        expect(manager.input.store.length).toBe(2);
+        manager.input.handler(pe('pointerdown', 11, 15, 15, {isPrimary: true, target: el}));
+        expect(manager.input.store.length, 'remaining pen pointer cleared when manager disables during purge').toBe(0);
+        expect(manager.input._evWinTarget, 'window listeners unbound after purge disable').toBe(null);
     });
 });

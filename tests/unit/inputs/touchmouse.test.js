@@ -158,7 +158,7 @@ describe('Input: TouchMouseInput', function() {
         manager.input.touch.domHandler({type: 'touchstart', touches: [t], changedTouches: [t], target: el});
         expect(manager.input.touch.targetIds[1], 'child touch tracked pointer').toBe(true);
         enabled = false;
-        manager.input.mouse.domHandler({type: 'mousemove', button: 0, buttons: 0, which: 0, clientX: 20, clientY: 20, target: el});
+        utils.dispatchMouseEvent(el, 'mousedown', 20, 20);
         expect(manager.input.touch.targetIds[1], 'disabling manager resets sibling child TouchInput via manager.input.reset()').toBe(undefined);
 
         // Re-enable, start a mouse drag (only mouse.domHandler sees enabled === true), then re-disable and send touch
@@ -180,19 +180,30 @@ describe('Input: TouchMouseInput', function() {
             calls.push({type: type, pointerType: data.pointerType});
         });
 
-        // 1. Multi-touch: finger 1 starts, finger 2 starts, finger 1 moves & lifts
+        // 1. Multi-touch: finger 1 & finger 2 start, both move and lift sequentially
         var f1Start = {identifier: 1, clientX: 50, clientY: 50, target: el};
         var f2Start = {identifier: 2, clientX: 200, clientY: 200, target: el};
         var f1Lift = {identifier: 1, clientX: 120, clientY: 50, target: el};
+        var f2Lift = {identifier: 2, clientX: 260, clientY: 210, target: el};
 
         emitTM(input, manager, $H.INPUT_START, $H.INPUT_TYPE_TOUCH, [f1Start], [f1Start], {});
         emitTM(input, manager, $H.INPUT_START, $H.INPUT_TYPE_TOUCH, [f1Start, f2Start], [f2Start], {});
         emitTM(input, manager, $H.INPUT_END, $H.INPUT_TYPE_TOUCH, [f1Lift, f2Start], [f1Lift], {});
-        emitTM(input, manager, $H.INPUT_END, $H.INPUT_TYPE_TOUCH, [f2Start], [f2Start], {});
+        // While finger 2 is still down, distant mouse events remain blocked
+        var midTouchCount = calls.length;
+        emitTM(input, manager, $H.INPUT_START, $H.INPUT_TYPE_MOUSE, [{clientX: 450, clientY: 450}]);
+        expect(calls.length, 'distant mouse remains blocked after partial liftoff while finger 2 is down').toBe(midTouchCount);
+
+        emitTM(input, manager, $H.INPUT_END, $H.INPUT_TYPE_TOUCH, [f2Lift], [f2Lift], {});
 
         var touchCallCount = calls.length;
         emitTM(input, manager, $H.INPUT_START, $H.INPUT_TYPE_MOUSE, [{clientX: 120, clientY: 50}]);
-        expect(calls.length, 'synthetic mouse at non-primary finger liftoff coordinate is suppressed').toBe(touchCallCount);
+        expect(calls.length, 'synthetic mouse at primary finger liftoff coordinate is suppressed').toBe(touchCallCount);
+        emitTM(input, manager, $H.INPUT_START, $H.INPUT_TYPE_MOUSE, [{clientX: 260, clientY: 210}]);
+        expect(calls.length, 'synthetic mouse at secondary finger liftoff coordinate is suppressed').toBe(touchCallCount);
+        // sourceCapabilities: null (Chromium synthetic MouseEvent) still falls back to coordinate dedup
+        emitTM(input, manager, $H.INPUT_START, $H.INPUT_TYPE_MOUSE, [{clientX: 200, clientY: 200}], null, {clientX: 200, clientY: 200, sourceCapabilities: null});
+        expect(calls.length, 'sourceCapabilities: null falls back to coordinate dedup').toBe(touchCallCount);
 
         // 2. Active mouse drag is reset when an allowed touch begins, and distant mouse events are ignored while touching
         calls = [];

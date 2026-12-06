@@ -68,30 +68,39 @@ describe('Fuzz (Tier 1): Synthetic PointerEvent, Legacy TouchEvent & Fake-Timer 
         );
     });
 
-    it('chaotic 1–5 finger legacy traces preserve all invariants on TouchInput, TouchMouseInput, SingleTouchInput, and MouseInput', () => {
-        fc.assert(
-            fc.property(
-                arbChaoticTrace({ maxPointers: 5, minSteps: 6, maxSteps: 30, pointerTypes: ['touch', 'mouse'] }),
-                fc.constantFrom(Hammer.TouchInput, Hammer.TouchMouseInput, Hammer.SingleTouchInput, Hammer.MouseInput),
-                (trace, InputClass) => {
-                    const mc = track(new Hammer(el, { inputClass: InputClass }));
-                    mc.get('pinch').set({ enable: true });
-                    mc.get('rotate').set({ enable: true });
-                    mc.get('quickscale').set({ enable: true });
-                    mc.get('pan').set({ direction: Hammer.DIRECTION_ALL });
-                    mc.get('swipe').set({ direction: Hammer.DIRECTION_ALL });
-                    mc.get('tap').requireFailure('doubletap');
+    it('chaotic 1–5 finger legacy traces (including time_jump/blur/cancel) preserve all invariants on TouchInput, TouchMouseInput, SingleTouchInput, and MouseInput', () => {
+        const arbLegacyDriver = fc.constantFrom(
+            { InputClass: Hammer.TouchInput, pointerTypes: ['touch'] },
+            { InputClass: Hammer.TouchMouseInput, pointerTypes: ['touch', 'mouse'] },
+            { InputClass: Hammer.SingleTouchInput, pointerTypes: ['touch'] },
+            { InputClass: Hammer.MouseInput, pointerTypes: ['mouse'] },
+        ).chain((cfg) => arbChaoticTrace({
+            maxPointers: cfg.InputClass === Hammer.MouseInput ? 1 : 5,
+            minSteps: 6,
+            maxSteps: 30,
+            pointerTypes: cfg.pointerTypes,
+            allowMalformed: true,
+        }).map((trace) => ({ ...cfg, trace })));
 
-                    const oracle = attachOracle(mc);
-                    runSyntheticTouchTrace(el, trace, {
-                        includeMouse: InputClass === Hammer.TouchMouseInput || InputClass === Hammer.MouseInput,
-                        autoFinish: true,
-                        settleMs: 420,
-                    });
-                    oracle.assertAll({ checkQuiescence: true });
-                    mc.destroy();
-                },
-            ),
+        fc.assert(
+            fc.property(arbLegacyDriver, ({ InputClass, trace }) => {
+                const mc = track(new Hammer(el, { inputClass: InputClass }));
+                mc.get('pinch').set({ enable: true });
+                mc.get('rotate').set({ enable: true });
+                mc.get('quickscale').set({ enable: true });
+                mc.get('pan').set({ direction: Hammer.DIRECTION_ALL });
+                mc.get('swipe').set({ direction: Hammer.DIRECTION_ALL });
+                mc.get('tap').requireFailure('doubletap');
+
+                const oracle = attachOracle(mc);
+                runSyntheticTouchTrace(el, trace, {
+                    includeMouse: InputClass === Hammer.TouchMouseInput || InputClass === Hammer.MouseInput,
+                    autoFinish: true,
+                    settleMs: 420,
+                });
+                oracle.assertAll({ checkQuiescence: true });
+                mc.destroy();
+            }),
             fuzzOptions(80, { seedOffset: 25 }),
         );
     });
@@ -125,7 +134,7 @@ describe('Fuzz (Tier 1): Synthetic PointerEvent, Legacy TouchEvent & Fake-Timer 
 
     it('validates expected Press (including time: 0 synchronous press) and pressup/cancel behavior', () => {
         fc.assert(
-            fc.property(arbPressIntent(), (intent) => {
+            fc.property(arbPressIntent({ allowSyncZeroTime: true }), (intent) => {
                 const mc = track(new Hammer.Manager(el, {
                     recognizers: [[Hammer.Press, { time: intent.time }]],
                 }));
@@ -168,6 +177,15 @@ describe('Fuzz (Tier 1): Synthetic PointerEvent, Legacy TouchEvent & Fake-Timer 
                     expect(starts).toHaveLength(1);
                     expect(ends).toHaveLength(1);
                     expect(directionToName(starts[0].snapshot.direction)).toBe(intent.direction);
+                    const isHorizOnly = (dirMask & Hammer.DIRECTION_HORIZONTAL) && !(dirMask & Hammer.DIRECTION_VERTICAL);
+                    const isVertOnly = (dirMask & Hammer.DIRECTION_VERTICAL) && !(dirMask & Hammer.DIRECTION_HORIZONTAL);
+                    for (const rec of oracle.ofType('panmove').concat(oracle.ofType('pan'))) {
+                        if (isHorizOnly) {
+                            expect(rec.snapshot.direction & Hammer.DIRECTION_VERTICAL).toBe(0);
+                        } else if (isVertOnly) {
+                            expect(rec.snapshot.direction & Hammer.DIRECTION_HORIZONTAL).toBe(0);
+                        }
+                    }
                     expect(Math.abs(ends[0].snapshot.deltaX - intent.expectedDeltaX)).toBeLessThan(2);
                     expect(Math.abs(ends[0].snapshot.deltaY - intent.expectedDeltaY)).toBeLessThan(2);
                 } else {
@@ -261,6 +279,13 @@ describe('Fuzz (Tier 1): Synthetic PointerEvent, Legacy TouchEvent & Fake-Timer 
                 const oracle = attachOracle(mc);
                 runSyntheticTrace(el, intent.actions, { autoFinish: true, settleMs: 60 });
                 oracle.assertAll({ checkQuiescence: true });
+                // Continuous 3->2 rebase must complete single pinch/rotate lifecycle without spurious cancel/restart
+                expect(oracle.ofType('pinchcancel')).toHaveLength(0);
+                expect(oracle.ofType('rotatecancel')).toHaveLength(0);
+                expect(oracle.ofType('pinchstart').length).toBeLessThanOrEqual(1);
+                expect(oracle.ofType('rotatestart').length).toBeLessThanOrEqual(1);
+                expect(oracle.ofType('pinchend')).toHaveLength(oracle.ofType('pinchstart').length);
+                expect(oracle.ofType('rotateend')).toHaveLength(oracle.ofType('rotatestart').length);
                 mc.destroy();
             }),
             fuzzOptions(50, { seedOffset: 22 }),
@@ -295,10 +320,9 @@ describe('Fuzz (Tier 1): Synthetic PointerEvent, Legacy TouchEvent & Fake-Timer 
                         const ratioErr = Math.abs(ends[0].snapshot.scale - intent.expectedScale) / intent.expectedScale;
                         expect(ratioErr).toBeLessThan(0.15);
                     } else if (intent.reason === 'second_finger_cancel') {
-                        if (starts.length > 0) {
-                            expect(cancels).toHaveLength(1);
-                            expect(ends).toHaveLength(0);
-                        }
+                        expect(starts).toHaveLength(1);
+                        expect(cancels).toHaveLength(1);
+                        expect(ends).toHaveLength(0);
                     } else {
                         expect(starts).toHaveLength(0);
                         if (intent.reason === 'horizontal_drag') {
@@ -588,14 +612,22 @@ describe('Fuzz (Tier 1): Synthetic PointerEvent, Legacy TouchEvent & Fake-Timer 
                                     mc.stop(op.force);
                                     oracle.notifyExternalReset();
                                 } else if (op.kind === 'toggle') {
+                                    let predEnabled = (sharedActive.size % 2) === 0;
                                     mc.set({
                                         enable: op.mode === 'predicate'
-                                            ? (mgr) => mgr.recognizers.length > 0
+                                            ? () => predEnabled
                                             : op.mode === 'true',
                                     });
-                                    if (op.mode === 'false') {
+                                    if (op.mode === 'predicate' && !predEnabled) {
                                         sharedActive.clear();
                                         oracle.notifyExternalReset();
+                                    } else if (op.mode === 'false') {
+                                        sharedActive.clear();
+                                        oracle.notifyExternalReset();
+                                    }
+                                    if (op.mode === 'predicate') {
+                                        // Flip external state between trace commands (pure read during oracle.assertAll)
+                                        predEnabled = !predEnabled;
                                     }
                                 } else if (op.kind === 'touchAction') {
                                     mc.set({ touchAction: op.value });
@@ -613,7 +645,7 @@ describe('Fuzz (Tier 1): Synthetic PointerEvent, Legacy TouchEvent & Fake-Timer 
                                     if (p) {
                                         p.set({
                                             enable: op.mode === 'predicate'
-                                                ? (_r, input) => !input || input.pointers.length <= 3
+                                                ? (_r, input) => !input || input.pointers.length <= 2
                                                 : op.mode === 'true',
                                         });
                                         if (op.mode === 'false') {
@@ -625,7 +657,7 @@ describe('Fuzz (Tier 1): Synthetic PointerEvent, Legacy TouchEvent & Fake-Timer 
                                     if (q) {
                                         q.set({
                                             enable: op.mode === 'predicate'
-                                                ? (_r, input) => !input || input.pointers.length <= 3
+                                                ? (_r, input) => !input || input.pointerType !== 'mouse'
                                                 : op.mode === 'true',
                                         });
                                         if (op.mode === 'false') {

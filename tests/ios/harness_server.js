@@ -200,6 +200,11 @@ export class HarnessServer {
                 res.end('invalid JSON');
                 return;
             }
+            if (!payload || typeof payload !== 'object') {
+                res.writeHead(400);
+                res.end('invalid reply payload');
+                return;
+            }
             const pending = this.pendingRpcs.get(payload.id);
             if (pending) {
                 this.pendingRpcs.delete(payload.id);
@@ -254,6 +259,10 @@ export class HarnessServer {
         return new Promise((resolve, reject) => {
             const timer = setTimeout(() => {
                 this.pendingRpcs.delete(id);
+                const qIdx = this.commandQueue.indexOf(envelope);
+                if (qIdx !== -1) {
+                    this.commandQueue.splice(qIdx, 1);
+                }
                 reject(new Error(`iOS Safari RPC "${op}" timed out after ${timeoutMs}ms`));
             }, timeoutMs);
             this.pendingRpcs.set(id, { resolve, reject, timer });
@@ -285,6 +294,9 @@ export class HarnessServer {
 
         await new Promise((resolve) => {
             this.server.close(() => resolve());
+            if (typeof this.server.closeAllConnections === 'function') {
+                this.server.closeAllConnections();
+            }
         });
     }
 }

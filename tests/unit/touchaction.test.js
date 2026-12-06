@@ -104,12 +104,35 @@ describe('TouchAction', function() {
         expect(manager.touchAction.actions, 'disabled rotate recognizer is ignored in compute').toBe('auto');
 
         manager.get('rotate').set({enable: true});
-        manager.touchAction.update();
-        expect(manager.touchAction.actions, 'enabled rotate recognizer computes none').toBe('none');
+        expect(manager.touchAction.actions, 'Recognizer.set({enable: true}) auto-updates touch-action to none').toBe('none');
 
         manager.remove('rotate');
         manager.add(new Hammer.Pinch({enable: true}));
         expect(manager.touchAction.actions, 'enabled pinch recognizer computes none').toBe('none');
+
+        // Explicit non-compute touchAction is not overwritten by manager.add()
+        manager.set({touchAction: 'pan-x'});
+        manager.add(new Hammer.Pan({direction: Hammer.DIRECTION_ALL}));
+        expect(manager.touchAction.actions, 'explicit touchAction preserved across manager.add()').toBe('pan-x');
+
+        // SVGElement inline touch-action write & !important restore on destroy() (plus cssProps: false still applies touch-action)
+        var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        el.appendChild(svg);
+        if ($H.PREFIXED_TOUCH_ACTION) {
+            svg.style.setProperty('touch-action', 'pan-y', 'important');
+        }
+        var svgMgr = new Hammer.Manager(svg, {cssProps: false, recognizers: [[Hammer.Pan, {direction: Hammer.DIRECTION_ALL}]]});
+        try {
+            if ($H.PREFIXED_TOUCH_ACTION) {
+                expect(svg.style.getPropertyValue('touch-action'), 'SVGElement with cssProps: false still receives touch-action: none').toBe('none');
+            }
+        } finally {
+            svgMgr.destroy();
+        }
+        if ($H.PREFIXED_TOUCH_ACTION) {
+            expect(svg.style.getPropertyValue('touch-action'), 'SVGElement original touch-action value restored').toBe('pan-y');
+            expect(svg.style.getPropertyPriority('touch-action'), 'SVGElement original !important priority restored').toBe('important');
+        }
     });
 
     it('Manager.destroy restores original inline touch-action style', function() {
@@ -487,6 +510,63 @@ describe('TouchAction', function() {
             }
             window.requestAnimationFrame = origRaf;
             window.cancelAnimationFrame = origCancelRaf;
+        }
+    });
+
+    it('clears stale _flags when switching to native touch-action and downgrades to passive immediately after stop(true)', function() {
+        // 1. Non-native -> native transition clears _flags
+        var key = 'none';
+        var origSupported = $H.TOUCH_ACTION_MAP[key];
+        try {
+            $H.TOUCH_ACTION_MAP[key] = false;
+            manager = new Hammer.Manager(el, {touchAction: 'none', recognizers: [[Hammer.Pan]]});
+            expect(manager.touchAction.appliedNative).toBe(false);
+            expect(manager.touchAction._flags).toBeGreaterThan(0);
+
+            $H.TOUCH_ACTION_MAP[key] = true;
+            manager.set({touchAction: 'none'});
+            if ($H.PREFIXED_TOUCH_ACTION) {
+                expect(manager.touchAction.appliedNative).toBe(true);
+                expect(manager.touchAction._flags, '_flags cleared when appliedNative becomes true').toBe(0);
+            }
+        } finally {
+            $H.TOUCH_ACTION_MAP[key] = origSupported;
+            if (manager) {
+                manager.destroy();
+                manager = null;
+            }
+        }
+
+        // 2. Non-native TouchInput downgrades immediately to passive on set({touchAction: 'auto'}) after mid-gesture stop(true)
+        var docMgr = new Hammer.Manager(document, {
+            inputClass: Hammer.TouchInput,
+            touchAction: 'none',
+            recognizers: [[Hammer.Pan, {threshold: 5}]]
+        });
+        try {
+            var t1 = {identifier: 1, clientX: 20, clientY: 20, target: el};
+            var t2 = {identifier: 2, clientX: 60, clientY: 20, target: el};
+            docMgr.input.domHandler({type: 'touchstart', touches: [t1], changedTouches: [t1], target: el, cancelable: true, preventDefault: function() {}});
+            expect(docMgr.input._touchOpts).toEqual({passive: false});
+            docMgr.stop(true);
+            docMgr.set({touchAction: 'auto'});
+            expect(docMgr.input._touchOpts, 'passive downgrade not indefinitely deferred after stop(true)').toEqual({passive: true});
+            expect(docMgr.input._pendingTouchSync).toBe(false);
+
+            // A 2nd finger landing after stop(true) on a still-active session must NOT resume recognition
+            var elMgr = new Hammer.Manager(el, {recognizers: [[Hammer.Pan, {threshold: 5}]]});
+            try {
+                var panEvents = utils.recordEvents(elMgr, 'panstart panmove');
+                utils.feedInput(elMgr, $H.INPUT_START, [t1], [t1], {target: el});
+                elMgr.stop(true);
+                utils.feedInput(elMgr, $H.INPUT_START, [t1, t2], [t2], {target: el});
+                utils.feedInput(elMgr, $H.INPUT_MOVE, [t1, {identifier: 2, clientX: 120, clientY: 20}], [{identifier: 2, clientX: 120, clientY: 20}], {target: el});
+                expect(panEvents, 'second finger landing after stop(true) keeps session stopped').toEqual([]);
+            } finally {
+                elMgr.destroy();
+            }
+        } finally {
+            docMgr.destroy();
         }
     });
 });

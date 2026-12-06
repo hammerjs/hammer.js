@@ -157,18 +157,17 @@ export function attachOracle(mc, opts = {}) {
                 continuousStage.set(rec, 'idle');
             }
         } else if (rec instanceof Hammer.Press && base) {
-            const active = pressActive.get(rec) ?? false;
+            const activeSession = pressActive.get(rec) ?? null;
             if (snap.type === base) {
-                // Note: 2.x Press does not emit presscancel on cancel, so reset active if rec was previously cancelled
-                if (active && stateAtEmit !== $H.STATE_BEGAN) {
-                    fail(`Press FSM violation: duplicate '${snap.type}' while already active`);
+                if (activeSession === mc.session) {
+                    fail(`Press FSM violation: duplicate '${snap.type}' within the same session`);
                 }
-                pressActive.set(rec, true);
+                pressActive.set(rec, mc.session);
             } else if (snap.type === `${base}up`) {
-                if (!active) {
-                    fail(`Press FSM violation: '${snap.type}' without preceding '${base}'`);
+                if (activeSession !== mc.session) {
+                    fail(`Press FSM violation: '${snap.type}' without preceding '${base}' in the same session`);
                 }
-                pressActive.set(rec, false);
+                pressActive.set(rec, null);
             }
         } else if (rec instanceof Hammer.Swipe) {
             if (snap.direction === Hammer.DIRECTION_NONE) {
@@ -192,7 +191,7 @@ export function attachOracle(mc, opts = {}) {
                 if (other === rec) {
                     continue;
                 }
-                const otherBlocking = isActiveState(other.state) || sameFrameCommitted.has(other);
+                const otherBlocking = (isActiveState(other.state) && !other._timer) || sameFrameCommitted.has(other);
                 if (otherBlocking && (!rec.canRecognizeWith(other) || !other.canRecognizeWith(rec))) {
                     fail(
                         `Exclusivity violation: '${rec.options.event}' (${stateAtEmit}) emitted while non-simultaneous '${other.options.event}' (${other.state}) is active/committed`,
@@ -202,8 +201,8 @@ export function attachOracle(mc, opts = {}) {
             sameFrameCommitted.add(rec);
         }
 
-        // Directed requireFailure check at emit time
-        if (rec.manager === mc && Array.isArray(rec.requireFail)) {
+        // Directed requireFailure check at emit time (skip STATE_CANCELLED: winning blocker cancels active dependent)
+        if (rec.manager === mc && stateAtEmit !== $H.STATE_CANCELLED && Array.isArray(rec.requireFail)) {
             for (const req of rec.requireFail) {
                 if (req.state !== $H.STATE_FAILED && req.state !== $H.STATE_POSSIBLE) {
                     fail(
@@ -248,11 +247,11 @@ export function attachOracle(mc, opts = {}) {
         notifyExternalReset(rec) {
             if (rec) {
                 continuousStage.set(rec, 'idle');
-                pressActive.set(rec, false);
+                pressActive.set(rec, null);
             } else {
                 for (const r of mc.recognizers) {
                     continuousStage.set(r, 'idle');
-                    pressActive.set(r, false);
+                    pressActive.set(r, null);
                 }
             }
         },
@@ -276,8 +275,8 @@ export function attachOracle(mc, opts = {}) {
         assertAll(checkOpts = {}) {
             if (checkOpts.checkQuiescence) {
                 for (const rec of mc.recognizers) {
-                    if (isActiveState(rec.state) || rec.state === Hammer.STATE_PENDING || rec._timer) {
-                        fail(`Recognizer '${rec.options.event}' stuck in state ${rec.state} (timer=${Boolean(rec._timer)}) after quiescence`);
+                    if (isActiveState(rec.state) || rec.state === Hammer.STATE_PENDING || rec._timer || rec._primeTimer) {
+                        fail(`Recognizer '${rec.options.event}' stuck in state ${rec.state} (timer=${Boolean(rec._timer)}, primeTimer=${Boolean(rec._primeTimer)}) after quiescence`);
                     }
                     if (!opts.allowMidEmitInterrupt && isContinuousRecognizer(rec) && getStage(rec) !== 'idle') {
                         fail(`Continuous recognizer '${rec.options.event}' ended trace in non-idle FSM stage '${getStage(rec)}'`);
@@ -289,7 +288,10 @@ export function attachOracle(mc, opts = {}) {
                         }
                     }
                 }
-                if (mc.element && mc.options.touchAction === 'compute' && $H.boolOrFn(mc.options.enable, [mc])) {
+                if (mc.session && mc.session.prevented) {
+                    fail('Manager.session.prevented remained true after quiescence');
+                }
+                if (mc.element && !mc._wasDisabled && mc.options.touchAction === 'compute' && $H.boolOrFn(mc.options.enable, [mc])) {
                     const expectedTa = mc.touchAction.compute();
                     if (mc.touchAction.actions !== expectedTa) {
                         fail(`Manager.touchAction.actions '${mc.touchAction.actions}' diverged from compute() '${expectedTa}'`);

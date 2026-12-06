@@ -58,7 +58,7 @@ describe('Tap Gesture', function() {
         expect(r1.counts, 'single tap fires after interval without double/triple').toEqual({tap: 1, doubleTap: 0, tripleTap: 0});
     });
 
-    it('TapRecognizer does not arm timer on start/move and resets timer on blocked tryEmit', function() {
+    it('TapRecognizer does not arm timer on start/move and clears pending timer when doubleTap enters STATE_BEGAN', function() {
         var rig = createTripleTapRig();
         var tap = rig.hammer.get('tap');
 
@@ -68,17 +68,14 @@ describe('Tap Gesture', function() {
         utils.dispatchTouchEvent(rig.el, 'move', 52, 50);
         expect(tap._timer, 'no timer armed on touchmove').toBe(null);
         utils.dispatchTouchEvent(rig.el, 'end', 52, 50);
+        expect(tap._timer, 'timer armed after first tap with requireFailure').not.toBe(null);
 
-        // Second tap causes doubleTap to enter STATE_BEGAN -> tap.tryEmit() fails and resets its orphaned timer
-        var resetCalls = 0;
-        var origReset = tap.reset;
-        tap.reset = function() {
-            resetCalls++;
-            return origReset.apply(this, arguments);
-        };
+        // Second tap causes doubleTap to enter STATE_BEGAN -> canDeferTap() returns false inside tap.process() and resets tap
         utils.dispatchTap(rig.el, 50, 50);
-        expect(tap.state, 'tap transitions to STATE_FAILED when doubleTap blocks tryEmit').toBe($H.STATE_FAILED);
-        expect(resetCalls >= 3, 'tap.reset() called inside tryEmit() to cancel orphaned timer').toBeTruthy();
+        expect(tap.state, 'tap transitions to STATE_FAILED when doubleTap defers').toBe($H.STATE_FAILED);
+        expect(tap._timer, 'pending single-tap timer cleared without leaking').toBe(null);
+        vi.advanceTimersByTime(90);
+        expect(rig.counts, 'doubleTap fires while suppressed single tap stays 0').toEqual({tap: 0, doubleTap: 1, tripleTap: 0});
     });
 
     it('TapRecognizer checks maxPointers, preserves tapCount with requireFailure, and resets on stop or intervening Pan', function() {
@@ -263,8 +260,7 @@ describe('Tap Gesture', function() {
         expect(doubles.length, 'subsequent close and timely tap completes doubletap').toBe(1);
     });
 
-    it('delayed TapRecognizer timer aborts when disabled or blocked by active exclusive recognizer', function() {
-        expect.assertions(4);
+    it('delayed TapRecognizer timer aborts when disabled or blocked by active exclusive recognizer, and enforces boundaries/3-finger taps', function() {
         var localEl = utils.createHitArea();
         var tapEnabled = true;
         var mgr1 = track(new Hammer.Manager(localEl, {recognizers: []}));
@@ -275,21 +271,66 @@ describe('Tap Gesture', function() {
         utils.dispatchTap(localEl, 50, 50);
         tapEnabled = false;
 
+        // Realistic exclusive recognizer activation while a delayed multi-pointer Tap timer is armed:
+        // 2-finger tap starts delayed timer when 1st finger lifts; remaining finger then drags 4px (> pan threshold 2, < tap threshold 9)
         var localEl2 = utils.createHitArea();
         var mgr2 = track(new Hammer.Manager(localEl2, {recognizers: []}));
-        var pan2 = mgr2.add(new Hammer.Pan({threshold: 5}));
-        var dt2 = mgr2.add(new Hammer.Tap({event: 'doubletap', taps: 2, interval: 25}));
-        var st2 = mgr2.add(new Hammer.Tap({event: 'tap', interval: 25}));
+        var pan2 = mgr2.add(new Hammer.Pan({pointers: 1, threshold: 2}));
+        var dt2 = mgr2.add(new Hammer.Tap({event: 'doubletap', pointers: 2, taps: 2, interval: 25, threshold: 9}));
+        var st2 = mgr2.add(new Hammer.Tap({event: 'tap', pointers: 2, interval: 25, threshold: 9}));
         st2.requireFailure(dt2);
         var fired2 = utils.recordEvents(mgr2, 'tap');
-        utils.dispatchTap(localEl2, 50, 50);
-        pan2.state = $H.STATE_BEGAN;
+        var f1 = {pointerId: 1, clientX: 50, clientY: 50};
+        var f2 = {pointerId: 2, clientX: 80, clientY: 50};
+        utils.feedInput(mgr2, $H.INPUT_START, [f1, f2], [f1, f2], {target: localEl2});
+        utils.feedInput(mgr2, $H.INPUT_END, [f1, f2], [f2], {target: localEl2});
+        expect(st2._timer, '2-finger tap arms delayed timer on first liftoff').not.toBe(null);
+        // Rebase remaining finger after 2->1 liftoff, then drag 4px (> pan threshold 2, < tap threshold 9)
+        utils.feedInput(mgr2, $H.INPUT_MOVE, [{pointerId: 1, clientX: 50, clientY: 50}], null, {target: localEl2});
+        utils.feedInput(mgr2, $H.INPUT_MOVE, [{pointerId: 1, clientX: 54, clientY: 50}], null, {target: localEl2});
+        expect(pan2.state, 'trailing finger drag activates exclusive 1-finger Pan').toBe($H.STATE_BEGAN);
 
         vi.advanceTimersByTime(60);
+        utils.feedInput(mgr2, $H.INPUT_END, [{pointerId: 1, clientX: 54, clientY: 50}], null, {target: localEl2});
         expect(fired1.length, 'delayed tap timer aborts when recognizer enable callback returns false').toBe(0);
         expect(st1._input, 'aborted delayed tap timer resets and clears _input').toBe(null);
         expect(st1.state, 'aborted delayed tap timer transitions state out of STATE_BEGAN').toBe($H.STATE_FAILED);
-        expect(fired2.length, 'delayed tap timer aborts when exclusive recognizer is active').toBe(0);
+        expect(fired2.length, 'delayed tap timer aborts when exclusive Pan is active').toBe(0);
+
+        // Standalone Tap exact time (249 vs 250ms) and movement (8 vs 9px) boundaries + 3-finger staggered tap payloads
+        var boundEl = utils.createHitArea();
+        var boundMgr = track(new Hammer.Manager(boundEl, {recognizers: [[Hammer.Tap, {time: 250, threshold: 9}]]}));
+        var boundTaps = [];
+        boundMgr.on('tap', function(ev) { boundTaps.push({tapCount: ev.tapCount, cx: ev.center.x, cy: ev.center.y, isFinal: ev.isFinal}); });
+
+        utils.feedPoint(boundMgr, $H.INPUT_START, 50, 50, {target: boundEl});
+        vi.advanceTimersByTime(250);
+        utils.feedPoint(boundMgr, $H.INPUT_END, 50, 50, {target: boundEl});
+        expect(boundTaps, 'exact time === 250ms rejected').toEqual([]);
+
+        utils.feedPoint(boundMgr, $H.INPUT_START, 50, 50, {target: boundEl});
+        vi.advanceTimersByTime(249);
+        utils.feedPoint(boundMgr, $H.INPUT_END, 58, 50, {target: boundEl});
+        expect(boundTaps, '249ms and 8px (< 9) accepted').toEqual([{tapCount: 1, cx: 58, cy: 50, isFinal: true}]);
+
+        utils.feedPoint(boundMgr, $H.INPUT_START, 50, 50, {target: boundEl});
+        vi.advanceTimersByTime(10);
+        utils.feedPoint(boundMgr, $H.INPUT_END, 59, 50, {target: boundEl});
+        expect(boundTaps.length, 'exact distance === 9px rejected').toBe(1);
+
+        // 3-finger staggered tap emits once with centroid
+        var triMgr = track(new Hammer.Manager(boundEl, {recognizers: [[Hammer.Tap, {pointers: 3}]]}));
+        var triTaps = [];
+        triMgr.on('tap', function(ev) { triTaps.push({cx: ev.center.x, cy: ev.center.y, tapCount: ev.tapCount}); });
+        var t1 = {pointerId: 1, clientX: 0, clientY: 0};
+        var t2 = {pointerId: 2, clientX: 30, clientY: 0};
+        var t3 = {pointerId: 3, clientX: 60, clientY: 0};
+        utils.feedInput(triMgr, $H.INPUT_START, [t1, t2, t3], [t1, t2, t3], {target: boundEl});
+        vi.advanceTimersByTime(10);
+        utils.feedInput(triMgr, $H.INPUT_END, [t1, t2, t3], [t3], {target: boundEl});
+        utils.feedInput(triMgr, $H.INPUT_END, [t1, t2], [t2], {target: boundEl});
+        utils.feedInput(triMgr, $H.INPUT_END, [t1], [t1], {target: boundEl});
+        expect(triTaps, '3-finger staggered tap emits once with midpoint (30, 0)').toEqual([{cx: 30, cy: 0, tapCount: 1}]);
     });
 
     it('TapRecognizer supports pointers: 0, guards backward intervals, and enforces delayed mutual exclusivity', function() {
@@ -334,5 +375,53 @@ describe('Tap Gesture', function() {
 
         vi.advanceTimersByTime(80);
         expect(exEvents, 'second mutually exclusive delayed Tap timer is blocked once first recognized').toEqual(['fasttap']);
+    });
+
+    it('clones pCenter against listener mutation and rejects out-and-back drags exceeding threshold', function() {
+        var localEl = utils.createHitArea();
+
+        // 1. Mutating ev.center inside a tap listener must not corrupt doubletap posThreshold comparison
+        var mgr = track(new Hammer.Manager(localEl, {
+            recognizers: [
+                [Hammer.Tap, {event: 'doubletap', taps: 2, interval: 200}],
+                [Hammer.Tap, {event: 'tap', interval: 200}]
+            ]
+        }));
+        mgr.get('doubletap').recognizeWith('tap');
+        var doubles = [];
+        mgr.on('tap', function(ev) {
+            ev.center.x = 9999;
+            ev.center.y = 9999;
+        });
+        mgr.on('doubletap', function(ev) {
+            doubles.push(ev.tapCount);
+        });
+        utils.feedPoint(mgr, $H.INPUT_START, 50, 50, {target: localEl});
+        vi.advanceTimersByTime(10);
+        utils.feedPoint(mgr, $H.INPUT_END, 50, 50, {target: localEl});
+        vi.advanceTimersByTime(50);
+        utils.feedPoint(mgr, $H.INPUT_START, 52, 50, {target: localEl});
+        vi.advanceTimersByTime(10);
+        utils.feedPoint(mgr, $H.INPUT_END, 52, 50, {target: localEl});
+        expect(doubles, 'mutating ev.center in tap handler does not break subsequent doubletap').toEqual([2]);
+
+        // 2. Out-and-back drag exceeding threshold within 250ms must not emit tap
+        var solo = track(new Hammer.Manager(localEl, {recognizers: [[Hammer.Tap]]}));
+        var taps = utils.recordEvents(solo, 'tap');
+        utils.feedPoint(solo, $H.INPUT_START, 50, 50, {target: localEl});
+        vi.advanceTimersByTime(40);
+        utils.feedPoint(solo, $H.INPUT_MOVE, 200, 50, {target: localEl});
+        vi.advanceTimersByTime(40);
+        utils.feedPoint(solo, $H.INPUT_MOVE, 52, 50, {target: localEl});
+        vi.advanceTimersByTime(20);
+        utils.feedPoint(solo, $H.INPUT_END, 52, 50, {target: localEl});
+        expect(taps, '200px out-and-back drag does not emit tap').toEqual([]);
+
+        // Next clean tap succeeds normally
+        vi.advanceTimersByTime(50);
+        utils.feedPoint(solo, $H.INPUT_START, 52, 50, {target: localEl});
+        vi.advanceTimersByTime(10);
+        utils.feedPoint(solo, $H.INPUT_END, 52, 50, {target: localEl});
+        expect(taps, 'subsequent clean tap succeeds after rejected out-and-back drag').toEqual(['tap']);
     });
 });

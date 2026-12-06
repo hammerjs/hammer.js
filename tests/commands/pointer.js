@@ -199,6 +199,9 @@ async function getCachedCdpSession(ctx, needTouch) {
                 cachedCdpSessions.delete(ctx.page);
             });
             return { cdp, touchEnabled: false };
+        }, (err) => {
+            cachedCdpSessions.delete(ctx.page);
+            throw err;
         });
         cachedCdpSessions.set(ctx.page, entryPromise);
     }
@@ -545,29 +548,45 @@ export const runMinifiedDriverE2e = async (ctx, mode) => {
         const rotate = await getEvents();
 
         // 8. Native touch-action: pan-y vertical scroll + horizontal pan
-        const touchAction = await page.evaluate(() => document.getElementById('scroller').style.touchAction);
-        await touchStart([{ x: 180, y: 520, id: 1 }]);
+        const scrollerRect = await page.evaluate(() => {
+            const el = document.getElementById('scroller');
+            const r = el.getBoundingClientRect();
+            return {
+                left: r.left,
+                top: r.top,
+                width: r.width,
+                height: r.height,
+                touchAction: el.style.touchAction,
+            };
+        });
+        const touchAction = scrollerRect.touchAction;
+        const sx = Math.round(scrollerRect.left + scrollerRect.width * 0.5);
+        const sy = Math.round(scrollerRect.top + scrollerRect.height * 0.75);
+        await touchStart([{ x: sx, y: sy, id: 1 }]);
         for (let s = 1; s <= 6; s++) {
             await sleep(16);
-            await touchMove([{ x: 180, y: 520 - s * 15, id: 1 }]);
+            await touchMove([{ x: sx, y: sy - s * 15, id: 1 }]);
         }
+        await sleep(50);
         await touchEnd();
         await sleep(100);
         const scrollTop = await page.evaluate(() => document.getElementById('scroller').scrollTop);
 
-        await touchStart([{ x: 80, y: 500, id: 2 }]);
+        const hx = Math.round(scrollerRect.left + 40);
+        const hy = Math.round(scrollerRect.top + scrollerRect.height * 0.5);
+        await touchStart([{ x: hx, y: hy, id: 2 }]);
         for (let h = 1; h <= 6; h++) {
             await sleep(16);
-            await touchMove([{ x: 80 + h * 18, y: 500, id: 2 }]);
+            await touchMove([{ x: hx + h * 18, y: hy, id: 2 }]);
         }
         await touchEnd();
         await sleep(40);
         const scrollEvents = await page.evaluate(() => window.__scrollEvents.slice());
 
-        // 9. Shadow DOM real hit-testing + composed DOM tap
+        // 9. Shadow DOM real hit-testing on #slottedChild + composed DOM tap
         const rect = await page.evaluate(() => {
-            const r = document.getElementById('shadowHost').getBoundingClientRect();
-            return { x: Math.round(r.left + 40), y: Math.round(r.top + 40) };
+            const r = document.getElementById('slottedChild').getBoundingClientRect();
+            return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
         });
         await touchStart([{ x: rect.x, y: rect.y, id: 1 }]);
         await sleep(25);

@@ -304,5 +304,23 @@ describe('Velocity Tracker', function() {
             ]
         );
         expect(stopMove.velocityX < 0.5, 'outer frame 30ms after last coalesced point is recorded instead of reporting stale 2.0 px/ms').toBeTruthy();
+
+        // 9. Coarse 1ms-quantized dt === 0 move on sole origin sample preserves start anchor
+        var coarseSession = {};
+        feedInterval(coarseSession, Hammer.INPUT_START, 1000, 0, 0);
+        feedInterval(coarseSession, Hammer.INPUT_MOVE, 1000, 50, 0);
+        var coarseEnd = feedInterval(coarseSession, Hammer.INPUT_END, 1010, 50, 0);
+        expect(coarseEnd.velocityX, 'dt === 0 move after start preserves origin anchor (50px / 10ms = 5.0 px/ms)').toBeCloseTo(5.0, 6);
+        expect(coarseEnd.direction, 'coarse flick preserves rightward direction').toBe(Hammer.DIRECTION_RIGHT);
+
+        // 10. Direction reversal flips weighted velocity sign and direction cleanly
+        var revSession = {};
+        feedInterval(revSession, Hammer.INPUT_START, 0, 0, 0);
+        feedInterval(revSession, Hammer.INPUT_MOVE, 10, 30, 0);
+        feedInterval(revSession, Hammer.INPUT_MOVE, 20, 60, 0);
+        feedInterval(revSession, Hammer.INPUT_MOVE, 30, 30, 0);
+        var revMove = feedInterval(revSession, Hammer.INPUT_MOVE, 40, 0, 0);
+        expect(revMove.velocityX, 'reversing drag yields negative velocityX').toBeLessThan(-1.0);
+        expect(revMove.direction, 'reversing drag switches direction to DIRECTION_LEFT').toBe(Hammer.DIRECTION_LEFT);
     });
 });

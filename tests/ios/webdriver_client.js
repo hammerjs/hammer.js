@@ -1,7 +1,7 @@
 import http from 'node:http';
 import https from 'node:https';
 function isWebDriverError(value) {
-    return typeof value === 'object' && value !== null && 'error' in value;
+    return typeof value === 'object' && value !== null && typeof value.error === 'string';
 }
 function requestRaw(urlStr, options = {}) {
     const url = new URL(urlStr);
@@ -61,15 +61,19 @@ export async function waitForWebDriverReady(baseUrl, timeoutMs = 3e4) {
     const deadline = Date.now() + timeoutMs;
     let lastErr = null;
     while (Date.now() < deadline) {
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) {
+            break;
+        }
         try {
-            const status = await requestJson(baseUrl, '/status', { timeoutMs: 5e3 });
+            const status = await requestJson(baseUrl, '/status', { timeoutMs: Math.min(5e3, remaining) });
             if (status?.ready) {
                 return;
             }
         } catch (err) {
             lastErr = err;
         }
-        await new Promise((resolve) => setTimeout(resolve, 250));
+        await new Promise((resolve) => setTimeout(resolve, Math.min(250, Math.max(0, deadline - Date.now()))));
     }
     throw new Error(`WebDriver server at ${baseUrl} did not become ready within ${timeoutMs}ms: ${String(lastErr)}`);
 }
@@ -107,9 +111,6 @@ export class WebDriverClient {
             method: 'POST',
             body: JSON.stringify({ actions })
         });
-    }
-    async releaseActions() {
-        await requestJson(this.baseUrl, `/session/${this.sessionId}/actions`, { method: 'DELETE' });
     }
     async executeScript(script, args = []) {
         return requestJson(this.baseUrl, `/session/${this.sessionId}/execute/sync`, {

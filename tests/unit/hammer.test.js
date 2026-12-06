@@ -496,10 +496,17 @@ describe('Tests', function() {
         });
         var panStarts = utils.recordEvents(hammer, 'panstart');
         utils.feedInput(hammer, $H.INPUT_START, [f1a, f2], [f1a, f2], {target: el, timeStamp: 10});
-        utils.feedInput(hammer, $H.INPUT_MOVE, [{clientX: 10, clientY: 40}, {clientX: 110, clientY: 60}], [{clientX: 110, clientY: 60}], {target: el, timeStamp: 20});
+        var f1m = {pointerId: 1, clientX: 10, clientY: 40};
+        var f2m = {pointerId: 2, clientX: 110, clientY: 60};
+        utils.feedInput(hammer, $H.INPUT_MOVE, [f1m, f2m], [f2m], {target: el, timeStamp: 20});
         hammer.get('rotate').set({enable: false});
-        utils.feedPoint(hammer, $H.INPUT_MOVE, 40, 40, {target: el, timeStamp: 30});
-        expect(panStarts.length, 'cancelled Pinch does not block 1-finger Pan').toBe(1);
+        utils.feedInput(hammer, $H.INPUT_END, [f1m, f2m], [f2m], {target: el, timeStamp: 25});
+        utils.feedInput(hammer, $H.INPUT_MOVE, [{pointerId: 1, clientX: 40, clientY: 40}], null, {target: el, timeStamp: 30});
+        utils.feedInput(hammer, $H.INPUT_END, [{pointerId: 1, clientX: 40, clientY: 40}], null, {target: el, timeStamp: 35});
+        expect(panStarts.length, 'ended Pinch after disabled Rotate does not block 1-finger Pan').toBe(1);
+        // Removing a foreign recognizer instance not attached to this manager is a safe no-op
+        var foreignRec = new Hammer.Tap({event: 'foreign'});
+        expect(hammer.remove(foreignRec)).toBe(hammer);
         hammer.destroy();
 
         // 4. Disabling one simultaneous recognizer keeps the still-active sibling blocking exclusive recognizers
@@ -525,16 +532,19 @@ describe('Tests', function() {
         hammer = new Hammer.Manager(el, {
             recognizers: [
                 [Hammer.Pan, {event: 'panA', threshold: 5}],
-                [Hammer.Pan, {event: 'panC', threshold: 5}],
-                [Hammer.Pan, {event: 'dep', threshold: 5}, ['panA'], ['panC']]
+                [Hammer.Press, {event: 'pressC', time: 0, threshold: 9}],
+                [Hammer.Pan, {event: 'dep', threshold: 10}, ['panA'], ['pressC']]
             ]
         });
+        // panA starts past 5px once pressC is invalidated past 9px; on the next move blocked pressC resets to STATE_POSSIBLE and unblocks dep
+        var depStarts = utils.recordEvents(hammer, 'depstart');
         utils.feedPoint(hammer, $H.INPUT_START, 0, 0, {target: el, timeStamp: 10});
-        hammer.get('panC').state = $H.STATE_ENDED;
-        hammer.get('panA').state = $H.STATE_BEGAN;
+        expect(hammer.get('pressC').state, 'pressC begins synchronously on start').toBe($H.STATE_BEGAN);
+        utils.feedPoint(hammer, $H.INPUT_MOVE, 15, 0, {target: el, timeStamp: 20});
+        expect(hammer.get('pressC').state, 'pressC invalidated past 9px').toBe($H.STATE_CANCELLED);
         utils.feedPoint(hammer, $H.INPUT_MOVE, 30, 0, {target: el, timeStamp: 30});
-        expect(hammer.get('panC').state, 'blocked recognizer resets state to STATE_POSSIBLE').toBe($H.STATE_POSSIBLE);
-        expect(hammer.get('dep').state, 'requireFailure dependent unblocks after blocked recognizer resets').toBe($H.STATE_BEGAN);
+        expect(hammer.get('pressC').state, 'blocked pressC resets state to STATE_POSSIBLE').toBe($H.STATE_POSSIBLE);
+        expect(depStarts, 'requireFailure dependent unblocks once blocked pressC resets').toEqual(['depstart']);
     });
 
     it('preserves !important cssProps, LIFO set({cssProps}), add idempotency/move, mid-emit off(), and multi-remove in recognize()', function() {

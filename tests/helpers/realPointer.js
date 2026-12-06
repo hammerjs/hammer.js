@@ -145,25 +145,6 @@ export async function realTouchTap(el, opts = {}) {
     await realTouchSequence(el, steps);
 }
 
-export async function realTouchDoubleTap(el, opts = {}) {
-    const rect = el.getBoundingClientRect();
-    const x = opts.x ?? rect.width / 2;
-    const y = opts.y ?? rect.height / 2;
-    const steps = [
-        { type: 'start', points: [{ id: 1, x, y }] },
-        { type: 'wait', ms: 20 },
-        { type: 'end' },
-        { type: 'wait', ms: opts.gapMs ?? 60 },
-        { type: 'start', points: [{ id: 2, x: x + 2, y: y + 1 }] },
-        { type: 'wait', ms: 20 },
-        { type: 'end' },
-    ];
-    if (opts.settleMs) {
-        steps.push({ type: 'wait', ms: opts.settleMs });
-    }
-    await realTouchSequence(el, steps);
-}
-
 export async function realTouchDrag(el, opts) {
     const id = opts.id ?? 1;
     const count = opts.steps ?? 8;
@@ -186,70 +167,6 @@ export async function realTouchDrag(el, opts) {
     if (opts.holdBeforeEndMs) {
         chain.push({ type: 'wait', ms: opts.holdBeforeEndMs });
     }
-    chain.push({ type: 'end' });
-    if (opts.settleMs) {
-        chain.push({ type: 'wait', ms: opts.settleMs });
-    }
-    await realTouchSequence(el, chain);
-}
-
-export async function realTouchPinch(el, opts) {
-    const rect = el.getBoundingClientRect();
-    const [cx, cy] = opts.center ?? [rect.width / 2, rect.height / 2];
-    const count = opts.steps ?? 6;
-    const stepMs = opts.stepMs ?? 16;
-
-    const pair = (r) => [
-        { id: 1, x: cx - r, y: cy },
-        { id: 2, x: cx + r, y: cy },
-    ];
-
-    const chain = [
-        { type: 'start', points: [pair(opts.fromRadius)[0]] },
-        { type: 'wait', ms: stepMs },
-        { type: 'start', points: pair(opts.fromRadius) },
-    ];
-    for (let i = 1; i <= count; i++) {
-        const r = opts.fromRadius + ((opts.toRadius - opts.fromRadius) * i) / count;
-        chain.push({ type: 'wait', ms: stepMs });
-        chain.push({ type: 'move', points: pair(r) });
-    }
-    chain.push({ type: 'end', points: [pair(opts.toRadius)[1]] });
-    chain.push({ type: 'wait', ms: stepMs });
-    chain.push({ type: 'end' });
-    if (opts.settleMs) {
-        chain.push({ type: 'wait', ms: opts.settleMs });
-    }
-    await realTouchSequence(el, chain);
-}
-
-export async function realTouchRotate(el, opts) {
-    const rect = el.getBoundingClientRect();
-    const [cx, cy] = opts.center ?? [rect.width / 2, rect.height / 2];
-    const count = opts.steps ?? 6;
-    const stepMs = opts.stepMs ?? 16;
-
-    const pt = (deg, id) => {
-        const rad = (deg * Math.PI) / 180;
-        return {
-            id,
-            x: cx + opts.radius * Math.cos(rad),
-            y: cy + opts.radius * Math.sin(rad),
-        };
-    };
-
-    const chain = [
-        { type: 'start', points: [pt(0, 1)] },
-        { type: 'wait', ms: stepMs },
-        { type: 'start', points: [pt(0, 1), pt(180, 2)] },
-    ];
-    for (let i = 1; i <= count; i++) {
-        const deg = (opts.degrees * i) / count;
-        chain.push({ type: 'wait', ms: stepMs });
-        chain.push({ type: 'move', points: [pt(deg, 1), pt(180 + deg, 2)] });
-    }
-    chain.push({ type: 'end', points: [pt(180 + opts.degrees, 2)] });
-    chain.push({ type: 'wait', ms: stepMs });
     chain.push({ type: 'end' });
     if (opts.settleMs) {
         chain.push({ type: 'wait', ms: opts.settleMs });

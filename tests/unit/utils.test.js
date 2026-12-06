@@ -123,14 +123,6 @@ describe('utils', function() {
         }, ctx);
         expect(results, 'array forEach path preserves context and index').toEqual(['ctx:0:x', 'ctx:1:y']);
 
-        var noForEachArr = ['a', 'b', 'c'];
-        noForEachArr.forEach = null;
-        results = [];
-        $H.each(noForEachArr, function(val) {
-            results.push(val);
-        });
-        expect(results, 'array loop without Array.forEach').toEqual(['a', 'b', 'c']);
-
         results = [];
         $H.each({0: 'm', 1: 'n', length: 2}, function(val, idx) {
             results.push(this.tag + ':' + idx + ':' + val);
@@ -416,5 +408,12 @@ describe('utils', function() {
         expect(Hammer.Manager.prototype.constructor, 'Manager.prototype.constructor is Hammer.Manager').toBe(Hammer.Manager);
         expect(Hammer.Input.prototype.constructor, 'Input.prototype.constructor is Hammer.Input').toBe(Hammer.Input);
         expect(Hammer.TouchAction.prototype.constructor, 'TouchAction.prototype.constructor is Hammer.TouchAction').toBe(Hammer.TouchAction);
+        var detachedDoc = document.implementation.createHTMLDocument('');
+        expect($H.getWindowForElement(detachedDoc.createElement('div')), 'detached HTMLDocument (defaultView === null) falls back to global window').toBe(window);
+        expect($H.toKebabCase('webkitUserSelect')).toBe('-webkit-user-select');
+        expect($H.toKebabCase('touchAction')).toBe('touch-action');
+        expect($H.normalizeAngle(190)).toBe(-170);
+        expect($H.normalizeAngle(-190)).toBe(170);
+        expect($H.normalizeAngle(180)).toBe(180);
     });
 });

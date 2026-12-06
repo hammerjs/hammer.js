@@ -3,20 +3,6 @@ import { utils } from '../../helpers/utils.js';
 
 var el, manager;
 
-function makePressInput(overrides) {
-    var eventType = (overrides && overrides.eventType) || $H.INPUT_START;
-    return $H.assign({
-        eventType: eventType,
-        pointers: [{}],
-        isFirst: eventType === $H.INPUT_START,
-        isFinal: !!(eventType & ($H.INPUT_END | $H.INPUT_CANCEL)),
-        distance: 0,
-        deltaTime: 0,
-        timeStamp: Date.now(),
-        srcEvent: utils.createSrcEvent({target: el})
-    }, overrides);
-}
-
 describe('Press Gesture', function() {
     beforeEach(function() {
         vi.useFakeTimers();
@@ -32,139 +18,174 @@ describe('Press Gesture', function() {
         vi.useRealTimers();
     });
 
-    it('PressRecognizer clears timer on END/CANCEL, guards emit, and ignores movement or 2nd-pointer invalidation', function() {
-        expect.assertions(5);
-
-        manager = new Hammer.Manager(el, {recognizers: []});
-        var press = manager.add(new Hammer.Press({time: 20, threshold: 9}));
+    it('clears timer on END/CANCEL, rejects exact threshold boundary, out-and-back move, and 2nd-pointer invalidation', function() {
+        manager = new Hammer.Manager(el, {recognizers: [[Hammer.Press, {time: 20, threshold: 9}]]});
         var events = utils.recordEvents(manager, 'press pressup');
 
-        // 1. Press.emit does nothing when state !== STATE_RECOGNIZED
-        press.state = $H.STATE_FAILED;
-        press.emit(makePressInput({eventType: $H.INPUT_END}));
-        expect(events.length, 'Press.emit does nothing when state !== STATE_RECOGNIZED').toBe(0);
+        // 1. Exact threshold boundary (distance === 9) invalidates pending press (strictly < threshold)
+        utils.feedPoint(manager, $H.INPUT_START, 50, 50, {target: el});
+        vi.advanceTimersByTime(10);
+        utils.feedPoint(manager, $H.INPUT_MOVE, 59, 50, {target: el});
+        vi.advanceTimersByTime(25);
+        utils.feedPoint(manager, $H.INPUT_END, 59, 50, {target: el});
+        expect(events, 'movement equal to threshold (9px) invalidates pending press').toEqual([]);
 
         // 2. Movement beyond threshold invalidates pending press even if pointer returns within threshold
-        press.recognize(makePressInput());
-        press.recognize(makePressInput({eventType: $H.INPUT_MOVE, distance: 25, deltaTime: 10}));
-        press.recognize(makePressInput({eventType: $H.INPUT_MOVE, distance: 2, deltaTime: 30}));
-        press.recognize(makePressInput({eventType: $H.INPUT_END, distance: 2, deltaTime: 40}));
+        utils.feedPoint(manager, $H.INPUT_START, 50, 50, {target: el});
+        vi.advanceTimersByTime(10);
+        utils.feedPoint(manager, $H.INPUT_MOVE, 75, 50, {target: el});
+        vi.advanceTimersByTime(20);
+        utils.feedPoint(manager, $H.INPUT_MOVE, 52, 50, {target: el});
+        vi.advanceTimersByTime(10);
+        utils.feedPoint(manager, $H.INPUT_END, 52, 50, {target: el});
         expect(events, 'pressup is not emitted after movement invalidated the press').toEqual([]);
 
-        // 3. Second finger cancels pending press; lifting second finger (isFinal: false) keeps press invalidated
-        press.recognize(makePressInput({isFirst: true, isFinal: false}));
-        press.recognize(makePressInput({isFirst: false, isFinal: false, pointers: [{}, {}], distance: 2, deltaTime: 5}));
-        press.recognize(makePressInput({eventType: $H.INPUT_END, isFirst: false, isFinal: false, pointers: [{}, {}], distance: 2, deltaTime: 10}));
-        press.recognize(makePressInput({eventType: $H.INPUT_END, isFirst: false, isFinal: true, deltaTime: 40}));
+        // 3. Second finger cancels pending press; lifting second finger keeps press invalidated
+        var p1 = {pointerId: 1, clientX: 50, clientY: 50};
+        var p2 = {pointerId: 2, clientX: 52, clientY: 50};
+        utils.feedInput(manager, $H.INPUT_START, [p1], [p1], {target: el});
+        vi.advanceTimersByTime(5);
+        utils.feedInput(manager, $H.INPUT_START, [p1, p2], [p2], {target: el});
+        vi.advanceTimersByTime(5);
+        utils.feedInput(manager, $H.INPUT_END, [p1, p2], [p2], {target: el});
+        vi.advanceTimersByTime(30);
+        utils.feedInput(manager, $H.INPUT_END, [p1], [p1], {target: el});
         expect(events, 'pressup is not emitted after a second pointer invalidated the press').toEqual([]);
 
-        // 4. INPUT_END and INPUT_CANCEL arriving with deltaTime > time before timer runs clear timer and emit nothing
-        press.recognize(makePressInput());
-        press.recognize(makePressInput({eventType: $H.INPUT_END, deltaTime: 30}));
+        // 4. INPUT_END and INPUT_CANCEL before timer runs clear timer and emit nothing
+        utils.feedPoint(manager, $H.INPUT_START, 50, 50, {target: el});
+        vi.advanceTimersByTime(15);
+        utils.feedPoint(manager, $H.INPUT_END, 50, 50, {target: el});
         expect(events, 'pressup is not emitted if press timer did not fire before end').toEqual([]);
 
-        press.recognize(makePressInput());
-        press.recognize(makePressInput({eventType: $H.INPUT_CANCEL, deltaTime: 30}));
-
+        utils.feedPoint(manager, $H.INPUT_START, 50, 50, {target: el});
+        vi.advanceTimersByTime(15);
+        utils.feedPoint(manager, $H.INPUT_CANCEL, 50, 50, {target: el});
         vi.advanceTimersByTime(60);
         expect(events, 'no stale press event fires after end or cancel').toEqual([]);
     });
 
-    it('PressRecognizer with time: 0 fires synchronously, enforces threshold and pointers: 2, and respects non-zero time', function() {
+    it('supports time: 0 synchronous press, timed pointers: 2, post-recognition cancel/2nd-finger, and non-zero time', function() {
         manager = new Hammer.Manager(el, {recognizers: [[Hammer.Press, {time: 0}]]});
-        var events = utils.recordEvents(manager, 'press pressup');
+        var events = [];
+        manager.on('press pressup', function(ev) {
+            events.push({type: ev.type, isFinal: ev.isFinal, target: ev.target, cx: ev.center.x});
+        });
 
-        manager.recognize(makePressInput({pointers: [{clientX: 20, clientY: 20}]}));
-        expect(events, 'press fires synchronously on INPUT_START when time is 0').toEqual(['press']);
+        utils.feedPoint(manager, $H.INPUT_START, 20, 20, {target: el});
+        expect(events.map(function(e) { return e.type; }), 'press fires synchronously on INPUT_START when time is 0').toEqual(['press']);
+        expect(events[0].target).toBe(el);
+        expect(events[0].isFinal).toBe(false);
 
-        manager.recognize(makePressInput({eventType: $H.INPUT_MOVE, pointers: [{clientX: 22, clientY: 20}], distance: 2}));
-        expect(events, 'INPUT_MOVE within threshold does not re-emit press').toEqual(['press']);
+        utils.feedPoint(manager, $H.INPUT_MOVE, 22, 20, {target: el});
+        expect(events.length, 'INPUT_MOVE within threshold does not re-emit press').toBe(1);
 
-        manager.recognize(makePressInput({eventType: $H.INPUT_END, pointers: [{clientX: 22, clientY: 20}], distance: 2}));
-        expect(events, 'pressup fires on immediate INPUT_END when time is 0').toEqual(['press', 'pressup']);
+        utils.feedPoint(manager, $H.INPUT_END, 22, 20, {target: el});
+        expect(events.map(function(e) { return e.type; }), 'pressup fires on immediate INPUT_END when time is 0').toEqual(['press', 'pressup']);
+        expect(events[1].isFinal).toBe(true);
 
-        // Moving past threshold before INPUT_END suppresses pressup
+        // Moving past threshold, INPUT_CANCEL, or 2nd finger landing after press started suppresses pressup
         events.length = 0;
-        manager.recognize(makePressInput({pointers: [{clientX: 20, clientY: 20}]}));
-        manager.recognize(makePressInput({eventType: $H.INPUT_END, pointers: [{clientX: 60, clientY: 20}], distance: 40, deltaTime: 10}));
-        expect(events, 'moving beyond threshold cancels pressup').toEqual(['press']);
+        utils.feedPoint(manager, $H.INPUT_START, 20, 20, {target: el});
+        utils.feedPoint(manager, $H.INPUT_END, 60, 20, {target: el});
+        expect(events.map(function(e) { return e.type; }), 'moving beyond threshold cancels pressup').toEqual(['press']);
 
-        // pointers: 2 requires two pointers
         events.length = 0;
-        manager.add(new Hammer.Press({pointers: 2, time: 0}));
-        manager.recognize(makePressInput());
-        expect(events, '1 pointer does not trigger pointers: 2 press').toEqual([]);
-        manager.recognize(makePressInput({pointers: [{}, {}]}));
-        manager.recognize(makePressInput({eventType: $H.INPUT_END, pointers: [{}, {}], deltaTime: 10}));
-        expect(events, '2 pointers trigger pointers: 2 press and pressup').toEqual(['press', 'pressup']);
+        utils.feedPoint(manager, $H.INPUT_START, 20, 20, {target: el});
+        utils.feedPoint(manager, $H.INPUT_CANCEL, 20, 20, {target: el});
+        expect(events.map(function(e) { return e.type; }), 'INPUT_CANCEL after press emits no pressup').toEqual(['press']);
 
-        // Default non-zero time still waits asynchronously
+        events.length = 0;
+        var a1 = {pointerId: 1, clientX: 20, clientY: 20};
+        var a2 = {pointerId: 2, clientX: 40, clientY: 20};
+        utils.feedInput(manager, $H.INPUT_START, [a1], [a1], {target: el});
+        utils.feedInput(manager, $H.INPUT_START, [a1, a2], [a2], {target: el});
+        utils.feedInput(manager, $H.INPUT_END, [a1, a2], [a1, a2], {target: el});
+        expect(events.map(function(e) { return e.type; }), '2nd finger landing after active 1-finger press suppresses pressup').toEqual(['press']);
+
+        // Timed pointers: 2 with sequential finger touchdown and staggered liftoff
+        events.length = 0;
+        manager.add(new Hammer.Press({pointers: 2, time: 25}));
+        utils.feedInput(manager, $H.INPUT_START, [a1], [a1], {target: el});
+        vi.advanceTimersByTime(5);
+        utils.feedInput(manager, $H.INPUT_START, [a1, a2], [a2], {target: el});
+        expect(events, 'timed pointers: 2 waits for hold duration').toEqual([]);
+        vi.advanceTimersByTime(25);
+        expect(events.map(function(e) { return e.type; }), 'timed pointers: 2 emits press after 25ms').toEqual(['press']);
+        expect(events[0].cx, '2-finger press center is midpoint (30)').toBe(30);
+        utils.feedInput(manager, $H.INPUT_END, [a1, a2], [a2], {target: el});
+        utils.feedInput(manager, $H.INPUT_END, [a1], [a1], {target: el});
+        expect(events.map(function(e) { return e.type; }), 'timed pointers: 2 emits pressup on release').toEqual(['press', 'pressup']);
+
+        // Default non-zero time waits asynchronously
         events.length = 0;
         manager.add(new Hammer.Press({time: 251}));
-        manager.recognize(makePressInput({pointers: [{clientX: 20, clientY: 20}]}));
+        utils.feedPoint(manager, $H.INPUT_START, 20, 20, {target: el});
         expect(events, 'non-zero time press does not fire synchronously').toEqual([]);
+        utils.feedPoint(manager, $H.INPUT_END, 20, 20, {target: el});
     });
 
-    it('PressRecognizer respects requireFailure, stays active across sub-threshold jitter, and updates deltaTime on timer fire', function() {
-        expect.assertions(6);
-
+    it('respects requireFailure via real Pan drag, updates pending center/deltaTime on sub-threshold move, and stays active across jitter', function() {
+        // 1. Cross-manager active Pan blocks time: 0 press; blocker ends/fails before release -> no stray pressup
+        var otherEl = utils.createHitArea();
+        var otherMgr = new Hammer.Manager(otherEl, {recognizers: [[Hammer.Pan, {threshold: 2}]]});
         manager = new Hammer.Manager(el, {recognizers: []});
-        var pan = manager.add(new Hammer.Pan({threshold: 5}));
-        var events = utils.recordEvents(manager, 'press pressup');
-
-        // 1. requireFailure blocks synchronous time: 0 press; blocker later fails before INPUT_END
-        var pressZero = manager.add(new Hammer.Press({event: 'press', time: 0, threshold: 9}));
-        pressZero.requireFailure(pan);
-        pan.state = $H.STATE_BEGAN;
-        pressZero.recognize(makePressInput());
-        pan.state = $H.STATE_FAILED;
-        pressZero.recognize(makePressInput({eventType: $H.INPUT_END, deltaTime: 10}));
-        expect(events, 'blocked time:0 press does not emit pressup when blocker later fails').toEqual([]);
-
-        // 2. requireFailure blocks timed press; blocker fails before release
-        var pressTimed = manager.add(new Hammer.Press({event: 'press', time: 20, threshold: 9}));
-        pressTimed.requireFailure(pan);
-        pan.state = $H.STATE_BEGAN;
-        pressTimed.recognize(makePressInput());
-
-        // 3. In parallel on a separate manager: sub-threshold jitter after timed press keeps press active for tap.requireFailure(press) & updates deltaTime
-        var el2 = utils.createHitArea();
-        var mgr2 = new Hammer.Manager(el2, {recognizers: []});
         try {
-            var tap2 = mgr2.add(new Hammer.Tap({time: 250, interval: 30}));
-            var press2 = mgr2.add(new Hammer.Press({time: 25, threshold: 9}));
-            tap2.recognizeWith(press2);
-            tap2.requireFailure(press2);
-            var events2 = [];
-            var pressDeltaTime = null;
-            mgr2.on('press pressup tap', function(ev) {
-                events2.push(ev.type);
-                if (ev.type === 'press') {
-                    pressDeltaTime = ev.deltaTime;
-                }
+            var crossPan = otherMgr.get('pan');
+            var pressZero = manager.add(new Hammer.Press({event: 'press', time: 0, threshold: 9}));
+            pressZero.requireFailure(crossPan);
+            var events = utils.recordEvents(manager, 'press pressup');
+
+            utils.feedPoint(otherMgr, $H.INPUT_START, 10, 10, {target: otherEl});
+            utils.feedPoint(otherMgr, $H.INPUT_MOVE, 20, 10, {target: otherEl});
+            expect(crossPan.state).toBe($H.STATE_BEGAN);
+
+            utils.feedPoint(manager, $H.INPUT_START, 50, 50, {target: el});
+            utils.feedPoint(otherMgr, $H.INPUT_CANCEL, 20, 10, {target: otherEl});
+            vi.advanceTimersByTime(10);
+            utils.feedPoint(manager, $H.INPUT_END, 50, 50, {target: el});
+            expect(events, 'blocked cross-manager time:0 press does not emit pressup when blocker cancels').toEqual([]);
+
+            // 2. Same-manager Pan({threshold: 2}) winning during hold blocks timed Press({threshold: 9})
+            var localPan = manager.add(new Hammer.Pan({threshold: 2}));
+            var pressTimed = manager.add(new Hammer.Press({event: 'press', time: 20, threshold: 9}));
+            pressTimed.recognizeWith(localPan);
+            pressTimed.requireFailure(localPan);
+
+            utils.feedPoint(manager, $H.INPUT_START, 50, 50, {target: el});
+            vi.advanceTimersByTime(5);
+            utils.feedPoint(manager, $H.INPUT_MOVE, 54, 50, {target: el});
+            expect(localPan.state).toBe($H.STATE_BEGAN);
+            vi.advanceTimersByTime(30);
+            utils.feedPoint(manager, $H.INPUT_END, 54, 50, {target: el});
+            expect(events, 'timed press blocked by active required Pan emits neither press nor pressup').toEqual([]);
+
+            // 3. Unblocked timed press with sub-threshold move during pending hold updates ev.center and ev.deltaTime
+            var payloads = [];
+            var tap2 = manager.add(new Hammer.Tap({time: 250, interval: 30}));
+            tap2.recognizeWith(pressTimed);
+            tap2.requireFailure(pressTimed);
+            manager.on('press pressup tap', function(ev) {
+                payloads.push({type: ev.type, cx: ev.center.x, deltaTime: ev.deltaTime});
             });
-            utils.feedPoint(mgr2, $H.INPUT_START, 50, 50, {target: el2, timeStamp: 10});
+            utils.feedPoint(manager, $H.INPUT_START, 50, 50, {target: el});
+            vi.advanceTimersByTime(10);
+            utils.feedPoint(manager, $H.INPUT_MOVE, 52, 50, {target: el});
+            vi.advanceTimersByTime(10);
+            expect(payloads, 'pending sub-threshold move updates emitted press center and deltaTime').toEqual([
+                {type: 'press', cx: 52, deltaTime: 20}
+            ]);
 
-            vi.advanceTimersByTime(45);
-            pan.state = $H.STATE_FAILED;
-            pressTimed.recognize(makePressInput({eventType: $H.INPUT_END, deltaTime: 50}));
-            expect(events, 'blocked timed press does not emit pressup after blocker fails').toEqual([]);
-
-            // Unblocked normal timed press
-            pressTimed.recognize(makePressInput());
-
-            // 1px finger jitter on mgr2 after press recognized
-            utils.feedPoint(mgr2, $H.INPUT_MOVE, 51, 50, {target: el2, timeStamp: 50});
-            utils.feedPoint(mgr2, $H.INPUT_END, 51, 50, {target: el2, timeStamp: 60});
-
-            vi.advanceTimersByTime(50);
-            pressTimed.recognize(makePressInput({eventType: $H.INPUT_END, deltaTime: 50}));
-            expect(events, 'normal press emits press followed by pressup').toEqual(['press', 'pressup']);
-            expect(pressDeltaTime, 'timed press updates ev.deltaTime to reflect elapsed hold duration').toBe(25);
-            expect(events2, '1px jitter after press does not let requireFailure(press) tap fire or drop pressup').toEqual(['press', 'pressup']);
-            expect(press2.state, 'press ended cleanly rather than failing').not.toBe($H.STATE_FAILED);
+            // 1px jitter after press recognized keeps press active and suppresses requireFailure(press) tap
+            vi.advanceTimersByTime(10);
+            utils.feedPoint(manager, $H.INPUT_MOVE, 51, 50, {target: el});
+            vi.advanceTimersByTime(10);
+            utils.feedPoint(manager, $H.INPUT_END, 51, 50, {target: el});
+            vi.advanceTimersByTime(40);
+            expect(payloads.map(function(p) { return p.type; }), 'jitter after press keeps pressup and blocks tap').toEqual(['press', 'pressup']);
+            expect(pressTimed.state, 'press ended cleanly in STATE_RECOGNIZED').toBe($H.STATE_RECOGNIZED);
         } finally {
-            mgr2.destroy();
+            otherMgr.destroy();
         }
     });
 
@@ -173,45 +194,47 @@ describe('Press Gesture', function() {
 
         manager = new Hammer.Manager(el, {
             recognizers: [
-                [Hammer.Press, {time: 20, enable: function() { return pressAllowed; }}],
-                [Hammer.Pan, {threshold: 5}]
+                [Hammer.Pan, {threshold: 2}],
+                [Hammer.Press, {time: 20, threshold: 9, enable: function() { return pressAllowed; }}]
             ]
         });
         var events = utils.recordEvents(manager, 'press press2');
-        var pan = manager.get('pan');
         var press = manager.get('press');
 
         // 1. Dynamic enable callback turning false blocks pending timer
-        press.recognize(makePressInput());
+        utils.feedPoint(manager, $H.INPUT_START, 50, 50, {target: el});
         pressAllowed = false;
+        vi.advanceTimersByTime(30);
+        utils.feedPoint(manager, $H.INPUT_END, 50, 50, {target: el});
+        expect(events, 'disabled pending press does not fire').toEqual([]);
+        expect(press._input, 'disabled press timer cleared _input via reset()').toBe(null);
 
         // 2. Press.set({enable: false}) clears pending timer, _input, and sets STATE_FAILED
-        var press2 = manager.add(new Hammer.Press({event: 'press2', time: 20}));
-        press2.recognize(makePressInput());
-        expect(press2._input !== null, 'Press stores _input while pending').toBeTruthy();
+        var press2 = manager.add(new Hammer.Press({event: 'press2', time: 20, threshold: 9}));
+        utils.feedPoint(manager, $H.INPUT_START, 50, 50, {target: el});
+        expect(press2._input !== null, 'Press stores _input while pending').toBe(true);
         press2.set({enable: false});
         expect(press2._input, 'Press.set({enable: false}) resets and clears _input').toBe(null);
         expect(press2.state, 'Press.set({enable: false}) marks recognizer STATE_FAILED').toBe($H.STATE_FAILED);
+        utils.feedPoint(manager, $H.INPUT_END, 50, 50, {target: el});
 
-        // 3. Active exclusive recognizer blocks pending Press timer
+        // 3. Real active exclusive Pan (moving 4px > pan threshold 2, < press threshold 9) cancels/blocks pending Press
         press2.set({enable: true});
-        press2.recognize(makePressInput());
-        pan.state = $H.STATE_BEGAN;
-
-        vi.advanceTimersByTime(50);
-        expect(events, 'pending Press timer does not fire when disabled or blocked by active exclusive recognizer').toEqual([]);
-        expect(press._input, 'disabled press timer cleared _input via reset()').toBe(null);
+        utils.feedPoint(manager, $H.INPUT_START, 50, 50, {target: el});
+        vi.advanceTimersByTime(5);
+        utils.feedPoint(manager, $H.INPUT_MOVE, 54, 50, {target: el});
+        vi.advanceTimersByTime(30);
+        utils.feedPoint(manager, $H.INPUT_END, 54, 50, {target: el});
+        expect(events, 'pending Press timer does not fire when exclusive Pan starts').toEqual([]);
 
         // 4. Press._input is nulled after emitting
-        pan.state = $H.STATE_POSSIBLE;
         press2.set({time: 0});
-        press2.recognize(makePressInput());
+        utils.feedPoint(manager, $H.INPUT_START, 50, 50, {target: el});
         expect(press2._input, 'Press._input is nulled after emitting press').toBe(null);
+        utils.feedPoint(manager, $H.INPUT_END, 50, 50, {target: el});
     });
 
     it('PressRecognizer blocks exclusive Tap on emit and moving past threshold releases Pan', function() {
-        expect.assertions(3);
-
         // 1. Synchronous press (time: 0) with Tap earlier in preset and no intermediate INPUT_MOVE
         manager = new Hammer.Manager(el, {
             recognizers: [
@@ -220,8 +243,9 @@ describe('Press Gesture', function() {
             ]
         });
         var events = utils.recordEvents(manager, 'press pressup tap');
-        utils.feedPoint(manager, $H.INPUT_START, 50, 50, {target: el, timeStamp: 10});
-        utils.feedPoint(manager, $H.INPUT_END, 50, 50, {target: el, timeStamp: 60});
+        utils.feedPoint(manager, $H.INPUT_START, 50, 50, {target: el});
+        vi.advanceTimersByTime(50);
+        utils.feedPoint(manager, $H.INPUT_END, 50, 50, {target: el});
         expect(events, 'time:0 press without intermediate move emits press + pressup and blocks tap').toEqual(['press', 'pressup']);
         manager.destroy();
 
@@ -233,10 +257,13 @@ describe('Press Gesture', function() {
             ]
         });
         events = utils.recordEvents(manager, 'press pressup panstart panend');
-        utils.feedPoint(manager, $H.INPUT_START, 50, 50, {target: el, timeStamp: 10});
-        utils.feedPoint(manager, $H.INPUT_MOVE, 80, 50, {target: el, timeStamp: 20});
-        utils.feedPoint(manager, $H.INPUT_MOVE, 90, 50, {target: el, timeStamp: 30});
-        utils.feedPoint(manager, $H.INPUT_END, 90, 50, {target: el, timeStamp: 40});
+        utils.feedPoint(manager, $H.INPUT_START, 50, 50, {target: el});
+        vi.advanceTimersByTime(10);
+        utils.feedPoint(manager, $H.INPUT_MOVE, 80, 50, {target: el});
+        vi.advanceTimersByTime(10);
+        utils.feedPoint(manager, $H.INPUT_MOVE, 90, 50, {target: el});
+        vi.advanceTimersByTime(10);
+        utils.feedPoint(manager, $H.INPUT_END, 90, 50, {target: el});
         expect(events, 'moving past threshold after press fails press and allows Pan').toEqual(['press', 'panstart', 'panend']);
         manager.destroy();
 
@@ -248,9 +275,9 @@ describe('Press Gesture', function() {
             ]
         });
         events = utils.recordEvents(manager, 'press pressup tap');
-        utils.feedPoint(manager, $H.INPUT_START, 50, 50, {target: el, timeStamp: 10});
+        utils.feedPoint(manager, $H.INPUT_START, 50, 50, {target: el});
         vi.advanceTimersByTime(40);
-        utils.feedPoint(manager, $H.INPUT_END, 50, 50, {target: el, timeStamp: 60});
+        utils.feedPoint(manager, $H.INPUT_END, 50, 50, {target: el});
         expect(events, 'timed press without intermediate move emits press + pressup and blocks tap').toEqual(['press', 'pressup']);
     });
 
@@ -258,16 +285,20 @@ describe('Press Gesture', function() {
         // 1. Pending hold reports STATE_POSSIBLE; post-recognition drag invalidation returns STATE_CANCELLED
         manager = new Hammer.Manager(el, {recognizers: []});
         var press = manager.add(new Hammer.Press({time: 20, threshold: 9}));
-        press.recognize(makePressInput());
+        utils.feedPoint(manager, $H.INPUT_START, 50, 50, {target: el});
         expect(press.state, 'pending press hold reports STATE_POSSIBLE').toBe($H.STATE_POSSIBLE);
-        press.recognize(makePressInput({eventType: $H.INPUT_MOVE, distance: 2, deltaTime: 5}));
+        vi.advanceTimersByTime(5);
+        utils.feedPoint(manager, $H.INPUT_MOVE, 52, 50, {target: el});
         expect(press.state, 'sub-threshold move during pending hold keeps STATE_POSSIBLE').toBe($H.STATE_POSSIBLE);
+        utils.feedPoint(manager, $H.INPUT_END, 52, 50, {target: el});
 
         press.set({time: 0});
-        press.recognize(makePressInput());
+        utils.feedPoint(manager, $H.INPUT_START, 50, 50, {target: el});
         expect(press.state, 'recognized press transitions to STATE_BEGAN').toBe($H.STATE_BEGAN);
-        press.recognize(makePressInput({eventType: $H.INPUT_MOVE, distance: 20, deltaTime: 10}));
+        vi.advanceTimersByTime(10);
+        utils.feedPoint(manager, $H.INPUT_MOVE, 70, 50, {target: el});
         expect(press.state, 'post-recognition invalidation returns STATE_CANCELLED').toBe($H.STATE_CANCELLED);
+        utils.feedPoint(manager, $H.INPUT_END, 70, 50, {target: el});
         manager.destroy();
 
         // 2. Press with pointers: 0 ignores 2nd-finger start and partial liftoff (both pending and active) until final finger lifts
@@ -275,18 +306,19 @@ describe('Press Gesture', function() {
         var events = utils.recordEvents(manager, 'press pressup');
         var f1 = {pointerId: 1, clientX: 50, clientY: 50};
         var f2 = {pointerId: 2, clientX: 55, clientY: 50};
-        utils.feedInput(manager, $H.INPUT_START, [f1], [f1], {target: el, timeStamp: 10});
-        utils.feedInput(manager, $H.INPUT_START, [f1, f2], [f2], {target: el, timeStamp: 15});
-        // Partial liftoff while hold timer is still pending keeps timer armed
-        utils.feedInput(manager, $H.INPUT_END, [f1, f2], [f2], {target: el, timeStamp: 20});
-        utils.feedInput(manager, $H.INPUT_START, [f1, f2], [f2], {target: el, timeStamp: 22});
-        vi.advanceTimersByTime(45);
+        utils.feedInput(manager, $H.INPUT_START, [f1], [f1], {target: el});
+        vi.advanceTimersByTime(5);
+        utils.feedInput(manager, $H.INPUT_START, [f1, f2], [f2], {target: el});
+        vi.advanceTimersByTime(5);
+        utils.feedInput(manager, $H.INPUT_END, [f1, f2], [f2], {target: el});
+        vi.advanceTimersByTime(2);
+        utils.feedInput(manager, $H.INPUT_START, [f1, f2], [f2], {target: el});
+        vi.advanceTimersByTime(30);
         expect(events, 'Press({pointers: 0}) emits press once despite 2nd-finger start').toEqual(['press']);
-        // Lifting 1 of 2 fingers must NOT emit pressup yet
-        utils.feedInput(manager, $H.INPUT_END, [f1, f2], [f2], {target: el, timeStamp: 50});
+        utils.feedInput(manager, $H.INPUT_END, [f1, f2], [f2], {target: el});
         expect(events, 'partial liftoff does not emit premature pressup').toEqual(['press']);
-        // Final finger lifts -> pressup
-        utils.feedInput(manager, $H.INPUT_END, [f1], [f1], {target: el, timeStamp: 60});
+        vi.advanceTimersByTime(10);
+        utils.feedInput(manager, $H.INPUT_END, [f1], [f1], {target: el});
         expect(events, 'final liftoff emits pressup').toEqual(['press', 'pressup']);
     });
 });

@@ -21,7 +21,7 @@ describe('Fuzz: Velocity tracker, session geometry & TouchAction invariants', ()
     it('recordVelocitySample + computeWeightedVelocity always produce finite estimates across arbitrary timestamps, pauses, and wraparounds', () => {
         const arbOp = fc.record({
             dt: fc.oneof(
-                { weight: 3, arbitrary: fc.constantFrom(-10, -0.5, 0, 0.2, 0.99, 1, 1.0001, 4, 8, 16, 39, 40, 41, 100, 101) },
+                { weight: 3, arbitrary: fc.constantFrom(-500, -101, -100, -10, -0.5, 0, 0.2, 0.99, 1, 1.0001, 4, 8, 16, 39, 40, 41, 100, 101) },
                 { weight: 2, arbitrary: fc.double({ min: -5, max: 150, noNaN: true, noDefaultInfinity: true }) },
             ),
             x: fc.double({ min: -5000, max: 5000, noNaN: true, noDefaultInfinity: true }),
@@ -36,8 +36,9 @@ describe('Fuzz: Velocity tracker, session geometry & TouchAction invariants', ()
                     const samples = [];
                     let t = baseTime;
                     for (const op of ops) {
-                        t += op.dt;
+                        t = Math.max(0, t + op.dt);
                         $H.recordVelocitySample(samples, t, op.x, op.y);
+                        expect(samples.length).toBeLessThanOrEqual(32);
                         const out = {};
                         $H.computeWeightedVelocity(samples, out);
                         expect(Number.isFinite(out.velocityX)).toBe(true);
@@ -51,30 +52,31 @@ describe('Fuzz: Velocity tracker, session geometry & TouchAction invariants', ()
         );
     });
 
-    it('computeWeightedVelocity recovers exact velocity on constant-velocity ramps and is invariant under translation & time-shift', () => {
+    it('computeWeightedVelocity recovers exact velocity on constant-velocity ramps (including >32 buffer overflow) and is invariant under translation & time-shift', () => {
         fc.assert(
             fc.property(
                 fc.double({ min: -5, max: 5, noNaN: true, noDefaultInfinity: true }),
                 fc.double({ min: -5, max: 5, noNaN: true, noDefaultInfinity: true }),
-                fc.integer({ min: 3, max: 20 }),
+                fc.integer({ min: 3, max: 45 }),
                 fc.integer({ min: 4, max: 16 }),
                 fc.double({ min: -1000, max: 1000, noNaN: true, noDefaultInfinity: true }),
                 fc.double({ min: -1000, max: 1000, noNaN: true, noDefaultInfinity: true }),
                 fc.double({ min: 10, max: 100_000, noNaN: true, noDefaultInfinity: true }),
-                fc.integer({ min: 1, max: 25 }),
+                fc.integer({ min: 1, max: 100 }),
                 (vx, vy, steps, dt, ox, oy, tShift, backMs) => {
                     const sa = [];
                     const sb = [];
-                    let lastT = 100;
+                    let lastT = 200;
                     for (let i = 0; i < steps; i++) {
-                        const t = 100 + i * dt;
+                        const t = 200 + i * dt;
                         lastT = t;
                         const x = 50 + vx * (i * dt);
                         const y = 80 + vy * (i * dt);
                         $H.recordVelocitySample(sa, t, x, y);
                         $H.recordVelocitySample(sb, t + tShift, x + ox, y + oy);
                     }
-                    // Out-of-order backward timestamp sample within horizon is ignored
+                    expect(sa.length).toBeLessThanOrEqual(32);
+                    // Out-of-order backward timestamp sample within 100ms horizon is ignored
                     $H.recordVelocitySample(sa, lastT - backMs, 99_999, -99_999);
                     const ea = {};
                     const eb = {};
@@ -112,7 +114,7 @@ describe('Fuzz: Velocity tracker, session geometry & TouchAction invariants', ()
                         let evType;
                         let changedId;
 
-                        if (s.op === 'add' || active.size === 0) {
+                        if ((s.op === 'add' && !active.has(s.id)) || active.size === 0) {
                             active.set(s.id, { x: s.x, y: s.y });
                             evType = $H.INPUT_START;
                             changedId = s.id;
@@ -139,12 +141,15 @@ describe('Fuzz: Velocity tracker, session geometry & TouchAction invariants', ()
                             clientY: pt.y,
                         }));
                         const changed = pointers.filter((p) => p.pointerId === changedId);
+                        const srcType = evType === $H.INPUT_START
+                            ? 'pointerdown'
+                            : (evType === $H.INPUT_END ? 'pointerup' : (evType === $H.INPUT_CANCEL ? 'pointercancel' : 'pointermove'));
                         const input = {
                             pointers,
                             changedPointers: changed.length ? changed : [pointers[0]],
                             pointerType: 'touch',
                             srcEvent: {
-                                type: 'pointermove',
+                                type: srcType,
                                 target: el,
                                 timeStamp,
                                 cancelable: true,
@@ -158,6 +163,7 @@ describe('Fuzz: Velocity tracker, session geometry & TouchAction invariants', ()
                         expect(Number.isFinite(input.deltaY)).toBe(true);
                         expect(Number.isFinite(input.distance)).toBe(true);
                         expect(input.distance).toBeGreaterThanOrEqual(0);
+                        expect(input.distance).toBeCloseTo(Math.hypot(input.deltaX, input.deltaY), 6);
                         expect(Number.isFinite(input.angle)).toBe(true);
                         expect(input.angle).toBeGreaterThanOrEqual(-180.0001);
                         expect(input.angle).toBeLessThanOrEqual(180.0001);

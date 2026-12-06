@@ -38,6 +38,17 @@ describe('iOS Safari W3C Multi-Touch Driver, Calibration & Harness Server', () =
         expect(tf.scaleX).toBeCloseTo(1, 6);
         expect(tf.scaleY).toBeCloseTo(1, 6);
 
+        const scaled = computeViewportTransform(
+            { x: 160, y: 208 },
+            { x: 100, y: 160 },
+            { x: 310, y: 328 },
+            { x: 200, y: 320 },
+        );
+        expect(scaled.scaleX).toBeCloseTo(1.5, 6);
+        expect(scaled.scaleY).toBeCloseTo(0.75, 6);
+        expect(scaled.originX).toBeCloseTo(10, 6);
+        expect(scaled.originY).toBeCloseTo(88, 6);
+
         expect(() =>
             computeViewportTransform({ x: 100, y: 100 }, { x: 100, y: 100 }, { x: 105, y: 105 }, { x: 105, y: 105 }),
         ).toThrow(/too close/i);
@@ -84,7 +95,7 @@ describe('iOS Safari W3C Multi-Touch Driver, Calibration & Harness Server', () =
         expect(rot[0].actions.length).toBe(rot[1].actions.length);
     });
 
-    it('compileToW3cTouchSegments splits sequential touches, pins hold-before-move, and coalesces startup multi-touch staggers', () => {
+    it('compileToW3cTouchSegments splits sequential touches, pins hold-before-move, and coalesces multi-touch down/up staggers', () => {
         const dblSegs = compileToW3cTouchSegments(buildDoubleTapTrace(120, 120, 80), RECT, TRANSFORM);
         expect(dblSegs).toHaveLength(2);
         expect(dblSegs[0].delayBeforeMs).toBe(0);
@@ -139,6 +150,15 @@ describe('iOS Safari W3C Multi-Touch Driver, Calibration & Harness Server', () =
         const lastIdx0 = coalesced[0].actions[0].actions.findIndex((a) => a.type === 'pointerUp');
         const lastIdx1 = coalesced[0].actions[1].actions.findIndex((a) => a.type === 'pointerUp');
         expect(lastIdx1).toBeGreaterThan(lastIdx0);
+
+        const tightLiftPinch = staggeredPinch.map((a, idx) => (idx === 7 ? { kind: 'wait', ms: 8 } : a));
+        const coalescedUp = compileToW3cTouchSegments(tightLiftPinch, RECT, TRANSFORM, {
+            coalesceMultiTouchDownMs: 25,
+            coalesceMultiTouchUpMs: 10,
+        });
+        const upIdx0 = coalescedUp[0].actions[0].actions.findIndex((a) => a.type === 'pointerUp');
+        const upIdx1 = coalescedUp[0].actions[1].actions.findIndex((a) => a.type === 'pointerUp');
+        expect(upIdx0).toBe(upIdx1);
     });
 
     it('compileToW3cTouchActions enforces minimum tap hold, auto-releases active touches, and filters non-touch inputs', () => {
@@ -168,7 +188,7 @@ describe('iOS Safari W3C Multi-Touch Driver, Calibration & Harness Server', () =
         expect(compiledMixed[0].actions[compiledMixed[0].actions.length - 1]).toEqual({ type: 'pointerUp', button: 0 });
     });
 
-    it('HarnessServer serves built hammer.min.js and harness_client.js and completes long-poll RPC round-trips', async () => {
+    it('HarnessServer serves built hammer.min.js and harness_client.js, validates /reply payloads, dequeues timed-out RPCs, and completes long-poll round-trips', async () => {
         harness = await HarnessServer.start('127.0.0.1', 0);
 
         const htmlRes = await fetch(harness.url);
@@ -185,6 +205,18 @@ describe('iOS Safari W3C Multi-Touch Driver, Calibration & Harness Server', () =
         expect(clientRes.status).toBe(200);
         const clientJs = await clientRes.text();
         expect(clientJs).toContain('Hammer.js iOS Safari Harness Ready');
+
+        for (const badBody of ['{broken', 'null', '42', '"str"']) {
+            const badRes = await fetch(`${harness.url}reply`, {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: badBody,
+            });
+            expect(badRes.status, `reply body ${badBody}`).toBe(400);
+        }
+
+        // Timed-out RPC must be removed from commandQueue so the next client poll does not receive it.
+        await expect(harness.call('staleOp', {}, 25)).rejects.toThrow(/timed out/i);
 
         const nextPromise = fetch(`${harness.url}next`);
         await harness.waitForClient(5_000);
@@ -211,7 +243,7 @@ describe('iOS Safari W3C Multi-Touch Driver, Calibration & Harness Server', () =
         expect(info.maxTouchPoints).toBe(5);
     });
 
-    it('WebDriverClient speaks W3C REST session, actions, screenshot, and teardown cleanly', async () => {
+    it('WebDriverClient speaks W3C REST session, actions, screenshot, ignores {error: null}, skips empty actions, and tears down cleanly', async () => {
         const requests = [];
         const mockServer = createServer(async (req, res) => {
             const chunks = [];
@@ -227,7 +259,7 @@ describe('iOS Safari W3C Multi-Touch Driver, Calibration & Harness Server', () =
             } else if (req.method === 'POST' && req.url === '/session') {
                 res.end(JSON.stringify({ value: { sessionId: 'sess-123' } }));
             } else if (req.url === '/session/sess-123/window/rect') {
-                res.end(JSON.stringify({ value: { x: 0, y: 0, width: 390, height: 844 } }));
+                res.end(JSON.stringify({ value: { x: 0, y: 0, width: 390, height: 844, error: null } }));
             } else if (req.url === '/session/sess-123/screenshot') {
                 res.end(JSON.stringify({ value: Buffer.from('pngbytes').toString('base64') }));
             } else {
@@ -247,6 +279,7 @@ describe('iOS Safari W3C Multi-Touch Driver, Calibration & Harness Server', () =
             const rect = await wd.getWindowRect();
             expect(rect.width).toBe(390);
 
+            await wd.performActions([]);
             const actions = compileToW3cTouchActions(
                 [{ kind: 'down', id: 1, x: 50, y: 50, pointerType: 'touch' }, { kind: 'up', id: 1, pointerType: 'touch' }],
                 RECT,
@@ -265,6 +298,10 @@ describe('iOS Safari W3C Multi-Touch Driver, Calibration & Harness Server', () =
                 'GET /session/sess-123/screenshot',
                 'DELETE /session/sess-123',
             ]);
+            expect(JSON.parse(requests[1].body)).toEqual({
+                capabilities: { alwaysMatch: { platformName: 'iOS' } },
+            });
+            expect(JSON.parse(requests[3].body)).toEqual({ actions });
         } finally {
             await new Promise((resolve) => mockServer.close(() => resolve()));
         }

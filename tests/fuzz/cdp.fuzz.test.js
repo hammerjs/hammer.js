@@ -140,7 +140,23 @@ describe.runIf(isChromium())('Fuzz (Tier 2): Real Chromium CDP Multi-Touch, Pen/
                     await waitUntilQuiescent(mc, 340);
                     oracle.assertAll({ checkQuiescence: true });
 
-                    if (scenario.kind === 'pan') {
+                    if (scenario.kind === 'tap') {
+                        const taps = oracle.ofType('tap');
+                        if (scenario.intent.positive) {
+                            expect(taps).toHaveLength(1);
+                            expect(taps[0].snapshot.tapCount).toBe(scenario.intent.taps);
+                        } else {
+                            expect(taps).toHaveLength(0);
+                        }
+                    } else if (scenario.kind === 'swipe') {
+                        const swipes = oracle.ofType('swipe');
+                        if (scenario.intent.positive) {
+                            expect(swipes).toHaveLength(1);
+                            expect(directionToName(swipes[0].snapshot.direction)).toBe(scenario.intent.direction);
+                        } else {
+                            expect(swipes).toHaveLength(0);
+                        }
+                    } else if (scenario.kind === 'pan') {
                         const starts = oracle.ofType('panstart');
                         if (scenario.intent.positive) {
                             expect(starts).toHaveLength(1);
@@ -148,15 +164,31 @@ describe.runIf(isChromium())('Fuzz (Tier 2): Real Chromium CDP Multi-Touch, Pen/
                         } else {
                             expect(starts).toHaveLength(0);
                         }
-                    } else if (scenario.kind === 'press' && scenario.intent.outcome === 'pressup') {
-                        expect(oracle.ofType('press')).toHaveLength(1);
-                        expect(oracle.ofType('pressup')).toHaveLength(1);
-                    } else if (scenario.kind === 'pinch' && scenario.intent.positive) {
-                        expect(oracle.ofType('pinchend').length).toBeGreaterThanOrEqual(1);
-                    } else if (scenario.kind === 'rotate' && scenario.intent.positive) {
-                        const ends = oracle.ofType('rotateend');
-                        expect(ends.length).toBeGreaterThanOrEqual(1);
-                        expect(Math.sign(ends[0].snapshot.rotation)).toBe(Math.sign(scenario.intent.expectedDegrees));
+                    } else if (scenario.kind === 'press') {
+                        if (scenario.intent.outcome === 'pressup') {
+                            expect(oracle.ofType('press')).toHaveLength(1);
+                            expect(oracle.ofType('pressup')).toHaveLength(1);
+                        } else if (scenario.intent.outcome === 'presscancel') {
+                            expect(oracle.ofType('press')).toHaveLength(1);
+                            expect(oracle.ofType('pressup')).toHaveLength(0);
+                        } else {
+                            expect(oracle.ofType('press')).toHaveLength(0);
+                            expect(oracle.ofType('pressup')).toHaveLength(0);
+                        }
+                    } else if (scenario.kind === 'pinch') {
+                        if (scenario.intent.positive) {
+                            expect(oracle.ofType('pinchend')).toHaveLength(1);
+                        } else {
+                            expect(oracle.ofType('pinchstart')).toHaveLength(0);
+                        }
+                    } else if (scenario.kind === 'rotate') {
+                        if (scenario.intent.positive) {
+                            const ends = oracle.ofType('rotateend');
+                            expect(ends).toHaveLength(1);
+                            expect(Math.sign(ends[0].snapshot.rotation)).toBe(Math.sign(scenario.intent.expectedDegrees));
+                        } else {
+                            expect(oracle.ofType('rotatestart')).toHaveLength(0);
+                        }
                     } else if (scenario.kind === 'quickscale') {
                         const starts = oracle.ofType('quickscalestart');
                         const ends = oracle.ofType('quickscaleend');
@@ -172,11 +204,14 @@ describe.runIf(isChromium())('Fuzz (Tier 2): Real Chromium CDP Multi-Touch, Pen/
                             const ratioErr = Math.abs(ends[0].snapshot.scale - scenario.intent.expectedScale) / scenario.intent.expectedScale;
                             expect(ratioErr).toBeLessThan(0.22);
                         } else if (scenario.intent.reason === 'second_finger_cancel') {
-                            if (starts.length > 0) {
-                                expect(cancels).toHaveLength(1);
-                            }
+                            expect(starts).toHaveLength(1);
+                            expect(cancels).toHaveLength(1);
+                            expect(ends).toHaveLength(0);
                         } else {
                             expect(starts).toHaveLength(0);
+                            if (scenario.intent.reason === 'horizontal_drag') {
+                                expect(oracle.ofType('panstart').length).toBeGreaterThanOrEqual(1);
+                            }
                         }
                     }
                 } finally {

@@ -150,12 +150,13 @@ function manualTestServerPlugin() {
 
 const defaultBrowsers = process.env.CI ? 'chromium,firefox,webkit' : 'chromium';
 const rawBrowsers = process.env.VITEST_BROWSERS || defaultBrowsers;
+const validBrowsers = new Set(['chromium', 'firefox', 'webkit']);
 const browserMatrix = rawBrowsers
     .split(',')
     .map((name) => name.trim())
-    .filter((name) => name === 'chromium' || name === 'firefox' || name === 'webkit');
+    .filter(Boolean);
 
-if (browserMatrix.length === 0) {
+if (browserMatrix.length === 0 || browserMatrix.some((name) => !validBrowsers.has(name))) {
     throw new Error(
         `Invalid VITEST_BROWSERS="${rawBrowsers}". Expected a comma-separated list of chromium, firefox, webkit.`,
     );
@@ -267,7 +268,6 @@ export default defineConfig({
                         provider: playwright({
                             contextOptions: { hasTouch: true },
                         }),
-                        commands: pointerCommands,
                         instances: makeBrowserInstances(),
                     },
                 },

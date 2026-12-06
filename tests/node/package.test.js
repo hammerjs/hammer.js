@@ -12,6 +12,20 @@ const rootDir = path.resolve(__dirname, '..', '..');
 const srcDir = path.join(rootDir, 'src');
 const pkg = JSON.parse(readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
 
+function listSourceFiles(dir, prefix = 'src') {
+    const out = [];
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        const rel = `${prefix}/${entry.name}`;
+        if (entry.isDirectory()) {
+            out.push(...listSourceFiles(full, rel));
+        } else {
+            out.push(rel);
+        }
+    }
+    return out;
+}
+
 function newestSourceMtimeMs(dir) {
     let newest = 0;
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -63,7 +77,11 @@ describe('Package metadata, dist artifacts, and UMD/SSR sandboxes', () => {
     let minEsmCode;
 
     beforeAll(() => {
-        const newestSrc = newestSourceMtimeMs(srcDir);
+        const newestSrc = Math.max(
+            newestSourceMtimeMs(srcDir),
+            statSync(path.join(rootDir, 'scripts', 'build.mjs')).mtimeMs,
+            statSync(path.join(rootDir, 'package.json')).mtimeMs,
+        );
         for (const file of ['hammer.js', 'hammer.mjs', 'hammer.node.mjs', 'hammer.min.js', 'hammer.min.js.map', 'hammer.min.mjs', 'hammer.min.mjs.map']) {
             const fullPath = path.join(rootDir, file);
             const st = statSync(fullPath);
@@ -124,20 +142,26 @@ describe('Package metadata, dist artifacts, and UMD/SSR sandboxes', () => {
         ]);
     });
 
-    it('emits versioned license banners, replaced VERSION, trailing newlines, and valid sourcemaps', () => {
-        expect(builtCode.startsWith(`/*! Hammer.JS - v${pkg.version} - `)).toBe(true);
-        expect(esmCode.startsWith(`/*! Hammer.JS - v${pkg.version} - `)).toBe(true);
-        expect(nodeEsmCode.startsWith(`/*! Hammer.JS - v${pkg.version} - `)).toBe(true);
-        expect(minCode.startsWith(`/*! Hammer.JS - v${pkg.version} - `)).toBe(true);
-        expect(minEsmCode.startsWith(`/*! Hammer.JS - v${pkg.version} - `)).toBe(true);
-        expect(minCode.endsWith('\n')).toBe(true);
-        expect(minEsmCode.endsWith('\n')).toBe(true);
+    it('emits versioned license banners, replaced VERSION, trailing newlines, CSP-safe code, and valid sourcemaps', () => {
+        for (const [name, code] of [
+            ['hammer.js', builtCode],
+            ['hammer.mjs', esmCode],
+            ['hammer.node.mjs', nodeEsmCode],
+            ['hammer.min.js', minCode],
+            ['hammer.min.mjs', minEsmCode],
+        ]) {
+            expect(code.startsWith(`/*! Hammer.JS - v${pkg.version} - `), `${name} banner`).toBe(true);
+            expect(code.endsWith('\n'), `${name} trailing newline`).toBe(true);
+            expect(code, `${name} unreplaced placeholder`).not.toContain('{{PKG_VERSION}}');
+            expect(code, `${name} CSP eval`).not.toMatch(/\beval\s*\(/);
+            expect(code, `${name} CSP Function constructor`).not.toMatch(/\bnew\s+Function\s*\(/);
+        }
         expect(builtCode).toContain(`Hammer.VERSION = '${pkg.version}';`);
         expect(esmCode).toContain(`Hammer.VERSION = '${pkg.version}';`);
-        expect(builtCode).not.toContain('{{PKG_VERSION}}');
-        expect(esmCode).not.toContain('{{PKG_VERSION}}');
-        expect(minCode).toContain('//# sourceMappingURL=hammer.min.js.map\n');
-        expect(minEsmCode).toContain('//# sourceMappingURL=hammer.min.mjs.map\n');
+        expect(minCode.endsWith('//# sourceMappingURL=hammer.min.js.map\n')).toBe(true);
+        expect(minEsmCode.endsWith('//# sourceMappingURL=hammer.min.mjs.map\n')).toBe(true);
+        expect(minCode.match(/\/\/# sourceMappingURL=/g)).toHaveLength(1);
+        expect(minEsmCode.match(/\/\/# sourceMappingURL=/g)).toHaveLength(1);
 
         for (const [mapFile, outFile, srcFile] of [
             ['hammer.min.js.map', 'hammer.min.js', 'hammer.js'],
@@ -227,9 +251,14 @@ describe('Package metadata, dist artifacts, and UMD/SSR sandboxes', () => {
                         ...snippet,
                         'const req = createRequire(import.meta.url);',
                         'const directCjs = req("./hammer.js");',
-                        'if (cjs !== directCjs || cjs !== req("hammerjs/hammer")) throw new Error("CJS self-ref mismatch");',
-                        'if (typeof req("hammerjs/hammer.min") !== "function") throw new Error("hammer.min subpath invalid");',
+                        'if (cjs !== directCjs || cjs !== req("hammerjs/hammer") || cjs !== req("hammerjs/hammer.js")) throw new Error("CJS self-ref mismatch");',
+                        'if (typeof req("hammerjs/hammer.min") !== "function" || req("hammerjs/hammer.min") !== req("hammerjs/hammer.min.js")) throw new Error("hammer.min subpath invalid");',
+                        'if (req("hammerjs/package.json").name !== "hammerjs") throw new Error("package.json subpath invalid");',
                         'if (!req.resolve("hammerjs/LICENSE.md").endsWith("LICENSE.md")) throw new Error("LICENSE.md subpath invalid");',
+                        'if (!req.resolve("hammerjs/src/hammer.js").endsWith("src/hammer.js")) throw new Error("src/* subpath invalid");',
+                        'let blocked = null;',
+                        'try { req.resolve("hammerjs/scripts/build.mjs"); } catch (e) { blocked = e.code; }',
+                        'if (blocked !== "ERR_PACKAGE_PATH_NOT_EXPORTED") throw new Error("Expected ERR_PACKAGE_PATH_NOT_EXPORTED, got " + blocked);',
                         'const nodeEsm = await import("hammerjs/hammer.node.mjs");',
                         'const standalone = await import("hammerjs/hammer.mjs");',
                         'const minEsm = await import("hammerjs/hammer.min.mjs");',
@@ -239,8 +268,12 @@ describe('Package metadata, dist artifacts, and UMD/SSR sandboxes', () => {
                         'for (const k of Object.keys(cjs)) {',
                         '  if (esm[k] !== cjs[k]) throw new Error("Named export mismatch: " + k);',
                         '}',
-                        'if (typeof standalone.default !== "function" || typeof minEsm.default !== "function") {',
-                        '  throw new Error("Subpath ESM export invalid");',
+                        'for (const [label, mod] of [["hammer.mjs", standalone], ["hammer.min.mjs", minEsm]]) {',
+                        '  if (typeof mod.default !== "function") throw new Error(label + " default invalid");',
+                        '  if (Object.keys(mod).sort().join(",") !== expected) throw new Error(label + " named export key set mismatch");',
+                        '  for (const k of Object.keys(mod.default)) {',
+                        '    if (mod[k] !== mod.default[k]) throw new Error(label + " named export mismatch: " + k);',
+                        '  }',
                         '}',
                     ].join('\n'),
                 ],
@@ -325,17 +358,22 @@ describe('Package metadata, dist artifacts, and UMD/SSR sandboxes', () => {
         });
         const parsed = JSON.parse(out);
         const packInfo = Array.isArray(parsed) ? parsed[0] : (parsed.files ? parsed : parsed[pkg.name]);
-        const paths = packInfo.files.map((f) => f.path);
-        expect(paths).toContain('hammer.js');
-        expect(paths).toContain('hammer.mjs');
-        expect(paths).toContain('hammer.node.mjs');
-        expect(paths).toContain('hammer.min.js');
-        expect(paths).toContain('hammer.min.js.map');
-        expect(paths).toContain('hammer.min.mjs');
-        expect(paths).toContain('hammer.min.mjs.map');
-        expect(paths).toContain('LICENSE.md');
-        expect(paths).toContain('src/hammer.js');
-        expect(paths.some((p) => p.startsWith('tests/') || p.startsWith('scripts/'))).toBe(false);
+        const paths = packInfo.files.map((f) => f.path).sort();
+        const expected = [
+            'CHANGELOG.md',
+            'LICENSE.md',
+            'README.md',
+            'hammer.js',
+            'hammer.min.js',
+            'hammer.min.js.map',
+            'hammer.min.mjs',
+            'hammer.min.mjs.map',
+            'hammer.mjs',
+            'hammer.node.mjs',
+            'package.json',
+            ...listSourceFiles(srcDir),
+        ].sort();
+        expect(paths).toEqual(expected);
     });
 
     it('keeps package-lock.json version, engines, and devDependencies in sync with package.json', () => {

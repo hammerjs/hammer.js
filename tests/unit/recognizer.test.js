@@ -5,15 +5,15 @@ var el, manager;
 
 describe('Recognizer & AttrRecognizer', function() {
     beforeEach(function() {
-            el = utils.createHitArea();
-        });
+        el = utils.createHitArea();
+    });
 
     afterEach(function() {
-            if (manager) {
-                manager.destroy();
-                manager = null;
-            }
-        });
+        if (manager) {
+            manager.destroy();
+            manager = null;
+        }
+    });
 
     it('Recognizer linking (attached/unattached), stateStr, and directionStr', function() {
         // Unattached Recognizer instances link by instance
@@ -55,6 +55,7 @@ describe('Recognizer & AttrRecognizer', function() {
         expect($H.stateStr($H.STATE_ENDED), 'STATE_ENDED -> end').toBe('end');
         expect($H.stateStr($H.STATE_CHANGED), 'STATE_CHANGED -> move').toBe('move');
         expect($H.stateStr($H.STATE_BEGAN), 'STATE_BEGAN -> start').toBe('start');
+        expect($H.stateStr($H.STATE_BEGAN | $H.STATE_CHANGED), 'combined BEGAN|CHANGED prioritizes move').toBe('move');
         expect($H.stateStr($H.STATE_POSSIBLE), 'STATE_POSSIBLE -> empty string').toBe('');
 
         expect($H.directionStr(Hammer.DIRECTION_DOWN), 'DIRECTION_DOWN -> down').toBe('down');
@@ -64,27 +65,30 @@ describe('Recognizer & AttrRecognizer', function() {
         expect($H.directionStr(Hammer.DIRECTION_NONE), 'DIRECTION_NONE -> empty string').toBe('');
     });
 
-    it('AttrRecognizer transitions cleanly to STATE_ENDED and STATE_CANCELLED', function() {
+    it('AttrRecognizer transitions cleanly to STATE_ENDED and STATE_CANCELLED via inputHandler', function() {
         manager = new Hammer.Manager(el, {recognizers: []});
-        var pan = manager.add(new Hammer.Pan({threshold: 1}));
+        var pan = manager.add(new Hammer.Pan({threshold: 10}));
         var emitted = utils.recordEvents(manager, 'panstart panmove panend pancancel');
 
         // INPUT_CANCEL before recognition emits nothing and marks STATE_FAILED
-        pan.recognize(utils.createInputData({eventType: $H.INPUT_CANCEL, isFinal: true, distance: 20, deltaX: 20}));
+        utils.feedPoint(manager, $H.INPUT_START, 10, 10, {target: el, timeStamp: 10});
+        utils.feedPoint(manager, $H.INPUT_CANCEL, 15, 10, {target: el, timeStamp: 20});
         expect(emitted, 'INPUT_CANCEL before recognition emits no pan events').toEqual([]);
         expect(pan.state, 'recognizer transitions to STATE_FAILED').toBe($H.STATE_FAILED);
 
         // INPUT_CANCEL after beginning emits pancancel and sets exact STATE_CANCELLED
-        pan.recognize(utils.createInputData({eventType: $H.INPUT_MOVE, distance: 15, deltaX: 15}));
-        pan.recognize(utils.createInputData({eventType: $H.INPUT_CANCEL, distance: 15, deltaX: 15}));
+        utils.feedPoint(manager, $H.INPUT_START, 10, 10, {target: el, timeStamp: 100});
+        utils.feedPoint(manager, $H.INPUT_MOVE, 30, 10, {target: el, timeStamp: 110});
+        utils.feedPoint(manager, $H.INPUT_CANCEL, 30, 10, {target: el, timeStamp: 120});
         expect(emitted, 'AttrRecognizer emits cancel event on INPUT_CANCEL after start').toEqual(['panstart', 'pancancel']);
         expect(pan.state, 'terminal cancel state is exact STATE_CANCELLED').toBe($H.STATE_CANCELLED);
 
         // Normal start -> move -> end finishes in exact STATE_ENDED
         emitted.length = 0;
-        pan.recognize(utils.createInputData({eventType: $H.INPUT_MOVE, distance: 15, deltaX: 15}));
-        pan.recognize(utils.createInputData({eventType: $H.INPUT_MOVE, distance: 25, deltaX: 25}));
-        pan.recognize(utils.createInputData({eventType: $H.INPUT_END, distance: 25, deltaX: 25}));
+        utils.feedPoint(manager, $H.INPUT_START, 10, 10, {target: el, timeStamp: 200});
+        utils.feedPoint(manager, $H.INPUT_MOVE, 30, 10, {target: el, timeStamp: 210});
+        utils.feedPoint(manager, $H.INPUT_MOVE, 50, 10, {target: el, timeStamp: 220});
+        utils.feedPoint(manager, $H.INPUT_END, 50, 10, {target: el, timeStamp: 230});
         expect(emitted, 'AttrRecognizer emits start, move, and end').toEqual(['panstart', 'panmove', 'panend']);
         expect(pan.state, 'terminal end state is exact STATE_ENDED').toBe($H.STATE_ENDED);
     });
@@ -103,62 +107,83 @@ describe('Recognizer & AttrRecognizer', function() {
         var pinchEvents = utils.recordEvents(manager, 'pinchstart pinchmove pinchend pinchcancel');
         var rotateEvents = utils.recordEvents(manager, 'rotatestart rotatemove rotateend rotatecancel');
         var swipeEvents = utils.recordEvents(manager, 'swipe swiperight');
-        var srcEv = utils.createSrcEvent({target: el});
 
-        // 1-frame Pan + Swipe: INPUT_START (0,0) -> INPUT_END (30,0) with no intervening INPUT_MOVE
-        manager.recognize(utils.createInputData({
-            eventType: $H.INPUT_START,
-            direction: Hammer.DIRECTION_NONE,
-            velocity: 0,
-            velocityX: 0,
-            velocityY: 0,
-            srcEvent: srcEv
-        }));
-        manager.recognize(utils.createInputData({
-            eventType: $H.INPUT_END,
-            pointers: [{clientX: 30, clientY: 0}],
-            distance: 30,
-            deltaX: 30,
-            velocity: 1.5,
-            velocityX: 1.5,
-            velocityY: 0,
-            srcEvent: srcEv
-        }));
+        // 1-frame Pan + Swipe: INPUT_START (0,0) -> INPUT_END (40,0) with no intervening INPUT_MOVE
+        utils.feedPoint(manager, $H.INPUT_START, 0, 0, {target: el, timeStamp: 10});
+        utils.feedPoint(manager, $H.INPUT_END, 40, 0, {target: el, timeStamp: 30});
         expect(panEvents, '1-frame pan does not emit orphan panend without panstart').toEqual([]);
         expect(swipeEvents, 'SwipeRecognizer still recognizes 1-frame flick on INPUT_END').toEqual(['swiperight', 'swipe']);
 
-        // 1-frame Pinch and Rotate directly on INPUT_END without prior start
-        manager.get('pinch').recognize({eventType: $H.INPUT_END, pointers: [{}, {}], scale: 2.0, srcEvent: srcEv});
-        manager.get('rotate').recognize({eventType: $H.INPUT_END, pointers: [{}, {}], rotation: 45, srcEvent: srcEv});
+        // 1-frame 2-finger START -> END emits no orphan pinchend or rotateend
+        var pStart = [{pointerId: 1, clientX: 0, clientY: 0}, {pointerId: 2, clientX: 50, clientY: 0}];
+        var pEnd = [{pointerId: 1, clientX: 0, clientY: 0}, {pointerId: 2, clientX: 0, clientY: 120}];
+        utils.feedInput(manager, $H.INPUT_START, pStart, null, {target: el, timeStamp: 100});
+        utils.feedInput(manager, $H.INPUT_END, pEnd, null, {target: el, timeStamp: 120});
         expect(pinchEvents, '1-frame pinch does not emit orphan pinchend without pinchstart').toEqual([]);
         expect(rotateEvents, '1-frame rotate does not emit orphan rotateend without rotatestart').toEqual([]);
     });
 
-    it('Recognizer.emit and SwipeRecognizer.emit abort remaining emits on manager.stop(true)', function() {
+    it('Recognizer.emit and SwipeRecognizer.emit abort remaining emits on manager.stop(true) at each stage and clone inputData', function() {
         var events = [];
+        var stopOn = 'panstart';
         manager = new Hammer.Manager(el, {
             recognizers: [
                 [Hammer.Pan, {threshold: 5}],
-                [Hammer.Swipe, {threshold: 5, velocity: 0.1}]
+                [Hammer.Swipe, {threshold: 5, velocity: 0.1}, ['pan']]
             ]
         });
 
         manager.on('panstart pan panright swiperight swipe', function(ev) {
             events.push(ev.type);
-            if (ev.type === 'panstart' || ev.type === 'swiperight') {
+            if (ev.type === stopOn) {
                 manager.stop(true);
             }
         });
 
-        utils.dispatchTouchEvent(el, 'start', 10, 10);
-        utils.dispatchTouchEvent(el, 'move', 30, 10);
-        expect(events, 'Recognizer.emit stops emitting pan/panright after stop(true) in panstart').toEqual(['panstart']);
+        // 1. Abort inside panstart
+        utils.feedPoint(manager, $H.INPUT_START, 10, 10, {target: el, timeStamp: 10});
+        utils.feedPoint(manager, $H.INPUT_MOVE, 30, 10, {target: el, timeStamp: 20});
+        utils.feedPoint(manager, $H.INPUT_END, 30, 10, {target: el, timeStamp: 30});
+        expect(events, 'stops emitting pan/panright after stop(true) in panstart').toEqual(['panstart']);
 
+        // 2. Abort inside base pan
         events = [];
-        manager.session.stopped = false;
-        var swipe = manager.get('swipe');
-        swipe.state = $H.STATE_RECOGNIZED;
-        swipe.emit({offsetDirection: Hammer.DIRECTION_RIGHT, srcEvent: utils.createSrcEvent()});
+        stopOn = 'pan';
+        utils.feedPoint(manager, $H.INPUT_START, 10, 10, {target: el, timeStamp: 110});
+        utils.feedPoint(manager, $H.INPUT_MOVE, 30, 10, {target: el, timeStamp: 120});
+        utils.feedPoint(manager, $H.INPUT_END, 30, 10, {target: el, timeStamp: 130});
+        expect(events, 'stops emitting panright after stop(true) in base pan').toEqual(['panstart', 'pan']);
+
+        // 3. Abort inside panright (suppresses trailing panend on same emit cycle)
+        events = [];
+        stopOn = 'panright';
+        utils.feedPoint(manager, $H.INPUT_START, 10, 10, {target: el, timeStamp: 210});
+        utils.feedPoint(manager, $H.INPUT_MOVE, 30, 10, {target: el, timeStamp: 220});
+        utils.feedPoint(manager, $H.INPUT_END, 30, 10, {target: el, timeStamp: 230});
+        expect(events, 'stops session cleanly after stop(true) in panright').toEqual(['panstart', 'pan', 'panright']);
+
+        // 4. Abort inside swiperight via real 1-frame flick (no private state mutation)
+        events = [];
+        stopOn = 'swiperight';
+        utils.feedPoint(manager, $H.INPUT_START, 10, 10, {target: el, timeStamp: 310});
+        utils.feedPoint(manager, $H.INPUT_END, 60, 10, {target: el, timeStamp: 325});
         expect(events, 'SwipeRecognizer.emit stops emitting swipe after stop(true) in swiperight').toEqual(['swiperight']);
+
+        // 5. Simultaneous recognizers receive independent shallow-cloned inputData objects
+        stopOn = null;
+        var seenPan = null;
+        var seenSwipe = null;
+        manager.on('panend', function(ev) {
+            ev.customTag = 'pan-only';
+            seenPan = ev;
+        });
+        manager.on('swipe', function(ev) {
+            seenSwipe = ev;
+        });
+        utils.feedPoint(manager, $H.INPUT_START, 10, 10, {target: el, timeStamp: 400});
+        utils.feedPoint(manager, $H.INPUT_MOVE, 50, 10, {target: el, timeStamp: 410});
+        utils.feedPoint(manager, $H.INPUT_END, 90, 10, {target: el, timeStamp: 420});
+        expect(seenPan && seenSwipe && seenPan !== seenSwipe, 'Pan and Swipe receive distinct cloned event objects').toBe(true);
+        expect(seenSwipe.customTag, 'mutation on Pan event object does not leak onto Swipe event').toBe(undefined);
     });
 });

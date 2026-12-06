@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { utils } from '../helpers/utils.js';
 
 var el, manager;
@@ -82,29 +82,52 @@ describe('Input Data & Session', function() {
             $H.computeInputData({element: host, session: {}}, inputHost);
             expect(inputHost.target, 'resolves inner target for manager on shadow host').toBe(shadowLeaf);
 
-            var inputEmptyPath = makeShadowInput(shadowLeaf, []);
-            $H.computeInputData({element: shadowContainer, session: {}}, inputEmptyPath);
-            expect(inputEmptyPath.target, 'empty composedPath() falls back to srcEvent.target').toBe(shadowLeaf);
+            var inputEmptyPath = makeShadowInput(host, []);
+            $H.computeInputData({element: host, session: {}}, inputEmptyPath);
+            expect(inputEmptyPath.target, 'empty composedPath() falls back to srcEvent.target (host)').toBe(host);
         }
     });
 
-    it('computeInputData guards zero deltaTime so overallVelocity never outputs Infinity', function() {
-        expect.assertions(4);
-
-        var moveInput;
-        for (var attempt = 0; attempt < 10; attempt++) {
+    it('computeInputData guards zero deltaTime and computes overallVelocity, 4-quadrant angles, and monotonic maxPointers', function() {
+        vi.useFakeTimers();
+        vi.setSystemTime(10_000);
+        try {
             var mgr = {element: el, session: {}};
-            feed(mgr, $H.INPUT_START, [{clientX: 10, clientY: 50}], null, 1000);
-            moveInput = feed(mgr, $H.INPUT_MOVE, [{clientX: 60, clientY: 20}], null, 1000);
-            if (moveInput.deltaTime === 0) {
-                break;
-            }
-        }
+            feed(mgr, $H.INPUT_START, [{pointerId: 1, clientX: 10, clientY: 50}], null, 1000);
+            var moveInput = feed(mgr, $H.INPUT_MOVE, [{pointerId: 1, clientX: 60, clientY: 20}], null, 1000);
 
-        expect(moveInput.deltaTime, 'same-ms move has deltaTime === 0').toBe(0);
-        expect(moveInput.overallVelocityX, 'overallVelocityX is 0 instead of Infinity when deltaTime is 0').toBe(0);
-        expect(moveInput.overallVelocityY, 'overallVelocityY is 0 instead of -Infinity when deltaTime is 0').toBe(0);
-        expect(moveInput.overallVelocity, 'overallVelocity is 0 instead of +-Infinity when deltaTime is 0').toBe(0);
+            expect(moveInput.deltaTime, 'same-ms move has deltaTime === 0').toBe(0);
+            expect(moveInput.overallVelocityX, 'overallVelocityX is 0 instead of Infinity when deltaTime is 0').toBe(0);
+            expect(moveInput.overallVelocityY, 'overallVelocityY is 0 instead of -Infinity when deltaTime is 0').toBe(0);
+            expect(moveInput.overallVelocity, 'overallVelocity is 0 instead of +-Infinity when deltaTime is 0').toBe(0);
+
+            // Non-zero deltaTime overallVelocity (negative dominant Y axis) & maxPointers monotonicity
+            vi.advanceTimersByTime(50);
+            var p1 = {pointerId: 1, clientX: 30, clientY: -50};
+            var p2 = {pointerId: 2, clientX: 30, clientY: -50};
+            var p3 = {pointerId: 3, clientX: 30, clientY: -50};
+            var later = feed(mgr, $H.INPUT_MOVE, [p1], [p1], 1050);
+            expect(later.overallVelocityX).toBeCloseTo(0.4, 6);
+            expect(later.overallVelocityY).toBeCloseTo(-2.0, 6);
+            expect(later.overallVelocity, 'dominant axis preserves negative sign').toBeCloseTo(-2.0, 6);
+            expect(later.offsetDirection).toBe(Hammer.DIRECTION_UP);
+
+            var three = feed(mgr, $H.INPUT_START, [p1, p2, p3], [p2, p3], 1060);
+            expect(three.maxPointers).toBe(3);
+            var backOne = feed(mgr, $H.INPUT_MOVE, [p1], [p1], 1070);
+            expect(backOne.maxPointers, 'maxPointers stays monotonic within session').toBe(3);
+
+            // 4-quadrant angles & origin (0, 0)
+            var cases = [[10, 0, 0], [0, 10, 90], [-10, 0, 180], [0, -10, -90], [0, 0, 0]];
+            cases.forEach(function(c) {
+                var m = {element: el, session: {}};
+                feed(m, $H.INPUT_START, [{pointerId: 1, clientX: 0, clientY: 0}], null, 10);
+                var mv = feed(m, $H.INPUT_MOVE, [{pointerId: 1, clientX: c[0], clientY: c[1]}], null, 20);
+                expect(mv.angle).toBeCloseTo(c[2], 6);
+            });
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('computeDeltaXY rebases smoothly after partial INPUT_CANCEL and handles missing offsetDelta', function() {

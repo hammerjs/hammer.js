@@ -654,6 +654,7 @@
                 activeManager.recognizers.some((r) => (
                     Boolean(r.state & (STATE_BEGAN | STATE_CHANGED | STATE_PENDING)) ||
                     Boolean(r._timer) ||
+                    Boolean(r._primeTimer) ||
                     (r instanceof Hammer.QuickScale && !r.getTouchAction().includes('manipulation'))
                 ));
             while (isBusy() && performance.now() < deadline) {
@@ -662,6 +663,17 @@
 
             if (activeLifecycles.size > 0) {
                 violations.push(`Unclosed gesture lifecycles at quiescence: ${[...activeLifecycles].join(', ')}`);
+            }
+            if (isBusy()) {
+                const stuck = activeManager.recognizers
+                    .filter((r) => (
+                        Boolean(r.state & (STATE_BEGAN | STATE_CHANGED | STATE_PENDING)) ||
+                        Boolean(r._timer) ||
+                        Boolean(r._primeTimer) ||
+                        (r instanceof Hammer.QuickScale && !r.getTouchAction().includes('manipulation'))
+                    ))
+                    .map((r) => `${r.options.event || 'unnamed'}(state=${r.state},timer=${Boolean(r._timer)},prime=${Boolean(r._primeTimer)})`);
+                violations.push(`Recognizers remained busy at quiescence after ${maxMs}ms: ${stuck.join(', ')}`);
             }
 
             const states = {};

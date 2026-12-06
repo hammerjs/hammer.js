@@ -55,17 +55,28 @@ describe('Input: Common (pointerTypes, lifecycle & passive listeners)', function
     it('Input unbinds DOM listeners on destroy and resets active Touch/SingleTouch state on set(inputTarget)', function() {
         var newTarget = utils.createHitArea();
 
+        var domTaps = 0;
+        var handlerInvoked = 0;
+        var onDomTap = function() { domTaps++; };
+        el.addEventListener('tap', onDomTap);
         manager = new Hammer.Manager(el, {
             domEvents: true,
             inputClass: Hammer.MouseInput,
             recognizers: [[Hammer.Tap]]
         });
-        var taps = utils.recordEvents(manager, 'tap');
+        var origHandler = manager.input.handler;
+        manager.input.handler = function() {
+            handlerInvoked++;
+            return origHandler.apply(this, arguments);
+        };
         utils.dispatchMouseEvent(el, 'mousedown', 10, 10);
+        expect(handlerInvoked, 'handler invoked before destroy').toBe(1);
         manager.destroy();
         utils.dispatchMouseEvent(window, 'mouseup', 10, 10);
         utils.dispatchMouseTap(el, 10, 10);
-        expect(taps.length, 'DOM listeners are unbound cleanly after manager.destroy()').toBe(0);
+        expect(handlerInvoked, 'DOM listeners unbound so input.handler is never called after destroy()').toBe(1);
+        expect(domTaps, 'no DOM tap event fires after manager.destroy()').toBe(0);
+        el.removeEventListener('tap', onDomTap);
 
         var t1 = {identifier: 1, clientX: 10, clientY: 10, target: el};
         manager = new Hammer.Manager(el, {inputClass: Hammer.SingleTouchInput, recognizers: []});
@@ -82,7 +93,7 @@ describe('Input: Common (pointerTypes, lifecycle & passive listeners)', function
         expect(manager.input.targetIds[1], 'TouchInput.targetIds reset when inputTarget is updated').toBe(undefined);
     });
 
-    it('MouseInput, PointerEventInput, and TouchMouseInput bind to options.inputTarget and rebind on Manager.set({inputTarget})', function() {
+    it('MouseInput, PointerEventInput, TouchInput, SingleTouchInput, and TouchMouseInput bind and rebind on Manager.set({inputTarget})', function() {
         var pointerId = 1;
         var cases = [
             {
@@ -95,9 +106,19 @@ describe('Input: Common (pointerTypes, lifecycle & passive listeners)', function
                 InputClass: Hammer.PointerEventInput,
                 tap: function(target) {
                     var id = pointerId++;
-                    target.dispatchEvent(utils.createPointerEvent('start', 40, 40, id));
-                    target.dispatchEvent(utils.createPointerEvent('end', 40, 40, id));
+                    target.dispatchEvent(utils.createPointerEvent('start', 40, 40, id, {isPrimary: true}));
+                    target.dispatchEvent(utils.createPointerEvent('end', 40, 40, id, {isPrimary: true}));
                 }
+            },
+            {
+                name: 'TouchInput',
+                InputClass: Hammer.TouchInput,
+                tap: function(target) { utils.dispatchRawTap(target, 45, 45); }
+            },
+            {
+                name: 'SingleTouchInput',
+                InputClass: Hammer.SingleTouchInput,
+                tap: function(target) { utils.dispatchRawTap(target, 45, 45); }
             },
             {
                 name: 'TouchMouseInput',
@@ -164,24 +185,24 @@ describe('Input: Common (pointerTypes, lifecycle & passive listeners)', function
 
         try {
             // Mouse events are ignored and never pollute store/pressed
-            pe.handler({type: 'pointerdown', pointerId: 1, pointerType: 'mouse', button: 0, clientX: 10, clientY: 10});
-            pe.handler({type: 'pointermove', pointerId: 1, pointerType: 'mouse', button: 0, clientX: 20, clientY: 10});
-            mi.handler({type: 'mousedown', button: 0, which: 1, clientX: 10, clientY: 10});
+            pe.handler({type: 'pointerdown', pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0, buttons: 1, clientX: 10, clientY: 10});
+            pe.handler({type: 'pointermove', pointerId: 1, pointerType: 'mouse', isPrimary: true, button: -1, buttons: 1, clientX: 20, clientY: 10});
+            mi.handler({type: 'mousedown', button: 0, buttons: 1, which: 1, clientX: 10, clientY: 10});
             expect(calls.length, 'mouse events ignored when pointerTypes is ["touch"]').toBe(0);
             expect(pe.store.length, 'ignored mouse pointer never enters PointerEventInput.store').toBe(0);
             expect(mi.pressed, 'ignored mouse event never sets MouseInput.pressed').toBe(false);
 
             // Touch events are accepted
-            pe.handler({type: 'pointerdown', pointerId: 2, pointerType: 'touch', button: 0, clientX: 10, clientY: 10});
-            pe.handler({type: 'pointerup', pointerId: 2, pointerType: 'touch', button: 0, clientX: 10, clientY: 10});
+            pe.handler({type: 'pointerdown', pointerId: 2, pointerType: 'touch', isPrimary: true, button: 0, buttons: 1, clientX: 10, clientY: 10});
+            pe.handler({type: 'pointerup', pointerId: 2, pointerType: 'touch', isPrimary: true, button: 0, buttons: 0, clientX: 10, clientY: 10});
             expect(calls.length, 'touch events accepted when pointerTypes is ["touch"]').toBe(2);
 
             // Updating pointerTypes via Manager.set()
             calls = [];
             manager.set({pointerTypes: ['touch', 'pen']});
-            pe.handler({type: 'pointerdown', pointerId: 3, pointerType: 'pen', button: 0, clientX: 10, clientY: 10});
-            pe.handler({type: 'pointerup', pointerId: 3, pointerType: 'pen', button: 0, clientX: 10, clientY: 10});
-            pe.handler({type: 'pointerdown', pointerId: 4, pointerType: 'mouse', button: 0, clientX: 10, clientY: 10});
+            pe.handler({type: 'pointerdown', pointerId: 3, pointerType: 'pen', isPrimary: true, button: 0, buttons: 1, clientX: 10, clientY: 10});
+            pe.handler({type: 'pointerup', pointerId: 3, pointerType: 'pen', isPrimary: true, button: 0, buttons: 0, clientX: 10, clientY: 10});
+            pe.handler({type: 'pointerdown', pointerId: 4, pointerType: 'mouse', isPrimary: true, button: 0, buttons: 1, clientX: 10, clientY: 10});
             expect(calls.length, 'pen accepted and mouse rejected with pointerTypes: ["touch", "pen"]').toBe(2);
             expect(calls[0].pointerType, 'pen pointerType preserved').toBe($H.INPUT_TYPE_PEN);
 
@@ -193,8 +214,8 @@ describe('Input: Common (pointerTypes, lifecycle & passive listeners)', function
             calls = [];
             manager.set({pointerTypes: ['mouse']});
             var touchObj = {identifier: 7, clientX: 10, clientY: 10, target: el};
-            ti.handler({type: 'touchstart', touches: [touchObj], changedTouches: [touchObj], target: el});
-            sti.handler({type: 'touchstart', touches: [touchObj], changedTouches: [touchObj], target: el});
+            ti.handler({type: 'touchstart', currentTarget: el, touches: [touchObj], changedTouches: [touchObj], target: el});
+            sti.handler({type: 'touchstart', currentTarget: el, touches: [touchObj], changedTouches: [touchObj], target: el});
             expect(calls.length, 'TouchInput and SingleTouchInput ignore touch when pointerTypes is ["mouse"]').toBe(0);
             expect(ti.targetIds[7], 'TouchInput does not record targetIds for disallowed touch').toBe(undefined);
             expect(sti.started, 'SingleTouchInput does not set started for disallowed touch').toBe(false);

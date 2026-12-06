@@ -47,24 +47,10 @@ export function compileToW3cTouchActions(trace, rect, transform, opts) {
     // Collect every distinct touch pointer ID appearing in the trace (preserving encounter order).
     const fingerIds = [];
     const seenTouchIds = new Set();
-    const activeScan = new Set();
     for (const action of trace) {
-        if (action.kind === 'down') {
-            if (action.pointerType === 'touch') {
-                activeScan.add(action.id);
-                if (!seenTouchIds.has(action.id)) {
-                    seenTouchIds.add(action.id);
-                    fingerIds.push(action.id);
-                }
-            }
-        } else if (action.kind === 'up') {
-            activeScan.delete(action.id);
-        } else if (action.kind === 'cancel') {
-            if (action.id === undefined) {
-                activeScan.clear();
-            } else {
-                activeScan.delete(action.id);
-            }
+        if (action.kind === 'down' && action.pointerType === 'touch' && !seenTouchIds.has(action.id)) {
+            seenTouchIds.add(action.id);
+            fingerIds.push(action.id);
         }
     }
     if (fingerIds.length === 0) {

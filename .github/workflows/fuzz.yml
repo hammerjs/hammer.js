@@ -55,7 +55,7 @@ jobs:
               out("true", `triggered by ${EVENT_NAME}`);
               process.exit(0);
             }
-            const relevant = new RegExp(`^(src/|tests/|scripts/|package\\.json$|package-lock\\.json$|vitest.*\\.mjs$|eslint\\.config\\.js$|\\.github/workflows/${WORKFLOW_FILE.replaceAll(".", "\\.")}$)`);
+            const relevant = new RegExp(`^(src/|tests/|scripts/|package\\.json$|package-lock\\.json$|vitest[^/]*\\.mjs$|\\.github/workflows/${WORKFLOW_FILE.replaceAll(".", "\\.")}$)`);
             try {
               const runs = JSON.parse(execFileSync("gh", [
                 "api",
@@ -79,7 +79,9 @@ jobs:
                 out("true", `history ${cmp.status} or >= 300 changed files since ${lastSha.slice(0, 7)}`);
                 process.exit(0);
               }
-              const matched = files.map((f) => f.filename).filter((name) => relevant.test(name));
+              const matched = files
+                .flatMap((f) => (f.previous_filename ? [f.filename, f.previous_filename] : [f.filename]))
+                .filter((name) => relevant.test(name));
               if (matched.length > 0) {
                 out("true", `${matched.length} testable file(s) changed since ${lastSha.slice(0, 7)}: ${matched.slice(0, 5).join(", ")}`);
               } else {

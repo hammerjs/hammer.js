@@ -237,8 +237,7 @@ export const utils = {
     },
 
     createTouchEvent(name, x, y, identifier, target) {
-        const event = document.createEvent('Event');
-        event.initEvent(`touch${name}`, true, true);
+        const event = new Event(`touch${name}`, { bubbles: true, cancelable: true, composed: true });
 
         const touch = {
             clientX: x,
@@ -258,21 +257,19 @@ export const utils = {
     createPointerEvent(name, x, y, identifier, extra) {
         const id = identifier || 0;
         const type = POINTER_EVENT_MAP[name] || name;
-        const event = document.createEvent('Event');
-        event.initEvent(type, true, true);
+        const event = new Event(type, { bubbles: true, cancelable: true, composed: true });
         event.clientX = x;
         event.clientY = y;
         event.pointerId = id;
         event.pointerType = 'touch';
-        event.isPrimary = id === 0;
-        event.button = 0;
+        event.isPrimary = (extra && extra.pointerType === 'mouse') ? true : id === 0;
+        event.button = type === 'pointermove' ? -1 : 0;
         event.buttons = (type === 'pointerup' || type === 'pointercancel') ? 0 : 1;
         return copyProps(event, extra);
     },
 
     createMouseEvent(type, x, y, extra) {
-        const event = document.createEvent('Event');
-        event.initEvent(type, true, true);
+        const event = new Event(type, { bubbles: true, cancelable: true, composed: true });
         event.clientX = x;
         event.clientY = y;
         event.button = 0;
@@ -317,13 +314,12 @@ export const utils = {
                 const t = list[i];
                 const id = t.identifier !== undefined ? t.identifier : i;
                 const ev = utils.createPointerEvent(name, t.clientX, t.clientY, id);
-                ev.isPrimary = i === 0 && (touches.length <= 1 || touches[0] === t);
+                ev.isPrimary = id === 0 || (i === 0 && (touches.length === 0 ? false : touches[0] === t));
                 (t.target || el).dispatchEvent(ev);
             }
             return;
         }
-        const event = document.createEvent('Event');
-        event.initEvent(`touch${name}`, true, true);
+        const event = new Event(`touch${name}`, { bubbles: true, cancelable: true, composed: true });
         event.touches = event.targetTouches = touches;
         event.changedTouches = changedTouches || touches;
         el.dispatchEvent(event);
@@ -372,7 +368,7 @@ export const utils = {
         window.$H.inputHandler(manager, eventType, {
             pointers,
             changedPointers: changedPointers || pointers,
-            pointerType: 'touch',
+            pointerType: (srcEventExtra && srcEventExtra.pointerType) || 'touch',
             srcEvent: utils.createSrcEvent(srcEventExtra),
         });
     },

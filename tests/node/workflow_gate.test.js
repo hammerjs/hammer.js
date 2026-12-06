@@ -22,10 +22,12 @@ function runGate(script, workflowFile, eventName, headSha, mock = {}) {
     const tmpDir = mkdtempSync(path.join(os.tmpdir(), 'hammer-wf-gate-'));
     try {
         const ghPath = path.join(tmpDir, 'gh');
+        const ghLogPath = path.join(tmpDir, 'gh.log');
         const outPath = path.join(tmpDir, 'github_output');
         const runsJsonPath = path.join(tmpDir, 'runs.json');
         const compareJsonPath = path.join(tmpDir, 'compare.json');
         writeFileSync(outPath, '');
+        writeFileSync(ghLogPath, '');
         writeFileSync(runsJsonPath, JSON.stringify(mock.runsResponse ?? { workflow_runs: [] }));
         writeFileSync(compareJsonPath, JSON.stringify(mock.compareResponse ?? { status: 'ahead', files: [] }));
         const runsExit = mock.runsExitCode ?? 0;
@@ -33,6 +35,7 @@ function runGate(script, workflowFile, eventName, headSha, mock = {}) {
         writeFileSync(
             ghPath,
             `#!/bin/sh
+printf '%s\\n' "$*" >> "${ghLogPath}"
 case "$*" in
     *"/runs?"*)
         if [ "${runsExit}" -ne 0 ]; then exit ${runsExit}; fi
@@ -62,7 +65,7 @@ esac
                 GH_TOKEN: 'test-token',
                 EVENT_NAME: eventName,
                 REPO: 'hammerjs/hammer.js',
-                BRANCH: '2.1.0',
+                BRANCH: mock.branch ?? '2.1.0',
                 HEAD_SHA: headSha,
                 WORKFLOW_FILE: workflowFile,
                 GITHUB_OUTPUT: outPath,
@@ -74,22 +77,31 @@ esac
         if (!match) {
             throw new Error(`Missing should_run output in "${output}"`);
         }
-        return { shouldRun: match[1], stdout };
+        const ghCalls = readFileSync(ghLogPath, 'utf8').trim().split('\n').filter(Boolean);
+        return { shouldRun: match[1], stdout, ghCalls };
     } finally {
         rmSync(tmpDir, { recursive: true, force: true });
     }
 }
 
-describe('Nightly workflow check-changes gate (ios.yml & fuzz.yml)', () => {
+describe('Nightly workflow check-changes gate (ios.yml & fuzz.yml) & release dist parity', () => {
     for (const wf of ['ios.yml', 'fuzz.yml']) {
         const siblingWf = wf === 'ios.yml' ? 'fuzz.yml' : 'ios.yml';
         const script = extractChangeGateScript(wf);
 
-        it(`${wf}: evaluates schedule, PR, manual dispatch, path filtering, and fallbacks accurately`, () => {
+        it(`${wf}: evaluates triggers, path filtering, renames, near-misses, branch encoding, and fallbacks accurately`, () => {
             expect(runGate(script, wf, 'workflow_dispatch', 'aaaa111').shouldRun).toBe('true');
-            expect(runGate(script, wf, 'pull_request', 'aaaa111').shouldRun).toBe('true');
+            if (wf === 'ios.yml') {
+                // Only ios.yml declares a pull_request trigger; fuzz.yml only runs on schedule/workflow_dispatch.
+                expect(runGate(script, wf, 'pull_request', 'aaaa111').shouldRun).toBe('true');
+            }
 
-            expect(runGate(script, wf, 'schedule', 'aaaa111', { runsResponse: { workflow_runs: [] } }).shouldRun).toBe('true');
+            const encodedRes = runGate(script, wf, 'schedule', 'aaaa111', {
+                branch: 'release/2.1+rc',
+                runsResponse: { workflow_runs: [] },
+            });
+            expect(encodedRes.shouldRun).toBe('true');
+            expect(encodedRes.ghCalls[0]).toContain('branch=release%2F2.1%2Brc&event=schedule&status=success&per_page=1');
 
             expect(runGate(script, wf, 'schedule', 'aaaa111', {
                 runsResponse: { workflow_runs: [{ head_sha: 'aaaa111' }] },
@@ -102,6 +114,11 @@ describe('Nightly workflow check-changes gate (ios.yml & fuzz.yml)', () => {
                     files: [
                         { filename: 'README.md' },
                         { filename: 'CHANGELOG.md' },
+                        { filename: 'eslint.config.js' },
+                        { filename: 'docs/src/a.js' },
+                        { filename: 'src2/a.js' },
+                        { filename: 'package.json.bak' },
+                        { filename: 'vitest/sub/foo.mjs' },
                         { filename: `.github/workflows/${siblingWf}` },
                         { filename: '.github/workflows/release.yml' },
                     ],
@@ -115,7 +132,6 @@ describe('Nightly workflow check-changes gate (ios.yml & fuzz.yml)', () => {
                 'package.json',
                 'package-lock.json',
                 'vitest.ios.config.mjs',
-                'eslint.config.js',
                 `.github/workflows/${wf}`,
             ]) {
                 expect(runGate(script, wf, 'schedule', 'cccc333', {
@@ -124,17 +140,30 @@ describe('Nightly workflow check-changes gate (ios.yml & fuzz.yml)', () => {
                 }).shouldRun).toBe('true');
             }
 
-            expect(runGate(script, wf, 'schedule', 'dddd444', {
+            // Moving a testable file out of a watched path (only previous_filename matches) still triggers.
+            expect(runGate(script, wf, 'schedule', 'cccc334', {
                 runsResponse: { workflow_runs: [{ head_sha: 'aaaa111' }] },
-                compareResponse: { status: 'diverged', files: [{ filename: 'README.md' }] },
+                compareResponse: {
+                    status: 'ahead',
+                    files: [{ filename: 'docs/archived.md', previous_filename: 'src/moved.js' }],
+                },
             }).shouldRun).toBe('true');
 
-            expect(runGate(script, wf, 'schedule', 'dddd445', {
-                runsResponse: { workflow_runs: [{ head_sha: 'aaaa111' }] },
-                compareResponse: { status: 'behind', files: [] },
-            }).shouldRun).toBe('true');
+            for (const nonAheadStatus of ['diverged', 'behind', 'identical']) {
+                expect(runGate(script, wf, 'schedule', 'dddd444', {
+                    runsResponse: { workflow_runs: [{ head_sha: 'aaaa111' }] },
+                    compareResponse: { status: nonAheadStatus, files: [{ filename: 'README.md' }] },
+                }).shouldRun).toBe('true');
+            }
 
-            expect(script).toContain('&event=schedule&status=success&per_page=1');
+            // 299 non-testable files stays skipped; 300 (GitHub compare truncation cap) falls back to true.
+            expect(runGate(script, wf, 'schedule', 'eeee554', {
+                runsResponse: { workflow_runs: [{ head_sha: 'aaaa111' }] },
+                compareResponse: {
+                    status: 'ahead',
+                    files: Array.from({ length: 299 }, (_, i) => ({ filename: `docs/page-${i}.md` })),
+                },
+            }).shouldRun).toBe('false');
 
             expect(runGate(script, wf, 'schedule', 'eeee555', {
                 runsResponse: { workflow_runs: [{ head_sha: 'aaaa111' }] },
@@ -151,4 +180,21 @@ describe('Nightly workflow check-changes gate (ios.yml & fuzz.yml)', () => {
             }).shouldRun).toBe('true');
         });
     }
+
+    it('release.yml lists the exact same dist files as package.json across verify, upload, re-verify, and gh release upload', () => {
+        const pkg = JSON.parse(readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
+        const expectedDist = pkg.files.filter((f) => f.startsWith('hammer.')).sort();
+        const releaseYml = readFileSync(path.join(rootDir, '.github', 'workflows', 'release.yml'), 'utf8');
+
+        const extractHammerFiles = (pattern, label) => {
+            const match = releaseYml.match(pattern);
+            expect(match, `Missing ${label} block in release.yml`).toBeTruthy();
+            return [...match[1].matchAll(/\bhammer(?:\.[a-z]+)+\b/g)].map((m) => m[0]).sort();
+        };
+
+        expect(extractHammerFiles(/DIST_FILES=\(([\s\S]+?)\)/, 'DIST_FILES')).toEqual(expectedDist);
+        expect(extractHammerFiles(/name: release-dist\n\s+path: \|\n([\s\S]+?)\n\s+if-no-files-found:/, 'upload-artifact path')).toEqual(expectedDist);
+        expect(extractHammerFiles(/\bFILES=\(([\s\S]+?)\)/, 'publish FILES')).toEqual(expectedDist);
+        expect(extractHammerFiles(/gh release upload "\$\{RELEASE_TAG\}" \\\n([\s\S]+?)\n\s+--clobber/, 'gh release upload')).toEqual(expectedDist);
+    });
 });

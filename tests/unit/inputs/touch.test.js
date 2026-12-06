@@ -34,15 +34,15 @@ describe('Input: TouchInput', function() {
         var childEl = document.createElement('span');
         el.appendChild(childEl);
 
-        // Foreign touchend ignored
-        var foreignTouch = {identifier: 999, clientX: 5, clientY: 5, target: otherEl};
-        input.handler({type: 'touchend', touches: [], changedTouches: [foreignTouch]});
+        // Untracked touchend on el (e.g. lifting a finger after input.reset()) is ignored
+        var untrackedTouch = {identifier: 999, clientX: 5, clientY: 5, target: el};
+        input.handler({type: 'touchend', target: el, touches: [], changedTouches: [untrackedTouch]});
         expect(calls.length, 'touchend for untracked identifier does not invoke callback').toBe(0);
 
         // Multi-touch with one touch on child of target and one on unrelated element
         var ownTouch = {identifier: 1, clientX: 20, clientY: 20, target: childEl};
         var otherTouch = {identifier: 2, clientX: 80, clientY: 80, target: otherEl};
-        input.handler({type: 'touchstart', touches: [ownTouch, otherTouch], changedTouches: [ownTouch, otherTouch]});
+        input.handler({type: 'touchstart', target: childEl, touches: [ownTouch, otherTouch], changedTouches: [ownTouch, otherTouch]});
         expect(calls.length, 'touchstart dispatches for touch on target subtree').toBe(1);
         expect(calls[0].ids, 'only target touch included in pointers').toEqual([1]);
 
@@ -50,27 +50,34 @@ describe('Input: TouchInput', function() {
         calls = [];
         var t1 = {identifier: 10, clientX: 20, clientY: 20, target: childEl};
         var t2 = {identifier: 11, clientX: 60, clientY: 60, target: el};
-        input.handler({type: 'touchstart', touches: [t1, t2], changedTouches: [t1, t2]});
+        input.handler({type: 'touchstart', target: el, touches: [t1, t2], changedTouches: [t1, t2]});
         el.removeChild(childEl);
-        input.handler({type: 'touchmove', touches: [t1, t2], changedTouches: [t2]});
+        input.handler({type: 'touchmove', target: el, touches: [t1, t2], changedTouches: [t2]});
         expect(calls[1].ids, 'tracked touch on detached child stays in pointers during touchmove').toEqual([10, 11]);
 
-        // Fresh single-finger touchstart purges leaked targetIds; simultaneous multi-touch retains existing
+        // Fresh single-finger touchstart purges leaked targetIds; single-touch fast path touchmove works; multi-touch retains existing
+        calls = [];
         var s1 = {identifier: 21, clientX: 10, clientY: 10, target: el};
         var s2 = {identifier: 22, clientX: 20, clientY: 20, target: el};
         var s3 = {identifier: 23, clientX: 30, clientY: 30, target: el};
-        input.handler({type: 'touchstart', touches: [s1], changedTouches: [s1]});
+        input.handler({type: 'touchstart', target: el, touches: [s1], changedTouches: [s1]});
+        expect(calls[0].ids, 'single-touch fast path start reports id 21').toEqual([21]);
         expect(input.targetIds[21], 'initial touch id tracked').toBe(true);
-        input.handler({type: 'touchstart', touches: [s2], changedTouches: [s2]});
+        input.handler({type: 'touchstart', target: el, touches: [s2], changedTouches: [s2]});
         expect(input.targetIds[21], 'leaked touch id purged on fresh single touchstart').toBe(undefined);
         expect(input.targetIds[22], 'new touch id tracked').toBe(true);
-        input.handler({type: 'touchstart', touches: [s2, s3], changedTouches: [s3]});
+        input.handler({type: 'touchmove', target: el, touches: [s2], changedTouches: [s2]});
+        expect(calls[2].type, 'single-touch fast path touchmove emits INPUT_MOVE').toBe($H.INPUT_MOVE);
+        input.handler({type: 'touchstart', target: el, touches: [s2, s3], changedTouches: [s3]});
         expect(input.targetIds[22], 'existing touch id retained during multi-touch start').toBe(true);
         expect(input.targetIds[23], 'second touch id tracked').toBe(true);
 
         // Simultaneous 2-finger touchstart purges leaked targetIds from earlier dropped gesture
         calls = [];
-        input.targetIds[999] = true;
+        var stale = {identifier: 999, clientX: 5, clientY: 5, target: el};
+        input.handler({type: 'touchstart', target: el, touches: [stale], changedTouches: [stale]});
+        expect(input.targetIds[999]).toBe(true);
+        calls = [];
         var a1 = {identifier: 1, clientX: 20, clientY: 20, target: el};
         var a2 = {identifier: 2, clientX: 60, clientY: 20, target: el};
         input.handler({type: 'touchstart', touches: [a1, a2], changedTouches: [a1, a2], target: el});
@@ -147,5 +154,54 @@ describe('Input: TouchInput', function() {
         input.handler({type: 'touchstart', touches: [foreign, fresh], changedTouches: [fresh]});
         expect(input.targetIds[0], 'leaked touch id absent from ev.touches is pruned on new touchstart').toBe(undefined);
         expect(input.targetIds[2], 'newly started target touch is tracked').toBe(true);
+    });
+
+    it('excludes simultaneous foreign touches in ShadowRoot, tracks Text node targets, and isolates sibling TouchInputs', function() {
+        var host = document.createElement('div');
+        var outside = document.createElement('div');
+        el.appendChild(host);
+        el.appendChild(outside);
+        var shadow = host.attachShadow({mode: 'open'});
+        var inner = document.createElement('div');
+        var textNode = document.createTextNode('label');
+        inner.appendChild(textNode);
+        shadow.appendChild(inner);
+
+        var calls = [];
+        manager = new Hammer.Manager(inner, {recognizers: []});
+        input = new $H.TouchInput(manager, function(mgr, type, data) {
+            calls.push({
+                type: type,
+                ids: data.pointers.map(function(p) { return p.identifier; }),
+                changedIds: data.changedPointers.map(function(p) { return p.identifier; })
+            });
+        });
+
+        // Simultaneous 2-finger touchstart: one retargeted/inside shadow target, one on unrelated outside element
+        var shadowTouch = {identifier: 1, clientX: 20, clientY: 20, target: host};
+        var foreignTouch = {identifier: 2, clientX: 200, clientY: 200, target: outside};
+        input.handler({
+            type: 'touchstart',
+            target: host,
+            touches: [shadowTouch, foreignTouch],
+            changedTouches: [shadowTouch, foreignTouch],
+            composedPath: function() { return [inner, shadow, host, el, document.body]; }
+        });
+        expect(calls.length, 'shadow touchstart fires').toBe(1);
+        expect(calls[0].ids, 'foreign outside touch is NOT enrolled by isInShadowTarget').toEqual([1]);
+        expect(input.targetIds[2], 'foreign identifier absent from targetIds').toBe(undefined);
+
+        // Text node child target (iOS Safari <= 15 quirk) is recognized as descendant of inner
+        calls = [];
+        var textTouch1 = {identifier: 3, clientX: 10, clientY: 10, target: textNode};
+        var textTouch2 = {identifier: 4, clientX: 40, clientY: 10, target: inner};
+        input.handler({type: 'touchstart', target: inner, touches: [textTouch1, textTouch2], changedTouches: [textTouch1, textTouch2]});
+        expect(calls[0].ids, 'Text node child touch enrolled alongside element touch').toEqual([3, 4]);
+
+        // All touches ending simultaneously
+        input.handler({type: 'touchend', target: inner, touches: [], changedTouches: [textTouch1, textTouch2]});
+        expect(calls[1].type, 'simultaneous touchend emits INPUT_END').toBe($H.INPUT_END);
+        expect(calls[1].changedIds, 'both ended identifiers reported').toEqual([3, 4]);
+        expect(Object.keys(input.targetIds), 'targetIds empty after simultaneous end').toEqual([]);
     });
 });

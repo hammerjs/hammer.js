@@ -242,43 +242,79 @@ describe('Test recognizer enable', function() {
             return origReset.apply(this, arguments);
         };
 
-        function sendPtr(type, id, x, pointerType, buttons) {
-            mgr.input.domHandler({
-                type: type,
-                pointerId: id,
-                pointerType: pointerType || 'mouse',
-                button: 0,
-                buttons: buttons === undefined ? 0 : buttons,
-                clientX: x,
-                clientY: 10,
-                target: el
-            });
-        }
-
-        // Repeated hover moves while disabled only trigger reset once
-        sendPtr('pointermove', 1, 10);
-        sendPtr('pointermove', 1, 20);
-        sendPtr('pointermove', 1, 30);
-        expect(resetCalls, 'repeated hover events while disabled reset input only once').toBe(1);
+        // Repeated pointerdown events while disabled only trigger reset once (window pointermove is not even bound while idle)
+        el.dispatchEvent(utils.createPointerEvent('start', 10, 10, 1, {pointerType: 'mouse'}));
+        el.dispatchEvent(utils.createPointerEvent('start', 20, 10, 1, {pointerType: 'mouse'}));
+        el.dispatchEvent(utils.createPointerEvent('start', 30, 10, 1, {pointerType: 'mouse'}));
+        expect(resetCalls, 'repeated pointerdown events while disabled reset input only once').toBe(1);
 
         // Re-enabling, starting a pointer, and disabling again triggers a fresh reset and prevents ghost tap
         enabled = true;
-        sendPtr('pointerdown', 2, 10, 'mouse', 1);
+        el.dispatchEvent(utils.createPointerEvent('start', 10, 10, 2, {pointerType: 'mouse'}));
         expect(mgr.input.store.length, 'pointer tracked after re-enabling').toBe(1);
 
         enabled = false;
-        sendPtr('pointerup', 2, 10);
-        sendPtr('pointermove', 2, 30);
-        expect(resetCalls, 're-disabling resets active pointer once and ignores subsequent disabled moves').toBe(2);
+        window.dispatchEvent(utils.createPointerEvent('end', 10, 10, 2, {pointerType: 'mouse'}));
+        el.dispatchEvent(utils.createPointerEvent('start', 30, 10, 2, {pointerType: 'mouse'}));
+        expect(resetCalls, 're-disabling resets active pointer once and ignores subsequent disabled events').toBe(2);
         expect(mgr.input.store.length, 're-disabling clears the active pointer from store').toBe(0);
 
         enabled = true;
-        sendPtr('pointermove', 2, 30);
-        expect(tapEvents.length, 'hovering after re-enable does not emit a ghost tap').toBe(0);
+        window.dispatchEvent(utils.createPointerEvent('end', 30, 10, 2, {pointerType: 'mouse'}));
+        expect(tapEvents.length, 'orphan pointerup after re-enable does not emit a ghost tap').toBe(0);
 
         // Static set({enable: false}) clears active store immediately
-        sendPtr('pointerdown', 3, 10, 'touch', 1);
+        el.dispatchEvent(utils.createPointerEvent('start', 10, 10, 3, {pointerType: 'touch', isPrimary: true}));
         mgr.set({enable: false});
         expect(mgr.input.store.length, 'set({enable: false}) resets input store immediately').toBe(0);
+    });
+
+    it('restores touch-action and downgrades non-native touch listeners when dynamic enable() flips false after stop()', function() {
+        var localEl = utils.createHitArea();
+        var enabled = true;
+        var mgr = track(new Hammer.Manager(localEl, {
+            inputClass: Hammer.PointerEventInput,
+            touchAction: 'none',
+            enable: function() { return enabled; },
+            recognizers: [[Hammer.Pan]]
+        }));
+        if ($H.PREFIXED_TOUCH_ACTION) {
+            expect(localEl.style.touchAction).toBe('none');
+        }
+        mgr.stop(true);
+        enabled = false;
+        localEl.dispatchEvent(utils.createPointerEvent('start', 10, 10, 1, {isPrimary: true}));
+        expect(mgr.touchAction.actions, 'touchAction cleared even though session was already stopped').toBe('');
+        if ($H.PREFIXED_TOUCH_ACTION) {
+            expect(localEl.style.touchAction, 'inline touch-action restored after post-stop dynamic disable').toBe('');
+        }
+
+        // Re-enabling dynamic predicate restores inline touch-action on the next input event
+        enabled = true;
+        localEl.dispatchEvent(utils.createPointerEvent('start', 10, 10, 2, {isPrimary: true}));
+        window.dispatchEvent(utils.createPointerEvent('end', 10, 10, 2, {isPrimary: true}));
+        expect(mgr.touchAction.actions, 'touchAction restored when dynamic enable() flips back to true').toBe('none');
+        if ($H.PREFIXED_TOUCH_ACTION) {
+            expect(localEl.style.touchAction, 'inline touch-action re-applied on dynamic re-enable').toBe('none');
+        }
+
+        // Same on non-native document TouchInput
+        var docEnabled = true;
+        var docMgr = track(new Hammer.Manager(document, {
+            inputClass: Hammer.TouchInput,
+            touchAction: 'none',
+            enable: function() { return docEnabled; },
+            recognizers: [[Hammer.Pan]]
+        }));
+        expect(docMgr.input._touchOpts).toEqual({passive: false});
+        docMgr.stop(true);
+        docEnabled = false;
+        var t = {identifier: 1, clientX: 10, clientY: 10, target: el};
+        docMgr.input.domHandler({type: 'touchstart', touches: [t], changedTouches: [t], target: el});
+        expect(docMgr.input._touchOpts, 'document TouchInput downgrades to passive after post-stop dynamic disable').toEqual({passive: true});
+        docEnabled = true;
+        docMgr.input.domHandler({type: 'touchstart', touches: [t], changedTouches: [t], target: el});
+        docMgr.input.domHandler({type: 'touchend', touches: [], changedTouches: [t], target: el});
+        expect(docMgr.input._touchOpts, 'document TouchInput re-upgrades to passive:false on dynamic re-enable').toEqual({passive: false});
     });
 });

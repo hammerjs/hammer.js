@@ -160,10 +160,19 @@ export function arbChaoticTrace(opts) {
                 x: arbCoordX,
                 y: arbCoordY,
                 pointerType: arbKind,
-                button: fc.constantFrom(0, 0, 0, 2),
-                buttons: fc.constantFrom(1, 1, 1, 3, 2),
+                btnPair: allowMalformed
+                    ? fc.tuple(fc.constantFrom(0, 0, 0, 2), fc.constantFrom(1, 1, 1, 3, 2))
+                    : fc.constantFrom([0, 1], [0, 1], [0, 1], [0, 3], [2, 2]),
                 force: fc.constantFrom(.2, .5, .8, 1),
                 ...allowMalformed ? { isPrimary: fc.option(fc.boolean(), { nil: undefined }) } : {}
+            }).map(({ btnPair, ...rest }) => {
+                // Per W3C Pointer Events, touch pointerdown always has button: 0, buttons: 1
+                const isTouch = !allowMalformed && rest.pointerType === 'touch';
+                return {
+                    ...rest,
+                    button: isTouch ? 0 : btnPair[0],
+                    buttons: isTouch ? 1 : btnPair[1],
+                };
             })
         },
         {
@@ -175,7 +184,7 @@ export function arbChaoticTrace(opts) {
                 y: arbCoordY,
                 buttons: fc.constantFrom(1, 1, 1, 3, 2, 0),
                 force: fc.constantFrom(0, .4, .7),
-                ...allowMalformed ? { coalesced: fc.option(fc.array(fc.record({
+                coalesced: fc.option(fc.array(fc.record({
                     x: fc.double({
                         min: 10,
                         max: width,
@@ -192,7 +201,18 @@ export function arbChaoticTrace(opts) {
                 }), {
                     minLength: 2,
                     maxLength: 5
-                }), { nil: undefined }) } : {}
+                }), { nil: undefined })
+            }).map((act) => {
+                if (!act.coalesced) {
+                    return act;
+                }
+                if (allowMalformed) {
+                    return act;
+                }
+                // Realistic W3C getCoalescedEvents(): monotonically ascending timestamps terminating at outer (x, y)
+                const sorted = act.coalesced.slice().sort((a, b) => b.leadMs - a.leadMs);
+                sorted[sorted.length - 1] = { x: act.x, y: act.y, leadMs: 0 };
+                return { ...act, coalesced: sorted };
             })
         },
         {

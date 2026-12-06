@@ -256,26 +256,87 @@ describe('Require Failure', function() {
         utils.feedPoint(outerMgr, $H.INPUT_END, 30, 50, {target: outerEl, timeStamp: 130});
         expect(outerStarts.length, 'outer pan recovers cleanly after inner manager soft stop()').toBe(1);
 
-        // 4. Cancelling a required recognizer via tryEmit does NOT prematurely abort an armed _requiredBy dependent timer
+        // 4. Active required Pan clears same-manager dependent timer; STATE_CANCELLED leaves cross-manager timer armed (still rejected at fire time)
         var mgr3 = track(new Hammer.Manager(localEl, {recognizers: []}));
         var reqPan = mgr3.add(new Hammer.Pan({pointers: 1, threshold: 5}));
         var depPress = mgr3.add(new Hammer.Press({pointers: 1, time: 25, threshold: 30}));
         depPress.recognizeWith(reqPan);
         depPress.requireFailure(reqPan);
         utils.feedInput(mgr3, $H.INPUT_START, [{pointerId: 1, clientX: 50, clientY: 50}], null, {target: localEl, timeStamp: 10});
+        expect(depPress._timer !== null, 'same-manager dependent press timer armed on start').toBe(true);
         utils.feedInput(mgr3, $H.INPUT_MOVE, [{pointerId: 1, clientX: 60, clientY: 50}], null, {target: localEl, timeStamp: 20});
-        // Re-arm a cross-manager dependent timer and emit STATE_CANCELLED on reqPan
+        expect(depPress._timer, 'committing required Pan immediately cancels same-manager dependent timer').toBe(null);
+
+        // Arm a cross-manager dependent timer and emit STATE_CANCELLED on reqPan
         var otherEl = utils.createHitArea();
         var otherMgr = track(new Hammer.Manager(otherEl, {recognizers: []}));
         var crossDep = otherMgr.add(new Hammer.Press({pointers: 1, time: 40, threshold: 30}));
+        var crossEvents = utils.recordEvents(otherMgr, 'press');
         crossDep.requireFailure(reqPan);
         utils.feedPoint(otherMgr, $H.INPUT_START, 50, 50, {target: otherEl, timeStamp: 22});
-        expect(crossDep._timer !== null, 'cross-manager dependent press timer is armed').toBeTruthy();
+        expect(crossDep._timer !== null, 'cross-manager dependent press timer is armed').toBe(true);
         utils.feedInput(mgr3, $H.INPUT_CANCEL, [{pointerId: 1, clientX: 60, clientY: 50}], null, {target: localEl, timeStamp: 25});
-        expect(crossDep._timer !== null, 'STATE_CANCELLED on required recognizer does not kill armed _requiredBy timer').toBeTruthy();
+        expect(crossDep._timer !== null, 'STATE_CANCELLED on required recognizer does not kill armed _requiredBy timer').toBe(true);
 
         vi.advanceTimersByTime(60);
+        expect(crossEvents, 'crossDep does not emit press when reqPan stayed in STATE_CANCELLED').toEqual([]);
         expect(events.length, 'tap remained suppressed after interval').toBe(1);
+    });
+
+    it('handles transitive & circular requireFailure graphs, functional dropRequireFailure, and Swipe cancelling active Pan', function() {
+        var area = utils.createHitArea();
+
+        // 1. Transitive chain C -> B -> A registered as [C, B, A] evaluates A before B before C
+        var mcChain = track(new Hammer.Manager(area, {recognizers: []}));
+        var cTap = mcChain.add(new Hammer.Tap({event: 'ctap', taps: 1, interval: 40}));
+        var bTap = mcChain.add(new Hammer.Tap({event: 'btap', taps: 2, interval: 40}));
+        var aTap = mcChain.add(new Hammer.Tap({event: 'atap', taps: 3, interval: 40}));
+        cTap.requireFailure(bTap);
+        bTap.requireFailure(aTap);
+        var chainEvents = utils.recordEvents(mcChain, 'atap btap ctap');
+        for (var i = 0; i < 3; i++) {
+            utils.feedPoint(mcChain, $H.INPUT_START, 20, 20, {target: area});
+            vi.advanceTimersByTime(5);
+            utils.feedPoint(mcChain, $H.INPUT_END, 20, 20, {target: area});
+            vi.advanceTimersByTime(10);
+        }
+        vi.advanceTimersByTime(60);
+        expect(chainEvents, 'triple tap suppresses btap and ctap despite reversed registration order').toEqual(['atap']);
+
+        // 2. Functional dropRequireFailure invalidates _evalOrder and unblocks immediate emission
+        cTap.dropRequireFailure(bTap);
+        expect(cTap.hasRequireFailures()).toBe(false);
+        chainEvents.length = 0;
+        utils.feedPoint(mcChain, $H.INPUT_START, 20, 20, {target: area});
+        vi.advanceTimersByTime(5);
+        utils.feedPoint(mcChain, $H.INPUT_END, 20, 20, {target: area});
+        expect(chainEvents, 'dropping requireFailure lets ctap emit immediately without waiting for interval').toEqual(['ctap']);
+
+        // 3. Circular / mutual requireFailure (A <-> B) terminates getEvalOrder cleanly without stack overflow
+        var mcCycle = track(new Hammer.Manager(area, {recognizers: []}));
+        var pA = mcCycle.add(new Hammer.Pan({event: 'pana', threshold: 5}));
+        var pB = mcCycle.add(new Hammer.Pan({event: 'panb', threshold: 5}));
+        pA.requireFailure(pB);
+        pB.requireFailure(pA);
+        expect(function() {
+            utils.feedPoint(mcCycle, $H.INPUT_START, 10, 10, {target: area, timeStamp: 10});
+            utils.feedPoint(mcCycle, $H.INPUT_MOVE, 30, 10, {target: area, timeStamp: 20});
+            utils.feedPoint(mcCycle, $H.INPUT_END, 30, 10, {target: area, timeStamp: 30});
+        }).not.toThrow();
+
+        // 4. Swipe winning cancels simultaneous active Pan that requires Swipe failure
+        var mcSwipe = track(new Hammer.Manager(area, {recognizers: []}));
+        var pan = mcSwipe.add(new Hammer.Pan({direction: Hammer.DIRECTION_HORIZONTAL, threshold: 5}));
+        var swipe = mcSwipe.add(new Hammer.Swipe({direction: Hammer.DIRECTION_HORIZONTAL, threshold: 20, velocity: 0.3}));
+        pan.recognizeWith(swipe);
+        pan.requireFailure(swipe);
+        var swEvents = utils.recordEvents(mcSwipe, 'panstart pancancel panend swiperight swipe');
+        utils.feedPoint(mcSwipe, $H.INPUT_START, 10, 10, {target: area, timeStamp: 100});
+        utils.feedPoint(mcSwipe, $H.INPUT_MOVE, 40, 10, {target: area, timeStamp: 112});
+        utils.feedPoint(mcSwipe, $H.INPUT_END, 90, 10, {target: area, timeStamp: 124});
+        expect(swEvents, 'winning Swipe cancels active required-failure Pan before emitting swipe').toEqual([
+            'panstart', 'pancancel', 'swiperight', 'swipe'
+        ]);
     });
 
     it('handles QuickScale requireFailure in reversed registration order and disarms pending QuickScale when required Pan commits', function() {

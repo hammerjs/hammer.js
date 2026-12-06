@@ -746,7 +746,11 @@ describe('Real browser-trusted Pointer & Touch E2E', () => {
                 ],
             }));
             const penEvents = [];
-            penMgr.on('tap panstart panmove panend', (ev) => penEvents.push(summarize(ev)));
+            penMgr.on('tap panstart panmove panend', (ev) => penEvents.push({ ...summarize(ev), srcType: ev.srcEvent.type }));
+
+            // Non-pen mouse drag must be rejected when pointerTypes is ['pen']
+            await realMouseDrag(penBox, { from: { x: 40, y: 90 }, to: { x: 140, y: 90 }, steps: 4, stepMs: 10 });
+            expect(penEvents, 'mouse drag ignored by pointerTypes: ["pen"]').toEqual([]);
 
             await realPenSequence(penBox, [
                 { type: 'down', x: 40, y: 90, button: 'left', buttons: 1, force: 0.6 },
@@ -755,15 +759,19 @@ describe('Real browser-trusted Pointer & Touch E2E', () => {
                 { type: 'wait', ms: 16 },
                 { type: 'move', x: 140, y: 90, buttons: 2, force: 0 },
                 { type: 'wait', ms: 16 },
-                { type: 'up', x: 140, y: 90, button: 'right', buttons: 0 },
+                // Move further to x=180 before releasing barrel button so deltaX proves pan ended at x=140 on pointermove
+                { type: 'up', x: 180, y: 90, button: 'right', buttons: 0 },
                 { type: 'wait', ms: 20 },
             ]);
             const panStart = penEvents.find((e) => e.type === 'panstart');
-            const panEnd = penEvents.find((e) => e.type === 'panend');
+            const panEnds = penEvents.filter((e) => e.type === 'panend');
             expect(panStart?.isTrusted).toBe(true);
             expect(panStart?.pointerType).toBe('pen');
-            expect(panEnd?.isTrusted).toBe(true);
-            expect(panEnd?.pointerType).toBe('pen');
+            expect(panEnds).toHaveLength(1);
+            expect(panEnds[0].isTrusted).toBe(true);
+            expect(panEnds[0].pointerType).toBe('pen');
+            expect(panEnds[0].srcType, 'panend triggered on lost-primary-bit pointermove, not trailing pointerup').toBe('pointermove');
+            expect(Math.round(panEnds[0].deltaX), 'panend recorded at x=140 (deltaX=100), ignoring x=180 barrel release').toBe(100);
             expect(penMgr.get('pan').state).toBe($H.STATE_ENDED);
 
             // 3. Native touch-action: pan-x horizontal scroll while recognizing vertical pan
@@ -1028,6 +1036,8 @@ describe('Real browser-trusted Pointer & Touch E2E', () => {
             visBox.style.cssText = 'width:320px;height:160px;background:#eee;margin:16px;';
             root.replaceChildren(visBox);
 
+            let visState = 'visible';
+            const visSpy = vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visState);
             const visMgr = track(new Hammer.Manager(visBox, {
                 recognizers: [[Hammer.Pan, { threshold: 8 }], [Hammer.Tap]],
             }));
@@ -1035,11 +1045,11 @@ describe('Real browser-trusted Pointer & Touch E2E', () => {
             visMgr.on('panstart panmove panend pancancel tap', (ev) => {
                 visLog.push({ type: ev.type, srcType: ev.srcEvent.type });
                 if (ev.type === 'panstart') {
+                    visState = 'hidden';
                     document.dispatchEvent(new Event('visibilitychange'));
                 }
             });
 
-            const visSpy = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
             try {
                 const vRect = visBox.getBoundingClientRect();
                 await commands.realTouch([
@@ -1056,6 +1066,7 @@ describe('Real browser-trusted Pointer & Touch E2E', () => {
                     { type: 'panstart', srcType: 'pointermove' },
                     { type: 'pancancel', srcType: 'visibilitychange' },
                 ]);
+                visState = 'visible';
             } finally {
                 visSpy.mockRestore();
             }
@@ -1064,5 +1075,66 @@ describe('Real browser-trusted Pointer & Touch E2E', () => {
             await realTouchTap(visBox, { x: 120, y: 80, settleMs: 30 });
             expect(visLog.map((e) => e.type)).toEqual(['tap']);
         }, 30_000);
+    });
+
+    it('ignores standalone right/middle mouse clicks and isolates nested Hammer.Managers across bubbling and stopPropagation', async () => {
+        const parent = document.createElement('div');
+        parent.style.cssText = 'width:320px;height:180px;background:#eee;margin:16px;display:flex;align-items:center;justify-content:center;';
+        const child = document.createElement('div');
+        child.style.cssText = 'width:160px;height:100px;background:#ccc;';
+        parent.appendChild(child);
+        root.replaceChildren(parent);
+
+        const preventCtx = (e) => e.preventDefault();
+        parent.addEventListener('contextmenu', preventCtx);
+
+        const parentMgr = track(new Hammer.Manager(parent, {
+            recognizers: [[Hammer.Pan, { threshold: 8 }], [Hammer.Tap]],
+        }));
+        const childMgr = track(new Hammer.Manager(child, {
+            recognizers: [[Hammer.Tap], [Hammer.Press, { time: 180 }]],
+        }));
+        const log = [];
+        parentMgr.on('tap panstart panend', (ev) => log.push({ who: 'parent', type: ev.type, isTrusted: ev.srcEvent.isTrusted }));
+        childMgr.on('tap press pressup', (ev) => log.push({ who: 'child', type: ev.type, isTrusted: ev.srcEvent.isTrusted }));
+
+        try {
+            // Standalone right-click & middle-click (and right-button drag) must be ignored
+            const cr = child.getBoundingClientRect();
+            const cx = Math.round(cr.left + cr.width / 2);
+            const cy = Math.round(cr.top + cr.height / 2);
+            await commands.realMouse([
+                { type: 'move', x: cx, y: cy },
+                { type: 'down', button: 'right' },
+                { type: 'move', x: cx + 40, y: cy },
+                { type: 'up', button: 'right' },
+                { type: 'wait', ms: 20 },
+                { type: 'move', x: cx, y: cy },
+                { type: 'down', button: 'middle' },
+                { type: 'up', button: 'middle' },
+                { type: 'wait', ms: 20 },
+            ]);
+            expect(log, 'right-button drag and middle-click trigger zero gestures').toEqual([]);
+
+            // Left click on child bubbles to parent (child first, then parent)
+            await realMouseClick(child, 80, 50);
+            expect(log).toEqual([
+                { who: 'child', type: 'tap', isTrusted: true },
+                { who: 'parent', type: 'tap', isTrusted: true },
+            ]);
+
+            // Drag starting on child triggers parent Pan without firing child Tap
+            log.length = 0;
+            await realMouseDrag(child, { from: [20, 50], to: [140, 50], steps: 5, stepMs: 12 });
+            expect(log.map((e) => `${e.who}:${e.type}`)).toEqual(['parent:panstart', 'parent:panend']);
+
+            // stopPropagation on pointerdown isolates child tap from parent
+            log.length = 0;
+            child.addEventListener('pointerdown', (e) => e.stopPropagation());
+            await realMouseClick(child, 80, 50);
+            expect(log).toEqual([{ who: 'child', type: 'tap', isTrusted: true }]);
+        } finally {
+            parent.removeEventListener('contextmenu', preventCtx);
+        }
     });
 });
