@@ -677,7 +677,7 @@ Core subjects empirically documented across desktop, Android, iOS, Windows table
 
 ### 14.4.6 Hammer.js Historical Evolution Context (`v2.0.8` -> `v2.1` -> `v3.0`)
 
-Verified directly from the local repository [`package.json`](../../../package.json) and [`CHANGELOG.md`](../../../CHANGELOG.md), Hammer.js illustrates the decade-long industry shift from multi-backend ES5 touch polyfills to Pointer-Events-only TypeScript ESM:
+Verified directly from the local repository [`package.json`](https://github.com/hammerjs/hammer.js/blob/795a6c46f26107917e23cc1bbe5aa63a7166000e/package.json) and [`CHANGELOG.md`](https://github.com/hammerjs/hammer.js/blob/795a6c46f26107917e23cc1bbe5aa63a7166000e/CHANGELOG.md), Hammer.js illustrates the decade-long industry shift from multi-backend ES5 touch polyfills to Pointer-Events-only TypeScript ESM:
 
 | Release | Date | Input Architecture & `touch-action` | Notable Technical Highlights |
 | :--- | :--- | :--- | :--- |
