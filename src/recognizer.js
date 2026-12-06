@@ -290,12 +290,11 @@ Recognizer.prototype = {
 
         var manager = this.manager;
         var session = manager && manager.session;
-        /** @type {HammerInput|null} */
-        var inputDataClone = null;
+        var isDynamicEnable = typeof enable === TYPE_FUNCTION;
+        // clone eagerly for dynamic enable() or custom subclasses/overrides; built-ins have pure process()
+        var inputDataClone = (isDynamicEnable || !isPureBuiltIn(this)) ? cloneInputData(inputData) : null;
 
-        // clone lazily only when handing inputData to user callbacks (dynamic enable or emit)
-        if (typeof enable === TYPE_FUNCTION) {
-            inputDataClone = cloneInputData(inputData);
+        if (isDynamicEnable) {
             var isEnabled = enable.call(this, this, inputDataClone);
             if (manager && !isSessionLive(this, manager, session)) {
                 return;
@@ -349,6 +348,19 @@ Recognizer.prototype = {
      */
     reset: function(keepPrimed) { }
 };
+
+/**
+ * check whether a recognizer uses an unmodified built-in pure process() implementation
+ * @param {Recognizer} recognizer
+ * @returns {boolean}
+ */
+function isPureBuiltIn(recognizer) {
+    var proto = Object.getPrototypeOf(recognizer);
+    return !!(proto && hasOwn.call(proto, '_pure') &&
+        !hasOwn.call(recognizer, 'process') &&
+        !hasOwn.call(recognizer, 'attrTest') &&
+        !hasOwn.call(recognizer, 'directionTest'));
+}
 
 /**
  * reset a recognizer and mark it STATE_FAILED

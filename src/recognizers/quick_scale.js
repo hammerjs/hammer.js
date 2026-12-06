@@ -114,6 +114,7 @@ function getQuickScaleHwTime(input) {
 }
 
 inherit(QuickScaleRecognizer, Recognizer, {
+    _pure: true,
     /** @type {QuickScaleOptions} */
     defaults: {
         event: 'quickscale',

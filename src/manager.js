@@ -172,6 +172,11 @@ Manager.prototype = {
 
         var order = getEvalOrder(this);
         var i = 0;
+        /** @type {Recognizer[]|null} */
+        var deferred = null;
+        var released = false;
+        /** @type {Recognizer|null} */
+        var activeRec = null;
         var completed = false;
         try {
             // run the touch-action polyfill inside try/finally so a throwing preventDefault still resets on isFinal
@@ -186,19 +191,46 @@ Manager.prototype = {
                     continue;
                 }
                 if (!isBlocked(this, recognizer, order, i)) {
+                    var wasActive = isActiveRecognizer(recognizer);
+                    activeRec = recognizer;
                     recognizer.recognize(inputData);
+                    activeRec = null;
+                    if (wasActive && !(recognizer.state & (STATE_BEGAN | STATE_CHANGED | STATE_ENDED))) {
+                        released = true;
+                    }
                 } else {
                     recognizer.reset();
                     recognizer.state = STATE_POSSIBLE;
+                    if (inputData.eventType !== INPUT_CANCEL) {
+                        (deferred || (deferred = [])).push(recognizer);
+                    }
+                }
+            }
+            // If a later active recognizer (e.g. Press) cancelled on this frame, re-evaluate earlier blocked
+            // recognizers (e.g. Pan on default Hammer(el)) in topological order so handoff does not drop a frame.
+            if (released && deferred) {
+                for (var d = 0; d < deferred.length; d++) {
+                    if (this.session !== session || session.stopped === FORCED_STOP) {
+                        break;
+                    }
+                    var candidate = deferred[d];
+                    if (candidate.manager === this && !isBlocked(this, candidate, order, order.length)) {
+                        activeRec = candidate;
+                        candidate.recognize(inputData);
+                        activeRec = null;
+                    }
                 }
             }
             completed = true;
         } finally {
             if (!completed && inputData.isFinal && this.element && this.session === session) {
-                var current = order[i];
-                var startIndex = (current && (current._timer || current._primeTimer ||
-                    (current.state & (STATE_BEGAN | STATE_CHANGED | STATE_PENDING)))) ? i : i + 1;
-                resetRecognizers(this, order, startIndex);
+                if (activeRec && activeRec.manager === this &&
+                    (activeRec._timer || activeRec._primeTimer ||
+                        (activeRec.state & (STATE_BEGAN | STATE_CHANGED | STATE_PENDING)))) {
+                    activeRec.reset();
+                    activeRec.state = STATE_POSSIBLE;
+                }
+                resetRecognizers(this, order, activeRec ? i + 1 : i);
             }
         }
     },

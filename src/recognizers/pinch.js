@@ -12,6 +12,7 @@ function PinchRecognizer(options) {
 }
 
 inherit(PinchRecognizer, AttrRecognizer, {
+    _pure: true,
     /** @type {PinchOptions} */
     defaults: {
         event: 'pinch',

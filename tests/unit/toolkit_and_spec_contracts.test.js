@@ -523,4 +523,75 @@ describe('Toolkit & Spec Contracts — B. Core & Recognizer Regression Contracts
         expect(scales.length).toBeGreaterThan(0);
         expect(Number.isFinite(scales[0]), `expected finite scale, got ${scales[0]}`).toBe(true);
     });
+
+    it('2.0.10 parity: custom Recognizer subclass and instance overrides mutating input inside process() stay isolated from siblings and session.prevInput', () => {
+        function MutatingRec(opts) {
+            Hammer.Recognizer.call(this, opts);
+        }
+        Hammer.inherit(MutatingRec, Hammer.Recognizer, {
+            defaults: { event: 'mut' },
+            process(input) {
+                input.direction = Hammer.DIRECTION_UP;
+                input.center.x = -9999;
+                input.pointers.length = 0;
+                return $H.STATE_FAILED;
+            },
+        });
+
+        function MutatingPan(opts) {
+            Hammer.Pan.call(this, opts);
+        }
+        Hammer.inherit(MutatingPan, Hammer.Pan, {
+            defaults: { event: 'mpan', threshold: 10, pointers: 1, direction: Hammer.DIRECTION_ALL },
+            directionTest(input) {
+                input.center.y = -8888;
+                return false;
+            },
+        });
+
+        const overriddenPan = new Hammer.Pan({ event: 'opan' });
+        overriddenPan.process = function(input) {
+            input.deltaX = -7777;
+            return $H.STATE_FAILED;
+        };
+
+        const mc = track(new Hammer.Manager(el, {
+            recognizers: [
+                [MutatingRec],
+                [MutatingPan],
+                [Hammer.Pan, { event: 'realpan', threshold: 5 }],
+            ],
+        }));
+        mc.add(overriddenPan);
+        // Move overriddenPan ahead of realpan so realpan sees any leaked mutation
+        mc.recognizers.splice(2, 0, mc.recognizers.pop());
+        mc._evalOrder = null;
+
+        const panEvents = [];
+        mc.on('realpanstart', (ev) => panEvents.push({ x: ev.center.x, y: ev.center.y, dx: ev.deltaX, dir: ev.direction, len: ev.pointers.length }));
+        utils.feedPoint(mc, $H.INPUT_START, 10, 20, { target: el, timeStamp: 10 });
+        utils.feedPoint(mc, $H.INPUT_MOVE, 40, 20, { target: el, timeStamp: 25 });
+
+        expect(panEvents).toEqual([{ x: 40, y: 20, dx: 30, dir: Hammer.DIRECTION_RIGHT, len: 1 }]);
+        expect(mc.session.prevInput.center).toEqual({ x: 40, y: 20 });
+        expect(mc.session.prevInput.pointers).toHaveLength(1);
+    });
+
+    it('2.0.10 parity: default Hammer(el) hands off from active Press to Pan on the first move past threshold without dropping a frame', () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(10_000);
+        const mc = track(new Hammer(el));
+        const events = utils.recordEvents(mc, 'press pressup panstart panend tap');
+
+        utils.feedPoint(mc, $H.INPUT_START, 50, 50, { target: el, timeStamp: 10 });
+        vi.advanceTimersByTime(300);
+        expect(events, 'press emits once hold timer expires').toEqual(['press']);
+
+        // Single move past both Press (9px) and Pan (10px) thresholds, followed immediately by lift
+        utils.feedPoint(mc, $H.INPUT_MOVE, 80, 50, { target: el, timeStamp: 310 });
+        expect(events, 'panstart fires immediately on the move that cancels active Press').toEqual(['press', 'panstart']);
+
+        utils.feedPoint(mc, $H.INPUT_END, 80, 50, { target: el, timeStamp: 325 });
+        expect(events).toEqual(['press', 'panstart', 'panend']);
+    });
 });

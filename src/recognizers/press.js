@@ -17,6 +17,7 @@ function PressRecognizer(options) {
 }
 
 inherit(PressRecognizer, Recognizer, {
+    _pure: true,
     /** @type {PressOptions} */
     defaults: {
         event: 'press',

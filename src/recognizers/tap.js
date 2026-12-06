@@ -38,6 +38,7 @@ function TapRecognizer(options) {
 }
 
 inherit(TapRecognizer, Recognizer, {
+    _pure: true,
     /** @type {TapOptions} */
     defaults: {
         event: 'tap',

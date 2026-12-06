@@ -12,6 +12,7 @@ function PanRecognizer(options) {
 }
 
 inherit(PanRecognizer, AttrRecognizer, {
+    _pure: true,
     /** @type {PanOptions} */
     defaults: {
         event: 'pan',

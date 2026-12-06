@@ -12,6 +12,7 @@ function RotateRecognizer(options) {
 }
 
 inherit(RotateRecognizer, AttrRecognizer, {
+    _pure: true,
     /** @type {RotateOptions} */
     defaults: {
         event: 'rotate',

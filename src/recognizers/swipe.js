@@ -16,6 +16,7 @@ function SwipeRecognizer(options) {
 }
 
 inherit(SwipeRecognizer, AttrRecognizer, {
+    _pure: true,
     /** @type {SwipeOptions} */
     defaults: {
         event: 'swipe',
