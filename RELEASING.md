@@ -6,7 +6,7 @@ Distribution artifacts (`hammer.js`, `hammer.mjs`, `hammer.node.mjs`, `hammer.mi
 
 ## Prerequisites
 
-- **Node.js >= 22.13** (Node 24 LTS is used in CI; required for ESLint and running the Vitest Browser Mode suite via Playwright)
+- **Node.js `^22.13 || ^24 || >=26`** (odd majors such as 23/25 are excluded by Vitest; Node 24 LTS is used in CI; required for ESLint and running the Vitest Browser Mode suite via Playwright)
 - Maintain/release access to `hammerjs/hammer.js` on GitHub
 - One-time setup of **npm Trusted Publishing (OIDC)** on [`hammerjs` package settings](https://www.npmjs.com/package/hammerjs/access) (no long-lived `NPM_TOKEN` secret required):
   - **Publisher:** GitHub Actions

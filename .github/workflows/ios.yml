@@ -239,7 +239,7 @@ jobs:
         run: npm run test:ios
 
       - name: Save WebDriverAgent DerivedData cache
-        if: always() && env.IOS_PREBUILT_WDA_PATH == '' && steps.wda-cache.outputs.cache-hit != 'true'
+        if: success() && env.IOS_PREBUILT_WDA_PATH == '' && steps.wda-cache.outputs.cache-hit != 'true'
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

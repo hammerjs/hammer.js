@@ -61,7 +61,7 @@ mc.on('tap', (ev) => {
 
 ## Building & Testing
 
-Requires **Node.js >= 22.13** (Node 24 LTS recommended; runtime consumers support Node `>= 14.13.0`).
+Requires **Node.js `^22.13 || ^24 || >=26`** (odd majors such as 23/25 are excluded by Vitest; Node 24 LTS recommended; runtime consumers support Node `>= 14.13.0`).
 
 > **Module resolution note:** In Node.js, `import 'hammerjs'` resolves to `hammer.node.mjs` (wrapping `hammer.js`) so mixed `require()` and `import` share one `Hammer` constructor. In browser bundlers, `import` resolves to standalone `hammer.mjs` and `require` resolves to `hammer.js`; avoid mixing both in the same browser bundle (or alias `hammerjs` to a single entry) to prevent duplicating the bundle.
 

@@ -38,7 +38,7 @@ function readPkg() {
 }
 
 function readRel(relPath) {
-    return readFileSync(path.join(rootDir, relPath), 'utf8');
+    return readFileSync(path.join(rootDir, relPath), 'utf8').replace(/\r\n/g, '\n');
 }
 
 function resolveBuildDate() {
@@ -91,8 +91,15 @@ function extractExposeKeys(builtUmdCode) {
         throw new Error('No public export keys found on built Hammer constructor');
     }
     const identRe = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+    const reserved = new Set([
+        'await', 'break', 'case', 'catch', 'class', 'const', 'continue', 'debugger', 'default', 'delete',
+        'do', 'else', 'enum', 'export', 'extends', 'false', 'finally', 'for', 'function', 'if',
+        'implements', 'import', 'in', 'instanceof', 'interface', 'let', 'new', 'null', 'package',
+        'private', 'protected', 'public', 'return', 'static', 'super', 'switch', 'this', 'throw',
+        'true', 'try', 'typeof', 'var', 'void', 'while', 'with', 'yield',
+    ]);
     for (const key of keys) {
-        if (!identRe.test(key)) {
+        if (!identRe.test(key) || reserved.has(key)) {
             throw new Error(`Invalid ESM export identifier on Hammer: "${key}"`);
         }
     }
