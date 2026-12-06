@@ -22,13 +22,13 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
       - name: Setup Node.js 24
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           cache: npm
@@ -37,7 +37,7 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
-          if ! [[ "${RELEASE_TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+          if ! [[ "${RELEASE_TAG}" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
             echo "::error::Release tag ${RELEASE_TAG} must match vX.Y.Z (with optional semver prerelease)."
             exit 1
           fi
@@ -49,7 +49,7 @@ jobs:
             echo "::error::Release tag ${RELEASE_TAG} does not match package.json version ${PKG_VERSION}."
             exit 1
           fi
-          if ! git branch -r --contains HEAD | grep -Eq '^[[:space:]]*origin/(master|[0-9]+\.[0-9]+(\.[0-9x]+)?)$'; then
+          if ! git branch -r --contains HEAD | grep -Eq '^[[:space:]]*origin/(master|[0-9]+\.[0-9]+(\.([0-9]+|x))?)$'; then
             echo "::error::Released commit $(git rev-parse HEAD) is not contained on master or a version release branch."
             exit 1
           fi
@@ -61,18 +61,23 @@ jobs:
         run: npm audit --audit-level=moderate
 
       - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium firefox webkit
+        run: npx --no-install playwright install --with-deps chromium firefox webkit
 
       - name: Build, lint, typecheck, publint, and run tests
         env:
           VITEST_BROWSERS: chromium,firefox,webkit
-        run: npm run build
+        run: |
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          export SOURCE_DATE_EPOCH
+          echo "Using SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH}"
+          npm run build
 
-      - name: Verify release artifacts, version banners, and SHA-256 digest
+      - name: Verify release artifacts, tarball, version banners, and SHA-256 digest
         id: verify
         run: |
           PKG_VERSION="$(node -p "require('./package.json').version")"
-          FILES=(
+          TARBALL="hammerjs-${PKG_VERSION}.tgz"
+          DIST_FILES=(
             hammer.js
             hammer.mjs
             hammer.node.mjs
@@ -81,21 +86,22 @@ jobs:
             hammer.min.mjs
             hammer.min.mjs.map
           )
-          for f in "${FILES[@]}"; do
+          for f in "${DIST_FILES[@]}"; do
             test -s "$f"
           done
-          grep -Fq "/*! Hammer.JS - v${PKG_VERSION}" hammer.js
-          grep -Fq "/*! Hammer.JS - v${PKG_VERSION}" hammer.mjs
-          grep -Fq "/*! Hammer.JS - v${PKG_VERSION}" hammer.node.mjs
-          grep -Fq "/*! Hammer.JS - v${PKG_VERSION}" hammer.min.js
-          grep -Fq "/*! Hammer.JS - v${PKG_VERSION}" hammer.min.mjs
+          grep -Fq "/*! Hammer.JS - v${PKG_VERSION} - " hammer.js
+          grep -Fq "/*! Hammer.JS - v${PKG_VERSION} - " hammer.mjs
+          grep -Fq "/*! Hammer.JS - v${PKG_VERSION} - " hammer.node.mjs
+          grep -Fq "/*! Hammer.JS - v${PKG_VERSION} - " hammer.min.js
+          grep -Fq "/*! Hammer.JS - v${PKG_VERSION} - " hammer.min.mjs
           grep -Fq "Hammer.VERSION = '${PKG_VERSION}';" hammer.js
           grep -Fq "Hammer.VERSION = '${PKG_VERSION}';" hammer.mjs
-          ls -lh "${FILES[@]}"
-          DIST_SHA256="$(sha256sum "${FILES[@]}" | sha256sum | awk '{print $1}')"
+          npm pack --ignore-scripts
+          test -s "${TARBALL}"
+          ls -lh "${DIST_FILES[@]}" "${TARBALL}"
+          DIST_SHA256="$(sha256sum "${DIST_FILES[@]}" "${TARBALL}" | sha256sum | awk '{print $1}')"
           echo "dist_sha256=${DIST_SHA256}" >> "${GITHUB_OUTPUT}"
-          echo "Verified dist SHA-256: ${DIST_SHA256}"
-          npm pack --dry-run --ignore-scripts
+          echo "Verified dist + tarball SHA-256: ${DIST_SHA256}"
 
       - name: Upload verified build artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -109,6 +115,7 @@ jobs:
             hammer.min.js.map
             hammer.min.mjs
             hammer.min.mjs.map
+            hammerjs-*.tgz
           if-no-files-found: error
           retention-days: 1
 
@@ -123,12 +130,13 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Setup Node.js 24
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           registry-url: 'https://registry.npmjs.org'
@@ -141,8 +149,8 @@ jobs:
               .execSync("npm --version", { encoding: "utf8" })
               .trim()
               .split(".")
-              .map(Number);
-            if (maj < 11 || (maj === 11 && (min < 5 || (min === 5 && pat < 1)))) {
+              .map((n) => parseInt(n, 10));
+            if (Number.isNaN(maj) || maj < 11 || (maj === 11 && (min < 5 || (min === 5 && pat < 1)))) {
               console.error("npm >= 11.5.1 is required for OIDC Trusted Publishing");
               process.exit(1);
             }
@@ -158,6 +166,7 @@ jobs:
           EXPECTED_SHA256: ${{ needs.build.outputs.dist_sha256 }}
         run: |
           PKG_VERSION="$(node -p "require('./package.json').version")"
+          TARBALL="hammerjs-${PKG_VERSION}.tgz"
           FILES=(
             hammer.js
             hammer.mjs
@@ -166,6 +175,7 @@ jobs:
             hammer.min.js.map
             hammer.min.mjs
             hammer.min.mjs.map
+            "${TARBALL}"
           )
           for f in "${FILES[@]}"; do
             test -s "$f"
@@ -200,8 +210,10 @@ jobs:
           IS_PRERELEASE: ${{ github.event.release.prerelease }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          TARBALL="./hammerjs-${PKG_VERSION}.tgz"
           if [ "${IS_PRERELEASE}" = "true" ] || [[ "${RELEASE_TAG}" == *-* ]]; then
-            npm publish --provenance --access public --ignore-scripts --tag next
+            npm publish "${TARBALL}" --provenance --access public --ignore-scripts --tag next
           else
-            npm publish --provenance --access public --ignore-scripts
+            npm publish "${TARBALL}" --provenance --access public --ignore-scripts
           fi

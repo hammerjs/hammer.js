@@ -55,11 +55,11 @@ jobs:
               out("true", `triggered by ${EVENT_NAME}`);
               process.exit(0);
             }
-            const relevant = new RegExp(`^(src/|tests/|scripts/|package\\.json$|package-lock\\.json$|vitest.*\\.mjs$|eslint\\.config\\.js$|\\.github/workflows/${WORKFLOW_FILE.replace(".", "\\.")}$)`);
+            const relevant = new RegExp(`^(src/|tests/|scripts/|package\\.json$|package-lock\\.json$|vitest.*\\.mjs$|eslint\\.config\\.js$|\\.github/workflows/${WORKFLOW_FILE.replaceAll(".", "\\.")}$)`);
             try {
               const runs = JSON.parse(execFileSync("gh", [
                 "api",
-                `repos/${REPO}/actions/workflows/${WORKFLOW_FILE}/runs?branch=${encodeURIComponent(BRANCH)}&status=success&per_page=1`,
+                `repos/${REPO}/actions/workflows/${WORKFLOW_FILE}/runs?branch=${encodeURIComponent(BRANCH)}&event=schedule&status=success&per_page=1`,
               ], { encoding: "utf8" }));
               const lastSha = runs.workflow_runs?.[0]?.head_sha;
               if (!lastSha) {
@@ -75,7 +75,7 @@ jobs:
                 `repos/${REPO}/compare/${lastSha}...${HEAD_SHA}`,
               ], { encoding: "utf8" }));
               const files = cmp.files || [];
-              if (cmp.status === "diverged" || files.length >= 300) {
+              if (cmp.status !== "ahead" || files.length >= 300) {
                 out("true", `history ${cmp.status} or >= 300 changed files since ${lastSha.slice(0, 7)}`);
                 process.exit(0);
               }
@@ -101,12 +101,12 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup Node.js 24
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           cache: npm
@@ -115,7 +115,7 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+        run: npx --no-install playwright install --with-deps chromium
 
       - name: Run deep fuzz suite
         env:

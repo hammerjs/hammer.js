@@ -1,6 +1,7 @@
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
 import { brotliCompressSync, gzipSync } from 'node:zlib';
 import MagicString, { Bundle } from 'magic-string';
 import UglifyJS from 'uglify-js';
@@ -74,22 +75,28 @@ function formatKb(bytes) {
     return `${(bytes / 1024).toFixed(2)} kB`;
 }
 
-function extractExposeKeys() {
-    const exposeSrc = readRel('src/expose.js');
-    const match = exposeSrc.match(/assign\s*\(\s*Hammer\s*,\s*\{([\s\S]*?)\}\s*\)/);
-    if (!match) {
-        throw new Error('Could not parse public export keys from src/expose.js');
+function extractExposeKeys(builtUmdCode) {
+    const mod = { exports: {} };
+    vm.runInNewContext(builtUmdCode, {
+        module: mod,
+        exports: mod.exports,
+        setTimeout,
+        clearTimeout,
+    });
+    if (typeof mod.exports !== 'function') {
+        throw new Error('Built hammer.js did not export the Hammer constructor');
     }
-    const keys = [];
-    const keyRe = /^\s*([A-Za-z_$][A-Za-z0-9_$]*)\s*:/gm;
-    let m;
-    while ((m = keyRe.exec(match[1])) !== null) {
-        keys.push(m[1]);
-    }
+    const keys = Object.keys(mod.exports);
     if (keys.length === 0) {
-        throw new Error('No public export keys found in src/expose.js');
+        throw new Error('No public export keys found on built Hammer constructor');
     }
-    return ['VERSION', 'defaults', ...keys];
+    const identRe = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+    for (const key of keys) {
+        if (!identRe.test(key)) {
+            throw new Error(`Invalid ESM export identifier on Hammer: "${key}"`);
+        }
+    }
+    return keys;
 }
 
 function minifyBundle(srcName, srcCode, outName, isModule) {
@@ -117,12 +124,14 @@ function minifyBundle(srcName, srcCode, outName, isModule) {
         throw result.error;
     }
 
-    writeFileSync(path.join(rootDir, outName), result.code, 'utf8');
-    writeFileSync(path.join(rootDir, mapName), result.map, 'utf8');
+    const codeOut = result.code.endsWith('\n') ? result.code : `${result.code}\n`;
+    const mapOut = result.map.endsWith('\n') ? result.map : `${result.map}\n`;
+    writeFileSync(path.join(rootDir, outName), codeOut, 'utf8');
+    writeFileSync(path.join(rootDir, mapName), mapOut, 'utf8');
 
-    const minBytes = Buffer.byteLength(result.code, 'utf8');
-    const gzBytes = gzipSync(result.code).length;
-    const brBytes = brotliCompressSync(result.code).length;
+    const minBytes = Buffer.byteLength(codeOut, 'utf8');
+    const gzBytes = gzipSync(codeOut).length;
+    const brBytes = brotliCompressSync(codeOut).length;
     return `${outName} (${formatKb(minBytes)}, gzip ${formatKb(gzBytes)}, brotli ${formatKb(brBytes)})`;
 }
 
@@ -135,7 +144,7 @@ export function buildDist() {
     const built = `${banner}\n${readRel('src/hammer.prefix.js')}\n${core}\n${readRel('src/hammer.suffix.js')}`;
     writeFileSync(path.join(rootDir, 'hammer.js'), built, 'utf8');
 
-    const exportLines = extractExposeKeys()
+    const exportLines = extractExposeKeys(built)
         .map((key) => `export const ${key} = Hammer.${key};`)
         .join('\n');
     const esmBuilt = [
@@ -216,7 +225,15 @@ export function buildTestBundle() {
     writeFileSync(path.join(rootDir, 'tests', 'build.js.map'), map.toString(), 'utf8');
 }
 
-const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+function safeRealpath(filePath) {
+    try {
+        return realpathSync(filePath);
+    } catch {
+        return path.resolve(filePath);
+    }
+}
+
+const isDirectRun = process.argv[1] && safeRealpath(process.argv[1]) === safeRealpath(fileURLToPath(import.meta.url));
 if (isDirectRun) {
     const args = new Set(process.argv.slice(2));
     if (args.has('--test-only')) {

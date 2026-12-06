@@ -100,6 +100,12 @@ function manualTestServerPlugin() {
                 }
 
                 if (pathname === '/api/manual-info') {
+                    if (req.method !== 'GET' && req.method !== 'HEAD') {
+                        res.statusCode = 405;
+                        res.setHeader('Allow', 'GET, HEAD');
+                        res.end();
+                        return;
+                    }
                     const pages = readdirSync(manualDir)
                         .filter((name) => name.endsWith('.html') && name !== 'index.html')
                         .sort();
@@ -119,13 +125,14 @@ function manualTestServerPlugin() {
                     });
                     res.setHeader('Content-Type', 'application/json; charset=utf-8');
                     res.setHeader('Cache-Control', 'no-store');
-                    res.end(payload);
+                    res.end(req.method === 'HEAD' ? undefined : payload);
                     return;
                 }
 
                 if (
                     pathname === '/hammer.js' ||
                     pathname === '/hammer.mjs' ||
+                    pathname === '/hammer.node.mjs' ||
                     pathname === '/hammer.min.js' ||
                     pathname === '/hammer.min.js.map' ||
                     pathname === '/hammer.min.mjs' ||
@@ -179,7 +186,6 @@ export default defineConfig({
         ? {
             plugins: [manualTestServerPlugin()],
             server: {
-                host: true,
                 port: Number(process.env.PORT) || 5173,
                 strictPort: false,
             },
@@ -193,12 +199,13 @@ export default defineConfig({
         __FUZZ_RUNS__: JSON.stringify(Number(process.env.FUZZ_RUNS) || 0),
         __FUZZ_CDP_RUNS__: JSON.stringify(Number(process.env.FUZZ_CDP_RUNS) || 0),
         __FUZZ_SEED__: JSON.stringify((() => {
-            if (process.env.FUZZ_SEED === undefined || process.env.FUZZ_SEED === '') {
+            const raw = process.env.FUZZ_SEED;
+            if (raw === undefined || raw.trim() === '') {
                 return null;
             }
-            const parsed = Number(process.env.FUZZ_SEED);
+            const parsed = Number(raw);
             if (!Number.isFinite(parsed)) {
-                throw new Error(`Invalid FUZZ_SEED="${process.env.FUZZ_SEED}". Expected a finite integer.`);
+                throw new Error(`Invalid FUZZ_SEED="${raw}". Expected a finite integer.`);
             }
             return Math.trunc(parsed);
         })()),
