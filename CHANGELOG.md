@@ -1,5 +1,51 @@
 # Changelog
 
+### Unreleased (2.0.11)
+
+> **Bundle size (`hammer.min.js`, with banner):** `32.77 kB` min (`11.06 kB` gzip, `10.01 kB` brotli), strict ES5. All `2.0.x` public APIs, defaults, and event contracts are preserved.
+
+##### Manager
+- Use null-prototype maps for `Manager.handlers` and `Manager.oldCssProps` to prevent prototype-key collisions
+- Handle explicit `undefined` values for `touchAction` in `new Manager()` and `Manager.set()`, and restore `manager.element` when calling `Manager.set({ inputTarget: null })`
+- Guard `Manager.set()`, `add()`, `on()`, `emit()`, and `destroy()` when `manager.element` is null or destroyed, skip duplicate `add()` on the same manager, detach recognizers moved from another manager, and clear `session.curRecognizer` on `remove()`
+- Sync dynamic `options.enable` transitions with `touchAction.update()`, session `stop(true, false)`, and `input.reset()` in both `Manager.set()` and `Input.domHandler`
+- Wrap `Manager.recognize()` and `inputHandler()` in `try/finally` so throwing `preventDefault()` or `hammer.input` handlers on `isFinal` clear `session.prevented` and reset active recognizers
+- Restrict `Manager.get()` name lookups to strict `typeof === 'string'` equality
+- Re-check live handler membership in `Manager.emit()` so handlers removed mid-emit via `off()` are not invoked
+- Guard `triggerDomEvent()` against missing/non-dispatchable targets and use the target's owner document for `createEvent('Event')`
+- Restore inline `touch-action` and clear `recognizer.manager` on `Manager.destroy()`
+
+##### Input
+- Bind `MouseInput` and `PointerEventInput` start listeners on `evTarget` instead of `evEl` so `options.inputTarget` works across all input drivers
+- Track `_evWinTarget` in `Input.init()` and detach window and `document` `visibilitychange` listeners from the exact bound target in `Input.destroy()`; add virtual `Input.prototype.reset()`
+- Cancel active gestures on window `blur`, `pagehide`, hidden `visibilitychange`, and unprevented `dragstart` / `contextmenu` events across `MouseInput` and `PointerEventInput` (plus `blur`, `pagehide`, and hidden `visibilitychange` for `TouchInput` and `SingleTouchInput`)
+- Deep-clone `center`, `pointers`, and `changedPointers` for `hammer.input` and per-recognizer `recognize()` snapshots so listener mutations cannot corrupt shared state
+- Fix continuous `±180°` two-finger rotation unwrapping, 3→2 pointer `firstMultiple` rebasing for scale and rotation, recycled primary-pair ID invalidation on 3→2 liftoff, non-negative `deltaTime`, and `INPUT_CANCEL` handling in `computeDeltaXY()`
+- Resolve retargeted Shadow DOM targets via `composedPath()` in `computeInputData()`
+- Reject non-left `mouseup` and cancel leaked `mousedown` sessions before starting a new drag in `MouseInput`
+- Use composite `(pointerType, pointerId)` keying, enforce primary-button checks and lost-button `pointermove` termination for both `mouse` and `pen`, purge leaked same-type pointers with `INPUT_CANCEL` on `isPrimary` or duplicate `pointerId`, preserve cached coordinates on zeroed `(0, 0)` `pointercancel`, and release detached captured pointers (plus disconnected sibling targets) on `document` `lostpointercapture` in `PointerEventInput`
+- Use null-prototype `targetIds`, evict leaked identifiers with `INPUT_CANCEL` on `touchstart`, ignore bare untracked single-finger `touchmove`, purge stale identifiers on `touchend`/`touchcancel`, sort `targetTouches` numerically by `identifier`, and enroll multi-slot touches inside closed `ShadowRoot` targets in `TouchInput`
+- Deduplicate bubbled `touchstart` events, isolate sibling window `touchstart`s, and self-heal leaked sessions with `INPUT_CANCEL` in `SingleTouchInput`
+- Replace `2500 ms` `setTimeout` timers in `TouchMouseInput` with timestamp-based pruning (handling backward wall-clock jumps), pre-filter delayed synthetic `mousedown` during active real mouse drags, and roll back child state on throw/disable during `Mouse`↔`Touch` switches
+
+##### Recognizers
+- Replace `this._super.*` calls in `Pan`, `Pinch`, `Rotate`, and `Swipe` with direct `AttrRecognizer.prototype.*` calls to prevent infinite recursion when subclassing via `Hammer.inherit()`
+- Enforce `_minPointers` (`2` for `Pinch` and `Rotate`) when `options.pointers === 0`, and ignore `NaN` scale values in `Pinch.emit()`
+- Use null-prototype `simultaneous` maps, reject self-links in `recognizeWith()` / `requireFailure()`, guard detached `emit()` / `tryEmit()` / `set()`, verify `canContinueEmit()` between secondary emits (including `Swipe.emit()`), and share `scheduleRecognize()` timer isolation across `Tap` and `Press`
+- Reject boomerang movement via `session.maxDistance` and guard against single-session multi-pointer `doubletap` double-counting (`_matched`), clone `pCenter` / `_input`, guard stale `failTimeout()` timers, and clear `_timer` / `_input` on `reset()` in `TapRecognizer`
+- Suppress orphan `pressup` after boomerang movement or cancellation, clone `_input`, and clear `_timer` / `_input` on `reset()` in `PressRecognizer`
+
+##### Touch-action
+- Use a null-prototype `TOUCH_ACTION_MAP` and verify `typeof window.CSS.supports === 'function'`
+- Track and restore the element's original inline `touch-action` when disabled or destroyed
+- Safely normalize `null`, `undefined`, casing, and repeated whitespace in `TouchAction.set()`
+- Snapshot `manager.recognizers` and verify attachment in `TouchAction.compute()` when an `enable()` callback removes a recognizer
+
+##### Core, Utils & Build
+- Guard DOM property and `style` reads with cached native prototype getters (resisting `<form><input name="style">` clobbering), extend `hasParent()` across `ShadowRoot` and slotted `Element` / `Text` nodes, use `Object.prototype.hasOwnProperty.call()` in `each()` and the `assign()` fallback, reject `''` and `Object.prototype` keys in `prefixed()`, and guard `TEST_ELEMENT` / frozen globals in SSR environments
+- Fix `Hammer.merge()` emitting a duplicate `extend` deprecation warning
+- Normalize `\r\n` to `\n` in `Gruntfile.js` `string-replace` and `build-test` tasks
+
 ### 2.0.10, 2026-11-26
 
 ##### Build
