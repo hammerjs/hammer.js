@@ -73,7 +73,14 @@ export class HarnessServer {
         const addr = server.address();
         const instance = new HarnessServer(server, addr.port, hammerJs, clientJs, options?.verbose ?? false);
         server.on('request', (req, res) => {
-            void instance.handleRequest(req, res);
+            instance.handleRequest(req, res).catch((err) => {
+                if (!res.headersSent) {
+                    res.writeHead(500);
+                }
+                if (!res.writableEnded) {
+                    res.end(String(err?.message ?? err));
+                }
+            });
         });
         return instance;
     }
@@ -185,7 +192,14 @@ export class HarnessServer {
 
         if (req.method === 'POST' && pathname === '/reply') {
             const body = await readBody(req);
-            const payload = JSON.parse(body);
+            let payload;
+            try {
+                payload = JSON.parse(body);
+            } catch {
+                res.writeHead(400);
+                res.end('invalid JSON');
+                return;
+            }
             const pending = this.pendingRpcs.get(payload.id);
             if (pending) {
                 this.pendingRpcs.delete(payload.id);

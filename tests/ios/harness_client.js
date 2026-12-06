@@ -182,6 +182,7 @@
                     direction: spec.direction !== undefined ? resolveDirection(spec.direction) : undefined,
                     threshold: spec.threshold,
                     velocity: spec.velocity,
+                    maxVelocity: spec.maxVelocity,
                     pointers: spec.pointers,
                 }));
             case 'pinch':

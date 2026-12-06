@@ -36,12 +36,13 @@ const ARTIFACT_DIR = process.env.IOS_ARTIFACT_DIR || '';
 const FUZZ_RUNS = Number(process.env.IOS_FUZZ_RUNS) || 12;
 const CHAOTIC_RUNS = Number(process.env.IOS_CHAOTIC_RUNS) || 6;
 const FUZZ_SEED = (() => {
-    if (process.env.FUZZ_SEED === undefined || process.env.FUZZ_SEED === '') {
+    const raw = process.env.FUZZ_SEED;
+    if (raw === undefined || raw.trim() === '') {
         return null;
     }
-    const parsed = Number(process.env.FUZZ_SEED);
+    const parsed = Number(raw);
     if (!Number.isFinite(parsed)) {
-        throw new Error(`Invalid FUZZ_SEED="${process.env.FUZZ_SEED}". Expected a finite integer.`);
+        throw new Error(`Invalid FUZZ_SEED="${raw}". Expected a finite integer.`);
     }
     return Math.trunc(parsed);
 })();
@@ -254,6 +255,10 @@ describe('Real iOS Safari Multi-Touch, Native Scroll & Fuzz Suite (Appium XCUITe
             await saveFailureScreenshot(ctx.task.name);
         }
         lastCollect = null;
+        if (harness && harness.browserErrors.length > 0) {
+            const errs = harness.browserErrors.splice(0, harness.browserErrors.length);
+            expect(errs, `Uncaught Safari browser errors during "${ctx.task.name}"`).toEqual([]);
+        }
     });
 
     afterAll(async () => {

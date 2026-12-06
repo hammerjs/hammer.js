@@ -32,7 +32,6 @@
                     <select class="mh-select" id="simType" aria-label="Simulator event type">
                         <option value="pointer">Sim: pointer</option>
                         <option value="touch">Sim: touch</option>
-                        <option value="mouse">Sim: mouse</option>
                     </select>
                 </div>
                 <span class="pill purple" id="statusPill">idle</span>
@@ -56,7 +55,7 @@
             </div>
 
             <div id="hit">
-                <div id="debug" class="mono" style="font-size: 13px; font-weight: 700; text-align: center; padding: 12px; pointer-events: none;">Ready</div>
+                <div id="debug" class="mono" style="font-size: 13px; font-weight: 700; text-align: center; padding: 12px; pointer-events: none; white-space: pre-line;">Ready</div>
             </div>
         </section>
 
@@ -93,8 +92,7 @@
             var outDelay = document.getElementById('outDelay');
             var overlay = ManualHarness.attachPointerOverlay(el);
 
-            var defaultSim = (window.PointerEvent && Simulator.events.pointer) ? 'pointer' :
-                (('ontouchstart' in window && Simulator.events.touch) ? 'touch' : 'mouse');
+            var defaultSim = (window.PointerEvent && Simulator.events.pointer) ? 'pointer' : 'touch';
             simType.value = defaultSim;
             Simulator.setType(defaultSim);
 
@@ -129,12 +127,17 @@
 
             function rand(min, max) { return Math.random() * (max - min) + min; }
             function buildOpts(name) {
-                var w = Math.max(120, el.offsetWidth);
-                var hh = Math.max(120, el.offsetHeight);
-                var pos = [Math.round(rand(w * 0.25, w * 0.7)), Math.round(rand(hh * 0.25, hh * 0.7))];
+                var rect = el.getBoundingClientRect();
+                var w = Math.max(120, rect.width || el.offsetWidth);
+                var hh = Math.max(120, rect.height || el.offsetHeight);
+                var pos = [
+                    Math.round(rect.left + rand(w * 0.25, w * 0.7)),
+                    Math.round(rect.top + rand(hh * 0.25, hh * 0.7))
+                ];
                 switch (name) {
+                    case 'doubleTap': return { pos: pos, pos2: [pos[0] + 1, pos[1] + 1] };
                     case 'pan': return { pos: pos, deltaX: Math.round(rand(40, 100)), deltaY: Math.round(rand(-40, 40)), duration: 220 };
-                    case 'swipe': return { pos: [Math.round(w * 0.2), Math.round(hh * 0.5)], deltaX: Math.round(w * 0.55), deltaY: 0, duration: 80 };
+                    case 'swipe': return { pos: [Math.round(rect.left + w * 0.2), Math.round(rect.top + hh * 0.5)], deltaX: Math.round(w * 0.55), deltaY: 0, duration: 80 };
                     case 'pinch': return { pos: pos, scale: Number(rand(0.4, 2.2).toFixed(2)) };
                     case 'rotate': return { pos: pos, rotation: Math.round(rand(-160, 160)) };
                     case 'pinchRotate': return { pos: pos, scale: Number(rand(0.5, 2.0).toFixed(2)), rotation: Math.round(rand(-150, 150)) };
@@ -183,6 +186,7 @@
             });
 
             document.getElementById('btnStep').addEventListener('click', function() {
+                if (busy) { return; }
                 clearTimeout(timer);
                 var name = PROGRAM[stepIdx % PROGRAM.length];
                 stepIdx++;

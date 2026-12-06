@@ -23,12 +23,7 @@ export async function realTap(el, dx, dy) {
 
 export async function realTapDouble(el, opts = {}) {
     const pt = elementPoint(el, opts.at?.[0], opts.at?.[1]);
-    await commands.realTap(pt.x, pt.y);
-    await sleep(opts.gapMs ?? 60);
-    await commands.realTap(pt.x + 1, pt.y + 1);
-    if (opts.settleMs) {
-        await sleep(opts.settleMs);
-    }
+    await commands.realTapDouble(pt.x, pt.y, opts.gapMs ?? 60, opts.settleMs ?? 0);
 }
 
 export async function realMouseClick(el, dx, dy) {

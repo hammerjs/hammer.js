@@ -441,6 +441,8 @@ describe('TouchAction', function() {
         manager.destroy();
         manager = null;
         if (taProp) {
+            expect(el.style.getPropertyValue('touch-action'), 'destroy() restores original touch-action value').toBe('pan-x');
+            expect(el.style.getPropertyPriority('touch-action'), 'destroy() preserves original !important priority').toBe('important');
             el.style.removeProperty('touch-action');
         }
 

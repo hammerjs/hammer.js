@@ -235,7 +235,7 @@ describe('Real browser-trusted Pointer & Touch E2E', () => {
             mc.on('tap panend quickscalestart quickscaleend', (ev) => events.push(summarize(ev)));
 
             await realTap(box, 100, 100);
-            await sleep(340);
+            await sleep(360);
             await realMouseDrag(box, { from: [40, 120], to: [190, 120], steps: 8, settleMs: 30 });
             await realMouseQuickScale(box, { at: [120, 60], deltaY: 150, steps: 8, settleMs: 30 });
 
@@ -259,14 +259,13 @@ describe('Real browser-trusted Pointer & Touch E2E', () => {
 
             const prevHammer = window.Hammer;
             const script = document.createElement('script');
-            script.src = new URL(bundle, import.meta.url).href;
-            await new Promise((resolve, reject) => {
-                script.addEventListener('load', () => resolve(), { once: true });
-                script.addEventListener('error', () => reject(new Error(`Failed to load ${bundle}`)), { once: true });
-                document.head.appendChild(script);
-            });
-
             try {
+                script.src = new URL(bundle, import.meta.url).href;
+                await new Promise((resolve, reject) => {
+                    script.addEventListener('load', () => resolve(), { once: true });
+                    script.addEventListener('error', () => reject(new Error(`Failed to load ${bundle}`)), { once: true });
+                    document.head.appendChild(script);
+                });
                 expect(window.Hammer).not.toBe(prevHammer);
                 await verifyBuiltBundle(window.Hammer, box);
             } finally {
@@ -287,17 +286,18 @@ describe('Real browser-trusted Pointer & Touch E2E', () => {
             const prevHammer = window.Hammer;
             const url = new URL(bundles[i], import.meta.url);
             url.searchParams.set('e2e', `${Date.now()}-${i}`);
-            const mod = await import(/* @vite-ignore */ url.href);
-
             try {
+                const mod = await import(/* @vite-ignore */ url.href);
                 const EsmHammer = mod.default;
                 expect(EsmHammer).not.toBe(prevHammer);
                 expect(window.Hammer).toBe(EsmHammer);
                 expect(mod.VERSION).toBe(__PKG_VERSION__);
-                expect(mod.Manager).toBe(EsmHammer.Manager);
-                expect(mod.Pan).toBe(EsmHammer.Pan);
-                expect(mod.QuickScale).toBe(EsmHammer.QuickScale);
                 expect(mod.STATE_PENDING).toBe(64);
+                const expectedKeys = ['default', ...Object.keys(EsmHammer)].sort();
+                expect(Object.keys(mod).sort()).toEqual(expectedKeys);
+                for (const key of Object.keys(EsmHammer)) {
+                    expect(mod[key], `${bundles[i]}: named export ${key}`).toBe(EsmHammer[key]);
+                }
                 await verifyBuiltBundle(EsmHammer, box);
             } finally {
                 box.remove();
@@ -791,6 +791,7 @@ describe('Real browser-trusted Pointer & Touch E2E', () => {
                 holdBeforeEndMs: 100,
                 settleMs: 100,
             });
+            await waitScrollSettled(scroller);
             expect(scroller.scrollLeft).toBeGreaterThan(10);
             expect(panEvents).toHaveLength(0);
 

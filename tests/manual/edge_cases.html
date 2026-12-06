@@ -104,7 +104,7 @@
             <div class="row between">
                 <div>
                     <h2>1. On-Device 2.1.0 Hardening Self-Check</h2>
-                    <p class="hint" style="margin-bottom: 0;">Runs live against the currently selected bundle (<code>hammer.js</code> or <code>hammer.min.js</code>).</p>
+                    <p class="hint" style="margin-bottom: 0;">Runs live against the currently selected bundle (<code>hammer.js</code>, <code>hammer.min.js</code>, <code>hammer.mjs</code>, or <code>hammer.min.mjs</code>).</p>
                 </div>
                 <div class="row">
                     <span class="pill" id="selfSummary">Ready</span>
@@ -399,7 +399,8 @@
             var lastCancelText = 'none';
 
             cancelMc.on('panstart panmove panend pancancel press tap', function(ev) {
-                var storeLen = cancelMc.input.store ? cancelMc.input.store.length : (cancelMc.input.targetIds ? Object.keys(cancelMc.input.targetIds).length : 0);
+                var targetIds = cancelMc.input.targetIds || (cancelMc.input.touch && cancelMc.input.touch.targetIds);
+                var storeLen = cancelMc.input.store ? cancelMc.input.store.length : (targetIds ? Object.keys(targetIds).length : 0);
                 cancelStatus.textContent = 'Last: ' + ev.type + ' (src: ' + ev.srcEvent.type + ')';
                 if (ev.type === 'pancancel') {
                     lastCancelText = ev.srcEvent.type + ' @(' + Math.round(ev.center.x) + ',' + Math.round(ev.center.y) + ')';
@@ -466,7 +467,8 @@
             var dragMc = ctx.createHammer(dragHost);
             dragMc.get('pan').set({ direction: Hammer.DIRECTION_ALL });
             dragMc.on('panstart panend pancancel tap', function(ev) {
-                dragStatus.textContent = ev.type + ' · pointerType=' + ev.pointerType + ' · target=' + ev.target.tagName.toLowerCase();
+                var tag = (ev.target && ev.target.tagName) ? ev.target.tagName.toLowerCase() : 'node';
+                dragStatus.textContent = ev.type + ' · pointerType=' + ev.pointerType + ' · target=' + tag;
                 pushLog('drag:' + ev.type, 'ptr=' + ev.pointerType);
             });
 

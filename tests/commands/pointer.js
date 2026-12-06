@@ -175,6 +175,20 @@ export const realTap = async (ctx, x, y) => {
     await ctx.page.touchscreen.tap(x + offset.x, y + offset.y);
 };
 
+/**
+ * Dispatch two real browser-trusted touch taps inside a single command so CI IPC round-trips
+ * cannot stretch the inter-tap gap past `doubletap`'s interval.
+ */
+export const realTapDouble = async (ctx, x, y, gapMs = 60, settleMs = 0) => {
+    const offset = await getFrameOffset(ctx);
+    await ctx.page.touchscreen.tap(x + offset.x, y + offset.y);
+    await sleep(gapMs);
+    await ctx.page.touchscreen.tap(x + 1 + offset.x, y + 1 + offset.y);
+    if (settleMs > 0) {
+        await sleep(settleMs);
+    }
+};
+
 const cachedCdpSessions = new WeakMap();
 
 async function getCachedCdpSession(ctx, needTouch) {
@@ -592,6 +606,7 @@ export const pointerCommands = {
     realPen,
     realMouse,
     realTap,
+    realTapDouble,
     realInputBatch,
     releaseCdpSession,
     runMinifiedDriverE2e,

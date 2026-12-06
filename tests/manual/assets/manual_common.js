@@ -57,8 +57,8 @@
             title: 'Touch-Action & Scroll Matrix',
             group: '2.1.0 Features & Scroll',
             badge: 'Updated',
-            desc: 'Native vs polyfill scrolling across auto, manipulation, pan-x, pan-y, pinch-zoom, compound tokens, dynamic toggle, and !important restore.',
-            tags: ['scroll', 'pinch-zoom', '!important', 'passive']
+            desc: 'Native vs polyfill scrolling across auto, manipulation, pan-x, pan-y, pinch-zoom, compound tokens, dynamic toggle, and passive touch listeners.',
+            tags: ['scroll', 'pinch-zoom', 'passive']
         },
         {
             file: 'nested.html',
@@ -81,8 +81,8 @@
             title: 'Edge Cases, Shadow DOM & Self-Check',
             group: 'Edge Cases & Lifecycle',
             badge: 'New',
-            desc: 'One-tap 2.1.0 hardening self-checks, visibilitychange/blur/zeroed-iOS pointercancel, dragstart, open/closed Shadow DOM, SVG, iframe, RTL, and detach.',
-            tags: ['shadow-dom', 'cancel', 'iframe', 'self-check']
+            desc: 'One-tap 2.1.0 hardening self-checks, !important style restore, visibilitychange/blur/zeroed-iOS pointercancel, dragstart, open/closed Shadow DOM, SVG, iframe, RTL, and detach.',
+            tags: ['shadow-dom', '!important', 'cancel', 'self-check']
         },
         {
             file: 'compute_touch_action.html',
@@ -113,7 +113,7 @@
             title: 'Synthetic Gesture Simulator',
             group: 'Diagnostics',
             badge: 'Updated',
-            desc: 'Play, pause, step, or trigger single synthetic gestures via pointer, touch, or mouse events with adjustable playback speed.',
+            desc: 'Play, pause, step, or trigger single synthetic gestures via pointer or touch events with adjustable playback speed.',
             tags: ['synthetic', 'autoplay', 'step']
         }
     ];
@@ -427,7 +427,13 @@
         }
         script.src = info.src;
         script.async = false;
-        script.onload = function() { onLoad(window.Hammer); };
+        script.onload = function() {
+            if (!window.Hammer) {
+                if (onError) { onError(info.src); }
+                return;
+            }
+            onLoad(window.Hammer);
+        };
         script.onerror = function() {
             if (onError) { onError(info.src); }
         };

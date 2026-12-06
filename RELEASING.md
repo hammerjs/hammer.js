@@ -6,7 +6,7 @@ Distribution artifacts (`hammer.js`, `hammer.mjs`, `hammer.node.mjs`, `hammer.mi
 
 ## Prerequisites
 
-- **Node.js >= 22** (Node 24 is used in CI; required for ESLint and running the Vitest Browser Mode suite via Playwright)
+- **Node.js >= 22.13** (Node 24 LTS is used in CI; required for ESLint and running the Vitest Browser Mode suite via Playwright)
 - Maintain/release access to `hammerjs/hammer.js` on GitHub
 - One-time setup of **npm Trusted Publishing (OIDC)** on [`hammerjs` package settings](https://www.npmjs.com/package/hammerjs/access) (no long-lived `NPM_TOKEN` secret required):
   - **Publisher:** GitHub Actions
@@ -73,15 +73,17 @@ Open https://github.com/hammerjs/hammer.js/releases/new:
 Click **Publish release**. GitHub Actions ([`release.yml`](.github/workflows/release.yml)) will automatically:
 
 1. Verify `vX.Y.Z` matches `package.json`'s `"version"` and is contained on `origin/master` or a version release branch.
-2. Run `npm ci --ignore-scripts`, `npm audit --audit-level=moderate`, install Playwright browsers, and run `npm run build` (including `tsc --noEmit`) across Chromium, Firefox, and WebKit.
-3. Verify `hammer.js`, `hammer.mjs`, `hammer.node.mjs`, `hammer.min.js`, `hammer.min.js.map`, `hammer.min.mjs`, `hammer.min.mjs.map`, version banners, embedded `Hammer.VERSION`, SHA-256 artifact digest, and `npm pack --dry-run`.
-4. Re-verify the downloaded artifact SHA-256 digest in the `publish` job and upload `hammer.js`, `hammer.mjs`, `hammer.node.mjs`, `hammer.min.js`, `hammer.min.js.map`, `hammer.min.mjs`, and `hammer.min.mjs.map` directly to the GitHub Release as downloadable assets.
-5. Publish `hammerjs@X.Y.Z` to npm with `--provenance` via OIDC Trusted Publishing (`latest`, or `next` for prereleases).
+2. Run `npm ci --ignore-scripts`, `npm audit --audit-level=moderate`, install Playwright browsers (`npx --no-install playwright`), set `SOURCE_DATE_EPOCH` from the tagged commit timestamp, and run `npm run build` (including ESLint, `tsc --noEmit`, and `publint`) across Chromium, Firefox, and WebKit.
+3. Verify `hammer.js`, `hammer.mjs`, `hammer.node.mjs`, `hammer.min.js`, `hammer.min.js.map`, `hammer.min.mjs`, `hammer.min.mjs.map`, exact version banners, embedded `Hammer.VERSION`, pack `hammerjs-X.Y.Z.tgz`, and record the combined SHA-256 digest.
+4. Check out the exact commit SHA (`github.sha`) in `publish`, re-verify the downloaded dist + tarball SHA-256 digest, and upload the 7 dist files directly to the GitHub Release as downloadable assets.
+5. Publish the verified `hammerjs-X.Y.Z.tgz` tarball to npm with `--provenance --ignore-scripts` via OIDC Trusted Publishing (`latest`, or `next` for prereleases).
 
-Confirm the live release after the workflow finishes:
+Confirm the live release after the workflow finishes (and after promoting a prerelease line to a final `latest` release, clean up or advance the `next` dist-tag):
 
 ```bash
 npm view hammerjs version dist-tags dist.tarball
+# After publishing a final release following RCs:
+npm dist-tag rm hammerjs next   # or: npm dist-tag add hammerjs@X.Y.Z next
 ```
 
 ---
@@ -92,8 +94,8 @@ If you ever need to publish manually from a local machine (with npm 2FA):
 
 ```bash
 npm run build
-npm publish --dry-run
-npm publish # or: npm publish --tag next
+npm publish --dry-run --ignore-scripts
+npm publish --ignore-scripts # or: npm publish --ignore-scripts --tag next
 ```
 
 ---

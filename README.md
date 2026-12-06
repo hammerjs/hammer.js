@@ -61,7 +61,9 @@ mc.on('tap', (ev) => {
 
 ## Building & Testing
 
-Requires **Node.js >= 22**.
+Requires **Node.js >= 22.13** (Node 24 LTS recommended; runtime consumers support Node `>= 14.13.0`).
+
+> **Module resolution note:** In Node.js, `import 'hammerjs'` resolves to `hammer.node.mjs` (wrapping `hammer.js`) so mixed `require()` and `import` share one `Hammer` constructor. In browser bundlers, `import` resolves to standalone `hammer.mjs` and `require` resolves to `hammer.js`; avoid mixing both in the same browser bundle (or alias `hammerjs` to a single entry) to prevent duplicating the bundle.
 
 ```bash
 npm ci --ignore-scripts
@@ -83,7 +85,7 @@ Read the [contributing guidelines](./CONTRIBUTING.md) before opening an issue or
 For pull requests:
 
 - Use [Angular-style commit messages](https://github.com/angular/angular.js/blob/v1.4.8/CONTRIBUTING.md#commit)
-- Make changes in `src/` and `tests/` (do not commit rebuilt `hammer.js` / `hammer.min.js` bundles)
+- Make changes in `src/` and `tests/` (do not commit rebuilt `hammer.js`, `hammer.mjs`, `hammer.node.mjs`, `hammer.min.js`, `hammer.min.mjs`, or `.map` artifacts)
 - Add or update unit tests for any bug fix or behavior change
 - Run `npm test` to verify linting and all unit tests pass
 

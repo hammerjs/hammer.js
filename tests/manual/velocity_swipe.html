@@ -181,8 +181,9 @@
             }
 
             function drawGraph() {
-                var w = graph.getBoundingClientRect().width;
-                var hh = graph.getBoundingClientRect().height;
+                var rect = graph.getBoundingClientRect();
+                var w = rect.width;
+                var hh = rect.height;
                 gCtx.clearRect(0, 0, w, hh);
                 var mid = hh / 2;
                 var range = Math.max(2.5, peakVel * 1.15);
@@ -263,15 +264,13 @@
                         maxAbsX = Math.abs(ev.deltaX);
                         maxSignX = Math.sign(ev.deltaX);
                     }
-                    if (src && typeof src.getCoalescedEvents === 'function') {
-                        var ce = src.getCoalescedEvents();
-                        if (ce && ce.length) {
-                            coalTotal += ce.length;
-                            for (var i = 0; i < ce.length; i++) {
-                                coalPts.push({ x: ce[i].clientX, y: ce[i].clientY });
-                                if (ce[i].timeStamp > 0) {
-                                    moveTsList.push(ce[i].timeStamp);
-                                }
+                    var ce = (src && typeof src.getCoalescedEvents === 'function') ? src.getCoalescedEvents() : null;
+                    if (ce && ce.length) {
+                        coalTotal += ce.length;
+                        for (var i = 0; i < ce.length; i++) {
+                            coalPts.push({ x: ce[i].clientX, y: ce[i].clientY });
+                            if (ce[i].timeStamp > 0) {
+                                moveTsList.push(ce[i].timeStamp);
                             }
                         }
                     } else {

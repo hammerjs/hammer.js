@@ -129,6 +129,13 @@ describe('Nightly workflow check-changes gate (ios.yml & fuzz.yml)', () => {
                 compareResponse: { status: 'diverged', files: [{ filename: 'README.md' }] },
             }).shouldRun).toBe('true');
 
+            expect(runGate(script, wf, 'schedule', 'dddd445', {
+                runsResponse: { workflow_runs: [{ head_sha: 'aaaa111' }] },
+                compareResponse: { status: 'behind', files: [] },
+            }).shouldRun).toBe('true');
+
+            expect(script).toContain('&event=schedule&status=success&per_page=1');
+
             expect(runGate(script, wf, 'schedule', 'eeee555', {
                 runsResponse: { workflow_runs: [{ head_sha: 'aaaa111' }] },
                 compareResponse: {

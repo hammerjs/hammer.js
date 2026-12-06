@@ -86,6 +86,7 @@ describe('Package metadata, dist artifacts, and UMD/SSR sandboxes', () => {
         expect(pkg.unpkg).toBe('hammer.min.js');
         expect(pkg.sideEffects).toBe(true);
         expect(pkg.type).toBe('commonjs');
+        expect(pkg.engines).toEqual({ node: '>=14.13.0' });
         expect(pkg.repository.url).toBe('git+https://github.com/hammerjs/hammer.js.git');
         expect(pkg.exports).toEqual({
             '.': {
@@ -106,6 +107,7 @@ describe('Package metadata, dist artifacts, and UMD/SSR sandboxes', () => {
             './hammer.min.js.map': './hammer.min.js.map',
             './hammer.min.mjs': './hammer.min.mjs',
             './hammer.min.mjs.map': './hammer.min.mjs.map',
+            './LICENSE.md': './LICENSE.md',
             './package.json': './package.json',
             './src/*': './src/*',
         });
@@ -122,24 +124,28 @@ describe('Package metadata, dist artifacts, and UMD/SSR sandboxes', () => {
         ]);
     });
 
-    it('emits versioned license banners, replaced VERSION, and valid sourcemaps', () => {
+    it('emits versioned license banners, replaced VERSION, trailing newlines, and valid sourcemaps', () => {
         expect(builtCode.startsWith(`/*! Hammer.JS - v${pkg.version} - `)).toBe(true);
         expect(esmCode.startsWith(`/*! Hammer.JS - v${pkg.version} - `)).toBe(true);
         expect(nodeEsmCode.startsWith(`/*! Hammer.JS - v${pkg.version} - `)).toBe(true);
         expect(minCode.startsWith(`/*! Hammer.JS - v${pkg.version} - `)).toBe(true);
         expect(minEsmCode.startsWith(`/*! Hammer.JS - v${pkg.version} - `)).toBe(true);
+        expect(minCode.endsWith('\n')).toBe(true);
+        expect(minEsmCode.endsWith('\n')).toBe(true);
         expect(builtCode).toContain(`Hammer.VERSION = '${pkg.version}';`);
         expect(esmCode).toContain(`Hammer.VERSION = '${pkg.version}';`);
         expect(builtCode).not.toContain('{{PKG_VERSION}}');
         expect(esmCode).not.toContain('{{PKG_VERSION}}');
-        expect(minCode).toContain('//# sourceMappingURL=hammer.min.js.map');
-        expect(minEsmCode).toContain('//# sourceMappingURL=hammer.min.mjs.map');
+        expect(minCode).toContain('//# sourceMappingURL=hammer.min.js.map\n');
+        expect(minEsmCode).toContain('//# sourceMappingURL=hammer.min.mjs.map\n');
 
         for (const [mapFile, outFile, srcFile] of [
             ['hammer.min.js.map', 'hammer.min.js', 'hammer.js'],
             ['hammer.min.mjs.map', 'hammer.min.mjs', 'hammer.mjs'],
         ]) {
-            const map = JSON.parse(readFileSync(path.join(rootDir, mapFile), 'utf8'));
+            const rawMap = readFileSync(path.join(rootDir, mapFile), 'utf8');
+            expect(rawMap.endsWith('\n'), `${mapFile} ends with newline`).toBe(true);
+            const map = JSON.parse(rawMap);
             expect(map.version).toBe(3);
             expect(map.file).toBe(outFile);
             expect(map.sources).toEqual([srcFile]);
@@ -164,7 +170,7 @@ describe('Package metadata, dist artifacts, and UMD/SSR sandboxes', () => {
             process.env.SOURCE_DATE_EPOCH = '1704067200';
             expect(formatBanner(pkg)).toContain(`/*! Hammer.JS - v${pkg.version} - 2024-01-01`);
 
-            for (const bad of ['abc', '-1', '12.34', '99999999999999999999']) {
+            for (const bad of ['abc', '-1', '12.34', '   ', '99999999999999999999']) {
                 process.env.SOURCE_DATE_EPOCH = bad;
                 expect(() => formatBanner(pkg), `SOURCE_DATE_EPOCH=${bad}`).toThrow(/Invalid SOURCE_DATE_EPOCH/);
             }
@@ -189,6 +195,10 @@ describe('Package metadata, dist artifacts, and UMD/SSR sandboxes', () => {
             expect(typeof esmMod.Pan).toBe('function');
             expect(typeof esmMod.QuickScale).toBe('function');
 
+            // Exact bidirectional key equality (catches both missing and extra undefined named exports)
+            expect(Object.keys(esmMod).sort(), `${rel}: exact named export set`).toEqual(
+                ['default', ...Object.keys(Hammer)].sort(),
+            );
             for (const key of Object.keys(Hammer)) {
                 expect(esmMod[key], `${rel}: named export ${key} matches Hammer.${key}`).toBe(Hammer[key]);
             }
@@ -215,11 +225,17 @@ describe('Package metadata, dist artifacts, and UMD/SSR sandboxes', () => {
                     '-e',
                     [
                         ...snippet,
-                        'const directCjs = createRequire(import.meta.url)("./hammer.js");',
+                        'const req = createRequire(import.meta.url);',
+                        'const directCjs = req("./hammer.js");',
+                        'if (cjs !== directCjs || cjs !== req("hammerjs/hammer")) throw new Error("CJS self-ref mismatch");',
+                        'if (typeof req("hammerjs/hammer.min") !== "function") throw new Error("hammer.min subpath invalid");',
+                        'if (!req.resolve("hammerjs/LICENSE.md").endsWith("LICENSE.md")) throw new Error("LICENSE.md subpath invalid");',
+                        'const nodeEsm = await import("hammerjs/hammer.node.mjs");',
                         'const standalone = await import("hammerjs/hammer.mjs");',
                         'const minEsm = await import("hammerjs/hammer.min.mjs");',
-                        'if (cjs !== directCjs) throw new Error("CJS self-ref mismatch");',
-                        'if (cjs !== esm.default) throw new Error("CJS/ESM default mismatch");',
+                        'if (cjs !== esm.default || cjs !== nodeEsm.default) throw new Error("CJS/ESM default mismatch");',
+                        'const expected = ["default", ...Object.keys(cjs)].sort().join(",");',
+                        'if (Object.keys(esm).sort().join(",") !== expected) throw new Error("Named export key set mismatch");',
                         'for (const k of Object.keys(cjs)) {',
                         '  if (esm[k] !== cjs[k]) throw new Error("Named export mismatch: " + k);',
                         '}',
@@ -268,11 +284,25 @@ describe('Package metadata, dist artifacts, and UMD/SSR sandboxes', () => {
         expect(() => runInSandbox(minCode)).not.toThrow();
     });
 
-    it('exposes Hammer on self in Web Worker environments without window', () => {
-        const workerSelf = {};
-        runInSandbox(builtCode, { self: workerSelf });
-        expect(typeof workerSelf.Hammer).toBe('function');
-        expect(workerSelf.Hammer.VERSION).toBe(pkg.version);
+    it('exposes Hammer on self in Web Worker environments without window (UMD and ESM)', () => {
+        for (const code of [builtCode, minCode]) {
+            const workerSelf = {};
+            runInSandbox(code, { self: workerSelf });
+            expect(typeof workerSelf.Hammer).toBe('function');
+            expect(workerSelf.Hammer.VERSION).toBe(pkg.version);
+        }
+        for (const rel of ['./hammer.mjs', './hammer.min.mjs']) {
+            const out = execFileSync(
+                process.execPath,
+                [
+                    '--input-type=module',
+                    '-e',
+                    `globalThis.self = {}; const m = await import(${JSON.stringify(rel)}); if (globalThis.self.Hammer !== m.default) throw new Error('missing self.Hammer');`,
+                ],
+                { cwd: rootDir, encoding: 'utf8' },
+            );
+            expect(out).toBe('');
+        }
     });
 
     it('supports AMD-only loaders and prefers CommonJS when both CJS and AMD exist', () => {
@@ -303,6 +333,7 @@ describe('Package metadata, dist artifacts, and UMD/SSR sandboxes', () => {
         expect(paths).toContain('hammer.min.js.map');
         expect(paths).toContain('hammer.min.mjs');
         expect(paths).toContain('hammer.min.mjs.map');
+        expect(paths).toContain('LICENSE.md');
         expect(paths).toContain('src/hammer.js');
         expect(paths.some((p) => p.startsWith('tests/') || p.startsWith('scripts/'))).toBe(false);
     });
@@ -315,35 +346,37 @@ describe('Package metadata, dist artifacts, and UMD/SSR sandboxes', () => {
         expect(lock.packages[''].engines).toEqual(pkg.engines);
     });
 
-    it('preserves unmangled 2.x properties (_super, _timer, domHandler, handlers, requireFail, _minPointers) in hammer.min.js', () => {
-        const H = assertCjsExports(minCode);
-        const noop = () => {};
-        const el = {
-            style: { getPropertyValue: () => '', getPropertyPriority: () => '', setProperty: noop, removeProperty: noop },
-            addEventListener: noop,
-            removeEventListener: noop,
-        };
-        const mc = new H.Manager(el, { inputClass: H.MouseInput });
-        const tap = new H.Tap();
-        const press = new H.Press();
-        mc.add([tap, press]);
+    it('preserves unmangled 2.x properties (_super, _timer, domHandler, handlers, requireFail, _minPointers) in hammer.min.js and hammer.min.mjs', async () => {
+        const minEsmMod = await import(new URL('../../hammer.min.mjs', import.meta.url).href);
+        for (const H of [assertCjsExports(minCode), minEsmMod.default]) {
+            const noop = () => {};
+            const el = {
+                style: { getPropertyValue: () => '', getPropertyPriority: () => '', setProperty: noop, removeProperty: noop },
+                addEventListener: noop,
+                removeEventListener: noop,
+            };
+            const mc = new H.Manager(el, { inputClass: H.MouseInput });
+            const tap = new H.Tap();
+            const press = new H.Press();
+            mc.add([tap, press]);
 
-        expect(typeof mc.input.domHandler).toBe('function');
-        expect(typeof mc.handlers).toBe('object');
-        expect(typeof mc.oldCssProps).toBe('object');
-        expect(typeof mc.touchAction.appliedNative).toBe('boolean');
-        expect(typeof tap.id).toBe('number');
-        expect(Array.isArray(tap.requireFail)).toBe(true);
-        expect(typeof tap.simultaneous).toBe('object');
-        expect(press._timer).toBeNull();
-        expect(H.Pan.prototype._super).toBe(H.AttrRecognizer.prototype);
-        expect(typeof H.AttrRecognizer.prototype._minPointers).toBe('number');
-        expect(H.defaults.preset[3][0]).toBe(H.Pan);
-        expect(H.defaults.preset[7][0]).toBe(H.QuickScale);
-        mc.destroy();
+            expect(typeof mc.input.domHandler).toBe('function');
+            expect(typeof mc.handlers).toBe('object');
+            expect(typeof mc.oldCssProps).toBe('object');
+            expect(typeof mc.touchAction.appliedNative).toBe('boolean');
+            expect(typeof tap.id).toBe('number');
+            expect(Array.isArray(tap.requireFail)).toBe(true);
+            expect(typeof tap.simultaneous).toBe('object');
+            expect(press._timer).toBeNull();
+            expect(H.Pan.prototype._super).toBe(H.AttrRecognizer.prototype);
+            expect(typeof H.AttrRecognizer.prototype._minPointers).toBe('number');
+            expect(H.defaults.preset[3][0]).toBe(H.Pan);
+            expect(H.defaults.preset[7][0]).toBe(H.QuickScale);
+            mc.destroy();
+        }
     });
 
-    it('loads safely with frozen window, null window/document, and missing navigator', () => {
+    it('loads safely with frozen window, null window/document, and missing navigator (UMD and ESM)', () => {
         for (const code of [builtCode, minCode]) {
             const frozenWin = Object.freeze({});
             assertCjsExports(code, { window: frozenWin, document: null });
@@ -352,6 +385,18 @@ describe('Package metadata, dist artifacts, and UMD/SSR sandboxes', () => {
             touchWin.window = touchWin;
             runInSandbox(code, { window: touchWin, document: {} });
             expect(touchWin.Hammer.VERSION).toBe(pkg.version);
+        }
+        for (const rel of ['./hammer.mjs', './hammer.min.mjs']) {
+            const out = execFileSync(
+                process.execPath,
+                [
+                    '--input-type=module',
+                    '-e',
+                    `globalThis.window = Object.freeze({}); globalThis.document = null; const m = await import(${JSON.stringify(rel)}); if (typeof m.default !== 'function' || m.VERSION !== ${JSON.stringify(pkg.version)}) throw new Error('frozen ESM load failed');`,
+                ],
+                { cwd: rootDir, encoding: 'utf8' },
+            );
+            expect(out).toBe('');
         }
     });
 });

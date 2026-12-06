@@ -1,5 +1,33 @@
 # Changelog
 
+### Unreleased (2.1.0)
+
+> **Consolidated migration notes (`2.0.x` → `2.1.0`):**
+> - All existing `2.x` instance/session property names are preserved unmangled in `hammer.js`, `hammer.min.js`, `hammer.mjs`, and `hammer.min.mjs`.
+> - Default computed `touch-action` for single-axis `Pan`/`Swipe` (including `new Hammer(el)`) changed from `pan-y`/`pan-x` to `pan-y pinch-zoom`/`pan-x pinch-zoom` when supported natively; `TapRecognizer.getTouchAction()` now returns `['none']` when `options.pointers > 1` (was `['manipulation']`).
+> - `Hammer.QuickScale` (`enable: false`) is appended at `Hammer.defaults.preset[7]` (preserving `2.0.x` indices `0..6`); `preset[3]` (`Pan`) and `preset[6]` (`Press`) now include `'quickscale'` in their `requireFailure` tuple slot.
+> - `session.curRecognizer` has been replaced by pairwise blocking (`isBlockingRecognizer()` / `isBlocked()`); internal `session.firstInput` → `session.startTime` and `session.lastInterval` → `session.velocitySamples`.
+> - `Recognizer.requireFailure()` is strictly one-way (directed), and `Recognizer.dropRecognizeWith()` is symmetric (removes the link from both recognizers).
+> - Velocity tracking uses recency-weighted 1st-order least-squares (`LSQ1`) with `PointerEvent.getCoalescedEvents()` sub-frame sampling; `SwipeRecognizer` defaults are `threshold: 30`, `maxVelocity: 80`, supports `pointers: 0`, and sets `input.direction = input.offsetDirection` on emit.
+> - `getCenter()` returns sub-pixel floats instead of `Math.round()` integers; `Manager.on()` deduplicates identical `(event, handler)` pairs; `TapRecognizer.pTime` initializes/resets to `null` (was `false`).
+> - `Manager.oldCssProps` entries and `TouchAction.oldTouchAction` store `[value, priority]` tuples (preserving `!important`).
+> - `Hammer.on` / `Hammer.off` accept an optional 4th `options` parameter (e.g., `{ passive: true }`); `Hammer.bindFn` delegates directly to ES5 `Function.prototype.bind`; `deprecate()` no longer extracts stack traces.
+> - Coordinate `@types/hammerjs` `2.1` definitions: named ESM exports (`import { Manager, Pan, Tap } from 'hammerjs'`), `QuickScale` / `QuickScaleOptions`, `STATE_PENDING`, `pointerTypes`, `maxVelocity`, `recognizers: false`, `cssProps: false`, broadened `EventTarget` constructor element type, optional 4th `options` arg on `Hammer.on`/`Hammer.off`, `TouchAction.destroy()`, `Input.reset()`, and `Recognizer.reset(keepPrimed)`.
+
+##### Core Runtime & SemVer Fixes
+- **Critical — `Input.domHandler` lifecycle guard:** Check `manager.element` before and after invoking `options.enable()` (restoring `v2.0.9` `#1342`/`#1016` safety) so destroying a manager inside `enable()` or invoking a retained `domHandler` post-`destroy()` never throws (`getRootNode` on `null`) or permanently leaks `window`/`document` listeners
+- **Critical — `Hammer.inherit()` recursion fix:** Replace `this._super.*` calls in `Pan`, `Swipe`, `Pinch`, `Rotate`, and `QuickScale` with explicit base prototype calls (`AttrRecognizer.prototype.*` / `Recognizer.prototype.emit`) so `2.x` subclasses built with `Hammer.inherit()` no longer hit `RangeError: Maximum call stack size exceeded`
+- **Touch-action & non-native scroll safety:** Clear stale `session.prevented` on `isFinal` and `stop(true)` so `PointerEventInput`'s `_touchFallback` does not block native touch scrolling after a gesture finishes; rebind touch listeners without wiping `targetIds` when `QuickScale` arms Tap 2 after an early `_primeTimer` on `document`/`window`; flush deferred `_pendingTouchSync` downgrades immediately on mid-session disable/reset; guard `syncTouchListeners()` post-`destroy()` and re-read `manager.element` after `this.compute()` in `TouchAction.set()`
+- **Null-prototype maps & DOM clobbering:** Keep `TouchInput.targetIds` as `Object.create(null)` on single- and multi-touch starts (and align `visited` / `simultaneous` to null-prototype maps); cache native `Node.prototype.getRootNode`, `HTMLElement.prototype.style`, and `Document.prototype.visibilityState` getters via `getElementStyle()` and guard `typeof CSS.supports === 'function'` against `<form>`/`document` clobbering
+- **Re-entrancy & edge cases:** Reset `order[i]` in `Manager.recognize()` `finally` when `enable()` throws on `isFinal` with an active state or timer (`Press`/`QuickScale`); restore `Recognizer.set()` accepting `undefined`/`null` (`v2.0.10` SemVer); guard `Tap.emit()` against null `_input`, `Manager.destroy()` during construction, `QuickScale` `interval <= 0` priming flash, `TouchMouseInput` aborted-cancel cleanup & backward NTP clock jumps, `tryEmit()` live `_requiredBy` / `canContinueEmit()` checks between sibling cancels, and cross-manager `STATE_PENDING` `Tap` deferral
+
+##### Build, Packaging, CI/CD & Testing
+- Extract ESM named-export keys directly from built `hammer.js` in a `vm` sandbox (guaranteeing exact runtime parity), append trailing newlines to minified bundles and sourcemaps, and resolve symlinks in `scripts/build.mjs`
+- Export `./LICENSE.md` in `package.json`, bump `engines.node` to `>=14.13.0` (matching `"./src/*"` subpath patterns), prepend `npm run dist` to `test:node`, and sync `package-lock.json`
+- Harden `release.yml` with commit-timestamp `SOURCE_DATE_EPOCH`, trailing ` - ` delimiter on banner greps, strict semver/branch regexes, full tarball `.tgz` SHA-256 verification across jobs, `ref: ${{ github.sha }}` in `publish`, and prerelease-safe npm version parsing; filter `fuzz.yml`/`ios.yml` `check-changes` to `event=schedule` and `status !== "ahead"`, bind Appium to `127.0.0.1`, pin exact action version comments, and use `npx --no-install playwright`
+- Remove hardcoded `host: true` from `vitest.config.mjs` (`test:manual` already passes `--host`), restrict `/api/manual-info` to `GET`/`HEAD`, trim whitespace-only `FUZZ_SEED`, wrap E2E bundle loads inside `try`/`finally`, batch `realTapDouble` into a single Playwright command, assert `harness.browserErrors` across all iOS tests, fix `simulator.html` (`doubleTap` `pos2`, unsupported `mouse` option, viewport overlay coords) and `velocity_swipe.html` empty `getCoalescedEvents()` Hz sampling, and add regression tests for all fixes
+- **Built bundles:** `hammer.js` `149.74 kB` → **`hammer.min.js` `37.09 kB` (`12.71 kB` gzip, `11.50 kB` brotli)**; `hammer.mjs` `151.67 kB` → **`hammer.min.mjs` `38.44 kB` (`13.12 kB` gzip, `11.77 kB` brotli)**; `hammer.node.mjs` `2.32 kB` — all with unmangled `2.x` property names
+
 ### 2.1.0-rc.6, 2026-12-05
 
 > **Migration notes (`2.0.x` → `2.1.0`):**
@@ -11,7 +39,7 @@
 > - Coordinate `@types/hammerjs` `2.1` definitions (`QuickScale`, `STATE_PENDING`, `pointerTypes`, `maxVelocity`, `recognizers: false`) when publishing `2.1.0` final.
 
 ##### SemVer Compatibility Restored
-- Revert the 29 `_`-prefixed internal property renames and disable UglifyJS `mangle.properties` introduced in `2.1.0-rc.5`, restoring `domHandler`, `handlers`, `oldCssProps`, `id`, `simultaneous`, `requireFail`, `pTime`, `pCenter`, `count`, `store`, `pressed`, `lastEv`, `targetIds`, `started`, `lastTouches`, `appliedNative`, `oldTouchAction`, `session.prevInput`, `firstMultiple`, `offsetDelta`, `prevDelta`, `stopped`, `prevented`, `startTime`, and `velocitySamples` (`7f02714`)
+- Revert the 29 `_`-prefixed internal property renames and disable UglifyJS `mangle.properties` introduced in `2.1.0-rc.5`, restoring `domHandler`, `handlers`, `oldCssProps`, `id`, `simultaneous`, `requireFail`, `pTime`, `pCenter`, `count`, `store`, `pressed`, `lastEv`, `targetIds`, `started`, `lastTouches`, `appliedNative`, `oldTouchAction`, `session.prevInput`, `firstMultiple`, `offsetDelta`, `prevDelta`, `stopped`, `prevented`, `startTime`, `velocitySamples`, `baseScale`, `baseRotation`, `startDist`, and `startAngle` (`7f02714`)
 - Move `[QuickScaleRecognizer, { enable: false }]` from `Hammer.defaults.preset[2]` to index `7` so `2.0.x` preset indices `0..6` remain unchanged
 
 ##### Security & Runtime Hardening
