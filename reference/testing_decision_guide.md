@@ -110,6 +110,22 @@ flowchart TD
 - [ ] **T40** *(Tier 4 macOS/Windows)*: Trackpad pinch on Safari 15+ does **not** double-zoom (`GestureEvent` + `wheel(ctrlKey: true)`, `W45`), and Gecko `wheel` reads `deltaMode` before `deltaY` (`W48`).
 - [ ] **T41** *(Tier 1 + Tier 2)*: **Fuzz / Property-Based Tests (`fast-check`)**: random interleaved `pointerdown`/`pointermove`/`pointerup`/`pointercancel`/`blur`/`visibilitychange`/`dragstart` streams with arbitrary `pointerId`s, duplicate timestamps, `NaN` coords, and mid-stream `destroy()` **never** throw, leave leaked active pointers, emit `move` before `start`, or emit `end` + `cancel` for the same gesture!
 
+### F. INP/Performance, DOM Boundaries, WebViews, Transforms, Frameworks & ML
+- [ ] **T42** *(Tier 2 Chromium)*: Custom drag (`pointerdown` → `pointermove` × 120 → `pointerup`) triggers **zero forced synchronous layouts** (`forcedStyleAndLayoutDuration === 0` in LoAF) and stays within the `8.33 ms` 120 Hz frame budget (`W66`).
+- [ ] **T43** *(Tier 1 + Tier 2)*: Shadow DOM (`open` & `closed` + `<slot>`): synchronously captured `composedPath()[0]` remains intact in async `Tap`/`Press` timers (`W68`), and `pointerenter`/`pointerleave` crossing a ShadowRoot does not corrupt hover/active state (`W69`).
+- [ ] **T44** *(Tier 2 Playwright)*: Dragging across a **cross-origin `<iframe>` (OOPIF)** with `setPointerCapture` (or `pointer-events: none` shield) never stalls `pointermove` or drops `pointerup` (`W70`).
+- [ ] **T45** *(Tier 2 Firefox)*: Detached-element `lostpointercapture` preserves last valid coordinates rather than jumping to `(0, 0)` (`W71`).
+- [ ] **T46** *(Tier 2 Chrome/FF/WebKit)*: Dragging a slider inside a `popover="auto"` and releasing outside does **not** trigger unintended light-dismiss (`W72`).
+- [ ] **T47** *(Tier 2 + Tier 4 iOS)*: `draggable="false"` + `-webkit-user-drag: none` + `dragstart` failsafe prevent `UIDragInteraction` / HTML5 DnD from leaving stuck pointers (`W73`).
+- [ ] **T48** *(Tier 2 Chrome/FF/WebKit)*: Inside a `zoom: 2` container, local coordinates divide `offsetX`/`offsetY` by `el.currentCSSZoom` so visual center maps to `0.5 × el.clientWidth` (`W80`).
+- [ ] **T49** *(Tier 1)*: 3D `perspective(600px) rotateY(45deg)` and singular `scaleZ(0)` unprojection via $3 \times 3$ planar homography matches exact local coordinates within `1e-9 px` (`W81`).
+- [ ] **T50** *(Tier 2 WebKit)*: `<svg>` nested inside `<div style="transform: scale(2)">` maps pointer coordinates accurately despite WebKit `Bug 209220` (`W82`).
+- [ ] **T51** *(Tier 1 + Tier 2)*: Nested gesture managers (carousel inside drawer inside pinch canvas) hand off cleanly at scroll boundaries and escalate `1 → 2` fingers without `stopPropagation()` breaking ancestor leak recovery ([Ch. 29 §30.2](../part_1_foundations/29_css_transforms_coordinate_geometry_and_pointer_lock.md)).
+- [ ] **T52** *(Tier 2 Headed Desktop)*: Active `document.pointerLockElement` skips `setPointerCapture()` without throwing `InvalidStateError` (`W84`); mid-gesture 90° orientation rotation clears velocity buffers cleanly.
+- [ ] **T53** *(Tier 1 + Tier 2)*: Framework mount → unmount → remount (**React StrictMode** double-invocation) leaves zero duplicate listeners and restores original inline styles cleanly (`W85`); Angular `pointermove` executes outside change detection (`W86`).
+- [ ] **T54** *(Tier 4 Mobile/WebView)*: Verify target behaviors inside real iOS `WKWebView`, Android `WebView` (`ViewPager` parent), Partial CCT, Social IAB sheet, and (for desktop apps) Electron `app-region: drag` & Tauri Linux `WebKitGTK` (`W75`–`W79`).
+- [ ] **T55** *(Tier 1)*: **View Transitions & ML Determinism**: `hasUAVisualTransition === true` skips custom `startViewTransition()` (`W88`); any probabilistic/ML classifier passes bit-exact golden-corpus trace replay with `< 0.5 ms` p99 frame inference latency ([Ch. 30 §31.4](../part_6_toolkits_and_domains/30_web_frameworks_animations_and_ml_gestures.md)).
+
 ---
 
 **Navigation:** [← Workarounds Index](./browser_quirks_and_workarounds.md) | [Master Index](../README.md) | [Errata & Engine Bugs →](./errata_and_live_engine_bugs.md)

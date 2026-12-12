@@ -7960,4 +7960,4 @@ Run every user-facing gesture release against these **11 core environments/scena
 
 ---
 
-**Navigation:** [← Ch. 24: WPT/Interop, Automation Protocols, Security & Ecosystem](24_wpt_interop_testing_security_ecosystem.md) | [Master Index](../README.md) | [Ch. A: Hammer.js Evolution (v2.0 → v2.1 → v3.0) & Codebase Audit →](../appendices/appendix_a_hammerjs_v2_v3_comparison.md)
+**Navigation:** [← Ch. 24: WPT/Interop, Automation Protocols, Security & Ecosystem](24_wpt_interop_testing_security_ecosystem.md) | [Master Index](../README.md) | [Ch. 26: Event Timing API, INP, Frame Scheduling & Zero-Jank Performance →](../part_4_browser_engine_internals/26_event_timing_inp_scheduling_and_perf.md)

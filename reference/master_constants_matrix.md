@@ -21,6 +21,7 @@ A unified, source-verified side-by-side lookup of timings, spatial slops, veloci
 9. [Touch Target Size, Ergonomics & Human Timing Floors](#9-touch-target-size-ergonomics--human-timing-floors)
 10. [Hardware Certification & Physical Sensing Ceilings](#10-hardware-certification--physical-sensing-ceilings)
 11. [Cross-Engine UA Stylesheet Defaults](#11-cross-engine-ua-stylesheet-defaults)
+12. [Event Timing / INP, LoAF, Pointer Lock, WebViews & OS ML Thresholds](#12-event-timing--inp-loaf-pointer-lock-webviews--os-ml-thresholds)
 
 ---
 
@@ -233,6 +234,23 @@ Verified directly against `chromium/chromium@3146de2`, `WebKit/WebKit@61a42e4`, 
 | `-webkit-tap-highlight-color` | Default `0x2e000000` (`rgba(0,0,0,0.18)`) in C++ | `3` iOS rules; default `rgba(0,0,0,0.4)` (`alpha 102`) in `RenderTheme` | Not supported |
 | `-webkit-user-drag` | `0` rules (`draggable="true"` injects `-webkit-user-drag: element` + `user-select: none`!) | — | Not supported |
 | `-webkit-touch-callout` | Not supported | `0` rules in `html.css` (defaults to `default`) | Not supported |
+
+---
+
+## 12. Event Timing / INP, LoAF, Pointer Lock, WebViews & OS ML Thresholds
+
+| Mechanism / System | Exact Constant / Threshold | Notes | Source |
+|---|---|---|---|
+| **Event Timing API (`durationThreshold`)** | Default `104 ms`, min `16 ms`, `8 ms` rounding granularity | Baseline Newly Available **Dec 12, 2025** (Chrome 96+, FF 144+, Safari/iOS 26.2+) | [Ch. 26](../part_4_browser_engine_internals/26_event_timing_inp_scheduling_and_perf.md) |
+| **INP Core Web Vital Thresholds** | Good `≤ 200 ms` · Needs Improvement `200–500 ms` · Poor `> 500 ms` | 98th percentile (worst up to 50 interactions, drop 1 worst per 50); custom JS drags count! | [Ch. 26](../part_4_browser_engine_internals/26_event_timing_inp_scheduling_and_perf.md) |
+| **Long Animation Frames (LoAF)** | Frame `≥ 50 ms` · Script `≥ 5 ms` · Buffer `200` entries | Chrome 123+; attributes `forcedStyleAndLayoutDuration` & `firstUIEventTimestamp` | [Ch. 26](../part_4_browser_engine_internals/26_event_timing_inp_scheduling_and_perf.md) |
+| **Frame Budgets (60 / 120 / 240 Hz)** | `16.67 ms` · `8.33 ms` · `4.17 ms` | Target JS gesture hot-path budget `< 0.5–1.5 ms` | [Ch. 26](../part_4_browser_engine_internals/26_event_timing_inp_scheduling_and_perf.md), [Ch. 30](../part_6_toolkits_and_domains/30_web_frameworks_animations_and_ml_gestures.md) |
+| **Chromium Pointer Lock Escape Cooldown** | **`1,250 ms`** (`kUserEscapeCooldown`) + **`10` locks / `2 s`** Blink rate limit | Physical Escape only (`SecurityError`); bypassed by `document.exitPointerLock()` or fullscreen | [Ch. 29](../part_1_foundations/29_css_transforms_coordinate_geometry_and_pointer_lock.md) |
+| **Android Partial CCT Vertical Slope** | `MIN_VERTICAL_SCROLL_SLOPE = 2.0f` (`63.4°`) | Sheet drag vs. web content handoff (`ContentGestureListener.java`) | [Ch. 28](../part_5_browser_quirks_and_trackpads/28_webview_hybrid_containers_and_inapp_browsers.md) |
+| **Capacitor Android WebView Safe-Area Fix** | `WEBVIEW_VERSION_WITH_SAFE_AREA_FIX = 140` | Android WebView `< 140` safe-area bug (`crbug/40699457`) | [Ch. 28](../part_5_browser_quirks_and_trackpads/28_webview_hybrid_containers_and_inapp_browsers.md) |
+| **Chromium/Android Neural Palm MLP** | Alpha `173→117→115→59→1` (thresh `0.90271`); Beta `325→20→1` (thresh `4.465`) | `NeuralStylusPalmDetectionFilter` (`tf.native`, 5 per-sample features + 3 summaries + 4 neighbors) | [Ch. 30](../part_6_toolkits_and_domains/30_web_frameworks_animations_and_ml_gestures.md) |
+| **Android `EdgeBackGestureHandler` TFLite** | 5-feature input `[displayWidth, distanceFromEdge, location, appVocabId, y]` | Dual-zone gating via `mMLEnableWidth` | [Ch. 30](../part_6_toolkits_and_domains/30_web_frameworks_animations_and_ml_gestures.md) |
+| ***PredicTaps* Double-Tap Early Prediction** | Single-tap wait cut to `12 ms` (laptop) / **`17.6 ms` (smartphone)** | L1 logistic regression + asymmetric `PAT` (MobileHCI 2023) | [Ch. 30](../part_6_toolkits_and_domains/30_web_frameworks_animations_and_ml_gestures.md) |
 
 ---
 

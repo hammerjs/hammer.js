@@ -506,4 +506,4 @@ Iterates all recognizers where `isEnabled(recognizer.options.enable, recognizer)
 
 ---
 
-**Navigation:** [← Ch. 25: Reference TypeScript Gesture Engine, Recipes, CSS & 50 Anti-Patterns](../part_7_testing_security_and_cookbook/25_reference_engine_cookbook_antipatterns.md) | [Master Index](../README.md) | *(End of book)*
+**Navigation:** [← Ch. 30: Frontend Frameworks, Gesture Animations & ML Recognition](../part_6_toolkits_and_domains/30_web_frameworks_animations_and_ml_gestures.md) | [Master Index](../README.md) | *(End of book)*

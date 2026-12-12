@@ -32,10 +32,15 @@ One of the largest sources of subtle bugs in gesture libraries is trusting outda
 | **Gecko / Firefox** `3b9fb2f9da7a` | `APZCTreeManager.cpp:2086-2088` | Multi-touch `GetTouchInputBlockAPZC()` overwrites `hit.mHitResult = hit2.mHitResult` | Last finger overwrites earlier fingers' hit flags | [Ch. 14](../part_4_browser_engine_internals/14_gecko_firefox_source_internals.md) |
 | **Gecko / Firefox** `3b9fb2f9da7a` | `dom/events/PointerEvent.cpp:510` | `getPredictedEvents()` is a no-op stub returning `[]` (`Bug 1550461`) | Feature check `typeof ev.getPredictedEvents === 'function'` returns `true` even though no native events are populated | [Ch. 14](../part_4_browser_engine_internals/14_gecko_firefox_source_internals.md), [Ch. 17](../part_5_browser_quirks_and_trackpads/17_chromium_gecko_quirks_and_detectors.md) |
 | **Gecko / Firefox** `3b9fb2f9da7a` | `dom/events/WheelEvent.cpp:94-147` | `DeltaModeCheckingState`: reading `deltaY` *before* `deltaMode` mutates `DOM_DELTA_LINE` to pixels and makes subsequent `deltaMode` reads return `0` | Order-dependent event inspection bug in JS handlers | [Ch. 19](../part_5_browser_quirks_and_trackpads/19_trackpad_events_across_browsers.md) |
+| **WebKit / Safari** `741227ecb3` | `Source/WebCore/page/LocalDOMWindow.h:487-490` | Tracks Event Timing pending pointer as a scalar `std::optional m_pendingPointerDown` instead of a per-`pointerId` map (`FIXME`) | Second concurrent finger's `pointerdown` prematurely flushes finger 1 with `interactionId = 0` | [Ch. 26](../part_4_browser_engine_internals/26_event_timing_inp_scheduling_and_perf.md) |
+| **WebKit / Safari** `741227ecb3` | `Source/WebCore/svg/SVGGraphicsElement.cpp:138-142` | `getScreenCTM()` loop breaks (`if (!svgElement) break;`) at the first non-SVG ancestor in non-LBSE mode (`Bug 209220`) | SVG pointer unprojection breaks whenever `<svg>` is inside CSS-transformed HTML | [Ch. 29](../part_1_foundations/29_css_transforms_coordinate_geometry_and_pointer_lock.md) |
+| **WebKitGTK (Linux)** `741227ecb3` | `Source/WebKit/UIProcess/API/gtk/WebKitWebViewBase.cpp:1927-2476` | `GtkGestureZoom` claims 2-finger pinch gestures even when CSS `touch-action` forbids zoom (`tauri#13115`) | Breaks custom multi-touch pinch canvases in Linux WebKitGTK / Tauri apps | [Ch. 28](../part_5_browser_quirks_and_trackpads/28_webview_hybrid_containers_and_inapp_browsers.md) |
+| **Gecko / Firefox** `6db35b8f6d` | `dom/events/PointerEventHandler.cpp:1594-1608` | Detached-element `lostpointercapture` constructs event via `PointerEvent::Constructor` with zeroed `(0, 0)` coordinates | Coordinate jump if listeners read `clientX/Y` on `lostpointercapture` | [Ch. 27](../part_3_web_standards_and_css/27_shadow_dom_iframes_top_layer_focus_and_dnd.md) |
+| **All 3 Engines** *(Dec 2026)* | Blink `runtime_enabled_features.json5:3839`; Gecko `StaticPrefList.yaml:11484,11544` | CSSOM `GeometryUtils` (`convertPointFromNode`, `getBoxQuads`) is **disabled by default** for web content in Blink, WebKit, and Gecko | Docs often imply Firefox ships it to the web; it is `ChromeOnly` / DevTools-only | [Ch. 29](../part_1_foundations/29_css_transforms_coordinate_geometry_and_pointer_lock.md) |
 
 ---
 
-## 2. Live-Source Bugs in OS & Native Toolkits
+## 2. Live-Source Bugs in OS, Native Toolkits, WebViews & Frameworks
 
 | Platform / Toolkit | File / Symbol | Issue | Source Chapter |
 |---|---|---|---|
@@ -50,6 +55,10 @@ One of the largest sources of subtle bugs in gesture libraries is trusting outda
 | **Avalonia UI** (`12.3`) | `PinchGestureRecognizer`, `ScrollGestureRecognizer` | Missing `initialDistance == 0` guard and `±360°` angle unwrapping; dual-axis `// NO-OP` scroll loop bug | [Ch. 20](../part_6_toolkits_and_domains/20_cross_platform_ui_toolkits_source.md) |
 | **Kivy** (`3.0.0.dev0`) | `KineticEffect` | Forward Euler `v -= v * 0.05 * dt / 0.017` reverses velocity sign if `dt > 0.34 s` | [Ch. 20](../part_6_toolkits_and_domains/20_cross_platform_ui_toolkits_source.md) |
 | **LVGL** (`10.0.0-dev`) | `lv_indev_scroll_throw_predict()` | Overestimates un-snapped throw distance by `v₀` | [Ch. 20](../part_6_toolkits_and_domains/20_cross_platform_ui_toolkits_source.md) |
+| **Android Partial CCT** | `ContentGestureListener.java:34-160` | Injects a phantom mid-drag `ACTION_DOWN` inside `startContentScrolling()` when handing off sheet drag to web scroll (`MIN_VERTICAL_SCROLL_SLOPE = 2.0f`) | [Ch. 28](../part_5_browser_quirks_and_trackpads/28_webview_hybrid_containers_and_inapp_browsers.md) |
+| **Tauri (`WRY`)** | `drag.js` (`data-tauri-drag-region`) | Listens to `mousedown` only (not `pointerdown`), breaking direct touchscreen window dragging (`tauri#8306`, `#10767`) | [Ch. 28](../part_5_browser_quirks_and_trackpads/28_webview_hybrid_containers_and_inapp_browsers.md) |
+| **`react-native-webview`** | `RNCWebView.java:197-202` | `nestedScrollEnabled` unconditionally calls `requestDisallowInterceptTouchEvent(true)` without an `onOverScrolled` release | [Ch. 28](../part_5_browser_quirks_and_trackpads/28_webview_hybrid_containers_and_inapp_browsers.md) |
+| **Angular (`v21`/`v22` Zoneless)** | `render3/view/listeners.ts:53-68` | `wrapListenerIn_markDirtyAndPreventDefault` still calls `markViewDirty()` on every template `(pointermove)` even without `Zone.js` | [Ch. 30](../part_6_toolkits_and_domains/30_web_frameworks_animations_and_ml_gestures.md) |
 
 ---
 
