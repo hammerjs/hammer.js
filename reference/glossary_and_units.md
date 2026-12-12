@@ -104,6 +104,9 @@ Authoritative definitions of spatial units, velocity/time units, angle sign conv
 - **`Element.currentCSSZoom`:** Standardized cumulative CSS `zoom` multiplier (Baseline Mar 2026 via Safari 26.4 + Chrome 128 + Firefox 126). Required when normalizing zoom-scaled `PointerEvent.offsetX/Y` against unscaled `clientWidth`/`offsetWidth`.
 - **`hasUAVisualTransition`:** Boolean on `NavigateEvent` (Baseline Jan 2026) and `PopStateEvent` (Baseline Mar 2026) indicating the browser already rendered a native edge-swipe back/forward visual transition so apps can skip redundant `document.startViewTransition()`.
 - **`HTCAPTION` / `-webkit-app-region: drag`:** OS non-client window-drag hit-test region (Electron, WebView2 `IsNonClientRegionSupportEnabled`) that intercepts pointers at the OS layer, completely suppressing DOM `pointer*`/`mouse*`/`click` events unless overridden with `no-drag`.
+- **Wheel Scroll Latching (Wheel Transaction):** Compositor timer (`500 ms` Chromium, `100 ms` WebKit, `1,500 ms` Gecko) pinning an active trackpad/wheel gesture to its initial scroll container so passing over nested scrollable elements mid-momentum does not hijack scrolling.
+- **Async Wheel Intervention (`kEventNonBlocking`):** Blink/WebKit mechanism flipping `WheelEvent.cancelable` from `true` on Tick #1 to `false` on Tick #2+ and momentum once the first wheel tick goes uncanceled (Gecko keeps `cancelable === true` while silently ignoring late `preventDefault()`).
+- **`PointerEvent.persistentDeviceId`:** Pointer Events L4 session-scoped device ID (`Chrome 128+`, `Firefox 141+`, `Safari: No`) distinguishing multiple pens/digitizers — **not** capable of separating a built-in laptop trackpad from an external mouse in Blink or Gecko.
 
 ---
 

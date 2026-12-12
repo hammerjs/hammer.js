@@ -506,4 +506,4 @@ Iterates all recognizers where `isEnabled(recognizer.options.enable, recognizer)
 
 ---
 
-**Navigation:** [← Ch. 30: Frontend Frameworks, Gesture Animations & ML Recognition](../part_6_toolkits_and_domains/30_web_frameworks_animations_and_ml_gestures.md) | [Master Index](../README.md) | *(End of book)*
+**Navigation:** [← Ch. 31: Trackpad Web API Mechanics, Latching & Lifecycles](../part_5_browser_quirks_and_trackpads/31_trackpad_web_api_mechanics_latching_and_lifecycle.md) | [Master Index](../README.md) | *(End of book)*

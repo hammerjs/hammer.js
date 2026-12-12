@@ -4,7 +4,7 @@ An **independent, source-verified, textbook-grade engineering reference** coveri
 
 > **Design Goal:** Written as an enduring, **library-independent** reference for engineers authoring gesture libraries, choosing abstractions, tuning constants, deciding which browser quirks genuinely require workarounds, and writing reliable cross-browser tests. Any comparison to Hammer.js (`v2.0 → v2.1 → v3.0`) is cleanly isolated in [Appendix A](./appendices/appendix_a_hammerjs_v2_v3_comparison.md).
 >
-> **Verification Snapshot:** **December 12, 2026** · **37 linked Markdown files** (`30` core chapters + `1` isolated appendix + `5` quick-reference guides + this index) · **35,451 lines** · **393,399 words** · **3.50 MiB (3,665,936 bytes)** · **44 Mermaid diagrams** · **2,961 unique verified external source URLs** (incl. **108 distinct WebKit/Chromium/Mozilla bug tracker links** and commit-pinned upstream repository permalinks).
+> **Verification Snapshot:** **December 12, 2026** · **38 linked Markdown files** (`31` core chapters + `1` isolated appendix + `5` quick-reference guides + this index) · **36,355 lines** · **407,002 words** · **3.61 MiB (3,788,241 bytes)** · **45 Mermaid diagrams** · **2,970 unique verified external source URLs** (incl. **111 distinct WebKit/Chromium/Mozilla bug tracker links** and commit-pinned upstream repository permalinks).
 
 ---
 
@@ -14,11 +14,11 @@ Jump straight here while coding, reviewing PRs, tuning thresholds, or writing te
 
 | Guide | What You'll Find |
 |---|---|
-| **[Master Constants & Physics Matrix](./reference/master_constants_matrix.md)** | Side-by-side timings, slops, velocities, velocity-tracker windows, axis-lock angles, pinch spans, fling/rubber-band/spring physics, hardware ceilings, UA stylesheets & INP/LoAF/Pointer Lock/OS ML thresholds across **20+ platforms/engines/toolkits** |
-| **[Browser Quirks & Workarounds Triage Registry](./reference/browser_quirks_and_workarounds.md)** | **88 verified quirks (`W1`–`W88`)** tagged `MUST WORKAROUND`, `VERSION-GATED`, `OPT-IN / TRACKPAD`, `UNFIXABLE`, or `DROP (LEGACY)` with exact version ceilings, minimal fixes & test tiers |
-| **[Testing & Automation Decision Guide](./reference/testing_decision_guide.md)** | 4-tier pyramid (Unit vs. CDP vs. WebDriver/BiDi vs. Real Device `XCUITest`/Espresso), automation traps & blind spots, and a **55-item regression test checklist (`T01`–`T55`)** |
+| **[Master Constants & Physics Matrix](./reference/master_constants_matrix.md)** | Side-by-side timings, slops, velocities, velocity-tracker windows, axis-lock angles, pinch spans, fling/rubber-band/spring physics, hardware ceilings, UA stylesheets, wheel latching & INP/LoAF/Pointer Lock/OS ML thresholds across **20+ platforms/engines/toolkits** |
+| **[Browser Quirks & Workarounds Triage Registry](./reference/browser_quirks_and_workarounds.md)** | **95 verified quirks (`W1`–`W95`)** tagged `MUST WORKAROUND`, `VERSION-GATED`, `OPT-IN / TRACKPAD`, `UNFIXABLE`, or `DROP (LEGACY)` with exact version ceilings, minimal fixes & test tiers |
+| **[Testing & Automation Decision Guide](./reference/testing_decision_guide.md)** | 4-tier pyramid (Unit vs. CDP vs. WebDriver/BiDi vs. Real Device `XCUITest`/Espresso), automation traps & blind spots, and a **60-item regression test checklist (`T01`–`T60`)** |
 | **[Errata & Live Engine Bugs Registry](./reference/errata_and_live_engine_bugs.md)** | Live C++/ObjC++/Rust/Java/TS bugs caught in `HEAD` snapshots, W3C spec errata, **MDN/BCD discrepancies**, Microsoft Docs errata & stale source comments |
-| **[Glossary, Units & Coordinate Spaces](./reference/glossary_and_units.md)** | `dp`/`pt`/`CSS px`/`DIP`/`epx`/`HIMETRIC`/`mm`, `px/ms` vs `px/s` 1000× traps, CW vs CCW angle signs, layout vs visual viewport, INP/LoAF, OOPIFs, planar homography & canonical definitions |
+| **[Glossary, Units & Coordinate Spaces](./reference/glossary_and_units.md)** | `dp`/`pt`/`CSS px`/`DIP`/`epx`/`HIMETRIC`/`mm`, `px/ms` vs `px/s` 1000× traps, CW vs CCW angle signs, layout vs visual viewport, INP/LoAF, OOPIFs, wheel latching, planar homography & canonical definitions |
 
 ---
 
@@ -35,13 +35,13 @@ Pick a track based on what you are solving right now:
 - **Crossing DOM boundaries (Shadow DOM, OOPIFs, `<dialog>`, `popover`, Focus, HTML5 DnD)**
   → [Ch. 27 Shadow DOM, Iframes, Top Layer, Focus & HTML5 DnD](./part_3_web_standards_and_css/27_shadow_dom_iframes_top_layer_focus_and_dnd.md) → [Ch. 29 Nested Arbitration & Pointer Lock](./part_1_foundations/29_css_transforms_coordinate_geometry_and_pointer_lock.md)
 - **Debugging a Safari / iOS / Chrome / Firefox / WebView / In-App Browser quirk**
-  → [Workarounds Registry (`W1`–`W88`)](./reference/browser_quirks_and_workarounds.md) → [Ch. 16 Safari/WebKit Quirks](./part_5_browser_quirks_and_trackpads/16_safari_webkit_quirks_catalog.md) → [Ch. 17 Chromium & Gecko Quirks](./part_5_browser_quirks_and_trackpads/17_chromium_gecko_quirks_and_detectors.md) → [Ch. 28 WebViews, IABs, Electron, Tauri & WebView2](./part_5_browser_quirks_and_trackpads/28_webview_hybrid_containers_and_inapp_browsers.md) → [Errata & Live Bugs](./reference/errata_and_live_engine_bugs.md)
-- **Supporting macOS / Windows / Wayland / iPadOS / Android trackpads & WebKit `GestureEvent`**
-  → [Ch. 18 WebKit `GestureEvent` & Force Touch](./part_5_browser_quirks_and_trackpads/18_webkit_proprietary_gesture_and_force.md) → [Ch. 19 Trackpad Events Across Browsers](./part_5_browser_quirks_and_trackpads/19_trackpad_events_across_browsers.md) → [Ch. 09 USB HID, `DirectManipulation`, `libgestures`, Wayland](./part_2_os_and_native_stacks/09_usb_hid_windows_chromeos_wayland_x11.md)
+  → [Workarounds Registry (`W1`–`W95`)](./reference/browser_quirks_and_workarounds.md) → [Ch. 16 Safari/WebKit Quirks](./part_5_browser_quirks_and_trackpads/16_safari_webkit_quirks_catalog.md) → [Ch. 17 Chromium & Gecko Quirks](./part_5_browser_quirks_and_trackpads/17_chromium_gecko_quirks_and_detectors.md) → [Ch. 28 WebViews, IABs, Electron, Tauri & WebView2](./part_5_browser_quirks_and_trackpads/28_webview_hybrid_containers_and_inapp_browsers.md) → [Errata & Live Bugs](./reference/errata_and_live_engine_bugs.md)
+- **Supporting macOS / Windows / Wayland / iPadOS / Android trackpads, `WheelEvent` APIs & WebKit `GestureEvent`**
+  → [Ch. 18 WebKit `GestureEvent` & Force Touch](./part_5_browser_quirks_and_trackpads/18_webkit_proprietary_gesture_and_force.md) → [Ch. 19 Trackpad Events Across Browsers](./part_5_browser_quirks_and_trackpads/19_trackpad_events_across_browsers.md) → [Ch. 31 Trackpad Web API Mechanics, Latching & Lifecycles](./part_5_browser_quirks_and_trackpads/31_trackpad_web_api_mechanics_latching_and_lifecycle.md) → [Ch. 09 USB HID, `DirectManipulation`, `libgestures`, Wayland](./part_2_os_and_native_stacks/09_usb_hid_windows_chromeos_wayland_x11.md)
 - **Integrating with React / Angular / Vue / Svelte / Solid / Lit, WAAPI / ScrollTimeline / ViewTransitions & On-Device ML**
   → [Ch. 30 Frameworks, Gesture Animations & ML Models](./part_6_toolkits_and_domains/30_web_frameworks_animations_and_ml_gestures.md) → [Ch. 26 INP & Zero-Jank Patterns](./part_4_browser_engine_internals/26_event_timing_inp_scheduling_and_perf.md)
 - **Writing reliable cross-browser tests & fuzzers**
-  → [Testing Decision Guide (`T01`–`T55`)](./reference/testing_decision_guide.md) → [Ch. 24 WPT, Interop, WebDriver, CDP & Security](./part_7_testing_security_and_cookbook/24_wpt_interop_testing_security_ecosystem.md) → [Ch. 25 §24.9 `PointerTraceRecorder`](./part_7_testing_security_and_cookbook/25_reference_engine_cookbook_antipatterns.md#249-interactive-diagnostics--telemetry-checklist)
+  → [Testing Decision Guide (`T01`–`T60`)](./reference/testing_decision_guide.md) → [Ch. 24 WPT, Interop, WebDriver, CDP & Security](./part_7_testing_security_and_cookbook/24_wpt_interop_testing_security_ecosystem.md) → [Ch. 25 §24.9 `PointerTraceRecorder`](./part_7_testing_security_and_cookbook/25_reference_engine_cookbook_antipatterns.md#249-interactive-diagnostics--telemetry-checklist)
 - **Accessibility, RTL / i18n & domain patterns (sheets, canvases, maps, editors, safety-critical)**
   → [Ch. 03 HCI & WCAG 2.2](./part_1_foundations/03_gesture_taxonomy_hci_ergonomics_wcag.md) → [Ch. 21 Domain Architectures](./part_6_toolkits_and_domains/21_domain_architectures_and_history.md) → [Ch. 22 Safety-Critical & Emerging](./part_6_toolkits_and_domains/22_safety_critical_and_emerging_touch.md) → [Ch. 23 i18n, RTL & IMEs](./part_6_toolkits_and_domains/23_i18n_rtl_vertical_scripts_and_ime.md)
 
@@ -110,6 +110,7 @@ flowchart LR
 | **18** | `§25` | [WebKit Proprietary `GestureEvent` & Force Touch Events](./part_5_browser_quirks_and_trackpads/18_webkit_proprietary_gesture_and_force.md) | `<WebKitAdditions>` boundaries, `'ongesturestart' in window === false` on macOS, non-passive `gesture*` sync IPC trap, unordered `NSSet` pair swap, `gesture*` `preventDefault()` suppressing `wheel(ctrlKey: true)`, `deltaY = -100·magnification`, dropped modifiers, Force Touch `webkitForce`, Gecko `[ChromeOnly]` `SimpleGestureEvent` & IE `MSGesture` | 905 L · 89 KB · 120 URLs |
 | **19** | `§26` | [Trackpad & Indirect Touchpad Events Across Browsers](./part_5_browser_quirks_and_trackpads/19_trackpad_events_across_browsers.md) | Indirect `pointerType: "mouse"`, Android 14+ external touchpad & iPadOS Magic Keyboard, 17×10 OS × Browser matrix, `WheelEvent.momentum` (Chrome 151!), Gecko `deltaMode`-first read mutation, trackpad pinch formulas, `touch-action: none` vs `wheel`, 3-finger drag, `TrackpadNormalizer` TS helper | 1,298 L · 123 KB · 93 URLs |
 | **28** | `§29` | [Embedded WebViews, In-App Browsers & Hybrid Desktop/Mobile Runtimes](./part_5_browser_quirks_and_trackpads/28_webview_hybrid_containers_and_inapp_browsers.md) | 9-container matrix: `WKWebView` (Safari 26.4 parent-recognizer fix + `Bug 329600`), `SFSafariViewController`, Standalone PWA, Social IABs (sheet hijack & 2026 UA rot), Android `AwContents`/`AwSettings`/Partial CCT phantom `ACTION_DOWN`, Capacitor (`WEBVIEW_VERSION_WITH_SAFE_AREA_FIX = 140`), `react-native-webview`, Electron (`HTCAPTION`, v23 `scroll-touch-*` removal), `WebView2` `Settings5/6/9`, Tauri (`WebKitGTK` `GtkGestureZoom` ignoring `touch-action`) | 922 L · 110 KB · 97 URLs |
+| **31** | `§32` | [Trackpad Web API Mechanics: Cancelability, Latching, Hover, `scrollend` & WebHID](./part_5_browser_quirks_and_trackpads/31_trackpad_web_api_mechanics_latching_and_lifecycle.md) | 3-engine `WheelEvent.cancelable` mid-gesture flip (`kEventNonBlocking` / `NonBlocking` / Gecko `SetContentResponse`), scroll latching (`500 ms` Blink / `100 ms` WebKit / `1500 ms` Gecko), tap-to-click vs. physical click & OS `contextmenu` split, `persistentDeviceId` mouse collision, hover-on-scroll synthesis, `scrollsnap*`/`scrollend` rubber-band timelines, `webkitDirectionInvertedFromDevice`, WebHID `hid_blocklist.cc`, Pointer Lock `unadjustedMovement`, Gamepad touchpads & W3C archaeology | 884 L · 110 KB |
 
 ### Part 6 · Toolkits, Frameworks, Animations, ML & Specialized Domains
 
@@ -138,7 +139,7 @@ flowchart LR
 
 ## Internal Section Prefix Cross-Reference Map
 
-Internal chapter headings retain their original research-track section prefixes (`§1`–`§31`) so every intra-chapter table of contents and cross-reference link (`e.g. "see §11"` or `"see Section 25"`) remains exact and unbroken:
+Internal chapter headings retain their original research-track section prefixes (`§1`–`§32`) so every intra-chapter table of contents and cross-reference link (`e.g. "see §11"` or `"see Section 25"`) remains exact and unbroken:
 
 | Prefix | Chapter File | Prefix | Chapter File | Prefix | Chapter File |
 |---|---|---|---|---|---|
@@ -151,7 +152,7 @@ Internal chapter headings retain their original research-track section prefixes 
 | `§7` | [Ch. 03 — Taxonomy & WCAG](./part_1_foundations/03_gesture_taxonomy_hci_ergonomics_wcag.md) | `§18` | [Ch. 01 — Hardware](./part_1_foundations/01_capacitive_hardware_stylus_haptics.md) | `§29` | [Ch. 28 — WebViews & Hybrid](./part_5_browser_quirks_and_trackpads/28_webview_hybrid_containers_and_inapp_browsers.md) |
 | `§8` | [Ch. 02 — Math & Physics](./part_1_foundations/02_math_algorithms_signal_processing.md) | `§19` | [Ch. 21 — Domains & History](./part_6_toolkits_and_domains/21_domain_architectures_and_history.md) | `§30` | [Ch. 29 — 3D/Zoom/PtrLock](./part_1_foundations/29_css_transforms_coordinate_geometry_and_pointer_lock.md) |
 | `§9` | [Appendix A — Hammer.js](./appendices/appendix_a_hammerjs_v2_v3_comparison.md) | `§20` | [Ch. 15 — Source Verification](./part_4_browser_engine_internals/15_cross_engine_source_verification.md) | `§31` | [Ch. 30 — Frameworks/Anim/ML](./part_6_toolkits_and_domains/30_web_frameworks_animations_and_ml_gestures.md) |
-| `§10` | [Ch. 12 — Blink Source](./part_4_browser_engine_internals/12_blink_chromium_source_internals.md) | `§21` | [Ch. 20 — UI Toolkits Source](./part_6_toolkits_and_domains/20_cross_platform_ui_toolkits_source.md) | | |
+| `§10` | [Ch. 12 — Blink Source](./part_4_browser_engine_internals/12_blink_chromium_source_internals.md) | `§21` | [Ch. 20 — UI Toolkits Source](./part_6_toolkits_and_domains/20_cross_platform_ui_toolkits_source.md) | `§32` | [Ch. 31 — Trackpad Web APIs](./part_5_browser_quirks_and_trackpads/31_trackpad_web_api_mechanics_latching_and_lifecycle.md) |
 | `§11` | [Ch. 13 — WebKit Source](./part_4_browser_engine_internals/13_webkit_safari_source_internals.md) | `§22` | [Ch. 22 — Safety-Critical](./part_6_toolkits_and_domains/22_safety_critical_and_emerging_touch.md) | | |
 
 ---
@@ -162,13 +163,13 @@ All code snippets, line numbers, enums, and constants in the source-audit chapte
 
 | Repository / Specification | Pinned Commit / Version | Snapshot Date |
 |---|---|---|
-| `chromium/chromium` (`main`) | `3146de2ee9d3` (Ch. 12–19) · `81385fb2a4` (Ch. 26–30) | 2026-12-06 / 2026-12-12 |
-| `WebKit/WebKit` (`main`) | `61a42e4075d6` (Ch. 13–19) · `741227ecb3` (Ch. 26–29) | 2026-12-06 / 2026-12-12 |
-| `mozilla-firefox/firefox` (`main`) | `3b9fb2f9da7a` (Ch. 14–19) · `6db35b8f6d` (Ch. 26–29) | 2026-12-05 / 2026-12-12 |
+| `chromium/chromium` (`main`) | `3146de2ee9d3` (Ch. 12–19) · `81385fb2a4` (Ch. 26–30) · `2ef011aa12` (Ch. 31) | 2026-12-06 / 2026-12-12 |
+| `WebKit/WebKit` (`main`) | `61a42e4075d6` (Ch. 13–19) · `741227ecb3` (Ch. 26–29) · `96a8957d8b` (Ch. 31) | 2026-12-06 / 2026-12-12 |
+| `mozilla-firefox/firefox` (`main`) | `3b9fb2f9da7a` (Ch. 14–19) · `6db35b8f6d` (Ch. 26–29) · `935724ec42` (Ch. 31) | 2026-12-05 / 2026-12-12 |
 | `w3c/pointerevents` (L3 REC / L4 WD) | `REC-pointerevents3-20260630` · L4 WD `7affe62fa4` | 2026-06-30 / 2026-10-08 |
 | `w3c/touch-events` (L2 CG Final Report) | `163ad31680` (Non-standards-track CG Final Report) | 2024-07-04 |
 | `whatwg/dom`, `whatwg/html`, `whatwg/fullscreen` | `c970de8d8f` · `1c556c5897` · `8ddc5e5a19` | 2026-12-12 |
-| `w3c/csswg-drafts`, `w3c/event-timing`, `w3c/pointerlock`, `w3c/screen-orientation` | `35ceacb13f` · `a2f18d7` · `c2692a6b60` · `3ac81744dc` | 2026-12-12 |
+| `w3c/csswg-drafts`, `w3c/event-timing`, `w3c/pointerlock`, `w3c/screen-orientation`, `w3c/gamepad`, `WICG/webhid` | `35ceacb13f` · `a2f18d7` · `c2692a6b60` · `3ac81744dc` · `ee8c1dd960` · `3c85c594f3` | 2026-12-12 |
 | `mdn/browser-compat-data` | `281833962b09` · `5ffb51db7f` | 2026-12 |
 | `aosp-mirror/platform_frameworks_base` | `1cdfff555f4a21f71ccc978290e2e212e2f8b168` *(+ googlesource blobs)* | 2025-03-27 / `main` |
 | `GrapheneOS/platform_frameworks_native` *(unmodified AOSP)* | `6c03d26b7ebba4c041aff4b4bfd48262b38043ad` | 2026-12-01 |

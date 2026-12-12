@@ -251,6 +251,8 @@ Verified directly against `chromium/chromium@3146de2`, `WebKit/WebKit@61a42e4`, 
 | **Chromium/Android Neural Palm MLP** | Alpha `173→117→115→59→1` (thresh `0.90271`); Beta `325→20→1` (thresh `4.465`) | `NeuralStylusPalmDetectionFilter` (`tf.native`, 5 per-sample features + 3 summaries + 4 neighbors) | [Ch. 30](../part_6_toolkits_and_domains/30_web_frameworks_animations_and_ml_gestures.md) |
 | **Android `EdgeBackGestureHandler` TFLite** | 5-feature input `[displayWidth, distanceFromEdge, location, appVocabId, y]` | Dual-zone gating via `mMLEnableWidth` | [Ch. 30](../part_6_toolkits_and_domains/30_web_frameworks_animations_and_ml_gestures.md) |
 | ***PredicTaps* Double-Tap Early Prediction** | Single-tap wait cut to `12 ms` (laptop) / **`17.6 ms` (smartphone)** | L1 logistic regression + asymmetric `PAT` (MobileHCI 2023) | [Ch. 30](../part_6_toolkits_and_domains/30_web_frameworks_animations_and_ml_gestures.md) |
+| **Wheel / Trackpad Scroll Latching Timeouts** | Blink **`500 ms`** (`10.0 px` slop, `100 ms` momentum gap) · WebKit **`100 ms`** · Gecko **`1,500 ms`** (`100 ms` `ignoremovedelay`, `80 ms` `scroll_series_timeout`) | Controls nested scroller handoff & synthetic `wheel` test isolation | [Ch. 31](../part_5_browser_quirks_and_trackpads/31_trackpad_web_api_mechanics_latching_and_lifecycle.md) |
+| **Hover-on-Scroll Synthesis Debounce** | Blink `0 ms` (every `BeginMainFrame`) · WebKit `100 ms` (`250 ms` if handler `> 10 ms`) · Gecko `100 ms` (`mScrollActivityTimer`) | Synthetic `pointerover`/`mousemove` while content scrolls under stationary cursor | [Ch. 31](../part_5_browser_quirks_and_trackpads/31_trackpad_web_api_mechanics_latching_and_lifecycle.md) |
 
 ---
 

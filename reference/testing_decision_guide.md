@@ -125,6 +125,11 @@ flowchart TD
 - [ ] **T53** *(Tier 1 + Tier 2)*: Framework mount → unmount → remount (**React StrictMode** double-invocation) leaves zero duplicate listeners and restores original inline styles cleanly (`W85`); Angular `pointermove` executes outside change detection (`W86`).
 - [ ] **T54** *(Tier 4 Mobile/WebView)*: Verify target behaviors inside real iOS `WKWebView`, Android `WebView` (`ViewPager` parent), Partial CCT, Social IAB sheet, and (for desktop apps) Electron `app-region: drag` & Tauri Linux `WebKitGTK` (`W75`–`W79`).
 - [ ] **T55** *(Tier 1)*: **View Transitions & ML Determinism**: `hasUAVisualTransition === true` skips custom `startViewTransition()` (`W88`); any probabilistic/ML classifier passes bit-exact golden-corpus trace replay with `< 0.5 ms` p99 frame inference latency ([Ch. 30 §31.4](../part_6_toolkits_and_domains/30_web_frameworks_animations_and_ml_gestures.md)).
+- [ ] **T56** *(Tier 2 Chrome/FF/WebKit)*: Trackpad `wheel` interception decides on **Tick #1** and checks `if (ev.cancelable)` before calling `preventDefault()` so Tick #2+ / momentum never triggers passive/non-cancelable violations (`W89`).
+- [ ] **T57** *(Tier 2 Playwright / WebDriver `wheel`)*: Multi-container wheel tests explicitly break scroll latching (wait `> 500 ms` Chrome / `> 1500 ms` Firefox or move cursor `> 10 px`) between scroll targets (`W90`).
+- [ ] **T58** *(Tier 1 + Tier 2)*: Secondary-button (`button: 2`) gesture cancellation handles `contextmenu` arriving **either** after `pointerdown` (macOS/Linux) **or** after `pointerup` (Windows) (`W92`).
+- [ ] **T59** *(Tier 4 macOS Trackpad)*: `requestPointerLock({ unadjustedMovement: true })` gracefully falls back to `requestPointerLock()` on `NotSupportedError` when no external mouse is attached (`W93`).
+- [ ] **T60** *(Tier 2 + Tier 4)*: Trackpad momentum coast, `MayBegin`/hold interruption, and overscroll rebound emit `scrollend` strictly after motion/rebound settles ([Ch. 31 §32.5](../part_5_browser_quirks_and_trackpads/31_trackpad_web_api_mechanics_latching_and_lifecycle.md)).
 
 ---
 

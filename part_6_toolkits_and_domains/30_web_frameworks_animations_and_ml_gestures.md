@@ -730,4 +730,4 @@ export class TinyGestureMLP {
 
 ---
 
-**Navigation:** [← Ch. 29: Transformed Coordinates, Nested Arbitration & Pointer Lock](../part_1_foundations/29_css_transforms_coordinate_geometry_and_pointer_lock.md) | [Master Index](../README.md) | [Ch. A: Hammer.js Evolution (v2.0 → v2.1 → v3.0) & Codebase Audit →](../appendices/appendix_a_hammerjs_v2_v3_comparison.md)
+**Navigation:** [← Ch. 29: Transformed Coordinates, Nested Arbitration & Pointer Lock](../part_1_foundations/29_css_transforms_coordinate_geometry_and_pointer_lock.md) | [Master Index](../README.md) | [Ch. 31: Trackpad Web API Mechanics, Latching & Lifecycles →](../part_5_browser_quirks_and_trackpads/31_trackpad_web_api_mechanics_latching_and_lifecycle.md)
