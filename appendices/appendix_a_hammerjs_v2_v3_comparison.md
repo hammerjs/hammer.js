@@ -506,4 +506,4 @@ Iterates all recognizers where `isEnabled(recognizer.options.enable, recognizer)
 
 ---
 
-**Navigation:** [← Ch. 32: Touch-to-Desktop Mouse Translation & Hybrid Input](../part_5_browser_quirks_and_trackpads/32_touch_to_desktop_mouse_translation.md) | [Master Index](../README.md) | *(End of book)*
+**Navigation:** [← Ch. 39: Remote Desktop, Cloud Gaming & Streaming Input Pipelines](../part_6_toolkits_and_domains/39_remote_desktop_cloud_gaming_and_streaming_input_pipelines.md) | [Master Index](../README.md) | *(End of book)*

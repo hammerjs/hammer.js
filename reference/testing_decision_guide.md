@@ -4,7 +4,7 @@
 
 How to choose the **right test tier** when testing a touch/pointer gesture library, what each automation protocol silently **skips or distorts**, and a concrete **regression test checklist** tied directly to verified browser quirks and OS behavior.
 
-For protocol wire specifications (`WebDriver Classic §15`, `WebDriver BiDi`, `CDP`, `XCUITest`, `Espresso`), see [Ch. 24](../part_7_testing_security_and_cookbook/24_wpt_interop_testing_security_ecosystem.md). For the drop-in field telemetry recorder (`PointerTraceRecorder`), see [Ch. 25 §24.9](../part_7_testing_security_and_cookbook/25_reference_engine_cookbook_antipatterns.md#249-interactive-diagnostics--telemetry-checklist).
+For protocol wire specifications (`WebDriver Classic §15`, `WebDriver BiDi`, `CDP`, `XCUITest`, `Espresso`), see [Ch. 24](../part_7_testing_security_and_cookbook/24_wpt_interop_testing_security_ecosystem.md). For drop-in, Node 22-verified TypeScript test harness drivers (Playwright + CDP multi-touch, WebDriver BiDi, Vitest Browser Mode, `fast-check` stateful fuzzer, and Golden-Trace Replayer), see [Ch. 37](../part_7_testing_security_and_cookbook/37_runnable_cross_browser_gesture_test_harnesses.md). For the drop-in field telemetry recorder (`PointerTraceRecorder`), see [Ch. 25 §24.9](../part_7_testing_security_and_cookbook/25_reference_engine_cookbook_antipatterns.md#249-interactive-diagnostics--telemetry-checklist).
 
 ---
 
@@ -57,7 +57,7 @@ flowchart TD
 
 ---
 
-## 3. Concrete 68-Item Gesture Library Regression Checklist
+## 3. Concrete 84-Item Gesture Library Regression Checklist
 
 ### A. Pointer Lifecycle & Leak Recovery
 - [ ] **T01** *(Tier 1)*: `pointercancel` with `(clientX: 0, clientY: 0)` preserves last valid pointer coordinates instead of emitting a spike to origin (`W1`).
@@ -138,6 +138,24 @@ flowchart TD
 - [ ] **T66** *(Tier 2 Playwright)*: `Space + Left-Drag` hand tool ignores `Space` inside focused `<input>`/`<textarea>`/`contenteditable`, locks root cursor (`document.documentElement`) to `grabbing` during drag, unlocks on `window.blur`, and suppresses double-click text highlight (`detail > 1`).
 - [ ] **T67** *(Tier 3 WebDriver + Tier 4 5-Button Mouse)*: In Chromium and Firefox 162+, X1/X2 (`button: 3/4`) browser history navigation is canceled via `mouseup.preventDefault()` (confirming `auxclick.preventDefault()` alone does not stop navigation) (`W100`).
 - [ ] **T68** *(Tier 1)*: `8000 Hz` gaming-mouse coalesced burst (`133` samples at `0.125 ms`) downsamples to `≤ 250 Hz` (`4 ms`, retaining exact `[0]` and `[132]`) with stable windowed velocity (`W101`).
+
+### G. Assistive Tech, Selection, VirtualKeyboard, Stylus, Cross-Realm & Streaming
+- [ ] **T69** *(Tier 1 + Tier 4 VoiceOver/TalkBack)*: Synthetic AT `click` arriving with zero preceding `pointerdown` (including Blink `buttons: 1` & WebKit `detail: 1, pointerType: "mouse"`) still activates custom tap controls, and no non-passive ancestor `touchend.preventDefault()` blocks VoiceOver `_accessibilityActivate` (`W104`, `W105`).
+- [ ] **T70** *(Tier 2 + Tier 4 AT)*: Custom adjustable controls (`role="slider"`) sync cleanly with synthetic `keydown` (`Arrow*`/`Home`/`End`/`PageUp`/`PageDown`) and `CloseWatcher` / `Escape` handles VoiceOver 2-finger Z-scrub & TalkBack L-gesture Back (`W107`).
+- [ ] **T71** *(Tier 1 + Tier 2)*: Hybrid selectable+draggable cards hit-test rendered text glyphs via `caretPositionFromPoint` / `Range.getClientRects()`, yield cleanly when `!getSelection().isCollapsed`, and defer root `user-select: none` until drag commits (`W108`, `W110`).
+- [ ] **T72** *(Tier 2 Safari/Chrome/Firefox)*: Both `-webkit-user-select: none` and `user-select: none` are applied on non-selectable gesture handles (accounting for Safari 27.3 `inherited: false`), without depending on `user-select: contain` (`W109`).
+- [ ] **T73** *(Tier 1 + Tier 4 Mobile)*: Bottom-sheet drag anchors rebase cleanly (`0.0 px` teleport & zero velocity spike) when `activeElement.blur()` closes the soft keyboard or mobile top-chrome collapses mid-drag (`W111`, `W113`).
+- [ ] **T74** *(Tier 4 iPadOS/Android)*: Keyboard spacers use `env(keyboard-inset-height, 0px)` with `visualViewport` fallback (immune to `2×` pinch-zoom and `0 px` floating/split keyboards), and programmatic `.focus()` runs synchronously inside `pointerup`/`click` (`W111`, `W112`).
+- [ ] **T75** *(Tier 1 + Tier 4 Stylus)*: Stylus eraser end (`button: 5` or `(buttons & 32) !== 0`), barrel button chord (`pointermove`), spherical↔tilt derivation, and `DelegatedInkTrailPresenter` `diameter >= 1` clamp all handle cross-browser pen quirks cleanly (`W114`, `W115`, `W117`).
+- [ ] **T76** *(Tier 1 + Tier 4 Pen+Touch)*: Resting-palm `pointerdown(touch)` → `pointermove` (30 ms) → `pointercancel` rolls back atomically with zero visible palm-dot strokes while concurrent pen strokes continue uninterrupted (`W116`).
+- [ ] **T77** *(Tier 1 + Tier 2)*: Drop-in runnable harness suite ([Ch. 37](../part_7_testing_security_and_cookbook/37_runnable_cross_browser_gesture_test_harnesses.md)) passes CDP multi-touch (`touchPoints: []` final lift), WebDriver BiDi parallel pinch/wheel matrix, Golden-Trace replay, and **12,000+** `fast-check` stateful fuzzer transitions verifying all 7 universal invariants (`T41`, `W118`).
+- [ ] **T78** *(Tier 1 `node:vm` + Tier 2 Chrome/FF)*: Moving a gesture widget into a `Document Picture-in-Picture` window or same-origin `<iframe>` passes structural cross-realm checks (no `instanceof` failures post-`adoptNode()`), rebinds listeners to `el.ownerDocument.defaultView`, and cleans up cleanly on PiP `pagehide` (`W119`).
+- [ ] **T79** *(Tier 1 Node 22 SSR)*: Importing and initializing library modules under Node 22+ (`typeof navigator !== 'undefined'`) throws zero errors, performs zero pre-hydration inline style mutations, and tears down cleanly via `AbortController` + `AbortSignal.any()` (`W120`).
+- [ ] **T80** *(Tier 2 Chrome 133+/FF 144+)*: Atomic `Element.moveBefore()` reordering preserves Custom Element state via `connectedMoveCallback()` and handles Blink's capture-preserved vs. pointer-lock-dropped asymmetry cleanly (`W121`).
+- [ ] **T81** *(Tier 2 Cross-Browser)*: Native CSS Overflow Level 5 carousels (`::scroll-button()`, `::scroll-marker`) progressively enhance cleanly via `@supports` with accessible fallback controls on Firefox/Safari (`W122`).
+- [ ] **T82** *(Tier 1 + Tier 2)*: Streaming input letterbox/pillarbox projection (`object-fit: contain`) rejects black-bar presses, survives drags releasing inside black bars, and splits `int16_t` relative-mouse overflows cleanly (`W123`).
+- [ ] **T83** *(Tier 1 + Tier 3 Netem)*: Dual-channel streaming transport produces zero stuck buttons and zero relative-delta drift under `2%` packet loss while capping `8000 Hz` bursts to `120–250 Hz` packets (`W123`).
+- [ ] **T84** *(Tier 1 + Tier 3 Host)*: Remote touch passthrough applies zero client slop, remaps `pointerId` via bounded `ContactSlotPool`, runs Windows `100 ms` stationary keep-alive, and emits `RELEASE_ALL` on `blur`/`visibilitychange`/`pointercancel`/disconnect (`W124`, `W125`).
 
 ---
 

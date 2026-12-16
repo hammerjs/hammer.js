@@ -262,4 +262,24 @@ Verified directly against `chromium/chromium@3146de2`, `WebKit/WebKit@61a42e4`, 
 
 ---
 
+## 13. Assistive Tech, Selection, VirtualKeyboard, Stylus, Cross-Realm & Streaming Thresholds
+
+| Mechanism / System | Exact Constant / Threshold | Notes | Source |
+|---|---|---|---|
+| **Android Triple-Tap Magnification Latency** | **`250 ms`** (`DOUBLE_TAP_TIMEOUT 300 ms` + `multi_tap_adjustment -50 ms`) | Enforced in `AccessibilityInputFilter` above browser (`MagnificationGestureMatcher.java:80-83`) | [Ch. 33](../part_1_foundations/33_assistive_technology_and_screen_reader_touch_internals.md) |
+| **TalkBack Pass-Through Mode Idle Window** | **`4,000 ms`** (`PASS_THROUGH_IDLE_MS`) | Full-screen `TouchExplorationPassthroughRegion` (`PassThroughModeActor.java:48`) | [Ch. 33](../part_1_foundations/33_assistive_technology_and_screen_reader_touch_internals.md) |
+| **Blink AX Slider Step & Keyup Delay** | `kNumStopsForFivePercentRule = 40` · **`100 ms`** delayed synthetic `keyup` | Custom `role="slider"` AX adjustments (`ax_node_object.cc:836, 5011`) | [Ch. 33](../part_1_foundations/33_assistive_technology_and_screen_reader_touch_internals.md) |
+| **iOS Selection Handle Unpreventable Padding** | **`44 pt`** (`handleHitTestPadding = 44`) | Forces `setCanPreventNativeGestures(false)` around visible handles (`WKContentViewInteraction.mm:1713`) | [Ch. 34](../part_3_web_standards_and_css/34_text_selection_caret_and_touch_handle_arbitration.md) |
+| **macOS Selected-Text Drag Delay** | **`150 ms`** (`TextDragDelay`, macOS Blink & WebKit) vs. **`0 ms`** (Win/Linux) | `< 150 ms` restarts selection; `≥ 150 ms` initiates HTML5 text DnD (`mouse_event_manager.cc:125`) | [Ch. 34](../part_3_web_standards_and_css/34_text_selection_caret_and_touch_handle_arbitration.md) |
+| **Chromium Android Touch Handle Hit Radius** | `clamp(touchMajor, 1, 36) * 0.5` | Strictly at/below `drawable_bounds.y()` (`ui/touch_selection/touch_handle.cc`) | [Ch. 34](../part_3_web_standards_and_css/34_text_selection_caret_and_touch_handle_arbitration.md) |
+| **`interactive-widget` Default Mode (All 3 Engines)** | **`resizes-visual`** (Chrome Android `108+`, Firefox Android `133+`, Safari iOS **`27.3+`**) | Use `env(keyboard-inset-height, 0px)` (not `-bottom`, which is `0px` under modern Chromium) | [Ch. 35](../part_3_web_standards_and_css/35_virtual_keyboard_dynamic_viewports_and_mid_gesture_resize.md) |
+| **Resting-Palm `pointercancel` Deferral Window** | **`30–50 ms`** (`40 ms` recommended `PalmSafeCanvasGate`) | Eliminates brief resting-palm touch dots before OS palm rejection cancels the contact | [Ch. 36](../part_5_browser_quirks_and_trackpads/36_stylus_and_pen_web_runtime_quirks_and_inking.md) |
+| **WebKit Apple Pencil Pro `rollAngle` Default** | `defaultRollAngle = π` → `std::floor(180 - rad2deg(twist))` | Wired behind `ExposeRollAngleAsTwistEnabled: false` (`UnifiedWebPreferences.yaml:2534`) | [Ch. 36](../part_5_browser_quirks_and_trackpads/36_stylus_and_pen_web_runtime_quirks_and_inking.md) |
+| **Mobile Test Automation Safe Edge Insets** | Android **`≥ 44 dp`** · iOS **`≥ 32 pt`** side / **`≥ 62 pt`** top / **`≥ 36 pt`** bottom | Avoids OS Predictive Back, Dynamic Island & Home indicator steals (`MOBILE_SAFE_INSETS`) | [Ch. 37](../part_7_testing_security_and_cookbook/37_runnable_cross_browser_gesture_test_harnesses.md) |
+| **Firefox `DocumentPictureInPicture` Bounds** | Min **`240 × 50 px`**, max **`80%`** of opener screen (`Firefox 151+` desktop) | `dom/documentpip/DocumentPictureInPicture.cpp:54-390` | [Ch. 38](../part_3_web_standards_and_css/38_cross_realm_multi_window_lifecycle_and_css_overflow_5.md) |
+| **Windows Remote `InjectTouchInput` Keep-Alive** | **`100 ms`** re-injection interval (auto-cancels stationary contact after `~1 s`) | Required by Win32 `InjectTouchInput` (`remoting/host/touch_injector_win.h:75`) | [Ch. 39](../part_6_toolkits_and_domains/39_remote_desktop_cloud_gaming_and_streaming_input_pipelines.md) |
+| **Streaming Double-Tap Snap & Host Watchdog** | noVNC **`1,000 ms` / `50 px`** snap · Moonlight `1 ms` batch · Host watchdog **`1.5–5 s`** | Bridges finger jitter to remote `4 px` `SM_CXDOUBLECLK` & prevents stuck remote inputs | [Ch. 39](../part_6_toolkits_and_domains/39_remote_desktop_cloud_gaming_and_streaming_input_pipelines.md) |
+
+---
+
 **Navigation:** [Master Index](../README.md) | [Workarounds Index →](./browser_quirks_and_workarounds.md)

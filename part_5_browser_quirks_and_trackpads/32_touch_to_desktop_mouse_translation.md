@@ -1015,4 +1015,4 @@ export class DesktopGestureAdapter {
 | **`TM12`** | **iPadOS + Magic Keyboard / Bluetooth Mouse hybrid check** | Tap a hover-card button with finger (verify no sticky hover after `500 ms` WebKit Bug 214609 window), then hover and right-click with paired mouse (verify `pointerType === "mouse"`, hover card opens cleanly, and context menu works). | **Tier 4 (Real iPadOS Device)** |
 ---
 
-**Navigation:** [← Ch. 31: Trackpad Web API Mechanics, Latching & Lifecycles](./31_trackpad_web_api_mechanics_latching_and_lifecycle.md) | [Master Index](../README.md) | [Ch. A: Hammer.js Evolution (v2.0 → v2.1 → v3.0) & Codebase Audit →](../appendices/appendix_a_hammerjs_v2_v3_comparison.md)
+**Navigation:** [← Ch. 31: Trackpad Web API Mechanics, Latching & Lifecycles](./31_trackpad_web_api_mechanics_latching_and_lifecycle.md) | [Master Index](../README.md) | [Ch. 33: Assistive Technology & Screen Reader Touch Internals →](../part_1_foundations/33_assistive_technology_and_screen_reader_touch_internals.md)
