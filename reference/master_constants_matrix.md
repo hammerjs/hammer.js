@@ -237,7 +237,7 @@ Verified directly against `chromium/chromium@3146de2`, `WebKit/WebKit@61a42e4`, 
 
 ---
 
-## 12. Event Timing / INP, LoAF, Pointer Lock, WebViews & OS ML Thresholds
+## 12. Event Timing / INP, LoAF, Pointer Lock, WebViews, OS ML, Trackpad & Desktop Mouse Thresholds
 
 | Mechanism / System | Exact Constant / Threshold | Notes | Source |
 |---|---|---|---|
@@ -253,6 +253,12 @@ Verified directly against `chromium/chromium@3146de2`, `WebKit/WebKit@61a42e4`, 
 | ***PredicTaps* Double-Tap Early Prediction** | Single-tap wait cut to `12 ms` (laptop) / **`17.6 ms` (smartphone)** | L1 logistic regression + asymmetric `PAT` (MobileHCI 2023) | [Ch. 30](../part_6_toolkits_and_domains/30_web_frameworks_animations_and_ml_gestures.md) |
 | **Wheel / Trackpad Scroll Latching Timeouts** | Blink **`500 ms`** (`10.0 px` slop, `100 ms` momentum gap) · WebKit **`100 ms`** · Gecko **`1,500 ms`** (`100 ms` `ignoremovedelay`, `80 ms` `scroll_series_timeout`) | Controls nested scroller handoff & synthetic `wheel` test isolation | [Ch. 31](../part_5_browser_quirks_and_trackpads/31_trackpad_web_api_mechanics_latching_and_lifecycle.md) |
 | **Hover-on-Scroll Synthesis Debounce** | Blink `0 ms` (every `BeginMainFrame`) · WebKit `100 ms` (`250 ms` if handler `> 10 ms`) · Gecko `100 ms` (`mScrollActivityTimer`) | Synthetic `pointerover`/`mousemove` while content scrolls under stationary cursor | [Ch. 31](../part_5_browser_quirks_and_trackpads/31_trackpad_web_api_mechanics_latching_and_lifecycle.md) |
+| **Desktop Mouse Drag Slop Defaults** | Win32 `SM_CXDRAG = 4 px` · WebKit `3 px` (`General`/`Text`), `5 px` (`Image`), `40 px` (`Link`) · Flutter `1.0 lp` (`2.0 lp` pan) · Compose `0.125 dp` (`1/144`) · GTK 4 `8 px` · Qt 6 `10 lp` (`4 px` Win) | Recommended web per-`pointerType` slop: `mouse = 4 px`, `pen = 6 px`, `touch = 10 px` | [Ch. 32](../part_5_browser_quirks_and_trackpads/32_touch_to_desktop_mouse_translation.md) |
+| **Desktop Mouse Double-Click Defaults** | Win32 **`500 ms` / `4 px`** (`SM_CXDOUBLECLK`) · GTK 4 & Qt 6 **`400 ms` / `5 px`** | Reversed ratio vs. touch (`300 ms` / `40–100 dp`) | [Ch. 32](../part_5_browser_quirks_and_trackpads/32_touch_to_desktop_mouse_translation.md) |
+| **Windows Touch/Pen Mouse Promotion Signature** | `MI_WP_SIGNATURE = 0xFF515700` (pen) · `0xFF515780` (touch, bit `0x80`) · mask `0xFFFFFF00` | Returned by `GetMessageExtraInfo()` (`ui/events/win/events_win_utils.cc:31-38`) | [Ch. 32](../part_5_browser_quirks_and_trackpads/32_touch_to_desktop_mouse_translation.md) |
+| **Legacy Ghost-Click Mute Windows** | Hammer v2 `2,500 ms` / `25 px` Chebyshev · CodeMirror 6 `2,000 ms` flat · React Aria iOS hover guard `500 ms` (`Bug 214609`) & `80 ms` press guard | Drop flat `2000–2500 ms` mutes on Pointer Events; keep scoped `500 ms` iOS hover guard | [Ch. 32](../part_5_browser_quirks_and_trackpads/32_touch_to_desktop_mouse_translation.md) |
+| **Desktop Mouse Fling Attenuation** | Embla `snapForceBoost`: `300` mouse vs `400` touch (`-25%`), `freeForceBoost`: `500` vs `600` (`-17%`); MapLibre `60 ms` window, `2,500 px/s²` decel, `1,400 px/s` max | Zero fling for sliders/reorder/CAD; attenuated fling for exploratory maps/carousels | [Ch. 32](../part_5_browser_quirks_and_trackpads/32_touch_to_desktop_mouse_translation.md) |
+| **High-Polling Gaming Mouse Ceilings** | `1000–8000 Hz` (`1.0–0.125 ms`), up to **`133` coalesced events / `60 Hz` frame** (`1 px / 0.125 ms = 8,000 px/s`) | Downsample `getCoalescedEvents()` to `≤ 250 Hz` (`4 ms`, preserving final sample) | [Ch. 32](../part_5_browser_quirks_and_trackpads/32_touch_to_desktop_mouse_translation.md) |
 
 ---
 

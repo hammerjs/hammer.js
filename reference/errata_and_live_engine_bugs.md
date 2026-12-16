@@ -2,7 +2,7 @@
 
 # Upstream Spec Errata, Documentation Errors & Live-Source Engine Bugs
 
-One of the largest sources of subtle bugs in gesture libraries is trusting outdated blog posts, stale header comments, or erroneous compatibility tables instead of reading live engine source code. This registry indexes **every verified live-source bug, upstream specification erratum, MDN / BCD error, Microsoft Docs error, and stale source-code comment** surfaced during primary-source inspection (snapshot: **December 6, 2026**).
+One of the largest sources of subtle bugs in gesture libraries is trusting outdated blog posts, stale header comments, or erroneous compatibility tables instead of reading live engine source code. This registry indexes **every verified live-source bug, upstream specification erratum, MDN / BCD error, Microsoft Docs error, and stale source-code comment** surfaced during primary-source inspection (snapshots: **December 6–16, 2026**).
 
 ---
 
@@ -39,6 +39,8 @@ One of the largest sources of subtle bugs in gesture libraries is trusting outda
 | **All 3 Engines** *(Dec 2026)* | Blink `runtime_enabled_features.json5:3839`; Gecko `StaticPrefList.yaml:11484,11544` | CSSOM `GeometryUtils` (`convertPointFromNode`, `getBoxQuads`) is **disabled by default** for web content in Blink, WebKit, and Gecko | Docs often imply Firefox ships it to the web; it is `ChromeOnly` / DevTools-only | [Ch. 29](../part_1_foundations/29_css_transforms_coordinate_geometry_and_pointer_lock.md) |
 | **Gecko / Firefox** `935724ec42` | `widget/InputData.cpp:583-613` & `InputBlockState.cpp:202-211` | Keeps DOM `WheelEvent.cancelable === true` even during momentum, while `SetContentResponse` silently ignores `preventDefault()` once `mContentResponded == true` or `400 ms` expires | `ev.cancelable` lies during momentum on Firefox (unlike Blink/WebKit which flip it to `false`) | [Ch. 31](../part_5_browser_quirks_and_trackpads/31_trackpad_web_api_mechanics_latching_and_lifecycle.md) |
 | **Blink & Gecko** *(Dec 2026)* | Blink `pointer_event_factory.cc:751`; Gecko `PointerEvent.cpp:407` | Share a single mouse `persistentDeviceId` (`device_id_for_mouse_` / hardcoded `1`) across built-in trackpads and external mice | `persistentDeviceId` cannot identify trackpad vs. USB/Bluetooth mouse | [Ch. 31](../part_5_browser_quirks_and_trackpads/31_trackpad_web_api_mechanics_latching_and_lifecycle.md) |
+| **WebKit / Safari** `c5405966b6` | `Source/WebCore/dom/Element.cpp:536-544` | Live `FIXME (webkit.org/b/314881)` requiring an explicit `MouseEventInputSource::Touch` exception during `dispatchMouseEvent` to avoid double-deriving `PointerEvent`s | Fragile touch-vs-mouse synthetic click derivation on touch-capable macOS/iOS paths | [Ch. 32](../part_5_browser_quirks_and_trackpads/32_touch_to_desktop_mouse_translation.md) |
+| **Chromium / macOS** `2c3dcb4c43` | `components/input/web_input_event_builders_mac.mm:522-531` | Apple `CGEvent` quirk: `kCGScrollWheelEventPointDeltaAxis*` fails to swap axes on `Shift + discrete mouse wheel` | Forces Chromium to read `-[NSEvent deltaX/Y]` for non-continuous mice; drives macOS vs. Win/Linux `Shift + Wheel` DOM divergence | [Ch. 32](../part_5_browser_quirks_and_trackpads/32_touch_to_desktop_mouse_translation.md) |
 
 ---
 
@@ -61,6 +63,8 @@ One of the largest sources of subtle bugs in gesture libraries is trusting outda
 | **Tauri (`WRY`)** | `drag.js` (`data-tauri-drag-region`) | Listens to `mousedown` only (not `pointerdown`), breaking direct touchscreen window dragging (`tauri#8306`, `#10767`) | [Ch. 28](../part_5_browser_quirks_and_trackpads/28_webview_hybrid_containers_and_inapp_browsers.md) |
 | **`react-native-webview`** | `RNCWebView.java:197-202` | `nestedScrollEnabled` unconditionally calls `requestDisallowInterceptTouchEvent(true)` without an `onOverScrolled` release | [Ch. 28](../part_5_browser_quirks_and_trackpads/28_webview_hybrid_containers_and_inapp_browsers.md) |
 | **Angular (`v21`/`v22` Zoneless)** | `render3/view/listeners.ts:53-68` | `wrapListenerIn_markDirtyAndPreventDefault` still calls `markViewDirty()` on every template `(pointermove)` even without `Zone.js` | [Ch. 30](../part_6_toolkits_and_domains/30_web_frameworks_animations_and_ml_gestures.md) |
+| **Embla Carousel** (`edf55d173d`) | `DragHandler.ts:181, 210-216` | Un-disarmed `preventClick = true` boolean after off-target mouse drag release remains armed and swallows a subsequent keyboard `Enter` `click` inside the carousel | [Ch. 32](../part_5_browser_quirks_and_trackpads/32_touch_to_desktop_mouse_translation.md) |
+| **CodeMirror 6** (`fbff59ba00`) | `src/input.ts:511-528` | Flat `2,000 ms` global `mousedown` mute after `touchstart` drops genuine mouse clicks on hybrid 2-in-1 laptops within 2 seconds of screen contact | [Ch. 32](../part_5_browser_quirks_and_trackpads/32_touch_to_desktop_mouse_translation.md) |
 
 ---
 

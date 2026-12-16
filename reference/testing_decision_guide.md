@@ -57,7 +57,7 @@ flowchart TD
 
 ---
 
-## 3. Concrete 40-Item Gesture Library Regression Checklist
+## 3. Concrete 68-Item Gesture Library Regression Checklist
 
 ### A. Pointer Lifecycle & Leak Recovery
 - [ ] **T01** *(Tier 1)*: `pointercancel` with `(clientX: 0, clientY: 0)` preserves last valid pointer coordinates instead of emitting a spike to origin (`W1`).
@@ -130,6 +130,14 @@ flowchart TD
 - [ ] **T58** *(Tier 1 + Tier 2)*: Secondary-button (`button: 2`) gesture cancellation handles `contextmenu` arriving **either** after `pointerdown` (macOS/Linux) **or** after `pointerup` (Windows) (`W92`).
 - [ ] **T59** *(Tier 4 macOS Trackpad)*: `requestPointerLock({ unadjustedMovement: true })` gracefully falls back to `requestPointerLock()` on `NotSupportedError` when no external mouse is attached (`W93`).
 - [ ] **T60** *(Tier 2 + Tier 4)*: Trackpad momentum coast, `MayBegin`/hold interruption, and overscroll rebound emit `scrollend` strictly after motion/rebound settles ([Ch. 31 §32.5](../part_5_browser_quirks_and_trackpads/31_trackpad_web_api_mechanics_latching_and_lifecycle.md)).
+- [ ] **T61** *(Tier 1 + Tier 4 2-in-1)*: Mid-session hybrid touch → mouse switching (`100 ms` gap) applies per-`pointerType` slop (`10 px` touch vs. `4 px` mouse) with zero dropped events and zero `2000 ms` mute window (`W103`, WCAG 2.2 SC 2.5.6).
+- [ ] **T62** *(Tier 2 Playwright / CDP)*: Desktop mouse drag (`> 4 px`) over a child `<a>` suppresses the trailing trusted `click`, while releasing off-target (where no `click` fires) auto-disarms via `setTimeout(0)` so the next click or keyboard `Enter` (`detail === 0`) is never swallowed (`W96`).
+- [ ] **T63** *(Tier 3 WebDriver Win+Linux)*: Chorded middle-button press (`button: 0` held, then `button: 1` pressed — no `pointerdown`!) still executes `mousedown(button: 1).preventDefault()` and `auxclick(button: 1).preventDefault()`, preventing autoscroll and Linux primary-selection paste (`W97`).
+- [ ] **T64** *(Tier 1 + Tier 3 macOS+Win)*: `Shift + Wheel` horizontalization swaps `deltaY → deltaX` on Win/Linux (`deltaX === 0, deltaY !== 0`) and never double-swaps macOS AppKit pre-swapped payloads (`deltaX !== 0, deltaY === 0`) (`W98`).
+- [ ] **T65** *(Tier 3 macOS+Win)*: Right-drag rotate suppresses native `contextmenu` on drag (`> 4 px`) and preserves menu access on stationary release (`<= 4 px`); macOS `Ctrl + Left-Drag` routes cleanly without triggering plain left-drag pan (`W92`, `W99`).
+- [ ] **T66** *(Tier 2 Playwright)*: `Space + Left-Drag` hand tool ignores `Space` inside focused `<input>`/`<textarea>`/`contenteditable`, locks root cursor (`document.documentElement`) to `grabbing` during drag, unlocks on `window.blur`, and suppresses double-click text highlight (`detail > 1`).
+- [ ] **T67** *(Tier 3 WebDriver + Tier 4 5-Button Mouse)*: In Chromium and Firefox 162+, X1/X2 (`button: 3/4`) browser history navigation is canceled via `mouseup.preventDefault()` (confirming `auxclick.preventDefault()` alone does not stop navigation) (`W100`).
+- [ ] **T68** *(Tier 1)*: `8000 Hz` gaming-mouse coalesced burst (`133` samples at `0.125 ms`) downsamples to `≤ 250 Hz` (`4 ms`, retaining exact `[0]` and `[132]`) with stable windowed velocity (`W101`).
 
 ---
 

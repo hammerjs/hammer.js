@@ -881,4 +881,4 @@ test('32.5 scrollsnapchange fires strictly before scrollend on snap container', 
 
 ---
 
-**Navigation:** [← Ch. 30: Frontend Frameworks, Gesture Animations & ML Recognition](../part_6_toolkits_and_domains/30_web_frameworks_animations_and_ml_gestures.md) | [Master Index](../README.md) | [Ch. A: Hammer.js Evolution (v2.0 → v2.1 → v3.0) & Codebase Audit →](../appendices/appendix_a_hammerjs_v2_v3_comparison.md)
+**Navigation:** [← Ch. 30: Frontend Frameworks, Gesture Animations & ML Recognition](../part_6_toolkits_and_domains/30_web_frameworks_animations_and_ml_gestures.md) | [Master Index](../README.md) | [Ch. 32: Touch-to-Desktop Mouse Translation & Hybrid Input →](./32_touch_to_desktop_mouse_translation.md)

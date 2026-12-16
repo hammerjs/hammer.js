@@ -506,4 +506,4 @@ Iterates all recognizers where `isEnabled(recognizer.options.enable, recognizer)
 
 ---
 
-**Navigation:** [← Ch. 31: Trackpad Web API Mechanics, Latching & Lifecycles](../part_5_browser_quirks_and_trackpads/31_trackpad_web_api_mechanics_latching_and_lifecycle.md) | [Master Index](../README.md) | *(End of book)*
+**Navigation:** [← Ch. 32: Touch-to-Desktop Mouse Translation & Hybrid Input](../part_5_browser_quirks_and_trackpads/32_touch_to_desktop_mouse_translation.md) | [Master Index](../README.md) | *(End of book)*
