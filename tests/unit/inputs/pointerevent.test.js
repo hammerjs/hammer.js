@@ -143,6 +143,67 @@ describe('Input: PointerEventInput', function() {
         expect(input.store.length, 'destroy() clears pointer store').toBe(0);
     });
 
+    it.each(['pointerout', 'pointerleave'])('cancels a pen pan on document %s without an up event', function(exit) {
+        var events = [];
+        manager = new Hammer.Manager(el, {
+            inputClass: Hammer.PointerEventInput,
+            recognizers: [[Hammer.Pan, {threshold: 5}]]
+        });
+        manager.on('panstart pancancel panend', function(ev) {
+            events.push([ev.type, ev.center.x, ev.isFinal]);
+        });
+
+        function dispatch(type, x, id, pointerType, target, relatedTarget) {
+            var ev = new Event(type, {bubbles: type !== 'pointerleave'});
+            Object.assign(ev, {pointerId: id, pointerType: pointerType, button: 0, clientX: x,
+                clientY: 0, buttons: type === 'pointerup' ? 0 : 1, relatedTarget: relatedTarget || null});
+            (target || el).dispatchEvent(ev);
+        }
+
+        dispatch('pointerdown', 10, 7, 'pen');
+        dispatch('pointermove', 30, 7, 'pen');
+        dispatch('pointerout', 30, 7, 'pen', el, document.body);
+        dispatch('pointerleave', 30, 7, 'pen', el);
+        dispatch('pointerout', 30, 8, 'pen');
+        dispatch('pointerout', 30, 7, 'mouse');
+        dispatch('pointermove', 45, 7, 'pen');
+        expect(manager.input.store).toHaveLength(1);
+
+        // A tablet can stop reporting a pressed pen without a final up or cancel.
+        dispatch(exit, 0, 7, 'pen', exit === 'pointerleave' ? document.documentElement : el);
+        expect(manager.input.store).toHaveLength(0);
+        expect(manager.input._evWinTarget).toBe(null);
+        dispatch('pointerleave', 0, 7, 'pen', document.documentElement);
+
+        dispatch('pointerdown', 10, 1, 'mouse');
+        dispatch('pointermove', 40, 1, 'mouse');
+        dispatch('pointerout', 40, 1, 'mouse');
+        dispatch('pointerup', 50, 1, 'mouse');
+        expect(events).toEqual([
+            ['panstart', 30, false], ['pancancel', 45, true],
+            ['panstart', 40, false], ['panend', 50, true]
+        ]);
+    });
+
+    it('keeps a concurrent touch when a pen leaves and drops a pending pen chord', function() {
+        manager = new Hammer.Manager(el, {inputClass: Hammer.PointerEventInput, recognizers: []});
+        var driver = manager.input;
+        function send(type, id, extra) {
+            el.dispatchEvent(utils.createPointerEvent(type, 10, 10, id, extra));
+        }
+        send('pointerdown', 1, {pointerType: 'touch'});
+        send('pointerdown', 2, {pointerType: 'pen'});
+        send('pointerout', 1, {pointerType: 'touch', relatedTarget: null});
+        send('pointerout', 2, {pointerType: 'pen', relatedTarget: null});
+        expect(driver.store.map(function(p) { return p.pointerId; })).toEqual([1]);
+        send('pointerup', 1, {pointerType: 'touch'});
+        send('pointerdown', 3, {pointerType: 'pen', button: 2, buttons: 2});
+        expect(driver._chords).toHaveLength(1);
+        send('pointerout', 3, {pointerType: 'pen', buttons: 2, relatedTarget: null});
+        expect(driver._chords).toHaveLength(0);
+        expect(driver._evWinTarget).toBe(null);
+    });
+
     it('snapshots pointers and cleans store even when a listener throws', function() {
         expect.assertions(4);
 
