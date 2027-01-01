@@ -4,6 +4,8 @@ var POINTER_INPUT_MAP = assign(Object.create(null), {
     pointermove: INPUT_MOVE,
     pointerup: INPUT_END,
     pointercancel: INPUT_CANCEL,
+    pointerout: INPUT_CANCEL,
+    pointerleave: INPUT_CANCEL,
     lostpointercapture: INPUT_CANCEL,
     MSPointerDown: INPUT_START,
     MSPointerMove: INPUT_MOVE,
@@ -20,6 +22,7 @@ var IE10_POINTER_TYPE_ENUM = {
 };
 
 var POINTER_ELEMENT_EVENTS = 'pointerdown';
+var PEN_EXIT_EVENTS = 'pointerout pointerleave';
 var POINTER_WINDOW_EVENTS = 'pointermove pointerup pointercancel lostpointercapture dragstart contextmenu blur pagehide';
 
 // IE10 has prefixed support, and case-sensitive
@@ -56,10 +59,25 @@ function findPointerIndex(store, id, pointerType) {
 
 /**
  * check whether a pointer input has any active or chord-waiting pointers requiring window listeners
- * @param {Input & { store: PointerEvent[], _chords: PointerEvent[] }} input
+ * @param {Input & { store: PointerEvent[], _chords: PointerEvent[], _penRoot?: Element|null }} input
+ * @param {boolean} [penStart]
  */
-function syncPointerWindowEvents(input) {
-    toggleWindowEvents(input, input.store.length || input._chords.length);
+function syncPointerWindowEvents(input, penStart) {
+    var active = input.store.length || input._chords.length;
+    toggleWindowEvents(input, active);
+
+    // Some tablets stop sending events after the pressed pen leaves range.
+    // Listen on the document root because pointerleave does not bubble.
+    if (penStart && !input._penRoot && input._evWinTarget) {
+        var doc = input._evWinTarget.document;
+        if (doc && doc.documentElement) {
+            input._penRoot = doc.documentElement;
+            addEventListeners(input._penRoot, PEN_EXIT_EVENTS, input.domHandler);
+        }
+    } else if (!active && input._penRoot) {
+        removeEventListeners(input._penRoot, PEN_EXIT_EVENTS, input.domHandler);
+        input._penRoot = null;
+    }
 }
 
 /**
@@ -165,6 +183,12 @@ inherit(PointerEventInput, Input, {
         }
         var pointerType = normalizePointerType(ev.pointerType);
 
+        // Moving between elements is not a document exit.
+        if ((ev.type === 'pointerout' || ev.type === 'pointerleave') &&
+            (pointerType !== INPUT_TYPE_PEN || ev.relatedTarget)) {
+            return;
+        }
+
         if (!isAllowedPointerType(manager, pointerType)) {
             return;
         }
@@ -196,7 +220,7 @@ inherit(PointerEventInput, Input, {
                 if (ev.buttons && !(ev.buttons & 1)) {
                     var existingChord = findPointerIndex(chords, ev.pointerId, pointerType);
                     chords[existingChord < 0 ? chords.length : existingChord] = ev;
-                    syncPointerWindowEvents(this);
+                    syncPointerWindowEvents(this, pointerType === INPUT_TYPE_PEN);
                 }
                 return;
             }
@@ -249,7 +273,7 @@ inherit(PointerEventInput, Input, {
             store.splice(storeIndex, 1);
         }
 
-        syncPointerWindowEvents(this);
+        syncPointerWindowEvents(this, eventType === INPUT_START && pointerType === INPUT_TYPE_PEN);
         emitInput(this, eventType, pointers, changed, pointerType, ev);
     },
 
@@ -260,6 +284,6 @@ inherit(PointerEventInput, Input, {
     reset: function() {
         this.store.length = 0;
         this._chords.length = 0;
-        unbindWindowEvents(this);
+        syncPointerWindowEvents(this);
     }
 });
