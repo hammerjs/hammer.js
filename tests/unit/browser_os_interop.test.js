@@ -350,6 +350,19 @@ describe('Browser/OS Interop — A. Pointer Events L3 & Engine Internals', () =>
         expect(mouseMgr.input.pressed).toBe(false);
     });
 
+    it('touch long press contextmenu does not cancel active PointerEventInput gesture', () => {
+        const mc = track(new Hammer.Manager(el, {
+            inputClass: Hammer.PointerEventInput,
+            recognizers: [[Hammer.Pan]],
+        }));
+        const events = utils.recordEvents(mc, 'panstart pancancel panend');
+        mc.input.handler(pe('pointerdown', 1, 20, 20));
+        window.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        mc.input.handler(pe('pointermove', 1, 60, 20));
+        mc.input.handler(pe('pointerup', 1, 60, 20));
+        expect(events).toEqual(['panstart', 'panend']);
+    });
+
     it('W19 / T09 / Ch.06 §15.6.3 (R-W19): Android API 33 single-pointer palm pointercancel on pointers:0 Pan keeps surviving pen/finger continuous', () => {
         // Ref: src/recognizers/attribute.js:50 blindly returns STATE_CANCELLED on partial INPUT_CANCEL even when remaining >= _minPointers
         const mc = track(new Hammer.Manager(el, {

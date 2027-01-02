@@ -108,6 +108,10 @@ function handleLostPointerCapture(input, ev) {
     emitInput(input, INPUT_CANCEL, lpcPrev, lpcChanged, emitType, ev);
 }
 
+function isMousePointer(ev) {
+    return normalizePointerType(ev.pointerType) === INPUT_TYPE_MOUSE;
+}
+
 /**
  * Pointer events input
  * @constructor
@@ -143,7 +147,8 @@ inherit(PointerEventInput, Input, {
 
         var cancel = checkWindowCancel(ev);
         if (cancel) {
-            if (cancel > 0) {
+            // touch/pen long press fires contextmenu while the pointer stays active
+            if (cancel > 0 && (ev.type !== 'contextmenu' || !store.length || store.some(isMousePointer))) {
                 var cancelled = store.length ? store.slice() : null;
                 this.reset();
                 if (cancelled) {
