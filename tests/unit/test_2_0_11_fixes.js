@@ -720,4 +720,22 @@
         deepEqual($H.getCenter([{clientX: 10.4, clientY: 20.6}]), {x: 10, y: 21}, 'getCenter returns integer rounded coords');
         strictEqual($H.POINTER_INPUT_MAP.pointerout, $H.INPUT_CANCEL, 'pointerout maps to INPUT_CANCEL');
     });
+
+    test('PointerEventInput keeps a touch gesture on long press contextmenu', function() {
+        manager = new Hammer.Manager(el, {inputClass: Hammer.PointerEventInput, recognizers: [[Hammer.Pan]]});
+        var events = [];
+        manager.on('panstart pancancel panend', function(ev) {
+            events.push(ev.type);
+        });
+        function fire(type, x) {
+            manager.input.handler({type: type, pointerId: 1, pointerType: 'touch', isPrimary: true, button: 0,
+                buttons: 1, clientX: x, clientY: 10, target: el, preventDefault: function() {}});
+        }
+
+        fire('pointerdown', 10);
+        fire('contextmenu', 10);
+        fire('pointermove', 60);
+        fire('pointerup', 60);
+        deepEqual(events, ['panstart', 'panend']);
+    });
 })();
